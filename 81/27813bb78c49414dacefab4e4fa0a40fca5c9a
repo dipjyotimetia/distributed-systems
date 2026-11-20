@@ -1,0 +1,19 @@
+backend/transactions-service/build.gradle.kts
+  s_032724c16e3e69::t_4bf1aba24278b6 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8127813bb78c49414dacefab4e4fa0a40fca5c9a",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
