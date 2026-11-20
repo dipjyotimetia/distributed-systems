@@ -1,0 +1,53 @@
+kubernetes/base/deployments/user-service-deployment.yaml
+  s_032724c16e3e69::t_f4e56785e19845 74
+kubernetes/base/database/postgres-deployment.yaml
+  s_032724c16e3e69::t_f4e56785e19845 32,48,82
+kubernetes/overlays/full/disputes.yaml
+  s_032724c16e3e69::t_f4e56785e19845 14
+docker-compose.payments.yml
+  s_032724c16e3e69::t_f4e56785e19845 3,9,123
+kubernetes/base/database/postgres-pvc.yaml
+  s_032724c16e3e69::t_f4e56785e19845 4
+kubernetes/overlays/full/temporal.yaml
+  s_032724c16e3e69::t_f4e56785e19845 19
+kubernetes/base/deployments/accounts-service-deployment.yaml
+  s_032724c16e3e69::t_f4e56785e19845 93
+docker-compose.mq.yml
+  s_032724c16e3e69::t_f4e56785e19845 20,26,68
+kubernetes/base/deployments/transactions-service-deployment.yaml
+  s_032724c16e3e69::t_f4e56785e19845 92
+tests/integration/temporal/stack/compose.yml
+  s_032724c16e3e69::t_f4e56785e19845 5
+kubernetes/overlays/payments-local/postgres.yaml
+  s_032724c16e3e69::t_f4e56785e19845 16,31,113,128
+tests/integration/temporal/payment-recovery.py
+  s_032724c16e3e69::t_791301eea36114 55
+docs/postgresql-19-upgrade.md
+  s_032724c16e3e69::t_fa062a9058e508 1-55
+.github/workflows/ci.yml
+  s_032724c16e3e69::t_9f4dd2c349d9a8 19,152
+README.md
+  s_032724c16e3e69::t_ef5b56113f90de 158-159
+TROUBLESHOOTING.md
+  s_032724c16e3e69::t_cc12b7773d53ce 185-186
+docker-compose.yml
+  s_032724c16e3e69::t_6292345aa7d1b0 4,18,49,403
+tests/integration/temporal/run-payments-kind.sh
+  s_032724c16e3e69::t_dd3c9263a88296 84,157,161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7b453e12b3e06ba9cdffa118edd4ddf31df0f255",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
