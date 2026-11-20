@@ -1,0 +1,25 @@
+backend/api-gateway/Dockerfile.dockerignore
+  s_be490044cd3405::t_2bc8adfb4b26bc 5
+backend/payments-service/Dockerfile.dockerignore
+  s_be490044cd3405::t_bde5ca40871f02 5
+backend/transactions-service/Dockerfile.dockerignore
+  s_be490044cd3405::t_fb89e05734bfd7 5
+backend/accounts-service/Dockerfile.dockerignore
+  s_be490044cd3405::t_c2b7cc65349a5b 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47291c34321d2741a9180c0248ad4a05688ee692",
+  "prompts": {},
+  "sessions": {
+    "s_be490044cd3405": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "878f381a-1e6a-42b5-b87f-f2b45d4242aa",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
