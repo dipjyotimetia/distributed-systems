@@ -1,0 +1,39 @@
+backend/api-gateway/Dockerfile
+  s_be490044cd3405::t_1756f9142f6f07 12
+  s_be490044cd3405::t_e7a7ddb22e67f1 5
+settings.gradle.kts
+  s_be490044cd3405::t_07245405f8c214 1-13
+.github/workflows/temporal-integration.yml
+  s_be490044cd3405::t_d59ef914e117cf 98,111-120
+backend/accounts-service/Dockerfile
+  s_be490044cd3405::t_277ca73f77d3a2 12
+  s_be490044cd3405::t_45859e2d38e5cb 5
+docker-compose.yml
+  s_be490044cd3405::t_cad9d91969a164 183-185
+backend/transactions-service/Dockerfile
+  s_be490044cd3405::t_8e62c166d4cdf9 5
+  s_be490044cd3405::t_753e0799ab5f03 13
+build.gradle.kts
+  s_be490044cd3405::t_fbfccaa9d78586 2-4
+backend/payments-service/Dockerfile
+  s_be490044cd3405::t_a9568a86f13080 4
+  s_be490044cd3405::t_35476672768f88 12
+gradle.properties
+  s_be490044cd3405::t_410b71fd3c33ea 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d33b1c7376c23402fb8672da27cdd33b6996727",
+  "prompts": {},
+  "sessions": {
+    "s_be490044cd3405": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "878f381a-1e6a-42b5-b87f-f2b45d4242aa",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
