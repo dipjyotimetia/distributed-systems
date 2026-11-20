@@ -1,0 +1,29 @@
+kubernetes/README.md
+  s_032724c16e3e69::t_78adbb6b49f5d3 66
+kubernetes/overlays/full/disputes.yaml
+  s_032724c16e3e69::t_78adbb6b49f5d3 4
+.github/workflows/temporal-integration.yml
+  s_032724c16e3e69::t_78adbb6b49f5d3 130
+tests/integration/temporal/run-payments-kind.sh
+  s_032724c16e3e69::t_78adbb6b49f5d3 83
+.gitignore
+  s_032724c16e3e69::t_6aec0a252c2acf 59
+frontend/.dockerignore
+  s_032724c16e3e69::t_fab61814b0b8c2 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "657ba82b09001adc7e8e409d087aaba4ab9bf9a1",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
