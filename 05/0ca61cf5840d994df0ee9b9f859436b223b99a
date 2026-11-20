@@ -1,0 +1,27 @@
+backend/notification-service/cmd/server/main.go
+  s_9c884643f44433::t_6a01985919c52a 50
+backend/notification-service/internal/api/handler.go
+  s_9c884643f44433::t_702ec7a792623e 4,9,16-21,23,26-27,42-43,49-61,67
+backend/notification-service/internal/store/mongo.go
+  s_9c884643f44433::t_438f8a6d1a242a 6-7,49-52,73,77-79,81-82,84-98,100-103
+kubernetes/overlays/full/temporal.yaml
+  s_9c884643f44433::t_2c74ef753c11ae 45-46
+tests/integration/temporal/run-payments.sh
+  s_9c884643f44433::t_dd84a9ea7fb349 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "050ca61cf5840d994df0ee9b9f859436b223b99a",
+  "prompts": {},
+  "sessions": {
+    "s_9c884643f44433": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f6a6-bd61-7381-999e-f857e479e4ca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
