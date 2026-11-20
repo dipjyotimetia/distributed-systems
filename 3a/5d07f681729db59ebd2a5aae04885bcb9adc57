@@ -1,0 +1,72 @@
+architecture.md
+  s_e2ec6458546a1e::t_1696b255d468d1 36-38
+  s_e2ec6458546a1e::t_22f34570ef691f 27-29
+  s_e2ec6458546a1e::t_cec460e62c8717 26
+frontend/src/gen/kyc/kyc_pb.ts
+  s_e2ec6458546a1e::t_5f60c14e27512f 1-201
+.github/workflows/workflow-proto.yml
+  s_e2ec6458546a1e::t_b9198845d90a24 41-53
+frontend/src/gen/cards/cards_pb.ts
+  s_e2ec6458546a1e::t_5f60c14e27512f 1-155
+frontend/package.json
+  s_e2ec6458546a1e::t_708ab330cda3ae 27-28
+  s_e2ec6458546a1e::t_86dfd08fde5921 31-33
+  s_e2ec6458546a1e::t_4e67a286f2271a 52
+proto/buf.gen.yaml
+  s_e2ec6458546a1e::t_0d3f4e48c3371e 1-2,7-10
+  s_e2ec6458546a1e::t_2cacbc233c48c8 3
+  s_e2ec6458546a1e::t_638f3f855b0b8d 4-6
+frontend/jest.config.js
+  s_e2ec6458546a1e::t_703cf2bbdfb452 27
+docs/add-a-service.md
+  s_e2ec6458546a1e::t_fa52bf7b20175f 12
+  s_e2ec6458546a1e::t_7e34d80c1abee9 19
+docs/banking-journey-coverage.md
+  s_e2ec6458546a1e::t_4f14a6ead45207 4-6
+frontend/next.config.ts
+  s_e2ec6458546a1e::t_931165c42af80b 5-9
+scripts/frontend-proto.sh
+  s_e2ec6458546a1e::t_5a8daead3dacaf 1-5,7-8
+  s_e2ec6458546a1e::t_e4ebf5a831bd66 6
+README.md
+  s_e2ec6458546a1e::t_8f823a82f4cb0d 179-180
+  s_e2ec6458546a1e::t_1130f0dcc0aecc 36
+  s_e2ec6458546a1e::t_af3664a2bb3f55 95-108
+  s_e2ec6458546a1e::t_ded76c80228295 20
+  s_e2ec6458546a1e::t_35c0d1ca332f8c 46-47
+  s_e2ec6458546a1e::t_929c565fcfe3f9 73-75
+frontend/src/lib/grpc/__tests__/http.test.ts
+  s_e2ec6458546a1e::t_931165c42af80b 9-11,13-16,25-27
+  s_e2ec6458546a1e::t_8349b98715d913 1-3
+  s_e2ec6458546a1e::t_43fb2178f42c07 4-8,12,17-24,28-31
+proto/buf.yaml
+  s_e2ec6458546a1e::t_a256d718b611fc 1-5
+frontend/src/lib/grpc/http.ts
+  s_e2ec6458546a1e::t_5985be82577186 1,3-9,14-20
+  s_e2ec6458546a1e::t_931165c42af80b 13
+frontend/eslint.config.mjs
+  s_e2ec6458546a1e::t_eee3cc36209df3 8
+frontend/.prettierignore
+  s_e2ec6458546a1e::t_d5bcd0480723ae 10
+frontend/src/lib/grpc/banking.ts
+  s_e2ec6458546a1e::t_931165c42af80b 5-11,68-71,74-77,79-85,87-90,92-95,101-107,110-113,115-118
+  s_e2ec6458546a1e::t_4bf20d5b44599d 2-4,12-27,29,31-33,36-47,51-53,55-67,72-73,78,86,91,96-100,108-109,114,119-121
+frontend/package-lock.json
+  s_e2ec6458546a1e::t_5298446279ef6d 11-13,32,602-680,3887,4206-4218,4605,4615,5245,5278,5291,5635,5859,6803,7471,10420,10919,11063,11641,11916,12019,12036,12055
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a5d07f681729db59ebd2a5aae04885bcb9adc57",
+  "prompts": {},
+  "sessions": {
+    "s_e2ec6458546a1e": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a1516191-ea44-491c-82b6-55a939ad1615",
+        "model": "grok-4.7-medium-fast"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
