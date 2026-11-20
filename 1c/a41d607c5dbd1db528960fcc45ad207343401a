@@ -1,0 +1,169 @@
+frontend/src/app/page.tsx
+  s_84a3213c54c95f::t_8eb14828af6b08 61
+  s_84a3213c54c95f::t_36600b9001e931 21,23-24,31-60,62-68,70-72,74-79
+frontend/src/components/accounts/StatementJobs.tsx
+  s_84a3213c54c95f::t_3f6f48cb033eb9 86
+  s_84a3213c54c95f::t_c02997bcf9e7cc 92
+  s_84a3213c54c95f::t_8621ca03498b32 79-80
+frontend/src/components/layout/AuthenticatedLayout.tsx
+  s_84a3213c54c95f::t_21159d453b2553 12,14-18,23
+frontend/src/components/disputes/DisputePage.tsx
+  s_84a3213c54c95f::t_5ebbc26ca89409 119
+  s_84a3213c54c95f::t_5cccc06760a5da 105
+  s_84a3213c54c95f::t_3dc32688e156ca 100-102
+frontend/src/components/auth/ProtectedRoute.tsx
+  s_84a3213c54c95f::t_b8b411e970d9a7 35,37-38
+frontend/src/components/ui/StatusPill.tsx
+  s_84a3213c54c95f::t_ba6c43edcfb9a5 1-2
+  s_84a3213c54c95f::t_1d5f438f89fbf0 3-42
+frontend/src/app/transactions/page.tsx
+  s_84a3213c54c95f::t_e4d37cd911baf0 152,155,161
+  s_84a3213c54c95f::t_eb8e4ef4344299 234-235
+  s_84a3213c54c95f::t_ba79296c94c4a1 213-214
+  s_84a3213c54c95f::t_1dd400eda2c81f 250
+  s_84a3213c54c95f::t_a029ed9b7cf7c7 229
+  s_84a3213c54c95f::t_45bb518ebe533f 260-263
+  s_84a3213c54c95f::t_5e2e7f314b0f00 269
+  s_84a3213c54c95f::t_980eb8df472c0b 282-283
+  s_84a3213c54c95f::t_aeb2c77b7b7474 191
+  s_84a3213c54c95f::t_b3d43449b47ae6 131-140
+  s_84a3213c54c95f::t_3317a281b64b91 243
+  s_84a3213c54c95f::t_1c74706980b931 170,176
+frontend/src/components/__tests__/Button.test.tsx
+  s_84a3213c54c95f::t_b8c33237130145 32
+  s_84a3213c54c95f::t_455055272aacce 20
+  s_84a3213c54c95f::t_39474056124d48 14
+  s_84a3213c54c95f::t_7888fbd046d3b0 26
+frontend/src/app/accounts/[id]/transfer/page.tsx
+  s_84a3213c54c95f::t_0b28fba0c809af 161,186,202,206,242
+  s_84a3213c54c95f::t_6dea36d4609d94 139,154
+  s_84a3213c54c95f::t_f07bfd9629b25d 142,162,187,205,209
+  s_84a3213c54c95f::t_acc487f19db7f5 180
+  s_84a3213c54c95f::t_578bdf68acd23b 201,240
+  s_84a3213c54c95f::t_2f8c73df4dcf8b 141
+frontend/src/app/kyc/page.tsx
+  s_84a3213c54c95f::t_9a997aafff9e45 42-44
+  s_84a3213c54c95f::t_81360e9300f164 6,37-38,40-41,45-47,49-50
+frontend/src/app/operations/kyc/page.tsx
+  s_84a3213c54c95f::t_57769cc376c059 43-44
+  s_84a3213c54c95f::t_df5713bc66a43f 34-35
+frontend/src/app/accounts/[id]/page.tsx
+  s_84a3213c54c95f::t_d1bcae8e75cddc 236
+  s_84a3213c54c95f::t_59928cb9d631a5 182
+  s_84a3213c54c95f::t_210da9d51e7673 141,298
+  s_84a3213c54c95f::t_8de3ddd337cf31 209,247,284
+  s_84a3213c54c95f::t_9e6e2d9f0d4d33 217
+  s_84a3213c54c95f::t_5b3c153ebb52ea 161,187,213,223,248,287,308,326
+  s_84a3213c54c95f::t_fe330a207b60be 354
+  s_84a3213c54c95f::t_8f82ef5c20796d 285
+  s_84a3213c54c95f::t_54356fe0479698 139,154
+  s_84a3213c54c95f::t_ef03fa5b803095 341
+  s_84a3213c54c95f::t_dce83cc5ee9402 142,164,188,212,216,222,228,237,299,309
+  s_84a3213c54c95f::t_c2c2d12e5a1221 342-344
+frontend/src/lib/format.ts
+  s_84a3213c54c95f::t_686eebbf5bbe08 1-24
+frontend/src/components/auth/RegisterForm.tsx
+  s_84a3213c54c95f::t_b8f7552304850a 140,143,145,149
+  s_84a3213c54c95f::t_ee903db939573f 64-65,67-68,71,75
+  s_84a3213c54c95f::t_86d470c2d1dfee 127,129
+frontend/src/app/ai-assistant/page.tsx
+  s_84a3213c54c95f::t_67c66f729d81fb 169
+  s_84a3213c54c95f::t_285e3e704bcad9 112
+  s_84a3213c54c95f::t_4dc4a8d935862a 93,95-97,100
+  s_84a3213c54c95f::t_14027392e31d95 174
+frontend/src/components/layout/Header.tsx
+  s_84a3213c54c95f::t_12d2b01532084f 3,5,7-23,28-30,42,46-59,61,63-70,72-77,79-82,85-110,112-119,121-122,126
+  s_84a3213c54c95f::t_b4d5cb3d483d95 60
+  s_84a3213c54c95f::t_7663540a6f0a15 111
+  s_84a3213c54c95f::t_92b4977e2af31d 78
+frontend/src/components/__tests__/AuthenticatedLayout.test.tsx
+  s_84a3213c54c95f::t_09c4053973dd8a 46,49
+frontend/e2e/dashboard.spec.ts
+  s_84a3213c54c95f::t_c5c43b0eb90f9c 142
+  s_84a3213c54c95f::t_142e817b2a3297 137
+frontend/src/components/ui/Button.tsx
+  s_84a3213c54c95f::t_ecea5fd2715def 25
+  s_84a3213c54c95f::t_2ae333bc48fb75 21-22,24,26-27,29,35,37,50,72
+frontend/src/app/globals.css
+  s_84a3213c54c95f::t_fbfc7b79aa4a8d 8
+  s_84a3213c54c95f::t_a3675b13a63999 4-7,9-10,16-22,28-32
+frontend/src/app/operations/payments/ReconciliationQueue.tsx
+  s_84a3213c54c95f::t_367ded830d4ccc 65
+  s_84a3213c54c95f::t_be8cf76f50a1e5 59-60
+frontend/src/app/dashboard/page.tsx
+  s_84a3213c54c95f::t_a96c9437c71833 79,81-84,90-95
+  s_84a3213c54c95f::t_2d841be543070b 5
+  s_84a3213c54c95f::t_b29d79ca138d3a 119
+  s_84a3213c54c95f::t_4624f85ab9722d 114
+  s_84a3213c54c95f::t_bc1affcf583218 19
+  s_84a3213c54c95f::t_6f311a07eb05d9 4,10-11,13,15,21-24,27-50,52-53,56-59,67-69,71-73,78,80,85-89,96-113,115-118,120-122,124-125,127-131,133-143,146-152,154-189,191-221,223-224
+frontend/src/components/__tests__/Input.test.tsx
+  s_84a3213c54c95f::t_687af79ac77abd 46
+  s_84a3213c54c95f::t_7a9f62fe81c696 40
+frontend/src/app/profile/page.tsx
+  s_84a3213c54c95f::t_11c98b0b1e9112 8,16-17,19-26,28-57,60,67
+frontend/src/app/payments/PaymentForm.tsx
+  s_84a3213c54c95f::t_c87a8645b85120 76-78
+  s_84a3213c54c95f::t_4010fd04f124ef 10
+frontend/src/components/auth/LoginForm.tsx
+  s_84a3213c54c95f::t_64d1f4564ced62 85,87-89
+  s_84a3213c54c95f::t_2d3841d66346e5 68-69,73-82,91,94,98
+  s_84a3213c54c95f::t_a0279a551819e7 70
+  s_84a3213c54c95f::t_ad87a0a508acf7 132,134
+  s_84a3213c54c95f::t_1e7e041ef96c54 140
+  s_84a3213c54c95f::t_60f641220c22c2 157-158,160,164
+  s_84a3213c54c95f::t_593bc74c635b89 72
+  s_84a3213c54c95f::t_fea31c26914685 170
+frontend/src/components/ui/PageHeader.tsx
+  s_84a3213c54c95f::t_67c961ff9ea9d3 1-25
+frontend/src/components/ui/Money.tsx
+  s_84a3213c54c95f::t_0bf4c21c2a5c67 2-23
+  s_84a3213c54c95f::t_89b7d139d47e95 1
+frontend/src/app/layout.tsx
+  s_84a3213c54c95f::t_1d42207be86818 34
+frontend/src/app/accounts/page.tsx
+  s_84a3213c54c95f::t_8a6907af0cb5df 16
+  s_84a3213c54c95f::t_c78977ae404ab1 52-53,57-67,69-74,76-81,83-91,93-116,118-124,126-142,145-146
+  s_84a3213c54c95f::t_afe96ae464f95e 7-9,11,13
+frontend/src/app/accounts/[id]/deposit/page.tsx
+  s_84a3213c54c95f::t_699266b92113dd 162,201
+  s_84a3213c54c95f::t_b780f8622f28dc 103,123,148,166,170
+  s_84a3213c54c95f::t_c58f1c7facf8c5 100,115
+  s_84a3213c54c95f::t_460461f71467b4 102
+  s_84a3213c54c95f::t_35dd048d9ebde9 122,147,163,167,203
+  s_84a3213c54c95f::t_bb46d164638ff1 141
+frontend/src/app/cards/page.tsx
+  s_84a3213c54c95f::t_497d5d64033a28 6,15,28,46-47,49-53,55-96
+  s_84a3213c54c95f::t_9e97269ac7d15c 54
+frontend/src/components/ui/Input.tsx
+  s_84a3213c54c95f::t_eaccb69d8270b8 19-20
+  s_84a3213c54c95f::t_577501ef0b4c12 28
+frontend/src/components/__tests__/Header.test.tsx
+  s_84a3213c54c95f::t_ded3b6fa0362b6 10
+  s_84a3213c54c95f::t_9ece702ebf300e 133-134
+  s_84a3213c54c95f::t_b994a98b1126c4 60-63
+  s_84a3213c54c95f::t_901d2d0eb6529f 114-117,119-122
+frontend/src/app/accounts/[id]/withdraw/page.tsx
+  s_84a3213c54c95f::t_2ae53874af3ab3 108
+  s_84a3213c54c95f::t_af1e05f9d18fd4 168,207
+  s_84a3213c54c95f::t_4f42e41ccf269f 147
+  s_84a3213c54c95f::t_ae91723e85377d 109,129,154,172,176
+  s_84a3213c54c95f::t_ef6919d797d17c 106,121
+  s_84a3213c54c95f::t_593e239715e4ed 128,153,169,173,209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ca41d607c5dbd1db528960fcc45ad207343401a",
+  "prompts": {},
+  "sessions": {
+    "s_84a3213c54c95f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "e2f6cd68-2282-4305-b431-4bb1bd49d8ec",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
