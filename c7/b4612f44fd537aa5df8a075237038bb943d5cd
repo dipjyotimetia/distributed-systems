@@ -1,0 +1,125 @@
+backend/transactions-service/src/main/resources/db/migration/V4__Idempotency_and_event_outbox.sql
+  s_032724c16e3e69::t_26def7ac306055 1-16
+docs/specs/transaction-processing/tasks.md
+  s_032724c16e3e69::t_26def7ac306055 5-12
+frontend/src/lib/api/transactions.ts
+  s_032724c16e3e69::t_26def7ac306055 54-57,126,144,164,186
+docs/add-a-service.md
+  s_032724c16e3e69::t_26def7ac306055 1-43
+docs/specs/transaction-processing/design.md
+  s_032724c16e3e69::t_26def7ac306055 4,46
+backend/transactions-service/src/main/java/com/banking/transactionsservice/entity/Transaction.java
+  s_032724c16e3e69::t_26def7ac306055 51-56,151-166
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_032724c16e3e69::t_26def7ac306055 1-91
+config/prometheus.yml
+  s_032724c16e3e69::t_26def7ac306055 34-39
+backend/transactions-service/src/test/java/com/banking/transactionsservice/TransactionsServiceApplicationTests.java
+  s_032724c16e3e69::t_26def7ac306055 6,19
+frontend/src/app/api/transactions/deposit/route.ts
+  s_032724c16e3e69::t_26def7ac306055 11,19
+frontend/src/app/api/transactions/withdraw/route.ts
+  s_032724c16e3e69::t_26def7ac306055 11,19
+backend/transactions-service/src/main/java/com/banking/transactionsservice/client/FraudServiceClient.java
+  s_032724c16e3e69::t_26def7ac306055 3-6,9,18,20-21,23,42,45-55
+  s_032724c16e3e69::t_6921a60da8719b 56
+backend/transactions-service/src/main/resources/application.yml
+  s_032724c16e3e69::t_26def7ac306055 68-75
+backend/api-gateway/src/main/resources/application.yml
+  s_032724c16e3e69::t_26def7ac306055 70-74
+backend/transactions-service/src/test/resources/application-test.yml
+  s_032724c16e3e69::t_26def7ac306055 5,27-32
+  s_032724c16e3e69::t_f69940f223db95 33
+backend/ai-service/tests/test_chat_locale_delivery.py
+  s_032724c16e3e69::t_26def7ac306055 69-78
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxTest.java
+  s_032724c16e3e69::t_26def7ac306055 1-29
+docker-compose.yml
+  s_032724c16e3e69::t_26def7ac306055 253,314,335-352,360-363,367
+frontend/src/app/api/transactions/route.ts
+  s_032724c16e3e69::t_26def7ac306055 38,48
+OBSERVABILITY.md
+  s_032724c16e3e69::t_26def7ac306055 554
+frontend/src/app/api/transactions/create/route.ts
+  s_032724c16e3e69::t_26def7ac306055 11,19
+README.md
+  s_032724c16e3e69::t_26def7ac306055 20,26,98-100,293
+scripts/demo/walkthrough.sh
+  s_032724c16e3e69::t_26def7ac306055 1-68
+tests/integration/temporal/stack/compose.yml
+  s_032724c16e3e69::t_26def7ac306055 107
+scripts/demo/failure-scenarios.sh
+  s_032724c16e3e69::t_26def7ac306055 1-43
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/TransactionService.java
+  s_032724c16e3e69::t_26def7ac306055 18,248-251,267-270,287-291,293-318,320-324
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/MovementCoordinator.java
+  s_032724c16e3e69::t_26def7ac306055 5,34,37,41,73
+backend/transactions-service/src/test/java/com/banking/transactionsservice/service/TransactionServiceTest.java
+  s_032724c16e3e69::t_26def7ac306055 3,136-167
+frontend/src/app/api/transactions/transfer/route.ts
+  s_032724c16e3e69::t_26def7ac306055 11,19
+backend/transactions-service/src/main/java/com/banking/transactionsservice/repository/TransactionRepository.java
+  s_032724c16e3e69::t_26def7ac306055 28-29
+backend/transactions-service/src/main/java/com/banking/transactionsservice/TransactionsServiceApplication.java
+  s_032724c16e3e69::t_26def7ac306055 3
+config/grafana/provisioning/dashboards/banking-dashboard.json
+  s_032724c16e3e69::t_26def7ac306055 371-402
+simulation-client/src/client/ApiClient.js
+  s_032724c16e3e69::t_26def7ac306055 2,173,205,215,225,249-281
+  s_032724c16e3e69::t_bfefed8aa4a43c 282
+frontend/src/lib/api/__tests__/transactions.test.ts
+  s_032724c16e3e69::t_26def7ac306055 150-152,192-193,209-210,230-231,253-254
+backend/api-gateway/src/main/java/com/banking/apigateway/filter/FaultInjectionFilter.java
+  s_032724c16e3e69::t_26def7ac306055 27
+simulation-client/src/config/index.js
+  s_032724c16e3e69::t_26def7ac306055 91-94
+simulation-client/src/workflows/UserWorkflow.js
+  s_032724c16e3e69::t_26def7ac306055 67-71,451-458,526-555
+  s_032724c16e3e69::t_bf8afc25c26e7f 556
+backend/transactions-service/src/test/java/com/banking/transactionsservice/client/FraudServiceClientTest.java
+  s_032724c16e3e69::t_26def7ac306055 1-23
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/Idempotency.java
+  s_032724c16e3e69::t_26def7ac306055 1-49
+architecture.md
+  s_032724c16e3e69::t_26def7ac306055 30,32-33,35-48
+backend/transactions-service/src/test/java/com/banking/transactionsservice/integration/TransactionRollbackTest.java
+  s_032724c16e3e69::t_26def7ac306055 29,122
+simulation-client/README.md
+  s_032724c16e3e69::t_26def7ac306055 12
+backend/ai-service/main.py
+  s_032724c16e3e69::t_26def7ac306055 284-291
+backend/api-gateway/gradle.properties
+  s_84b3bdbd9eefce::t_84f3362385870a 1
+backend/transactions-service/Dockerfile
+  s_84b3bdbd9eefce::t_6c6388981c4c5e 12
+backend/transactions-service/Dockerfile.dockerignore
+  s_84b3bdbd9eefce::t_2db978ea2c0595 9
+backend/transactions-service/build.gradle.kts
+  s_84b3bdbd9eefce::t_0ade863eaf7a6f 65-68
+backend/transactions-service/gradle.properties
+  s_84b3bdbd9eefce::t_c89a8751555e45 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7b4612f44fd537aa5df8a075237038bb943d5cd",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    },
+    "s_84b3bdbd9eefce": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "6c385f85-8990-4bc9-be1d-dd9c3b6e361d",
+        "model": "grok-4.7-medium-fast"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
