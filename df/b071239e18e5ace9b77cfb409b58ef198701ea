@@ -1,0 +1,26 @@
+frontend/src/app/payments/__tests__/payment-proxies.test.ts
+  s_9c884643f44433::t_d7da0abac7237f 1-24,26-78
+  s_9c884643f44433::t_7b926612b77cee 25
+frontend/src/app/payments/__tests__/payments.test.tsx
+  s_9c884643f44433::t_02e5274aa633b2 1-88
+tests/integration/temporal/run-payments-kind.sh
+  s_9c884643f44433::t_706093e8b3fd2d 26-31,35,38-40
+tests/integration/temporal/run-payments.sh
+  s_9c884643f44433::t_053646909a1181 36-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfb071239e18e5ace9b77cfb409b58ef198701ea",
+  "prompts": {},
+  "sessions": {
+    "s_9c884643f44433": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f6a6-bd61-7381-999e-f857e479e4ca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
