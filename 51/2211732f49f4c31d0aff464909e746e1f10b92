@@ -1,0 +1,23 @@
+backend/api-gateway/Dockerfile
+  s_9c884643f44433::t_c40f119fb0ecf9 7-8,14
+backend/transactions-service/Dockerfile
+  s_9c884643f44433::t_c40f119fb0ecf9 7-8,14
+backend/accounts-service/Dockerfile
+  s_9c884643f44433::t_c40f119fb0ecf9 7-8,14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "512211732f49f4c31d0aff464909e746e1f10b92",
+  "prompts": {},
+  "sessions": {
+    "s_9c884643f44433": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f6a6-bd61-7381-999e-f857e479e4ca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
