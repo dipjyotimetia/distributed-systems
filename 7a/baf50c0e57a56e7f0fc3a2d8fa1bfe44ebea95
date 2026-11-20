@@ -1,0 +1,19 @@
+.github/workflows/workflow-proto.yml
+  s_be490044cd3405::t_0b4d450f27eadb 21-24,27-28,31,33,37,41-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7abaf50c0e57a56e7f0fc3a2d8fa1bfe44ebea95",
+  "prompts": {},
+  "sessions": {
+    "s_be490044cd3405": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "878f381a-1e6a-42b5-b87f-f2b45d4242aa",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
