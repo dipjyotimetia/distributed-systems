@@ -1,0 +1,141 @@
+frontend/src/app/api/transactions/withdraw/route.ts
+  s_b726d31b786b58::t_20541e751d8be1 11,19
+frontend/src/lib/api/__tests__/transactions.test.ts
+  s_b726d31b786b58::t_8e50072ad6c77f 230-231
+  s_b726d31b786b58::t_a4c3490956b61a 150-152
+  s_b726d31b786b58::t_cf89f34abecebb 192-193
+  s_b726d31b786b58::t_d6ae74b0bcc305 209-210
+  s_b726d31b786b58::t_b5d68c43223b3c 253-254
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/TransactionService.java
+  s_b726d31b786b58::t_0d78947e5e1e3c 248-251
+  s_b726d31b786b58::t_48bf7ca86ead46 18
+  s_b726d31b786b58::t_97a05ddb27acba 287-291,293-318,320-324
+  s_b726d31b786b58::t_64fc1d094fbb36 267-270
+docs/specs/transaction-processing/tasks.md
+  s_b726d31b786b58::t_32136c6f32bf62 5-12
+backend/transactions-service/src/main/java/com/banking/transactionsservice/entity/Transaction.java
+  s_b726d31b786b58::t_3262d1ded25553 151-166
+  s_b726d31b786b58::t_7c5eb13ea3f641 51-56
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/MovementCoordinator.java
+  s_b726d31b786b58::t_81ec1da88e6f58 34,37,41
+  s_b726d31b786b58::t_f6c05891f338e9 5
+  s_b726d31b786b58::t_5040698a5c2599 73
+frontend/src/app/api/transactions/transfer/route.ts
+  s_b726d31b786b58::t_512137c7d380e8 11,19
+backend/transactions-service/src/test/resources/application-test.yml
+  s_b726d31b786b58::t_2e28a52e5b51c8 5
+  s_b726d31b786b58::t_d7f19fdacb5a93 27-33
+OBSERVABILITY.md
+  s_b726d31b786b58::t_fbabc989828ccc 554
+backend/ai-service/main.py
+  s_b726d31b786b58::t_f9009c459922ea 284-291
+backend/transactions-service/src/test/java/com/banking/transactionsservice/integration/TransactionRollbackTest.java
+  s_b726d31b786b58::t_a97a1618b02ee7 122
+frontend/src/lib/api/transactions.ts
+  s_b726d31b786b58::t_38eae349ac32f4 126
+  s_b726d31b786b58::t_9953e5d4a431d8 186
+  s_b726d31b786b58::t_d77afd7cd866e4 144
+  s_b726d31b786b58::t_684a53e02c3678 164
+  s_b726d31b786b58::t_b05aa99a57c334 54-57
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxTest.java
+  s_b726d31b786b58::t_bb4d0c1e91b79a 1-29
+simulation-client/src/config/index.js
+  s_b726d31b786b58::t_6163fc1741f145 91-94
+backend/transactions-service/src/main/java/com/banking/transactionsservice/client/FraudServiceClient.java
+  s_b726d31b786b58::t_3ab2734fd3aa74 42,45-55
+  s_b726d31b786b58::t_834ea7116c75d9 6,9
+  s_b726d31b786b58::t_4dbd907e06cad4 18,20-21,23
+  s_b726d31b786b58::t_538675a180455f 56
+config/prometheus.yml
+  s_b726d31b786b58::t_da6fd48fae2ce8 34-39
+backend/api-gateway/src/main/java/com/banking/apigateway/filter/FaultInjectionFilter.java
+  s_b726d31b786b58::t_333afd28f42a57 27
+docs/add-a-service.md
+  s_b726d31b786b58::t_46c01435e7af0d 1-43
+README.md
+  s_b726d31b786b58::t_a812948f6e38e9 20
+  s_b726d31b786b58::t_e85c8a78cd4f0d 290
+  s_b726d31b786b58::t_209ae85ea95a15 98-100
+  s_b726d31b786b58::t_1c3955b5e66673 26
+backend/transactions-service/src/main/resources/application.yml
+  s_b726d31b786b58::t_00df294105bac3 68-75
+backend/transactions-service/pom.xml
+  s_b726d31b786b58::t_e680be4660742d 17
+  s_b726d31b786b58::t_554dd4662fe220 254
+frontend/src/app/api/transactions/create/route.ts
+  s_b726d31b786b58::t_303d6b378fa06c 11,19
+architecture.md
+  s_b726d31b786b58::t_e691bca7db5cdd 30,32-33,35-48
+scripts/demo/walkthrough.sh
+  s_b726d31b786b58::t_7c9f3af56a741d 1-68
+scripts/demo/failure-scenarios.sh
+  s_b726d31b786b58::t_c3e883efd432dc 1-10,13-14,16-43
+  s_b726d31b786b58::t_0d022c9ec2b99a 11-12,15
+simulation-client/src/workflows/UserWorkflow.js
+  s_b726d31b786b58::t_131625d6aa046b 526-556
+  s_b726d31b786b58::t_7adbce77857c3f 67-71
+  s_b726d31b786b58::t_9ac7fb83b1791d 454-456
+  s_b726d31b786b58::t_07705b4fd15cb9 451-453,457-458
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_b726d31b786b58::t_d833ebc2cf35ea 1-91
+frontend/src/app/api/transactions/route.ts
+  s_b726d31b786b58::t_71001606173ac1 38
+  s_b726d31b786b58::t_38bd562faa9593 48
+backend/transactions-service/src/main/java/com/banking/transactionsservice/repository/TransactionRepository.java
+  s_b726d31b786b58::t_d1202083eb99b8 28-29
+docs/specs/transaction-processing/design.md
+  s_b726d31b786b58::t_48fe537b2e341a 4
+  s_b726d31b786b58::t_61ebd15ce4a480 46
+backend/transactions-service/src/main/resources/db/migration/V4__Idempotency_and_event_outbox.sql
+  s_b726d31b786b58::t_92ed2deae6c093 1-16
+docker-compose.yml
+  s_b726d31b786b58::t_ea8c036e673357 315
+  s_b726d31b786b58::t_d605cfb2dfb307 336-353,361-364,368
+  s_b726d31b786b58::t_2309ebabcaa34e 254
+config/grafana/provisioning/dashboards/banking-dashboard.json
+  s_b726d31b786b58::t_cbf32f78402a5b 371-402
+backend/transactions-service/src/test/java/com/banking/transactionsservice/TransactionsServiceApplicationTests.java
+  s_b726d31b786b58::t_f2808f89a1587d 19
+  s_b726d31b786b58::t_9641819a396631 6
+simulation-client/README.md
+  s_b726d31b786b58::t_3c0fd97aec9432 12
+proto/fraud/fraud.proto
+  s_b726d31b786b58::t_8ec5b7ffa2f758 6-8
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/Idempotency.java
+  s_b726d31b786b58::t_feae031c69c3ee 1-49
+backend/api-gateway/pom.xml
+  s_b726d31b786b58::t_c245de75cf1879 17
+simulation-client/src/client/ApiClient.js
+  s_b726d31b786b58::t_d0c0bc3723b0e8 205
+  s_b726d31b786b58::t_824d551898aec7 173
+  s_b726d31b786b58::t_03c57aa65ed11b 225
+  s_b726d31b786b58::t_aaf2b38ac15e64 249-282
+  s_b726d31b786b58::t_6af231e5894dae 215
+  s_b726d31b786b58::t_d6a5d104c2c2af 2
+backend/transactions-service/src/test/java/com/banking/transactionsservice/service/TransactionServiceTest.java
+  s_b726d31b786b58::t_730fe6cf9943f0 136-167
+backend/transactions-service/src/test/java/com/banking/transactionsservice/client/FraudServiceClientTest.java
+  s_b726d31b786b58::t_c36ff46a6b4419 1-23
+backend/ai-service/tests/test_chat_locale_delivery.py
+  s_b726d31b786b58::t_42035d426cc050 69-78
+backend/api-gateway/src/main/resources/application.yml
+  s_b726d31b786b58::t_a9250fb7a6c0a4 70-74
+frontend/src/app/api/transactions/deposit/route.ts
+  s_b726d31b786b58::t_62b1d6a039aa6d 11,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "063afe694c24f9fe54abadf816470a0cf43e0099",
+  "prompts": {},
+  "sessions": {
+    "s_b726d31b786b58": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "403639ee-6388-453a-bbf6-a87072f30a20",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
