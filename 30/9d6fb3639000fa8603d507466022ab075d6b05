@@ -1,0 +1,104 @@
+AGENTS.md
+  s_032724c16e3e69::t_9d5ff378d77614 35-37,54,60,75
+README.md
+  s_032724c16e3e69::t_129decf8bb0451 140,143-144,163-164,174-175
+  s_032724c16e3e69::t_fa062a9058e508 157-158
+backend/payments-service/Dockerfile
+  s_032724c16e3e69::t_9d5ff378d77614 1-11,16
+  s_032724c16e3e69::t_a9f05ce993c10f 12
+tests/integration/temporal/run-payments.sh
+  s_032724c16e3e69::t_9d5ff378d77614 88
+backend/api-gateway/Dockerfile.dockerignore
+  s_032724c16e3e69::t_9d5ff378d77614 1-8
+scripts/version.sh
+  s_032724c16e3e69::t_9d5ff378d77614 95,97-101,133,135-137,139,178,181,184-188,193,320
+.github/workflows/ci.yml
+  s_032724c16e3e69::t_9d5ff378d77614 39,68,76,136,291,293,310,312,355
+scripts/proxymock/services/api-gateway.env
+  s_032724c16e3e69::t_9d5ff378d77614 9-10
+tests/integration/temporal/run-payments-kind.sh
+  s_032724c16e3e69::t_9d5ff378d77614 35-38,160
+backend/accounts-service/Dockerfile.dockerignore
+  s_032724c16e3e69::t_9d5ff378d77614 1-8
+docker-compose.yml
+  s_032724c16e3e69::t_9d5ff378d77614 152-153,229-230,298-299
+backend/transactions-service/Dockerfile
+  s_032724c16e3e69::t_9d5ff378d77614 2-3,5-11,13
+  s_032724c16e3e69::t_ec5a89fb6b31af 12
+backend/accounts-service/Dockerfile
+  s_032724c16e3e69::t_9d5ff378d77614 2-3,5-11,13
+  s_032724c16e3e69::t_a7e175cf459d45 12
+backend/build-all.sh
+  s_032724c16e3e69::t_9d5ff378d77614 1-4
+backend/transactions-service/Dockerfile.dockerignore
+  s_032724c16e3e69::t_9d5ff378d77614 1-8
+Makefile
+  s_032724c16e3e69::t_9d5ff378d77614 31,52
+  s_032724c16e3e69::t_129decf8bb0451 17,72,242
+TROUBLESHOOTING.md
+  s_032724c16e3e69::t_791301eea36114 112,116,119,121-122,125,151,224,230,240-241,263,266,294,297,300
+  s_032724c16e3e69::t_9d5ff378d77614 152
+simulation-client/Makefile
+  s_032724c16e3e69::t_9d5ff378d77614 135
+.github/workflows/hybrid-payments-acceptance.yml
+  s_032724c16e3e69::t_9d5ff378d77614 34
+backend/api-gateway/Dockerfile
+  s_032724c16e3e69::t_9d5ff378d77614 2-3,5-11,13
+  s_032724c16e3e69::t_dd6c52102df4d4 12
+backend/payments-service/Dockerfile.dockerignore
+  s_032724c16e3e69::t_9d5ff378d77614 1-7,9
+backend/accounts-service/Makefile
+  s_032724c16e3e69::t_9d5ff378d77614 22,28,34,40
+backend/api-gateway/Makefile
+  s_032724c16e3e69::t_9d5ff378d77614 26,32,38,73
+.github/workflows/temporal-integration.yml
+  s_032724c16e3e69::t_9d5ff378d77614 77,107-109,111
+.gitignore
+  s_032724c16e3e69::t_9d5ff378d77614 130-133
+scripts/proxymock/replay-service.sh
+  s_032724c16e3e69::t_9d5ff378d77614 97
+backend/transactions-service/Makefile
+  s_032724c16e3e69::t_9d5ff378d77614 22,28,34,40
+.gitattributes
+  s_032724c16e3e69::t_70677ca4272652 1
+backend/accounts-service/gradle.properties
+  s_032724c16e3e69::t_94881ccc295e09 1
+backend/api-gateway/build.gradle.kts
+  s_032724c16e3e69::t_2f6fe1009bbd68 1-39
+backend/api-gateway/gradle.properties
+  s_032724c16e3e69::t_c06b0ec594db9f 1
+backend/payments-service/build.gradle.kts
+  s_032724c16e3e69::t_62d36d16dc9f22 1-59
+backend/payments-service/gradle.properties
+  s_032724c16e3e69::t_054a61cbff4394 1
+backend/transactions-service/gradle.properties
+  s_032724c16e3e69::t_6f52cfe6fe270d 1
+gradle/wrapper/gradle-wrapper.properties
+  s_032724c16e3e69::t_2577127e179fb6 1-10
+gradlew
+  s_032724c16e3e69::t_e7cb5ce1ef456a 1-248
+settings.gradle.kts
+  s_032724c16e3e69::t_112e64d900aca3 1-10
+backend/accounts-service/build.gradle.kts
+  s_032724c16e3e69::t_4d1ec2634b8b70 1-63
+backend/transactions-service/build.gradle.kts
+  s_032724c16e3e69::t_8c747b5e6e456c 1-80
+build.gradle.kts
+  s_032724c16e3e69::t_a166c96cf1657c 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "309d6fb3639000fa8603d507466022ab075d6b05",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
