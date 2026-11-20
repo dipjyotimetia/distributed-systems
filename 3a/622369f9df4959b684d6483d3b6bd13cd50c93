@@ -1,0 +1,54 @@
+Makefile
+  s_b726d31b786b58::t_c6d58f5b728ce3 56
+  s_b726d31b786b58::t_9de87c73e2225f 35
+backend/transactions-service/Dockerfile.dockerignore
+  s_b726d31b786b58::t_0642b20f3ecc64 1-5
+docs/add-a-service.md
+  s_b726d31b786b58::t_c193eeb0812d7b 12
+backend/transactions-service/src/test/java/com/banking/transactionsservice/integration/TransactionRollbackTest.java
+  s_b726d31b786b58::t_648d6be92ba690 29
+backend/transactions-service/src/test/java/com/banking/transactionsservice/service/TransactionServiceTest.java
+  s_b726d31b786b58::t_84d8226c46c358 3
+.github/workflows/ci.yml
+  s_b726d31b786b58::t_0dcf113d245474 291,293,310,312
+backend/transactions-service/Dockerfile
+  s_b726d31b786b58::t_31ac08f1a05f91 1-2,5,7-8,11,26-29,51
+backend/transactions-service/src/main/java/com/banking/transactionsservice/client/FraudServiceClient.java
+  s_b726d31b786b58::t_fc9bf0d55f4b37 3-5
+tests/integration/temporal/stack/compose.yml
+  s_b726d31b786b58::t_4fb39139c3e575 107
+backend/transactions-service/src/main/java/com/banking/transactionsservice/TransactionsServiceApplication.java
+  s_b726d31b786b58::t_ad79e702a5da4c 3
+docker-compose.yml
+  s_b726d31b786b58::t_ed7c6f4aa0242a 229-230
+.github/workflows/temporal-integration.yml
+  s_b726d31b786b58::t_77900d20b90df2 107-112,114
+tests/integration/temporal/run-payments-kind.sh
+  s_b726d31b786b58::t_f6b38da8dbf682 35-39
+backend/fraud-service/gen/fraud/v1/fraud.pb.go
+  s_032724c16e3e69::t_d376c0a761d32e 184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a622369f9df4959b684d6483d3b6bd13cd50c93",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    },
+    "s_b726d31b786b58": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "403639ee-6388-453a-bbf6-a87072f30a20",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
