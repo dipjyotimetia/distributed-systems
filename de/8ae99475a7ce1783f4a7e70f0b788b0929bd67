@@ -1,0 +1,21 @@
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxTest.java
+  s_b726d31b786b58::t_8de264aaa0c831 27
+backend/fraud-service/gen/fraud/v1/fraud.pb.go
+  s_b726d31b786b58::t_55ddad6ae0c4c6 184-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de8ae99475a7ce1783f4a7e70f0b788b0929bd67",
+  "prompts": {},
+  "sessions": {
+    "s_b726d31b786b58": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "403639ee-6388-453a-bbf6-a87072f30a20",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
