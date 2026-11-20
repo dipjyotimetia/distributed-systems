@@ -1,0 +1,164 @@
+.gitignore
+  s_be490044cd3405::t_3975e2e5df701e 132-134
+.github/workflows/ci.yml
+  s_be490044cd3405::t_8bf81303c2ca31 302,305,322
+  s_be490044cd3405::t_e8aed8c546c3bb 170-171,202-208,236-237,325
+.github/workflows/workflow-proto.yml
+  s_be490044cd3405::t_903b509ad9d0fb 21-37,56-68
+README.md
+  s_be490044cd3405::t_240bf67d769838 20,36,46-47,73-75,95-108,178-179
+architecture.md
+  s_be490044cd3405::t_9b0f591eed1361 26-29,36-38
+backend/cards-service/Dockerfile
+  s_be490044cd3405::t_11483da5e7a246 1-16
+backend/cards-service/cmd/cards/main.go
+  s_be490044cd3405::t_60a2dd356bc1c4 1-85
+backend/cards-service/gen/cards/v1/cards.pb.go
+  s_be490044cd3405::t_840b9cb86e1461 1-364
+backend/cards-service/gen/cards/v1/cards_grpc.pb.go
+  s_be490044cd3405::t_73ef4b684ff7e9 1-159
+backend/cards-service/go.mod
+  s_be490044cd3405::t_08db804907c002 1-35
+backend/cards-service/go.sum
+  s_be490044cd3405::t_81c0fac035caa4 1-65
+backend/cards-service/internal/auth/auth.go
+  s_be490044cd3405::t_18d21b01e601aa 1-49
+backend/cards-service/internal/ledger/ledger.go
+  s_be490044cd3405::t_bb9c2828152ee6 1-88
+backend/cards-service/internal/ledger/ledger_test.go
+  s_be490044cd3405::t_c2090a53e2232e 1-13
+backend/cards-service/internal/mtls/mtls.go
+  s_be490044cd3405::t_25d9770330a144 1-61
+backend/cards-service/internal/service/service.go
+  s_be490044cd3405::t_7b0e8cb21f0b68 1-142
+backend/cards-service/internal/service/service_test.go
+  s_be490044cd3405::t_87309b205ca83f 1-116
+backend/cards-service/internal/store/store.go
+  s_be490044cd3405::t_f0d3620063bccd 1-74
+backend/fraud-service/cmd/server/main.go
+  s_be490044cd3405::t_547d2176749012 10-11,14,35-57
+backend/kyc-service/Dockerfile
+  s_be490044cd3405::t_2359d7d9bb8eb4 1-13
+backend/kyc-service/cmd/kyc/main.go
+  s_be490044cd3405::t_88ae7396bfcfba 1-121
+backend/kyc-service/gen/kyc/v1/kyc.pb.go
+  s_be490044cd3405::t_14e701d1dc7323 1-465
+backend/kyc-service/gen/kyc/v1/kyc_grpc.pb.go
+  s_be490044cd3405::t_20419e71e6cdf2 1-239
+backend/kyc-service/go.mod
+  s_be490044cd3405::t_58883da3af15d1 1-44
+backend/kyc-service/go.sum
+  s_be490044cd3405::t_887db1bb6711c1 1-145
+backend/kyc-service/internal/auth/auth.go
+  s_be490044cd3405::t_8c237e594491ef 1-53
+backend/kyc-service/internal/mtls/mtls.go
+  s_be490044cd3405::t_2b8f2098b62bee 1-61
+backend/kyc-service/internal/rpc/mtls_test.go
+  s_be490044cd3405::t_fbb9b7502c3fb7 1-137
+backend/kyc-service/internal/rpc/server.go
+  s_be490044cd3405::t_ba04ee5094475a 1-103
+backend/kyc-service/internal/screen/screen.go
+  s_be490044cd3405::t_02433c16be530a 1-15
+backend/kyc-service/internal/screen/screen_test.go
+  s_be490044cd3405::t_fb88273c62aa13 1-9
+backend/kyc-service/internal/store/store.go
+  s_be490044cd3405::t_17e1a30d02846d 1-182
+backend/kyc-service/internal/store/store_test.go
+  s_be490044cd3405::t_405247cd21dcd6 1-42
+backend/kyc-service/internal/workflow/workflow.go
+  s_be490044cd3405::t_e48f7a9d294fa9 1-57
+backend/kyc-service/internal/workflow/workflow_test.go
+  s_be490044cd3405::t_1f4579ca5bbd69 1-42
+docker-compose.mtls.yml
+  s_be490044cd3405::t_4f6c0d156dcde6 1-33
+docker-compose.yml
+  s_be490044cd3405::t_eb6db86556f1ba 335-389,423-424
+docs/add-a-service.md
+  s_be490044cd3405::t_f4dd245996b003 3,12,19
+docs/banking-journey-coverage.md
+  s_be490044cd3405::t_3aa8c33a07e453 4-6,43-47
+frontend/.prettierignore
+  s_be490044cd3405::t_c6be3422f2fcc5 10
+frontend/eslint.config.mjs
+  s_be490044cd3405::t_ded542e1450e9c 8
+frontend/jest.config.js
+  s_be490044cd3405::t_a37acd63cbbecd 27
+frontend/next.config.ts
+  s_be490044cd3405::t_c4f454b71c0d7b 5-9
+frontend/package-lock.json
+  s_be490044cd3405::t_720819670c8298 11-13,32,602-680,4206-4218,6508
+frontend/package.json
+  s_be490044cd3405::t_76af2762e06322 27-28,31-33,52
+frontend/src/app/api/cards/authorize/route.ts
+  s_be490044cd3405::t_387978f9e5b113 1-13
+frontend/src/app/api/cards/route.ts
+  s_be490044cd3405::t_7e51b1eb95f30b 1-8
+frontend/src/app/api/kyc/route.ts
+  s_be490044cd3405::t_2c09aa976eff6f 1-14
+frontend/src/app/api/operations/kyc/route.ts
+  s_be490044cd3405::t_f434a1543e9588 1-12
+frontend/src/app/cards/page.tsx
+  s_be490044cd3405::t_d7f2d43e1dfe37 1-62
+frontend/src/app/kyc/page.tsx
+  s_be490044cd3405::t_ef0bb76acc7c11 1-49
+frontend/src/app/operations/kyc/page.tsx
+  s_be490044cd3405::t_290dd5d5e743c2 1-51
+frontend/src/components/layout/Header.tsx
+  s_be490044cd3405::t_19c97e01b61243 55-56,108-109
+frontend/src/gen/cards/cards_pb.ts
+  s_be490044cd3405::t_839d3502fe0edc 1-155
+frontend/src/gen/kyc/kyc_pb.ts
+  s_be490044cd3405::t_d2974e5453c538 1-201
+frontend/src/lib/grpc/__tests__/http.test.ts
+  s_be490044cd3405::t_ab688a86c575f5 1-31
+frontend/src/lib/grpc/banking.ts
+  s_be490044cd3405::t_73a37d863ade78 1-122
+frontend/src/lib/grpc/http.ts
+  s_be490044cd3405::t_ba566a1207ba6c 1-26
+kubernetes/base/deployments/cards-service-deployment.yaml
+  s_be490044cd3405::t_86aadd8d427e75 1-48
+kubernetes/base/deployments/kyc-service-deployment.yaml
+  s_be490044cd3405::t_89e9bc3df0dcd9 1-39
+kubernetes/base/kustomization.yaml
+  s_be490044cd3405::t_8bb5d8ab6c2e1b 37-38,51-52
+kubernetes/base/services/cards-service-service.yaml
+  s_be490044cd3405::t_cc5db3cb9b2385 1-15
+kubernetes/base/services/kyc-service-service.yaml
+  s_be490044cd3405::t_3863d338eec410 1-15
+kubernetes/overlays/full/kustomization.yaml
+  s_be490044cd3405::t_a580065c5b700a 11,31
+kubernetes/overlays/full/kyc-worker.yaml
+  s_be490044cd3405::t_fd3502e46f7775 1-25
+kubernetes/overlays/mtls/kustomization.yaml
+  s_be490044cd3405::t_344a64615c08f8 1-31
+proto/buf.gen.yaml
+  s_be490044cd3405::t_ef1a90fb6f8953 1-10
+proto/buf.yaml
+  s_be490044cd3405::t_aaafd569f5b59d 1-5
+proto/cards/cards.proto
+  s_be490044cd3405::t_aba176c1d30b3b 1-36
+proto/kyc/kyc.proto
+  s_be490044cd3405::t_c714be31700a69 1-44
+scripts/certs/dev-ca.sh
+  s_be490044cd3405::t_a4ad5586949a11 1-18
+scripts/demo/walkthrough.sh
+  s_be490044cd3405::t_78e05cf71d010b 60-86
+scripts/frontend-proto.sh
+  s_be490044cd3405::t_54ebade144aa63 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3439d8179385048a499587a3906917c32ccb3428",
+  "prompts": {},
+  "sessions": {
+    "s_be490044cd3405": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "878f381a-1e6a-42b5-b87f-f2b45d4242aa",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
