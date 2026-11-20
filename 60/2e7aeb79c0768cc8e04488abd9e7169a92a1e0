@@ -1,0 +1,172 @@
+proto/kyc/kyc.proto
+  s_b726d31b786b58::t_7c012ef1c2a573 1-44
+backend/cards-service/internal/auth/auth.go
+  s_b726d31b786b58::t_5f033524bd15ac 1-49
+docs/add-a-service.md
+  s_b726d31b786b58::t_2244e1d7a1f173 3
+backend/kyc-service/internal/store/store_test.go
+  s_b726d31b786b58::t_8112e7ecf467b5 1-42
+docker-compose.yml
+  s_b726d31b786b58::t_568a0d8be69e54 424-425
+  s_b726d31b786b58::t_81c6905deb348a 336-390
+frontend/package.json
+  s_b726d31b786b58::t_cadf393fc00ad3 30-31
+backend/cards-service/internal/ledger/ledger.go
+  s_b726d31b786b58::t_0fc1d40e2fdef8 1-88
+backend/kyc-service/internal/rpc/mtls_test.go
+  s_b726d31b786b58::t_1e28277122f28d 1-34,39-137
+  s_b726d31b786b58::t_749d913037677d 35-38
+frontend/src/app/api/cards/route.ts
+  s_b726d31b786b58::t_fd974824505d76 1-8
+backend/kyc-service/cmd/kyc/main.go
+  s_b726d31b786b58::t_3896d34f6a4005 46-49
+  s_b726d31b786b58::t_e5a6c19fbe2b6a 1-45,50-121
+backend/cards-service/internal/service/service_test.go
+  s_b726d31b786b58::t_2c172a789899e9 1-80,82-83,85-116
+  s_b726d31b786b58::t_2d8c062cf2661e 81,84
+frontend/src/lib/grpc/http.ts
+  s_b726d31b786b58::t_c5eb308d0ab7af 1-16
+frontend/src/app/api/kyc/route.ts
+  s_b726d31b786b58::t_ac432a22137075 1-14
+backend/kyc-service/internal/auth/auth.go
+  s_b726d31b786b58::t_ec91c43aa32765 1-53
+backend/cards-service/Dockerfile
+  s_b726d31b786b58::t_046bf9f1137cba 2-3,8-16
+  s_b726d31b786b58::t_dc1bac2c62ec62 1,4-7
+backend/cards-service/cmd/cards/main.go
+  s_b726d31b786b58::t_d5fa4ed3fcf45f 1-85
+frontend/src/app/operations/kyc/page.tsx
+  s_b726d31b786b58::t_8788323284520f 1-51
+frontend/Dockerfile
+  s_b726d31b786b58::t_e8bf4607086734 34
+kubernetes/overlays/full/kustomization.yaml
+  s_b726d31b786b58::t_c7465987230b4b 31
+  s_b726d31b786b58::t_b6932519158503 11
+frontend/src/app/api/operations/kyc/route.ts
+  s_b726d31b786b58::t_cdf05877597c45 1-12
+backend/cards-service/internal/mtls/mtls.go
+  s_b726d31b786b58::t_6822ef0beccb3e 1-61
+backend/kyc-service/internal/rpc/server.go
+  s_b726d31b786b58::t_8e686d7aa911dd 1-103
+backend/kyc-service/go.mod
+  s_b726d31b786b58::t_c5837553f071be 1-13
+  s_b726d31b786b58::t_6ca67c1e607368 14-44
+backend/kyc-service/internal/screen/screen.go
+  s_b726d31b786b58::t_6ac186973abfab 1-15
+kubernetes/base/kustomization.yaml
+  s_b726d31b786b58::t_c92d608f81b6c0 37-38
+  s_b726d31b786b58::t_29a7c695e48c93 51-52
+docs/banking-journey-coverage.md
+  s_b726d31b786b58::t_443349a5e4876b 41-45
+README.md
+  s_b726d31b786b58::t_e722ea04863b5b 20
+.gitignore
+  s_b726d31b786b58::t_aee11a42890c10 133-135
+kubernetes/base/deployments/cards-service-deployment.yaml
+  s_b726d31b786b58::t_84284861de492f 1-41,44-46
+  s_b726d31b786b58::t_2dad48e021466f 42-43,47-48
+backend/kyc-service/internal/workflow/workflow.go
+  s_b726d31b786b58::t_f7c9c30a6fce20 37
+  s_b726d31b786b58::t_ca1c8a2e74d20f 22,26
+  s_b726d31b786b58::t_9fae7c08223810 1-21,23-25,27-36,38-57
+kubernetes/base/deployments/kyc-service-deployment.yaml
+  s_b726d31b786b58::t_a79f602bacc4e0 1-35,38-39
+  s_b726d31b786b58::t_f7812b2a301cb3 36-37
+backend/kyc-service/internal/workflow/workflow_test.go
+  s_b726d31b786b58::t_e85e14b3771a6e 1-42
+frontend/src/app/api/cards/authorize/route.ts
+  s_b726d31b786b58::t_9997b0792ddd9c 1-13
+scripts/demo/walkthrough.sh
+  s_b726d31b786b58::t_5b505ce31097e7 60-86
+backend/kyc-service/internal/screen/screen_test.go
+  s_b726d31b786b58::t_db5cc7b2dc6405 1-9
+docker-compose.mtls.yml
+  s_b726d31b786b58::t_6a7f98acc0625b 1-33
+kubernetes/base/services/cards-service-service.yaml
+  s_b726d31b786b58::t_fbbd6b05d56997 1-15
+backend/kyc-service/internal/mtls/mtls.go
+  s_b726d31b786b58::t_fc600825765e52 1-61
+frontend/src/app/kyc/page.tsx
+  s_b726d31b786b58::t_c26f6719f15635 1-49
+backend/kyc-service/Dockerfile
+  s_b726d31b786b58::t_0d788d61c7473a 1-13
+backend/cards-service/go.mod
+  s_b726d31b786b58::t_1c2e53384ce1be 1-11,13,31-35
+  s_b726d31b786b58::t_674578dc2bc038 12,14-30
+backend/cards-service/internal/ledger/ledger_test.go
+  s_b726d31b786b58::t_afb26fd41739d3 1-13
+backend/cards-service/internal/service/service.go
+  s_b726d31b786b58::t_7d4a2e637e3000 26-27
+  s_b726d31b786b58::t_b65b571eba8523 1-13,15-25,28-38,44-101,103-142
+  s_b726d31b786b58::t_b34c7f95b53137 102
+  s_b726d31b786b58::t_2d8c062cf2661e 14,39-43
+.github/workflows/ci.yml
+  s_b726d31b786b58::t_09c03938703574 170-171
+  s_b726d31b786b58::t_16a2e89ba1221f 202-208
+  s_b726d31b786b58::t_791235b9311517 302,305,322,325
+  s_b726d31b786b58::t_2ea6b53923b215 236-237
+frontend/src/app/cards/page.tsx
+  s_b726d31b786b58::t_b8aeb4d5678bb6 1-62
+backend/cards-service/internal/store/store.go
+  s_b726d31b786b58::t_13fb48440f6eec 1-74
+proto/cards/cards.proto
+  s_b726d31b786b58::t_0b6322ebc9f411 1-36
+backend/fraud-service/cmd/server/main.go
+  s_b726d31b786b58::t_712220f9023d5d 35-57
+  s_b726d31b786b58::t_3c5fcfa9812fac 10-11,14
+frontend/src/lib/grpc/banking.ts
+  s_b726d31b786b58::t_d9e9164627a9b1 31-32
+  s_b726d31b786b58::t_258a826929d757 26
+  s_b726d31b786b58::t_9959dfbc058ef4 1-22,27-30,33-44
+  s_b726d31b786b58::t_b019713aed7693 23-25
+frontend/next.config.ts
+  s_b726d31b786b58::t_c7f95dab52dd58 5
+frontend/src/components/layout/Header.tsx
+  s_b726d31b786b58::t_0f2d0a01bf7244 55-56
+  s_b726d31b786b58::t_4652bb41e71401 108-109
+kubernetes/base/services/kyc-service-service.yaml
+  s_b726d31b786b58::t_83a5dcc2f15e1a 1-15
+kubernetes/overlays/full/kyc-worker.yaml
+  s_b726d31b786b58::t_00c80b0aeda43f 1-25
+scripts/certs/dev-ca.sh
+  s_b726d31b786b58::t_4800e4a9d8ccd2 1-18
+kubernetes/overlays/mtls/kustomization.yaml
+  s_b726d31b786b58::t_9b700442ed3476 1-31
+backend/kyc-service/internal/store/store.go
+  s_b726d31b786b58::t_f2d2975d8623f7 9
+  s_b726d31b786b58::t_ad67a73ccae2b2 1-8,10-182
+backend/cards-service/gen/cards/v1/cards.pb.go
+  s_b726d31b786b58::t_74c59181b1547d 1-364
+backend/cards-service/gen/cards/v1/cards_grpc.pb.go
+  s_b726d31b786b58::t_eea6436e2755cd 1-159
+backend/cards-service/go.sum
+  s_b726d31b786b58::t_578caff0a9da18 1-65
+backend/kyc-service/gen/kyc/v1/kyc.pb.go
+  s_b726d31b786b58::t_d5867ab9b26965 1-465
+backend/kyc-service/gen/kyc/v1/kyc_grpc.pb.go
+  s_b726d31b786b58::t_d33f4ec269ebe4 1-239
+backend/kyc-service/go.sum
+  s_b726d31b786b58::t_76244455eda086 1-145
+frontend/package-lock.json
+  s_b726d31b786b58::t_10e7b36ecd7dee 11-12,972-1002,2396-2405,3168-3224,6504,9252-9257,9265-9270,10256-10278
+frontend/proto/cards/cards.proto
+  s_b726d31b786b58::t_dab2f464c5007b 1-36
+frontend/proto/kyc/kyc.proto
+  s_b726d31b786b58::t_8c58ba9e6f94c9 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "602e7aeb79c0768cc8e04488abd9e7169a92a1e0",
+  "prompts": {},
+  "sessions": {
+    "s_b726d31b786b58": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "403639ee-6388-453a-bbf6-a87072f30a20",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
