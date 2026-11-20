@@ -1,0 +1,19 @@
+docs/add-a-service.md
+  s_032724c16e3e69::t_58c36d4a5706f2 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6a1a6d9eae23e35c8d93d39d4898fc55970a29e",
+  "prompts": {},
+  "sessions": {
+    "s_032724c16e3e69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f874-9413-7821-bcfb-c73bf487a982",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
