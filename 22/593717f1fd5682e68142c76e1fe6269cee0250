@@ -1,0 +1,19 @@
+kubernetes/overlays/payments-shared/kustomization.yaml
+  s_9c884643f44433::t_1cbc0eaaed59dc 72-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "22593717f1fd5682e68142c76e1fe6269cee0250",
+  "prompts": {},
+  "sessions": {
+    "s_9c884643f44433": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f6a6-bd61-7381-999e-f857e479e4ca",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
