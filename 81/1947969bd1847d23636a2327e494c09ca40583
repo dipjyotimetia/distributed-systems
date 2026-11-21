@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_1011118366cc6a::t_fc794a0b8cfc76 42-43,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "811947969bd1847d23636a2327e494c09ca40583",
+  "prompts": {},
+  "sessions": {
+    "s_1011118366cc6a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "557180a8-7608-495f-967b-cebea6561c0f",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
