@@ -1,0 +1,40 @@
+architecture.md
+  s_687f5cb3ce2376::t_63852551611a65 26-28
+  s_687f5cb3ce2376::t_0b64f2d8bdf0dd 41-44,47-56
+  s_687f5cb3ce2376::t_70523c61419b47 57
+docs/specs/transaction-processing/requirements.md
+  s_687f5cb3ce2376::t_32f378319bd321 47-51
+kubernetes/README.md
+  s_687f5cb3ce2376::t_f8c8ce5d70d655 7
+  s_687f5cb3ce2376::t_69d03e97698ab6 107-109
+docs/dependency-upgrade.md
+  s_687f5cb3ce2376::t_598dccd7894269 7
+docs/specs/transaction-processing/design.md
+  s_687f5cb3ce2376::t_b52ab1ebbf3f03 47-51
+  s_687f5cb3ce2376::t_9d27e14f0a10b6 15-16
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/CustomerMovements.java
+  s_687f5cb3ce2376::t_034379750338fe 76-77,84
+README.md
+  s_687f5cb3ce2376::t_ccb3976cae0e6f 53,83-84,121-122,133-134,140-141,146-177
+  s_687f5cb3ce2376::t_e32a3092feabde 178-179
+.github/workflows/workflow-proto.yml
+  s_687f5cb3ce2376::t_3e8759d7f2a07a 171-172
+backend/transactions-service/gradle.properties
+  s_687f5cb3ce2376::t_8884e36d409dd2 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6b367fd20aeed5f629828536ec16345ede787fb",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
