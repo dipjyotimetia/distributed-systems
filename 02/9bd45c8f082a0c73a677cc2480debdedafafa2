@@ -1,0 +1,329 @@
+backend/accounts-service/src/test/java/com/banking/accountsservice/integration/MovementReservationsPostgresTest.java
+  s_d7e6c2ef41e1a5::t_879573b1014af7 8,31,59,91-118
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 82-84
+  s_d7e6c2ef41e1a5::t_a3f44ef4b8b84b 62,64,72-81,86-90,163-165,198
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 292
+backend/accounts-service/src/main/java/com/banking/accountsservice/service/StatementExportService.java
+  s_d7e6c2ef41e1a5::t_a21a659f98ab98 24-32,44-46,106-137
+  s_d7e6c2ef41e1a5::t_24379cecc213c7 138
+backend/transactions-service/src/test/java/com/banking/transactionsservice/integration/CustomerMovementsPostgresTest.java
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 1-38,50-96,101-111
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 39-49
+  s_d7e6c2ef41e1a5::t_cca9e4d3fb425a 97-100
+backend/payments-service/src/main/java/com/banking/payments/PaymentMetrics.java
+  s_d7e6c2ef41e1a5::t_6881a2b0fd499e 18,20,28,41-44,46
+tests/integration/temporal/recovery.go
+  s_d7e6c2ef41e1a5::t_d63c2eae0db23b 68
+.github/workflows/ci.yml
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 76
+contracts/proto/transactions/movement_event.proto
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 1-41
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/TransactionService.java
+  s_d7e6c2ef41e1a5::t_6881a2b0fd499e 240-244,253,263-267,276,286-290,300,305-311,343-344
+  s_d7e6c2ef41e1a5::t_ba856881f8f5de 345
+backend/payments-service/gradle.properties
+  s_d7e6c2ef41e1a5::t_25dacaabf267cc 1
+frontend/src/gen/openapi/accounts/src/apis/AccountsApi.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 8,19,83,316,359,365,373,420,426
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/CustomerMovements.java
+  s_d7e6c2ef41e1a5::t_cca9e4d3fb425a 32,102,115,219,225-238,262-264
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 163-164,191-192
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 254-261
+  s_d7e6c2ef41e1a5::t_6881a2b0fd499e 14-17,33,35,78-80,84,92-95,127-132,165,178,224
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 1-13,18-31,34,36-77,81-83,85-91,96-101,103-114,116-126,133-162,166-177,179-190,193-218,220-223,239-253,265-303
+frontend/src/app/payments/PaymentForm.tsx
+  s_d7e6c2ef41e1a5::t_58d09121429e5a 7,20-23,34-44,50,53-54,105-109,115-119,129,139-147,176-180
+  s_d7e6c2ef41e1a5::t_4c8c4f9e2f1404 174
+  s_d7e6c2ef41e1a5::t_7c1fda80169ddb 45-49,51-52
+backend/accounts-service/src/test/resources/application-test.yml
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 5
+frontend/src/gen/openapi/transactions/src/apis/index.ts
+  s_d7e6c2ef41e1a5::t_0a89a88d243276 3
+scripts/check-movement-contract.py
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 1-28,40-43,55-68,77
+  s_d7e6c2ef41e1a5::t_ed450c8af866a7 38-39,53
+  s_d7e6c2ef41e1a5::t_620a1bcad15191 45-52,54,74-76
+  s_d7e6c2ef41e1a5::t_b00e53b185fb58 29-37,44,69-73
+backend/transactions-service/src/main/resources/db/migration/V5__Post_before_completion.sql
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 1-4
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 5-7
+frontend/src/gen/openapi/transactions/src/models/index.ts
+  s_d7e6c2ef41e1a5::t_0a89a88d243276 76,78-89,91-95,97-112,114-124,126-132,134-138,140-144,146-150,152-156,158-162,164-181,183-200,202-206,208-213,215-225,227-231,233-236,238-249,251-262,379-383,484,486,506,508-511
+  s_d7e6c2ef41e1a5::t_855ce7e783bd35 4,10,16,22,28,34,40,59,65,71,77,90,96,113,125,133,139,145,151,157,163,182,201,207,214,226,232,263,269,275,281,287,293,299,305,311,317,323,329,336,342,348,354,360,366,372,378,384,390,397,403,409,415,421,427,433,439,445,451,458,464,470,476,482,489,495,501,507
+.github/workflows/workflow-proto.yml
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 85,88-92,98-101
+  s_d7e6c2ef41e1a5::t_42a660e7ba0e0d 116
+  s_d7e6c2ef41e1a5::t_b2a490058dabb7 113-115
+  s_d7e6c2ef41e1a5::t_e54153360a8176 86-87
+  s_d7e6c2ef41e1a5::t_e54cc0e247b2a9 80-84,93-97
+backend/accounts-service/gradle.properties
+  s_d7e6c2ef41e1a5::t_b962df17bb79b9 1
+frontend/src/gen/openapi/payments/src/apis/PaymentReviewApi.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 1-146
+backend/payments-service/src/main/java/com/banking/payments/PaymentChecks.java
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 67-69
+backend/api-gateway/src/main/java/com/banking/apigateway/config/GatewayConfig.java
+  s_d7e6c2ef41e1a5::t_25dacaabf267cc 76,85,104
+frontend/src/gen/openapi/transactions/src/apis/TransactionsApi.ts
+  s_d7e6c2ef41e1a5::t_855ce7e783bd35 8,90
+  s_d7e6c2ef41e1a5::t_0a89a88d243276 20-21,281,348,354,403,474,480
+backend/transactions-service/src/test/resources/application-test.yml
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 5,28-29
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/PaymentComplianceService.java
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 83-86
+backend/accounts-service/src/main/java/com/banking/accountsservice/grpc/LedgerGrpcService.java
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 44-49,108-110,118-120,124,142,160,166
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 13-15,88-107,111-117,121-123,125-130,132
+  s_d7e6c2ef41e1a5::t_361d75e6da025a 131,133
+frontend/src/gen/openapi/accounts/src/apis/ExactAccountsApi.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 1-246
+frontend/src/gen/openapi/payments/src/runtime.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 8
+scripts/generate-openapi-financial-clients.sh
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 18
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 1-17,19-21
+scripts/generate-openapi-temporal-clients.sh
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 8
+tests/integration/temporal/openapi/payments/client.gen.go
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 1-1063
+docker-compose.payments.yml
+  s_d7e6c2ef41e1a5::t_cca9e4d3fb425a 105-107
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/MovementCoordinator.java
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 28,70-71,74,89,100,140,145-161,171
+backend/accounts-service/src/main/java/com/banking/accountsservice/statements/persistence/StatementJobStore.java
+  s_d7e6c2ef41e1a5::t_a21a659f98ab98 30-31,47-66,69,85-88
+tests/integration/temporal/verify-financial-restore.sh
+  s_d7e6c2ef41e1a5::t_4c8c4f9e2f1404 8,21-23,97,101-127,131,133-134
+  s_d7e6c2ef41e1a5::t_32ea53760c71e5 51-52,56-58,61,63
+  s_d7e6c2ef41e1a5::t_d9ec09facee714 1-7,9-20,24-34,37,40-50,53-55,59-60,62,64-70,72-96,98-100,132,135
+  s_d7e6c2ef41e1a5::t_e44a0a86d03a8a 35-36,38-39,128-130
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 71
+tests/integration/temporal/versioned_movements_test.go
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 63
+  s_d7e6c2ef41e1a5::t_9bf261083604a8 1-62,64-115
+backend/transactions-service/src/main/java/com/banking/transactionsservice/repository/TransactionRepository.java
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 47
+backend/transactions-service/src/main/java/com/banking/transactionsservice/client/FraudServiceClient.java
+  s_d7e6c2ef41e1a5::t_d63c2eae0db23b 12-13,38
+tests/integration/temporal/evidence.go
+  s_d7e6c2ef41e1a5::t_d63c2eae0db23b 8,98,100,102,107-108
+tests/integration/temporal/cmd/provider-fixtures/main.go
+  s_d7e6c2ef41e1a5::t_d63c2eae0db23b 70,72
+kubernetes/observability/prometheus-config.yaml
+  s_d7e6c2ef41e1a5::t_d63c2eae0db23b 17-19,130-156
+  s_d7e6c2ef41e1a5::t_61c7c8fbff4dc8 128-129
+backend/accounts-service/src/main/java/com/banking/accountsservice/statements/api/ExactAccountsController.java
+  s_d7e6c2ef41e1a5::t_c591b4f6ba1a6b 1-119
+backend/accounts-service/src/test/java/com/banking/accountsservice/statements/temporal/StatementWorkerTest.java
+  s_d7e6c2ef41e1a5::t_c591b4f6ba1a6b 25
+frontend/src/gen/openapi/payments/src/apis/PaymentsApi.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 8,37,185-218,220
+  s_d7e6c2ef41e1a5::t_76a0285ef98e1d 219,221
+frontend/src/app/accounts/[id]/transfer/page.tsx
+  s_d7e6c2ef41e1a5::t_a3f44ef4b8b84b 223,250-251,269-270
+  s_d7e6c2ef41e1a5::t_c9aba3c27bf567 4,10-11,27-28,81,85-86,89,91-95,188,222,290,293
+frontend/src/gen/openapi/transactions/src/runtime.ts
+  s_d7e6c2ef41e1a5::t_855ce7e783bd35 8
+contracts/events/movement-lifecycle-v1.schema.json
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 13-14
+  s_d7e6c2ef41e1a5::t_c668c0c60f4c61 1-12,15-32
+frontend/src/gen/openapi/accounts/src/runtime.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 8
+backend/notification-service/internal/store/deliveries_test.go
+  s_d7e6c2ef41e1a5::t_9b231ef481bc7b 1-42,44-79
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 43
+tests/integration/temporal/legacy-ledger-audit.sql
+  s_d7e6c2ef41e1a5::t_e44a0a86d03a8a 1-34
+backend/accounts-service/src/main/resources/db/migration/V6__Account_postings.sql
+  s_d7e6c2ef41e1a5::t_6881a2b0fd499e 18-20
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 17
+  s_d7e6c2ef41e1a5::t_b962df17bb79b9 1-14,25
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 15-16
+  s_d7e6c2ef41e1a5::t_5710d8cb4424ef 21-24,26-32
+frontend/src/gen/openapi/accounts/src/models/index.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 4,10,16,22,42-48,54,60,66,72,78,84,90,96,102,108,114,121,127,133,139,145,151,157,163,169,175,185,197,203,209,215,221,228,234,240,270,276,282,288,294,301,307,314-459,465,471,477,484,490,496,502,508,515,521,527,534-553,559
+tests/integration/temporal/openapi/transactions/client.gen.go
+  s_d7e6c2ef41e1a5::t_2e909395e79563 18,30-43,46-48,70-113,219-227,560,572,757-759,770-772,779-781,785-786,804-805,1970,1972-1973,1978,1980-1981,2117-2120,2124,2172-2173,2178-2180,2219
+  s_d7e6c2ef41e1a5::t_ed450c8af866a7 231-235,290-292,502-509,549-559,561-571,573-584,753-756,760-769,773-778,782-784,787-803,806-839,1643-1650,1690-1741,1965-1969,1971,1974-1977,1979,1982-1990,2113-2116,2121-2123,2125-2171,2174-2177,2181-2218
+  s_d7e6c2ef41e1a5::t_27443bc075da32 2220
+backend/accounts-service/src/test/java/com/banking/accountsservice/integration/AccountServiceIntegrationTest.java
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 72,199
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 245
+contracts/proto/ledger/ledger.proto
+  s_d7e6c2ef41e1a5::t_3ed9adecd93ede 16-49
+backend/accounts-service/src/test/java/com/banking/accountsservice/service/AccountServiceTest.java
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 36-38
+backend/accounts-service/src/test/resources/account-postings-h2.sql
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 14
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 12-13
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 1-11
+contracts/openapi/transactions.yaml
+  s_d7e6c2ef41e1a5::t_c3b56b4c327271 11-63,65-101,103-149,508-577
+  s_d7e6c2ef41e1a5::t_ed450c8af866a7 10,64,102
+  s_d7e6c2ef41e1a5::t_2e909395e79563 475-495
+backend/transactions-service/gradle.properties
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 1
+backend/transactions-service/src/main/java/com/banking/transactionsservice/security/JwtAuthenticationEntryPoint.java
+  s_d7e6c2ef41e1a5::t_0a0086e8048576 33-35
+frontend/src/app/accounts/[id]/page.tsx
+  s_d7e6c2ef41e1a5::t_f5b55d820fab38 4,260
+backend/accounts-service/src/main/java/com/banking/accountsservice/service/MovementReservations.java
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 56,58-60,65-66
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 33,45,53,57,61-64,67,88-89,92-93,107-108,136-137,140
+  s_d7e6c2ef41e1a5::t_b962df17bb79b9 79-82,126,129,141-174
+  s_d7e6c2ef41e1a5::t_a21a659f98ab98 109-110
+frontend/src/app/operations/payments/ReviewQueue.tsx
+  s_d7e6c2ef41e1a5::t_f5b55d820fab38 1-121
+backend/payments-service/src/main/resources/db/migration/V8__Payment_review_resolutions.sql
+  s_d7e6c2ef41e1a5::t_25dacaabf267cc 1-36
+frontend/src/gen/openapi/accounts/src/apis/StatementJobsApi.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 8,43
+docker-compose.yml
+  s_d7e6c2ef41e1a5::t_cca9e4d3fb425a 227-233,523
+tests/integration/temporal/run-payments.sh
+  s_d7e6c2ef41e1a5::t_d9ec09facee714 93-98
+  s_d7e6c2ef41e1a5::t_4c8c4f9e2f1404 99-100
+backend/transactions-service/src/main/java/com/banking/transactionsservice/entity/Transaction.java
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 58-64
+frontend/src/app/accounts/[id]/withdraw/page.tsx
+  s_d7e6c2ef41e1a5::t_a3f44ef4b8b84b 201,219-220
+  s_d7e6c2ef41e1a5::t_3eed6e3611c6f1 4,10-11,23-24,59,63,65-69,162,200,240,243
+backend/accounts-service/src/main/java/com/banking/accountsservice/service/AccountHoldMetrics.java
+  s_d7e6c2ef41e1a5::t_6881a2b0fd499e 1-19
+backend/accounts-service/src/main/java/com/banking/accountsservice/service/AccountService.java
+  s_d7e6c2ef41e1a5::t_b962df17bb79b9 156
+  s_d7e6c2ef41e1a5::t_0412a7f4305697 144-149,212-218
+docs/money-movement-recovery.md
+  s_d7e6c2ef41e1a5::t_a6fe39072eb5ba 7-8
+  s_d7e6c2ef41e1a5::t_4c8c4f9e2f1404 15
+  s_d7e6c2ef41e1a5::t_58d09121429e5a 1-6,9-12,14,16-21
+  s_d7e6c2ef41e1a5::t_e44a0a86d03a8a 13
+frontend/e2e/payments.real-backend.spec.ts
+  s_d7e6c2ef41e1a5::t_a3f44ef4b8b84b 108,177
+  s_d7e6c2ef41e1a5::t_fdd17cfb606c28 112-119,132
+backend/transactions-service/src/main/java/com/banking/transactionsservice/client/AccountsServiceClient.java
+  s_d7e6c2ef41e1a5::t_d63c2eae0db23b 30,66,89,108
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 42-44,53,83,117,120
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 9-11,81-82,84-88,90-101
+  s_d7e6c2ef41e1a5::t_9c217405b69fe0 102-103
+backend/payments-service/src/test/java/com/banking/payments/PaymentsPostgresTest.java
+  s_d7e6c2ef41e1a5::t_879573b1014af7 148-177,183-215
+  s_d7e6c2ef41e1a5::t_001760bd2730e8 147,178-182
+config/money-movement-alerts.yml
+  s_d7e6c2ef41e1a5::t_cca9e4d3fb425a 1-27
+backend/transactions-service/build.gradle.kts
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 53
+contracts/openapi/payments.yaml
+  s_d7e6c2ef41e1a5::t_25dacaabf267cc 10-55,64,177-220
+  s_d7e6c2ef41e1a5::t_bd9ec54b402b4a 56-63,243
+frontend/src/app/operations/payments/ReconciliationQueue.tsx
+  s_d7e6c2ef41e1a5::t_f5b55d820fab38 7
+  s_d7e6c2ef41e1a5::t_d39e17cc5d9d8c 102
+frontend/src/components/accounts/PeriodStatements.tsx
+  s_d7e6c2ef41e1a5::t_f5b55d820fab38 1-93
+contracts/events/movement-lifecycle-v1.example.json
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 6-7
+  s_d7e6c2ef41e1a5::t_0c0244300db0a1 1-5,8-11
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_d7e6c2ef41e1a5::t_d71079f6f53217 4-6,18,49-59,70-78,81-82,112
+frontend/e2e/movements.real-backend.spec.ts
+  s_d7e6c2ef41e1a5::t_fdd17cfb606c28 1-6,8-49
+  s_d7e6c2ef41e1a5::t_4c8c4f9e2f1404 7
+frontend/src/app/accounts/[id]/deposit/page.tsx
+  s_d7e6c2ef41e1a5::t_a3f44ef4b8b84b 200,218-219
+  s_d7e6c2ef41e1a5::t_335286ca59bfe2 4,10-11,23-24,59,63,65-69,162,199,239,242
+frontend/src/app/api/v1/movements/[[...movementPath]]/route.ts
+  s_d7e6c2ef41e1a5::t_a6fe39072eb5ba 12-13
+  s_d7e6c2ef41e1a5::t_26bff40e456d7c 1-11,14-15
+backend/transactions-service/src/test/resources/movement-decisions-h2.sql
+  s_d7e6c2ef41e1a5::t_7b69ffabeea5eb 1-13
+backend/transactions-service/src/main/resources/db/migration/V6__Customer_movements.sql
+  s_d7e6c2ef41e1a5::t_26ed790afa7618 1-22,33-39
+  s_d7e6c2ef41e1a5::t_bb73b2c9c68325 23-32
+frontend/src/gen/openapi/payments/src/models/index.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 4,10,16,22,28,34,40,46,53,59,65,71,77,83,89,96,102,108,114,120-349
+tests/integration/temporal/run.sh
+  s_d7e6c2ef41e1a5::t_fdd17cfb606c28 149-152
+  s_d7e6c2ef41e1a5::t_a28f6445e64d7a 94
+  s_d7e6c2ef41e1a5::t_e4494a90e1acd2 12,117-118,137,145-147
+config/prometheus.yml
+  s_d7e6c2ef41e1a5::t_cca9e4d3fb425a 6,33-36
+  s_d7e6c2ef41e1a5::t_b4240346bfabf0 37
+backend/payments-service/src/main/java/com/banking/payments/PaymentSteps.java
+  s_d7e6c2ef41e1a5::t_9b231ef481bc7b 94-107,133
+  s_d7e6c2ef41e1a5::t_55a539311f0076 85-93,151-154
+frontend/src/gen/openapi/transactions/src/apis/MovementsApi.ts
+  s_d7e6c2ef41e1a5::t_0a89a88d243276 1-8,10-32,34-60,62-82,84-119,121-133,135-142
+  s_d7e6c2ef41e1a5::t_ed450c8af866a7 61,120
+  s_d7e6c2ef41e1a5::t_855ce7e783bd35 9,33,83,134
+frontend/src/gen/openapi/payments/src/apis/index.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 3
+backend/accounts-service/src/main/java/com/banking/accountsservice/statements/temporal/StatementActivities.java
+  s_d7e6c2ef41e1a5::t_a21a659f98ab98 37-40
+backend/transactions-service/src/main/java/com/banking/transactionsservice/controller/MovementsController.java
+  s_d7e6c2ef41e1a5::t_a6fe39072eb5ba 1-59
+backend/payments-service/src/main/java/com/banking/payments/PaymentLifecycle.java
+  s_d7e6c2ef41e1a5::t_25dacaabf267cc 23
+frontend/src/gen/openapi/accounts/src/apis/index.ts
+  s_d7e6c2ef41e1a5::t_27ebfee31b804b 4
+backend/api-gateway/gradle.properties
+  s_d7e6c2ef41e1a5::t_6b53c93febc4bf 1
+backend/api-gateway/src/main/java/com/banking/apigateway/filter/AuthenticationFilter.java
+  s_d7e6c2ef41e1a5::t_70fda5eb2754cf 10,12,35-38,41,43,51,53-59
+backend/cards-service/gen/ledger/v1/ledger.pb.go
+  s_d7e6c2ef41e1a5::t_f8f09f71189375 24-265,280,292,305,358,370,383,395,407,420,441,453,466,494-511,529-533,538-541,556-557,559-566,569-587,596,602-603,609
+backend/cards-service/gen/ledger/v1/ledger_grpc.pb.go
+  s_d7e6c2ef41e1a5::t_f6cc989de1c49a 25-27,41-43,84-113,125-127,147-155,231-284,304-315
+backend/notification-service/cmd/server/main.go
+  s_d7e6c2ef41e1a5::t_def22cffc1fb3c 37-38
+backend/notification-service/internal/consumer/kafka.go
+  s_d7e6c2ef41e1a5::t_5fab218312b60f 92
+backend/notification-service/internal/metrics/metrics.go
+  s_d7e6c2ef41e1a5::t_4abd182cc4629a 9-18
+backend/notification-service/internal/notify/providers.go
+  s_d7e6c2ef41e1a5::t_082c97d9dab5e0 53-75,146
+backend/notification-service/internal/store/deliveries.go
+  s_d7e6c2ef41e1a5::t_65ef8b1e086bcc 1-131
+backend/notification-service/internal/store/mongo.go
+  s_d7e6c2ef41e1a5::t_41f6e50e403549 13,16,28,59-66,74-78
+backend/payments-service/src/main/java/com/banking/payments/PaymentsController.java
+  s_d7e6c2ef41e1a5::t_05e72baedd36ea 7-16,37,46-48,52,109,122-261
+backend/transactions-service/src/main/java/com/banking/transactionsservice/contract/MovementMoneyJson.java
+  s_d7e6c2ef41e1a5::t_04415b6f6d165d 1-25
+contracts/openapi/accounts.yaml
+  s_d7e6c2ef41e1a5::t_abf3cab08326d7 10-84,495-533
+frontend/src/app/api/v1/operations/payments/[...reviewPath]/route.ts
+  s_d7e6c2ef41e1a5::t_a9c43e691765d1 1-22
+frontend/src/app/api/v2/accounts/[id]/[...accountPath]/route.ts
+  s_d7e6c2ef41e1a5::t_5d0938fc91fa6c 1-18
+frontend/src/app/payments/__tests__/payments.test.tsx
+  s_d7e6c2ef41e1a5::t_4f938557d0976a 7-8,19,59-73
+frontend/src/components/accounts/MovementStatus.tsx
+  s_d7e6c2ef41e1a5::t_8c01eec4f67802 1-25
+frontend/src/lib/api/financial-proxy.ts
+  s_d7e6c2ef41e1a5::t_c8ed67b30a29ad 1-56
+frontend/src/lib/api/movements.ts
+  s_d7e6c2ef41e1a5::t_362abed0adae05 1-105
+tests/integration/temporal/integration_test.go
+  s_d7e6c2ef41e1a5::t_d84a3c7eeb1398 91,107-117,119-120,124,129-130,261-266,271
+tests/integration/temporal/openapi/accounts/client.gen.go
+  s_d7e6c2ef41e1a5::t_b1057d340d3d0e 56-60,174-207,229-237,308-310,498-511,742-801,1573-1735,1831-1844,2175-2262,2430-2473,2843-2946
+tests/integration/temporal/stack/compose.yml
+  s_d7e6c2ef41e1a5::t_fe878adad53a53 57,103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "029bd45c8f082a0c73a677cc2480debdedafafa2",
+  "prompts": {},
+  "sessions": {
+    "s_d7e6c2ef41e1a5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1fd75-1965-7040-802e-d49d7310a42c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
