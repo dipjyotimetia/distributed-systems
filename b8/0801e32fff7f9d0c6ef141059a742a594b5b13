@@ -1,0 +1,69 @@
+frontend/tests/e2e/user-journey.spec.ts
+  s_84a3213c54c95f::t_0b00572fd1ea60 79,83-85
+  s_84a3213c54c95f::t_fd5f1652a3b390 23,25-26
+frontend/e2e/register.spec.ts
+  s_84a3213c54c95f::t_53aab9367ea510 47-48
+  s_84a3213c54c95f::t_6dc201eeb514c7 141
+  s_84a3213c54c95f::t_4b4b60e4005e6b 31
+  s_84a3213c54c95f::t_238736b3edc9d2 10-12,150-152
+  s_84a3213c54c95f::t_33846c27bbbb13 90-93
+  s_84a3213c54c95f::t_56d455049efe7a 143
+  s_84a3213c54c95f::t_f6b6a370b4b9d3 39-40
+  s_84a3213c54c95f::t_aefde3d9f8c540 72
+  s_84a3213c54c95f::t_06889879676f01 78,102,125
+  s_84a3213c54c95f::t_170fc99fb483d7 18
+  s_84a3213c54c95f::t_b9c1033e052b2f 55-56
+  s_84a3213c54c95f::t_7cbc442ac9c60d 64-65
+  s_84a3213c54c95f::t_560a8b883cbbe1 28-30,32-33,35
+  s_84a3213c54c95f::t_a892118479ec31 113-116
+  s_84a3213c54c95f::t_4f86a57b9a4800 136-139
+frontend/e2e/login.spec.ts
+  s_84a3213c54c95f::t_2618614abba49a 97,99
+  s_84a3213c54c95f::t_e05726c4da1259 39,62,82
+  s_84a3213c54c95f::t_f5a100faf71396 45-48,87-90
+  s_84a3213c54c95f::t_228bd698857097 16-17
+frontend/e2e/auth-flow.spec.ts
+  s_84a3213c54c95f::t_a62ee8c10a3d85 27
+  s_84a3213c54c95f::t_6fb628a595d42c 141,150,285,294,373
+  s_84a3213c54c95f::t_a7b435f34b8ee0 28
+  s_84a3213c54c95f::t_207b7bdb85c7d2 168-175
+  s_84a3213c54c95f::t_088d0bbd54b44b 40,209,338
+  s_84a3213c54c95f::t_36dc3c4a2efbd6 45-48
+  s_84a3213c54c95f::t_2b916a5e586cd3 29
+  s_84a3213c54c95f::t_2869b9e0ad942f 15,236
+  s_84a3213c54c95f::t_15596589f231da 248-250
+  s_84a3213c54c95f::t_e28ca856e196e2 379
+  s_84a3213c54c95f::t_255d680304c76b 252
+  s_84a3213c54c95f::t_8fc7f31e4134a6 343-346
+frontend/e2e/simple-auth.spec.ts
+  s_84a3213c54c95f::t_4c08db49f17d71 33-34
+  s_84a3213c54c95f::t_fc0f958871ad0b 20,38
+  s_84a3213c54c95f::t_20d43f89fa3100 16
+frontend/e2e/dashboard.spec.ts
+  s_84a3213c54c95f::t_e255698d2471a9 53,72
+  s_84a3213c54c95f::t_7a29bc8fc0322a 27,44
+  s_84a3213c54c95f::t_d2dcd7ba6e20d2 92-93
+  s_84a3213c54c95f::t_62ec70d7612679 90-91
+  s_84a3213c54c95f::t_44c06d71bd8f3b 105-106
+  s_84a3213c54c95f::t_f7ff44f28b2c1b 146,154,157
+  s_84a3213c54c95f::t_740ae6c90041a1 150,165,179
+frontend/src/app/dashboard/page.tsx
+  s_84a3213c54c95f::t_b1075ae05a9760 41,43-44
+  s_84a3213c54c95f::t_ec3512e7ee4bbb 49,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b80801e32fff7f9d0c6ef141059a742a594b5b13",
+  "prompts": {},
+  "sessions": {
+    "s_84a3213c54c95f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "e2f6cd68-2282-4305-b431-4bb1bd49d8ec",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
