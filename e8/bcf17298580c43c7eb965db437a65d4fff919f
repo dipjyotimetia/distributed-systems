@@ -1,0 +1,70 @@
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/Idempotency.java
+  s_4f9da3481c8b02::t_4da3e8fab9f1c0 39
+tests/integration/temporal/verify-financial-restore.sh
+  s_4f9da3481c8b02::t_098cc85b3cce12 35
+backend/transactions-service/src/main/resources/db/migration/V7__Movement_ledger_identity.sql
+  s_4f9da3481c8b02::t_286e30063949d8 1-8
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/CustomerMovements.java
+  s_4f9da3481c8b02::t_aae79b38941f8d 82
+  s_4f9da3481c8b02::t_1e594089a7aefa 210-231
+backend/transactions-service/src/main/java/com/banking/transactionsservice/entity/Transaction.java
+  s_4f9da3481c8b02::t_29d7a1dde86d4a 8-9,11
+  s_4f9da3481c8b02::t_27d51a1a7bdd9f 73-79
+  s_4f9da3481c8b02::t_666602caf0e6ea 33-34
+  s_4f9da3481c8b02::t_1156b23bdb52fb 64-66
+  s_4f9da3481c8b02::t_bd040b135cf43e 123,126,128-131,134-141
+frontend/e2e/movements.real-backend.spec.ts
+  s_4f9da3481c8b02::t_37ac9b6236b9f6 38
+tests/integration/temporal/openapi/transactions/client.gen.go
+  s_4f9da3481c8b02::t_15bba2beafbb54 2295-2296,2404-2405,2435-2436
+tests/integration/temporal/clients.go
+  s_4f9da3481c8b02::t_04a7d421447734 141-161
+tests/integration/temporal/activities.go
+  s_4f9da3481c8b02::t_e9016694b9ac15 194
+backend/accounts-service/gradle.properties
+  s_4f9da3481c8b02::t_cc486e0d9956fb 1
+tests/integration/temporal/ledger.go
+  s_4f9da3481c8b02::t_7ed90aed88972f 186
+tests/integration/temporal/openapi/transactions/rejection.go
+  s_4f9da3481c8b02::t_215c2e8d15d134 1-37
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/MovementCoordinator.java
+  s_4f9da3481c8b02::t_439e0d7813c8ec 50
+backend/transactions-service/src/test/java/com/banking/transactionsservice/integration/CustomerMovementsPostgresTest.java
+  s_4f9da3481c8b02::t_c64803838f434f 90-104
+  s_4f9da3481c8b02::t_0dd28bc8c337f6 111-116
+tests/integration/temporal/activities_test.go
+  s_4f9da3481c8b02::t_4634cecb62cd68 43
+  s_4f9da3481c8b02::t_5f7fb6dec94f3e 65-77
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/TransactionService.java
+  s_4f9da3481c8b02::t_7367f573d1c6cd 391
+backend/accounts-service/src/main/java/com/banking/accountsservice/service/MovementReservations.java
+  s_4f9da3481c8b02::t_b1670ebe093f80 63-64
+scripts/generate-openapi-temporal-clients.sh
+  s_4f9da3481c8b02::t_d945ca3832b5ae 13-30
+backend/transactions-service/src/test/java/com/banking/transactionsservice/service/TransactionServiceTest.java
+  s_4f9da3481c8b02::t_43566c2e3ab091 240
+  s_4f9da3481c8b02::t_16b1cfd3b4dd04 193
+  s_4f9da3481c8b02::t_b85955e366b790 101
+  s_4f9da3481c8b02::t_41b5648bcb42ca 119
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_4f9da3481c8b02::t_0ac764f793ef6b 107
+  s_4f9da3481c8b02::t_15225a56480c65 52-55
+backend/transactions-service/gradle.properties
+  s_4f9da3481c8b02::t_1319fbe0ce4bcb 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e8bcf17298580c43c7eb965db437a65d4fff919f",
+  "prompts": {},
+  "sessions": {
+    "s_4f9da3481c8b02": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8eebd534-9915-4c4a-aadb-7d53995323d1",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
