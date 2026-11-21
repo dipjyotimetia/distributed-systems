@@ -1,0 +1,29 @@
+backend/transactions-service/Dockerfile
+  s_687f5cb3ce2376::t_8fab9d0bb32ee8 14
+backend/transactions-service/Dockerfile.dockerignore
+  s_687f5cb3ce2376::t_eba84cba360925 12
+backend/payments-service/Dockerfile.dockerignore
+  s_687f5cb3ce2376::t_351931104291f8 12
+backend/transactions-service/gradle.properties
+  s_687f5cb3ce2376::t_1bfabe34b6f26c 1
+backend/payments-service/Dockerfile
+  s_687f5cb3ce2376::t_ec39daab1a28aa 13
+backend/payments-service/gradle.properties
+  s_687f5cb3ce2376::t_f9f4e6607389dc 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "134bfcf623af19946fd05732bf0136ede2625ff3",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
