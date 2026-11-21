@@ -1,0 +1,19 @@
+scripts/generate-openapi-temporal-clients.sh
+  s_4f9da3481c8b02::t_c1ab99b72d15eb 31-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "992f9f7c58bf87d5767a3b9d50cb1f03acc3fd92",
+  "prompts": {},
+  "sessions": {
+    "s_4f9da3481c8b02": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8eebd534-9915-4c4a-aadb-7d53995323d1",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
