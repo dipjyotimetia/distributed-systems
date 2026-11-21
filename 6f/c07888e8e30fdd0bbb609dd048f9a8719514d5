@@ -1,0 +1,43 @@
+backend/transactions-service/src/test/java/com/banking/transactionsservice/controller/TransactionControllerTest.java
+  s_5e15bcb7451f1f::t_562e014608d304 199-212
+  s_5e15bcb7451f1f::t_394cd9d0b37ab2 198
+tests/integration/temporal/activities.go
+  s_5e15bcb7451f1f::t_cd90cda0c5c837 194
+tests/integration/temporal/ledger.go
+  s_5e15bcb7451f1f::t_f170726d2e6e74 186
+tests/integration/temporal/openapi/transactions/client.gen.go
+  s_5e15bcb7451f1f::t_063938fc930403 43-46,55-59,229-290,1523,1612,1635,1893-1899,2005,2038
+tests/integration/temporal/activities_test.go
+  s_5e15bcb7451f1f::t_fa7316b758b861 33-35,53,55,57-58,60,62-66
+  s_5e15bcb7451f1f::t_fa84f1c4d9a717 36-52,54,56,59,61
+  s_5e15bcb7451f1f::t_938f43d58b867f 10-11
+contracts/openapi/transactions.yaml
+  s_5e15bcb7451f1f::t_8b21cb84302643 206-211
+  s_5e15bcb7451f1f::t_e9b644f226867e 261,265
+  s_5e15bcb7451f1f::t_86432165c809a7 501-510,513
+  s_5e15bcb7451f1f::t_90fd27fc511829 234,238
+tests/integration/temporal/clients.go
+  s_5e15bcb7451f1f::t_50b1acca165284 133-140
+frontend/src/app/api/v1/ai/chat/route.ts
+  s_5e15bcb7451f1f::t_0cff77f641e4a6 11-16,19
+backend/transactions-service/src/main/java/com/banking/transactionsservice/controller/TransactionController.java
+  s_5e15bcb7451f1f::t_4ee1299b0666b8 160-161
+backend/transactions-service/gradle.properties
+  s_5e15bcb7451f1f::t_d2dbe1fc47353e 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fc07888e8e30fdd0bbb609dd048f9a8719514d5",
+  "prompts": {},
+  "sessions": {
+    "s_5e15bcb7451f1f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a3fccfce-d39c-4976-a01f-b95510126a31",
+        "model": "grok-4.7"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
