@@ -1,0 +1,62 @@
+.github/actions/setup-node-playwright/action.yml
+  s_1011118366cc6a::t_5571766bcb6f9d 1-21,23-43
+  s_1011118366cc6a::t_330a0104ad168f 22
+scripts/ci/build-and-load-kind-images.sh
+  s_1011118366cc6a::t_a60d2b1e4502c1 1-42,46-64,68,70-72,76-77,91-93,95,102,107,109,113,116-122
+  s_1011118366cc6a::t_6879a7c81fad85 43-45,65-67,69,73-75,78-90
+  s_1011118366cc6a::t_3167e9dca26b09 94,96-101,103-106,108,110-112,114-115
+.github/workflows/workflow-proto.yml
+  s_1011118366cc6a::t_cb4375787605be 136-140
+  s_1011118366cc6a::t_ceab55092d596a 2-48,61-66
+.github/workflows/hybrid-payments-acceptance.yml
+  s_1011118366cc6a::t_7bddbb9b446067 51-52,72
+  s_1011118366cc6a::t_7e0fb55dbed6b1 5-6,11-15,17,21-22,25,27-36,40,43-50,53-59,64-68,70-71,73
+scripts/generate-openapi-financial-clients.sh
+  s_1011118366cc6a::t_e9496b003871f7 10-18
+tests/integration/temporal/run-payments.sh
+  s_1011118366cc6a::t_2f5b75ddf8dc1d 44-45,48-50
+  s_1011118366cc6a::t_c6967818572011 70,72
+.github/actions/setup-kind/action.yml
+  s_1011118366cc6a::t_6ff3ab376eb7b4 1-25
+tests/integration/temporal/run-payments-kind.sh
+  s_1011118366cc6a::t_e71bc9f7efef28 134,136
+  s_1011118366cc6a::t_de0161f23d36d7 6-8,21-23,28-32
+  s_1011118366cc6a::t_400e6c6400a9a7 84-86,89-91
+Makefile
+  s_1011118366cc6a::t_bfee35c7ee61b8 8
+scripts/version.sh
+  s_1011118366cc6a::t_92c470500fb1d0 10-27
+  s_1011118366cc6a::t_1f09e91e9dcdde 247-251
+.github/workflows/ci.yml
+  s_1011118366cc6a::t_3ade6bf40ed0f3 5,9-12,38-39,41,49-51,64-74,109,140-141,228-230,417-419
+  s_1011118366cc6a::t_dc8fc905f2ad7e 59-60,76-78
+  s_1011118366cc6a::t_44492fabbb31a5 114-121,142-144,146-149,152-157
+.github/actions/setup-java-gradle/action.yml
+  s_1011118366cc6a::t_db1e1d22122611 11-12
+  s_1011118366cc6a::t_e15b99f060a8aa 1-10
+scripts/run-proxymock-validation-docker.sh
+  s_1011118366cc6a::t_e13b7b5e8b8e33 22
+scripts/run-proxymock-validation.sh
+  s_1011118366cc6a::t_0561d5daaca2ab 2
+.github/workflows/temporal-integration.yml
+  s_1011118366cc6a::t_c28d3bf8627596 4-15,20-23,26,41,75,103-105,107-108,110-111
+  s_1011118366cc6a::t_40958cc52b4dc1 76-77,79-82,91-95
+tests/integration/temporal/run.sh
+  s_1011118366cc6a::t_c0947b16e6cdcc 7-11,24-26,35,63-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2b8cf2ba2a7668d082133ff39cbf78a33a8b88c7",
+  "prompts": {},
+  "sessions": {
+    "s_1011118366cc6a": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "557180a8-7608-495f-967b-cebea6561c0f",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
