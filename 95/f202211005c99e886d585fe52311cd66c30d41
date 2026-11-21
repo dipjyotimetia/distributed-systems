@@ -1,0 +1,154 @@
+architecture.md
+  s_687f5cb3ce2376::t_97e539ed537016 39
+  s_687f5cb3ce2376::t_dd8849648a8ec5 40
+docs/money-movement-recovery.md
+  s_687f5cb3ce2376::t_901000a9af55f1 21-22
+  s_687f5cb3ce2376::t_27b1cec75e3fe4 3
+backend/notification-service/internal/consumer/kafka_test.go
+  s_687f5cb3ce2376::t_8c16b1ae238f8a 185,193,199
+  s_687f5cb3ce2376::t_8194a3ac796c77 78-100
+  s_687f5cb3ce2376::t_4821d93ff9e3f1 24,44,62
+  s_687f5cb3ce2376::t_331f813545bcfe 125-177
+contracts/proto/transactions/movement_event.proto
+  s_687f5cb3ce2376::t_b38342613d0821 10-12
+backend/notification-service/internal/consumer/kafka.go
+  s_687f5cb3ce2376::t_1e4bb4b0fc3884 250-259,265,267-276,290-297,299-302,305,310-313
+  s_687f5cb3ce2376::t_53046de9b338da 117,124,126-128,130,154-161,168
+  s_687f5cb3ce2376::t_3577b69a26cc78 101-105,107
+  s_687f5cb3ce2376::t_5688525d33a80a 162,169-171
+  s_687f5cb3ce2376::t_5fb818d61cbb97 212,235,237-249,260-264,266,303-304,306-309,314-316
+  s_687f5cb3ce2376::t_97468b97e5dd27 215-221
+  s_687f5cb3ce2376::t_50b4e7c30dd3d1 227
+  s_687f5cb3ce2376::t_5f2ed249d00edc 106
+  s_687f5cb3ce2376::t_2328a567d397ea 95-96
+docs/add-a-service.md
+  s_687f5cb3ce2376::t_5de94706dcf382 13
+backend/transactions-service/gradle.properties
+  s_687f5cb3ce2376::t_b68d7b29b75e25 1
+backend/transactions-service/build.gradle.kts
+  s_687f5cb3ce2376::t_394a488688a71c 58
+  s_687f5cb3ce2376::t_88dd8fb118e8ee 71-81
+  s_687f5cb3ce2376::t_da78ceb1341f57 111,115
+  s_687f5cb3ce2376::t_e1ad35154ae1b8 30
+  s_687f5cb3ce2376::t_f737635bf03f01 27-28
+  s_687f5cb3ce2376::t_eb8e746d9a96ad 82
+contracts/avro/transaction-event.avsc
+  s_687f5cb3ce2376::t_7cc917a5d87b38 1-15
+docker-compose.yml
+  s_687f5cb3ce2376::t_a962c877a4a04e 45
+  s_687f5cb3ce2376::t_13d1db826fdd57 238
+  s_687f5cb3ce2376::t_0bb43945638525 220-221,229,237
+  s_687f5cb3ce2376::t_6e2053964fbaa7 273-274
+backend/payments-service/build.gradle.kts
+  s_687f5cb3ce2376::t_561d4656b2d9ca 74-85
+  s_687f5cb3ce2376::t_e3ea695141404c 20-21,88-90,94
+  s_687f5cb3ce2376::t_1f4f8e942ea72e 39
+  s_687f5cb3ce2376::t_3061432dea3ca9 49
+contracts/avro/README.md
+  s_687f5cb3ce2376::t_ed7779b14b9b82 1-8,10,35
+  s_687f5cb3ce2376::t_e0ff291b14fa7a 9,36
+  s_687f5cb3ce2376::t_d9b2cfe5cc39b6 30
+  s_687f5cb3ce2376::t_6dbed7f69f4b9d 34
+  s_687f5cb3ce2376::t_89bb036f0c19fe 11-29,31-33
+kubernetes/overlays/kafka-sasl/kafka-sasl-deployment.yaml
+  s_687f5cb3ce2376::t_ae25f8cf11ba6e 18
+backend/notification-service/cmd/server/main.go
+  s_687f5cb3ce2376::t_185fd4c8935297 40
+  s_687f5cb3ce2376::t_473eb99614af81 42
+kubernetes/overlays/payments-shared/workloads.yaml
+  s_687f5cb3ce2376::t_be22d422d0ff6c 266-267
+backend/transactions-service/src/main/java/com/banking/transactionsservice/config/KafkaSaslConfig.java
+  s_687f5cb3ce2376::t_c705fe5b1f3ba7 1-51
+kubernetes/base/kafka/kafka-service.yaml
+  s_687f5cb3ce2376::t_f9cc248b123977 17-20
+backend/notification-service/internal/consumer/avro.go
+  s_687f5cb3ce2376::t_6c4538a0981813 1-10,12-15,18-67,69-82,84-93,95-96,98-100,102,104,106-121
+  s_687f5cb3ce2376::t_ab8d7617066187 11,16-17,68,83,94,97,101,103,105
+backend/notification-service/internal/consumer/avro_test.go
+  s_687f5cb3ce2376::t_8d6c6f5ed61daa 1-12,15-17,19,28-51,53-54,64-102
+  s_687f5cb3ce2376::t_ace38b2c2c365c 13-14,18,20-27,52,55-63
+backend/payments-service/gradle.properties
+  s_687f5cb3ce2376::t_9bc0f13fbfc3a5 1
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/SchemaRegistryAvroEncoderTest.java
+  s_687f5cb3ce2376::t_1bb3c066153a2a 7,22,26
+  s_687f5cb3ce2376::t_cf6b84cb76b063 32-36
+  s_687f5cb3ce2376::t_379450942c5986 30,37-42
+  s_687f5cb3ce2376::t_bbc47ebfb4ddc5 1-6,8-21,23-25,27-29,31,43-44
+backend/payments-service/src/test/java/com/banking/payments/SchemaRegistryAvroEncoderTest.java
+  s_687f5cb3ce2376::t_2756407e699bd4 1-25
+contracts/avro/payment-event.avsc
+  s_687f5cb3ce2376::t_f20d72d2c4b4ac 1-18
+docker-compose.payments.yml
+  s_687f5cb3ce2376::t_814e980d36d829 50-51
+  s_687f5cb3ce2376::t_db4acdf16ded80 109-110,115
+backend/payments-service/src/main/java/com/banking/payments/PaymentEventPublisher.java
+  s_687f5cb3ce2376::t_e0dc3b6d3c094d 21,30,32,35-43,47,80
+backend/transactions-service/src/test/java/com/banking/transactionsservice/TransactionsServiceApplicationTests.java
+  s_687f5cb3ce2376::t_93ab9f3c38feb5 19
+backend/notification-service/internal/events/generate.go
+  s_687f5cb3ce2376::t_fdadde4fcba039 1-3
+scripts/avro-gen.sh
+  s_687f5cb3ce2376::t_613073af0ddef7 1-16,19-21
+  s_687f5cb3ce2376::t_dfcb290690ac35 17-18
+backend/transactions-service/src/test/java/com/banking/transactionsservice/config/KafkaSaslConfigTest.java
+  s_687f5cb3ce2376::t_aa43804058ce91 1-18
+kubernetes/base/kafka/kafka-deployment.yaml
+  s_687f5cb3ce2376::t_bf05e33692ced0 32-33,41
+backend/transactions-service/src/test/resources/application-test.yml
+  s_687f5cb3ce2376::t_fc42d18c401844 33-36
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/SchemaRegistryAvroEncoder.java
+  s_687f5cb3ce2376::t_38d4cee767436a 1-2,6-7,9,12-28,30-39,42,44-50,52-54,61-63,68-73,75,77-94,96,136-137,139-150
+  s_687f5cb3ce2376::t_33523c1386af59 5,10,29,98,100-105
+  s_687f5cb3ce2376::t_da0b3ba0e63c80 3-4,8,11,51,55-58,74,76,95,97,99,106-135,138
+  s_687f5cb3ce2376::t_7adf302d0801bc 40-41,43
+  s_687f5cb3ce2376::t_3c49a28b70897d 59-60,64-67
+kubernetes/base/configmaps/app-config.yaml
+  s_687f5cb3ce2376::t_5b60f8729a2f6a 23-24
+backend/notification-service/internal/store/mongo.go
+  s_687f5cb3ce2376::t_ff8a09f872457e 20-32,104
+  s_687f5cb3ce2376::t_cdbb89b55fd33b 70-78,88-103
+  s_687f5cb3ce2376::t_743932c1a54eb0 105
+backend/notification-service/internal/events/events_gen.go
+  s_687f5cb3ce2376::t_18cb47e8bf869c 31-52
+  s_687f5cb3ce2376::t_48916794227811 1-30
+backend/notification-service/internal/metrics/metrics.go
+  s_687f5cb3ce2376::t_5edd3bbeaba0cb 31-36
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxPublishTest.java
+  s_687f5cb3ce2376::t_15b90f89133dd4 15-16,45-47,59-63,75-77,88-112
+  s_687f5cb3ce2376::t_6f871a6ab3a36e 14,30-32,38,40-41,48,53-54,64,69-70,78,83-84
+  s_687f5cb3ce2376::t_cf25ec0699aa25 1-13,17-29,33-37,39,42-44,49-52,55-58,65-68,72-74,79-82,85-87,113-114
+  s_687f5cb3ce2376::t_32642e4fb32463 71
+backend/transactions-service/src/main/resources/application.yml
+  s_687f5cb3ce2376::t_7b57dac3f50475 53
+  s_687f5cb3ce2376::t_acd07154472e26 51,54-55
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_687f5cb3ce2376::t_0101da6cadb7fd 27-28,33-34,39,84,86-89
+kubernetes/overlays/kafka-sasl/README.md
+  s_687f5cb3ce2376::t_91401a5d00017c 11-16
+contracts/avro/movement-lifecycle-event.avsc
+  s_687f5cb3ce2376::t_441b0b0f0b44a0 1-27
+backend/payments-service/src/main/java/com/banking/payments/SchemaRegistryAvroEncoder.java
+  s_687f5cb3ce2376::t_41bd1166b82433 3,7,34,56,77-88,91
+  s_687f5cb3ce2376::t_140e46701c6d7a 1-2,4-6,8-31,35,37-55,57-76,89-90,92-111
+  s_687f5cb3ce2376::t_23b6bf8637f32e 32-33,36
+backend/notification-service/go.mod
+  s_687f5cb3ce2376::t_0f79f4bf1b5695 9,11
+backend/notification-service/go.sum
+  s_687f5cb3ce2376::t_669080b82663c3 43-44,49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "95f202211005c99e886d585fe52311cd66c30d41",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
