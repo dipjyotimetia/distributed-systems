@@ -1,0 +1,31 @@
+contracts/avro/README.md
+  s_687f5cb3ce2376::t_ba334a0649acd6 36
+backend/transactions-service/gradle.properties
+  s_687f5cb3ce2376::t_55326653cb8f3f 1
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_687f5cb3ce2376::t_34d99e10f5dfd1 49-54
+backend/transactions-service/src/main/java/com/banking/transactionsservice/service/CustomerMovements.java
+  s_687f5cb3ce2376::t_5617b2f7e82dff 293
+  s_687f5cb3ce2376::t_9236019fec0e17 114
+  s_687f5cb3ce2376::t_6f057ab2564c9a 76,83,90
+  s_687f5cb3ce2376::t_a3a8056d457af8 11-12
+  s_687f5cb3ce2376::t_82b1da3c61de0c 235,243,245,247-268
+docs/money-movement-recovery.md
+  s_687f5cb3ce2376::t_6f707e1a3a1fe9 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0a4b901a8e2a5c5dce7fe75f78d9c11e6fed81a",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
