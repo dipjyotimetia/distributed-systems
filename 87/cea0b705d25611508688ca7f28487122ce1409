@@ -1,0 +1,46 @@
+docs/money-movement-recovery.md
+  s_d12a222432ba04::t_f35dce5c24c80e 5
+contracts/avro/README.md
+  s_d12a222432ba04::t_d06b2d6dd8b3f9 36
+docs/architecture/banking-runtime.html
+  s_d12a222432ba04::t_a14523f535ed84 5675
+docs/architecture/banking-runtime.architecture.json
+  s_d12a222432ba04::t_095f060cc3d4d4 262
+docs/architecture/event-pipeline.html
+  s_d12a222432ba04::t_c9766ad1f03367 5668
+docs/specs/transaction-processing/requirements.md
+  s_d12a222432ba04::t_041e4695d70e29 46-52
+docs/dependency-upgrade.md
+  s_d12a222432ba04::t_eb35ede2df31bc 7
+README.md
+  s_d12a222432ba04::t_6a24f1b33d51cc 181-189
+docs/specs/transaction-processing/design.md
+  s_d12a222432ba04::t_48f32e5b15c185 47-52
+  s_d12a222432ba04::t_486bc2656b0973 72-73
+OBSERVABILITY.md
+  s_d12a222432ba04::t_075c5063694c2f 581-582,587-589
+plan.md
+  s_d12a222432ba04::t_7be6e5271de928 12
+kubernetes/README.md
+  s_d12a222432ba04::t_1716924de9441f 110-112
+docs/architecture/event-pipeline.dataflow.json
+  s_d12a222432ba04::t_8e71324bc86838 256
+docs/specs/transaction-processing/tasks.md
+  s_d12a222432ba04::t_18cf8f798e7e94 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87cea0b705d25611508688ca7f28487122ce1409",
+  "prompts": {},
+  "sessions": {
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
