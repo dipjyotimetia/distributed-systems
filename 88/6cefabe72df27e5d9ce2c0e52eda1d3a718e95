@@ -1,0 +1,31 @@
+.github/workflows/ci.yml
+  s_230d341bbc3196::t_f99bf910fc3e53 158
+backend/knowledge-service/Dockerfile
+  s_230d341bbc3196::t_f99bf910fc3e53 2
+backend/ai-service/Dockerfile
+  s_230d341bbc3196::t_f99bf910fc3e53 2
+.github/workflows/temporal-integration.yml
+  s_230d341bbc3196::t_f99bf910fc3e53 61,77
+backend/ai-service/pyproject.toml
+  s_230d341bbc3196::t_f99bf910fc3e53 37
+.github/workflows/workflow-proto.yml
+  s_230d341bbc3196::t_f99bf910fc3e53 125
+backend/knowledge-service/pyproject.toml
+  s_230d341bbc3196::t_f99bf910fc3e53 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "886cefabe72df27e5d9ce2c0e52eda1d3a718e95",
+  "prompts": {},
+  "sessions": {
+    "s_230d341bbc3196": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a60760eb-d66b-44b6-9239-4567d208663a",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
