@@ -1,0 +1,37 @@
+scripts/replay/property_validate.py
+  s_8f9180f158cc27::t_439a882ed5dd98 80-83
+.githooks/pre-commit
+  s_8f9180f158cc27::t_fcf09d837e9273 8-9,34-35
+scripts/replay/services/ai-service.env
+  s_8f9180f158cc27::t_07bc24cb70a871 12
+scripts/replay/services/transactions-service.env
+  s_8f9180f158cc27::t_ef88f239a2b5e9 10-11,32-33
+scripts/replay/services/user-service.env
+  s_8f9180f158cc27::t_c5e82f04833a6a 8
+tests/replay/services/ai-service/invariants.json
+  s_8f9180f158cc27::t_7a7c9ce2869055 1-13
+scripts/replay/replay-service.sh
+  s_8f9180f158cc27::t_abb8434a27b292 50,68-74,76-83,115-121
+  s_8f9180f158cc27::t_5f8d28d6377e28 75
+  s_8f9180f158cc27::t_cf8f92b10ea609 129,145,159
+tests/replay/services/ai-service/requests.json
+  s_8f9180f158cc27::t_24b58d4e6cd02f 37-68
+scripts/replay/jwt_resign.py
+  s_8f9180f158cc27::t_533e4819485168 26-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a382268bf1a9e3c7840c83eba2f28c29c08ba14d",
+  "prompts": {},
+  "sessions": {
+    "s_8f9180f158cc27": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "dfd8e9d3-54da-4ae4-a58a-3b6669395828",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
