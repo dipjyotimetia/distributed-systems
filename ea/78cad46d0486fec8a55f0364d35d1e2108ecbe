@@ -1,0 +1,19 @@
+backend/user-service/user-service-dotnet.csproj
+  s_d12a222432ba04::t_49f23964337b05 16-19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea78cad46d0486fec8a55f0364d35d1e2108ecbe",
+  "prompts": {},
+  "sessions": {
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
