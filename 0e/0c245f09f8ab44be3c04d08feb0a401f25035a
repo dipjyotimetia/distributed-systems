@@ -1,0 +1,29 @@
+.github/workflows/workflow-proto.yml
+  s_687f5cb3ce2376::t_be54b7ad061243 137
+.github/actions/setup-node-playwright/action.yml
+  s_687f5cb3ce2376::t_222152ee60011f 22
+.github/workflows/ci.yml
+  s_687f5cb3ce2376::t_b1e2b1d9060eba 117,146
+scripts/ci/check-github-actions.py
+  s_687f5cb3ce2376::t_98faf84580f88c 1-66
+.github/workflows/temporal-integration.yml
+  s_687f5cb3ce2376::t_5d85670fc3a775 77
+.github/actions/setup-java-gradle/action.yml
+  s_687f5cb3ce2376::t_7ac6908860d696 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0e0c245f09f8ab44be3c04d08feb0a401f25035a",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
