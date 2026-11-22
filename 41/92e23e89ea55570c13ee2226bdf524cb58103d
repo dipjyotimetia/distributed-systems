@@ -1,0 +1,32 @@
+README.md
+  s_230d341bbc3196::t_61e5be1a97395b 29
+backend/knowledge-service/tests/test_api.py
+  s_230d341bbc3196::t_3543885d52d47c 1
+architecture.md
+  s_230d341bbc3196::t_f16fa09bb177d7 43
+backend/knowledge-service/storage.py
+  s_230d341bbc3196::t_4ba36f7356aa6e 1
+  s_230d341bbc3196::t_dc808b17d59433 44-45
+docker-compose.yml
+  s_230d341bbc3196::t_922ad3607a7d22 685
+  s_230d341bbc3196::t_6546b844f2a3ad 435-450,452-459,464,466,470
+  s_230d341bbc3196::t_d2cb24a91b38da 493,500-502
+docs/add-a-service.md
+  s_230d341bbc3196::t_c234ce002d0a9b 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4192e23e89ea55570c13ee2226bdf524cb58103d",
+  "prompts": {},
+  "sessions": {
+    "s_230d341bbc3196": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a60760eb-d66b-44b6-9239-4567d208663a",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
