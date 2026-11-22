@@ -1,0 +1,38 @@
+README.md
+  s_d12a222432ba04::t_8f39eecca5b347 183-186
+OBSERVABILITY.md
+  s_d12a222432ba04::t_0c6752cc13844b 589-590
+backend/transactions-service/gradle.properties
+  s_d12a222432ba04::t_d106485ec7153e 1
+docs/specs/transaction-processing/design.md
+  s_d12a222432ba04::t_7ad0f941b4d6bc 49-54
+docs/specs/transaction-processing/tasks.md
+  s_d12a222432ba04::t_e08dc80cffc144 12
+contracts/avro/README.md
+  s_d12a222432ba04::t_1a7d0992725187 36
+architecture.md
+  s_d12a222432ba04::t_1207b11b0d16cd 69-71
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_d12a222432ba04::t_df51950dd364ab 31,88-134,143,148,152-156,159-160,163-174,177,180-181
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxPublishTest.java
+  s_d12a222432ba04::t_f508727d3f47cf 23,58,97,115,130-132,136-151,159-161,163-165,167
+  s_d12a222432ba04::t_e4caf801801e98 75-76,82
+docs/money-movement-recovery.md
+  s_d12a222432ba04::t_10ad530b8a10b5 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d830bd42788a68bee0348e375cc2bbb0a456ab79",
+  "prompts": {},
+  "sessions": {
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
