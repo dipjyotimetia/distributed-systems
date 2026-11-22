@@ -1,0 +1,20 @@
+backend/ai-service/tests/test_research_claim_context.py
+  s_230d341bbc3196::t_b191e2cc450e85 13
+  s_230d341bbc3196::t_18e860b43d21e9 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a58ca33adadce80c417f1a5b7b6a93f617d36ea8",
+  "prompts": {},
+  "sessions": {
+    "s_230d341bbc3196": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a60760eb-d66b-44b6-9239-4567d208663a",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
