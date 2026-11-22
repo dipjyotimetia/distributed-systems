@@ -1,0 +1,25 @@
+tests/integration/temporal/run-payments.sh
+  s_687f5cb3ce2376::t_aa39fc9df262ce 42-65
+scripts/ci/docker-pull-retry.sh
+  s_687f5cb3ce2376::t_0f9fb579acff29 1-22
+tests/integration/temporal/run.sh
+  s_687f5cb3ce2376::t_74372bf8e41256 97-103
+.github/workflows/hybrid-payments-acceptance.yml
+  s_687f5cb3ce2376::t_52eae292137cba 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "55fb7c7a4e6537896164ef0a980dc07b07a25793",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
