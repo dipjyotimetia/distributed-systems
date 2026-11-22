@@ -1,0 +1,45 @@
+backend/transactions-service/gradle.properties
+  s_d12a222432ba04::t_7eaed83d15bfd7 1
+docs/dependency-upgrade.md
+  s_d12a222432ba04::t_54dff0d8950279 7
+backend/payments-service/gradle.properties
+  s_d12a222432ba04::t_1458e126854f49 1
+docs/add-a-service.md
+  s_d12a222432ba04::t_6f522fa13de396 13
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/SchemaRegistryAvroEncoderTest.java
+  s_d12a222432ba04::t_d9b36c35bd1e48 3-6,9,18-37
+  s_d12a222432ba04::t_f5718e750507da 38
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/SchemaRegistryAvroEncoder.java
+  s_d12a222432ba04::t_a4de0f9f3bc450 12,34-40,47-74
+  s_956f513f635b15::t_c99b58a85a4f2d 75
+backend/payments-service/src/main/java/com/banking/payments/SchemaRegistryAvroEncoder.java
+  s_d12a222432ba04::t_41572a47788bee 8,25-31,39-66
+  s_956f513f635b15::t_88b213f258fe94 67
+backend/payments-service/src/test/java/com/banking/payments/SchemaRegistryAvroEncoderTest.java
+  s_d12a222432ba04::t_c9f6711857eb43 3-6,9,16-38
+  s_d12a222432ba04::t_07a8e92bf914f3 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2152f2bf308d019e15fc5ded6a3fa0f3771cbd4",
+  "prompts": {},
+  "sessions": {
+    "s_956f513f635b15": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a202b7-4323-7521-a441-a2ffa8938144",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    },
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
