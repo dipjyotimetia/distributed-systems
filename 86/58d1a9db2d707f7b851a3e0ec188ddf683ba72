@@ -1,0 +1,28 @@
+backend/payments-service/src/main/java/com/banking/payments/PaymentEventPublisher.java
+  s_687f5cb3ce2376::t_54f1333a3adf45 8
+  s_687f5cb3ce2376::t_92c43c4cb88672 33
+tests/integration/temporal/evidence.go
+  s_687f5cb3ce2376::t_9a5f6b83e698d1 51-54
+backend/payments-service/gradle.properties
+  s_687f5cb3ce2376::t_b12bae323fa223 1
+tests/integration/temporal/run-payments.sh
+  s_687f5cb3ce2376::t_167ad858f81bca 63-64
+tests/integration/temporal/run-payments-kind.sh
+  s_687f5cb3ce2376::t_6da11424f901ff 129-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8658d1a9db2d707f7b851a3e0ec188ddf683ba72",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
