@@ -1,0 +1,27 @@
+frontend/src/lib/api/financial-proxy.ts
+  s_d76f644f834b4b::t_6f6785e71fc037 31,42
+simulation-client/src/client/ApiClient.js
+  s_d76f644f834b4b::t_6aec4371ac70bb 224
+frontend/src/lib/grpc/banking.ts
+  s_d76f644f834b4b::t_635c0c3f2a29c4 41-49,51-57
+frontend/src/instrumentation-node.ts
+  s_d76f644f834b4b::t_38e242260cc43c 105-106,111
+frontend/src/app/api/v1/payments/[[...paymentPath]]/route.ts
+  s_d76f644f834b4b::t_9d8f25ea7e89f6 29,38,42-45,49-52,60,90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "92f5e2e59f5a0957a91b19bd474a0d19d5c08439",
+  "prompts": {},
+  "sessions": {
+    "s_d76f644f834b4b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "c5179bc9-b2de-4504-85cd-1b103f5618e9",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
