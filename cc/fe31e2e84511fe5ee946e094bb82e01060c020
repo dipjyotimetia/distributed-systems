@@ -1,0 +1,223 @@
+backend/ai-service/pyproject.toml
+  s_230d341bbc3196::t_a92055c5b7020a 42
+  s_230d341bbc3196::t_7b7814337eb9f3 37
+  s_230d341bbc3196::t_578b5251e59f4c 1-24,26-29,32-36,38-40,43
+  s_230d341bbc3196::t_4d66ead73ebff0 25,30-31,41
+frontend/src/components/knowledge/KnowledgePage.tsx
+  s_230d341bbc3196::t_77012f65a201ad 1-211
+kubernetes/overlays/full/ai-worker.yaml
+  s_230d341bbc3196::t_7f5b7335c2a4d1 46-49
+kubernetes/overlays/full/ai-api-env.yaml
+  s_230d341bbc3196::t_2cbe4c5cdeb6ce 28-31
+README.md
+  s_230d341bbc3196::t_de8c1dd5709a6d 29
+  s_230d341bbc3196::t_3636ddc3f1ec7b 53
+  s_230d341bbc3196::t_51f484effefb46 114-115
+backend/knowledge-service/pyproject.toml
+  s_230d341bbc3196::t_84ba340035ebcc 1-9,14-18,20-23,26-29,31-33,36
+  s_230d341bbc3196::t_99aa3008c15ceb 10-11,13,19,24-25,34
+  s_230d341bbc3196::t_20c2a6bdad185d 30
+  s_230d341bbc3196::t_39bd728979180f 35
+  s_230d341bbc3196::t_d3e8797e79c948 12
+backend/knowledge-service/db.py
+  s_230d341bbc3196::t_d8087a4d05596f 1-235
+  s_230d341bbc3196::t_b1749c187925e3 236-237
+backend/knowledge-service/embeddings.py
+  s_230d341bbc3196::t_5c8de765f574bb 1-50
+backend/knowledge-service/seed_data/policies/dispute-timeframe.md
+  s_230d341bbc3196::t_c5782262ee6c7a 1-14
+scripts/replay/services/ai-service.env
+  s_230d341bbc3196::t_ca16e5ec2d187c 3
+kubernetes/base/database/knowledge-blobs-pvc.yaml
+  s_230d341bbc3196::t_d43d887b560b63 1-15
+backend/knowledge-service/auth.py
+  s_230d341bbc3196::t_2933906c803d69 1-60
+backend/knowledge-service/seed_data/policies/unauthorized-transfer.md
+  s_230d341bbc3196::t_974d3f31b98cc0 1-15
+database/init/03-knowledge-service-schema.sql
+  s_230d341bbc3196::t_7518b76eb40bfc 1-15
+backend/ai-service/temporal/research_workflow.py
+  s_230d341bbc3196::t_9cd6c364a5517b 87,89-95,98,102
+  s_230d341bbc3196::t_82d79f2d30f47c 22
+  s_230d341bbc3196::t_28451584f24375 85-86,88,96-97,99-101,103,115-117
+backend/ai-service/tests/test_workflows_fixture.py
+  s_230d341bbc3196::t_b7916b26ee0f72 15
+  s_230d341bbc3196::t_6dd44ea023266a 100-101
+docker-compose.yml
+  s_230d341bbc3196::t_15a13acf6b4958 344
+  s_230d341bbc3196::t_c614a641ee9a74 436
+  s_230d341bbc3196::t_771f14d0955911 666
+  s_230d341bbc3196::t_fee5ece0644a45 435,437-499,506-507,517-518,541-542,552-553
+  s_230d341bbc3196::t_a2d29b25315356 583
+plan.md
+  s_230d341bbc3196::t_3a3a1a179f6463 18
+kubernetes/base/deployments/knowledge-service-deployment.yaml
+  s_230d341bbc3196::t_f93db033f35169 1-75
+  s_230d341bbc3196::t_604bc6d1dba58e 76-77
+backend/knowledge-service/migrations/bootstrap.sql
+  s_230d341bbc3196::t_440ae7f3db3aed 1-10
+architecture.md
+  s_230d341bbc3196::t_847e608577b1fa 42-44
+kubernetes/base/kustomization.yaml
+  s_230d341bbc3196::t_4bf476f9ca431b 14
+  s_230d341bbc3196::t_e53adb0dad4fa6 28
+  s_230d341bbc3196::t_10d1028a22223c 43,58
+frontend/src/lib/api/knowledge.ts
+  s_230d341bbc3196::t_37d498ff8ce91f 1-70
+scripts/replay/replay-service.sh
+  s_230d341bbc3196::t_cd7ec6045f20b3 195
+docs/banking-journey-coverage.md
+  s_230d341bbc3196::t_3b3b67448c4994 53-54
+  s_230d341bbc3196::t_76ac41fadc5869 52
+backend/api-gateway/src/main/java/com/banking/apigateway/config/GatewayConfig.java
+  s_230d341bbc3196::t_34489a9ce14eb6 105-114
+  s_230d341bbc3196::t_ca6ab70c01f2e2 37-39
+kubernetes/base/services/knowledge-service-service.yaml
+  s_230d341bbc3196::t_6df6ea135b5c20 1-16
+backend/knowledge-service/tests/test_api.py
+  s_230d341bbc3196::t_6ac5c31c9dcd8d 6,15-17,21-22,37,59-63,68-70,76-82,156-161,168-170
+  s_230d341bbc3196::t_44309979c2b40c 1-5,7-14,18-20,23-36,38-58,64-67,71-75,83-122
+  s_230d341bbc3196::t_9870b9ccacd069 123-155,162-167,171-199,202,205-222
+  s_230d341bbc3196::t_2493aae2dfefb2 200-201,203-204
+.github/workflows/ci.yml
+  s_230d341bbc3196::t_ffcdbf3aef0b0c 50
+  s_230d341bbc3196::t_db4dfc6e40f708 154,158-161
+  s_230d341bbc3196::t_457d1ec882efe3 252
+  s_230d341bbc3196::t_f5eeab60090a81 156
+backend/knowledge-service/tests/test_embeddings.py
+  s_230d341bbc3196::t_5f6d8fa8d198a9 1,4-16
+  s_230d341bbc3196::t_53b6dbd21b3935 2-3
+.github/dependabot.yml
+  s_230d341bbc3196::t_e86d896effb226 126-145
+  s_230d341bbc3196::t_c399778c2b148b 102-103,124-125
+  s_230d341bbc3196::t_eea537e64cb7fb 308
+backend/knowledge-service/storage.py
+  s_230d341bbc3196::t_5564a20c58451f 1-7,11-12,34-39,41-42,44-46,49-53,55,57,59,61,63-65,70,72-76,79,81-83
+  s_230d341bbc3196::t_38933be43913c4 8,14,19-23,28-33,71,80,84-111
+  s_230d341bbc3196::t_b383404b37619c 24-27
+  s_230d341bbc3196::t_b6ac247290cfe3 9-10,13,15-18,40,43,47-48,54,56,58,60,62,66-69,77-78
+kubernetes/observability/prometheus-config.yaml
+  s_230d341bbc3196::t_74ce091c2cc5e9 68-73
+backend/api-gateway/src/test/java/com/banking/apigateway/config/GatewayConfigTest.java
+  s_230d341bbc3196::t_b689df43783c49 36,54-60,72,88
+config/prometheus.yml
+  s_230d341bbc3196::t_6c7047a74be604 44-49
+scripts/check-contract-drift.sh
+  s_230d341bbc3196::t_5ddabf63f9788d 25-31,33,42
+kubernetes/base/configmaps/knowledge-secret.yaml
+  s_230d341bbc3196::t_3c2df8ec722507 1-12
+backend/api-gateway/src/main/resources/application.yml
+  s_230d341bbc3196::t_49cd4291348a2e 65-66
+backend/knowledge-service/seed.py
+  s_230d341bbc3196::t_91846a2a4ded88 1-16,18-20,22-23,27-28,34,52-53,56
+  s_230d341bbc3196::t_17cf5ae5d0454a 17,21,24-26,29-33,35-51,54-55
+backend/ai-service/temporal/guardrails.py
+  s_230d341bbc3196::t_e0e1a06c44a6d4 21-22
+backend/ai-service/Dockerfile
+  s_230d341bbc3196::t_2e3fcf02228fa4 2-3,5-9,11,13,17-27
+backend/ai-service/README.md
+  s_230d341bbc3196::t_7ea90be2dd022a 1-32
+backend/knowledge-service/mcp_server.py
+  s_230d341bbc3196::t_f6147fca7079a2 1,3,5,7,12-18,20-21,23-25,28,38,40-46,48-51,57-60,62-71,81,86-87,98-100,102-105
+  s_230d341bbc3196::t_f359259df9ef53 2,4,6,8-11,19,22,26-27,29-37,39,47,52-56,61,72-80,82-85,88-97,101
+  s_230d341bbc3196::t_07681a15294d3d 106-107
+backend/knowledge-service/seed_data/policies/kyc-document-checklist.md
+  s_230d341bbc3196::t_de7bf927be52c1 1-11
+backend/ai-service/temporal/worker.py
+  s_230d341bbc3196::t_b02b86d24088fe 25,30
+  s_230d341bbc3196::t_5dcfb093bd8c58 79-80
+.github/workflows/temporal-integration.yml
+  s_230d341bbc3196::t_990fd5280bcc0f 61-64,68-69,77-80,87-88
+  s_230d341bbc3196::t_86a74b2b2aa1fe 71-74,76,81-86
+  s_230d341bbc3196::t_d6bc28fbb4aea3 59,75
+  s_230d341bbc3196::t_2cfd3de00d9a2c 70
+backend/knowledge-service/store.py
+  s_230d341bbc3196::t_79b15573fbd848 102,119
+  s_230d341bbc3196::t_e4e4982e1db873 150,186
+  s_230d341bbc3196::t_3b83e942974ed5 54
+  s_230d341bbc3196::t_f8de2fb1b44a98 16-19,28,34
+  s_230d341bbc3196::t_2b212d2bf08baa 1-15,20-27,29-33,35-53,55-101,103-118,120-149,151-185,187-203
+backend/knowledge-service/retrieve.py
+  s_230d341bbc3196::t_bc32b209d0c904 1-65
+  s_230d341bbc3196::t_5e858c1f885880 66
+backend/knowledge-service/README.md
+  s_230d341bbc3196::t_0aea4f9710c709 26,30-36,40
+  s_230d341bbc3196::t_0ed34d6a3d6b41 6,8-9,12,14,20-21
+  s_230d341bbc3196::t_dc6f1d9d73bd75 1-5,7,10-11,13,15-19,22-25,27-29,37-39
+kubernetes/base/configmaps/app-config.yaml
+  s_230d341bbc3196::t_92c2eb0890eeba 195
+  s_230d341bbc3196::t_75e468963846f5 19
+  s_230d341bbc3196::t_3760e4fb8baa04 48-70
+  s_230d341bbc3196::t_87c7dd908418a2 234-235
+  s_230d341bbc3196::t_f90d4a83c68936 47
+docs/add-a-service.md
+  s_230d341bbc3196::t_0e3a1a24513b82 3
+kubernetes/base/database/postgres-configmap.yaml
+  s_230d341bbc3196::t_fbbdeb09163bad 23-25,30,36,42,48,54
+frontend/src/app/api/v1/knowledge/[[...path]]/route.ts
+  s_230d341bbc3196::t_c83557864fe233 1-69
+backend/knowledge-service/Dockerfile
+  s_230d341bbc3196::t_d65a3583dc7afb 1,4,10-12,18-21
+  s_230d341bbc3196::t_a9531529adea4a 22
+  s_230d341bbc3196::t_32c723e75bdb8b 2-3,5-9,13-17
+contracts/openapi/knowledge.yaml
+  s_230d341bbc3196::t_e4b215a106dba9 1-9,11-13,15-327
+  s_230d341bbc3196::t_85f2e9be3f3193 10,14
+backend/knowledge-service/main.py
+  s_230d341bbc3196::t_636055c6654845 270-288
+  s_230d341bbc3196::t_bba1ee0f05cb69 7,11,13,17
+  s_230d341bbc3196::t_722136c39a1ccc 1-6,8-10,12,14-16,18-108,110-153,162-170,172,174,176-179,196-214,216-269,289-295
+  s_230d341bbc3196::t_111417d2f1c7d4 109
+  s_230d341bbc3196::t_c0f42c6316a7cd 154-161,171,173,175,180-195,215
+  s_230d341bbc3196::t_494a9c952fa815 296-298
+  s_230d341bbc3196::t_632771b81f03b8 299-344
+backend/api-gateway/gradle.properties
+  s_230d341bbc3196::t_738a3112d7a1f3 1
+frontend/src/app/knowledge/page.tsx
+  s_230d341bbc3196::t_e8f33feb8461e0 1-10
+backend/ai-service/temporal/llm.py
+  s_230d341bbc3196::t_03bdd01fc5b442 83-116,219
+  s_230d341bbc3196::t_ba31fa69f46631 199,208-218
+backend/knowledge-service/tests/test_mcp.py
+  s_230d341bbc3196::t_d38e951038613a 1,5-64
+  s_230d341bbc3196::t_1d2231baea7690 2-4
+backend/knowledge-service/.python-version
+  s_230d341bbc3196::t_b2a05c6d4e2bb1 1
+frontend/src/components/layout/Header.tsx
+  s_230d341bbc3196::t_bebc572cd19ecc 16
+backend/ai-service/.python-version
+  s_230d341bbc3196::t_059280610e2757 1
+backend/knowledge-service/tests/test_storage.py
+  s_230d341bbc3196::t_bdbc3b3bb6b716 1-15
+backend/ai-service/temporal/tools.py
+  s_230d341bbc3196::t_964bbca30734b2 152-207,231-243
+  s_230d341bbc3196::t_ddff5ebdcc352c 344-385
+  s_230d341bbc3196::t_a59b48dcbcc224 33-34
+.github/workflows/workflow-proto.yml
+  s_230d341bbc3196::t_6445a7544ee1ff 123
+  s_230d341bbc3196::t_85f48e9955873a 124-127
+  s_230d341bbc3196::t_a9ced71fbd7d4f 137-139
+AGENTS.md
+  s_230d341bbc3196::t_2ae4a56153e064 23
+  s_230d341bbc3196::t_194281f4355fcd 29
+backend/ai-service/uv.lock
+  s_230d341bbc3196::t_e3df4b49b17041 1-2937
+backend/knowledge-service/uv.lock
+  s_230d341bbc3196::t_c7cd0c06394d20 1-1913
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccfe31e2e84511fe5ee946e094bb82e01060c020",
+  "prompts": {},
+  "sessions": {
+    "s_230d341bbc3196": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a60760eb-d66b-44b6-9239-4567d208663a",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
