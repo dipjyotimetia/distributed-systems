@@ -1,0 +1,27 @@
+kubernetes/observability/node-exporter.yaml
+  s_687f5cb3ce2376::t_a29998cd586d16 29
+scripts/ci/check-docker-image-tags.py
+  s_687f5cb3ce2376::t_7fc6abbefd0743 1,3-7,10-11,33-35,48-50,52-63,71-73,75-83
+  s_687f5cb3ce2376::t_e1c5a2c19aa7fe 2,8-9,12-32,36-47,51,64-70,74
+kubernetes/overlays/full/temporal.yaml
+  s_687f5cb3ce2376::t_5870d267c366d4 41
+docs/dependency-upgrade.md
+  s_687f5cb3ce2376::t_36c5b5db4296a6 21
+  s_687f5cb3ce2376::t_78f574ebdf484f 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ef5f46215c799bd0f2146fda0514e39c8794083",
+  "prompts": {},
+  "sessions": {
+    "s_687f5cb3ce2376": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "19a7437a-7233-49a7-a25b-e84d8b6866d4",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
