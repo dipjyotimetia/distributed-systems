@@ -1,0 +1,44 @@
+architecture.md
+  s_d12a222432ba04::t_cfd2b458984f8d 68-77
+backend/payments-service/src/main/java/com/banking/payments/PaymentOutboxRetention.java
+  s_d12a222432ba04::t_9b689a1cab9f5f 1-36
+backend/transactions-service/src/main/resources/application.yml
+  s_d12a222432ba04::t_3c4cafb7ae83f8 83-85
+contracts/avro/README.md
+  s_d12a222432ba04::t_b6b8dc1ad8c120 36
+backend/payments-service/gradle.properties
+  s_d12a222432ba04::t_6136f580e8ae6a 1
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxPublishTest.java
+  s_d12a222432ba04::t_027b4793c21db6 15-16,36-37,42,47,49-50,59,75,79,82-83,90,92-110,116,130-138,156,164
+  s_d12a222432ba04::t_253de9cd7b79ca 48,51
+backend/payments-service/src/test/java/com/banking/payments/PaymentOutboxRetentionTest.java
+  s_d12a222432ba04::t_40e6e983c3988b 1-7,9-15,17-21
+  s_d12a222432ba04::t_e7e5461196af40 8,16
+backend/transactions-service/src/main/resources/db/migration/V9__Outbox_publish_quarantine.sql
+  s_d12a222432ba04::t_5bccea82412b4a 2-5
+  s_d12a222432ba04::t_7c48958d04c7eb 1,6-10
+backend/transactions-service/gradle.properties
+  s_d12a222432ba04::t_1889043e839549 1
+docs/money-movement-recovery.md
+  s_d12a222432ba04::t_24aae607ae3f50 5-6
+docs/add-a-service.md
+  s_d12a222432ba04::t_111e69381dba50 25
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_d12a222432ba04::t_3411e5b2e95316 4,17-18,30,33,38-39,41,43-44,47-49,51,56-57,59,84-85,87-121,123-126,128-150,152-170,172,200-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "13f29d44a23f151e9189b39e6a0cd24f79e2922f",
+  "prompts": {},
+  "sessions": {
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
