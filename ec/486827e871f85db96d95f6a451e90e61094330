@@ -1,0 +1,34 @@
+backend/transactions-service/src/test/resources/application-test.yml
+  s_d76f644f834b4b::t_a35b2a58a31af3 5
+backend/fraud-service/internal/otel/otel.go
+  s_d76f644f834b4b::t_cbf0ce0cf271b9 40-42
+backend/notification-service/internal/otel/otel.go
+  s_d76f644f834b4b::t_86fe10bac88db3 37-39
+backend/cards-service/internal/otel/otel.go
+  s_d76f644f834b4b::t_39cd88dd983d08 40-42
+backend/transactions-service/gradle.properties
+  s_d76f644f834b4b::t_f899485be6adb2 1
+backend/kyc-service/internal/otel/otel.go
+  s_d76f644f834b4b::t_d5a4a16e316fa6 40-42
+tests/integration/temporal/stack/payments.compose.yml
+  s_d76f644f834b4b::t_04a8a27e5bbc81 41-50
+tests/integration/temporal/run-payments.sh
+  s_d76f644f834b4b::t_f43a5799e6efb8 50-51
+  s_d76f644f834b4b::t_3cdf58b2305a92 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ec486827e871f85db96d95f6a451e90e61094330",
+  "prompts": {},
+  "sessions": {
+    "s_d76f644f834b4b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "c5179bc9-b2de-4504-85cd-1b103f5618e9",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
