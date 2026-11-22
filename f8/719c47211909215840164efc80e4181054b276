@@ -1,0 +1,24 @@
+.github/dependabot.yml
+  s_d12a222432ba04::t_ecf433985b749b 2-3,43,89,165,264,281-296,298-309
+  s_d12a222432ba04::t_e477ea8327e720 1,4-42,44-88,90-164,166-263,265-280,297
+docs/dependency-upgrade.md
+  s_d12a222432ba04::t_3f8a0ec409795d 9-10
+README.md
+  s_d12a222432ba04::t_4416e36dfdea92 147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8719c47211909215840164efc80e4181054b276",
+  "prompts": {},
+  "sessions": {
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
