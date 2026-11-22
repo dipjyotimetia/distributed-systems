@@ -1,0 +1,100 @@
+tests/replay/services/notification-service/stubs/002-sendgrid.json
+  s_8f9180f158cc27::t_4e542746371999 1-10
+tests/replay/services/notification-service/requests.json
+  s_8f9180f158cc27::t_0fb6a555c1fb60 1-35
+scripts/replay/drive_suite.py
+  s_8f9180f158cc27::t_17903613ef3f2f 2-7,12,17-44,51-55,62-63,65-82,104,110,126,129-136,142
+TROUBLESHOOTING.md
+  s_8f9180f158cc27::t_b208a59acc0381 182,184
+scripts/replay/services/accounts-service.env
+  s_8f9180f158cc27::t_a1b9a65e47ea23 1-37
+.githooks/pre-commit
+  s_8f9180f158cc27::t_ef921107268332 5-7,21,30
+tests/replay/services/accounts-service/stubs/005-moodys.json
+  s_8f9180f158cc27::t_3ec71ac43ac7ac 1-15
+tests/replay/services/transactions-service/stubs/001-stripe.json
+  s_8f9180f158cc27::t_21215515310dcc 1-16
+scripts/replay/run-user-service-validation.sh
+  s_8f9180f158cc27::t_f0467ea57421f7 2-3
+scripts/replay/services/user-service.env
+  s_8f9180f158cc27::t_a4d289426a00ed 1-28
+tests/replay/services/accounts-service/stubs/004-exchange.json
+  s_8f9180f158cc27::t_f8426af550243c 1-18
+tests/replay/services/ai-service/stubs/004-xai.json
+  s_8f9180f158cc27::t_43278c8ddd18d7 1-21
+scripts/replay/schema_validate.py
+  s_8f9180f158cc27::t_9ed7a257555bfb 14-16,19-22
+tests/replay/services/ai-service/stubs/001-anthropic.json
+  s_8f9180f158cc27::t_97c2e6bcab9d09 1-19
+tests/replay/services/notification-service/stubs/001-slack.json
+  s_8f9180f158cc27::t_342dfa4c9db535 1-15
+tests/replay/services/notification-service/stubs/003-twilio.json
+  s_8f9180f158cc27::t_0e3fdba21a51c4 1-15
+scripts/replay/services/transactions-service.env
+  s_8f9180f158cc27::t_3ef54281df7df2 39
+  s_8f9180f158cc27::t_725958a749addb 1-38,40
+scripts/replay/prepare_suite.py
+  s_8f9180f158cc27::t_34e9b832fea151 1-38
+tests/replay/services/accounts-service/invariants.json
+  s_8f9180f158cc27::t_0aa582afcea598 1-41
+tests/replay/services/transactions-service/requests.json
+  s_8f9180f158cc27::t_682ff4a036da96 1-35
+tests/replay/services/ai-service/requests.json
+  s_8f9180f158cc27::t_7e3dd343669cc1 1-41
+tests/replay/services/accounts-service/stubs/003-plaid-balance.json
+  s_8f9180f158cc27::t_d5da5b5d07ee53 1-15
+tests/replay/services/ai-service/stubs/003-gemini.json
+  s_8f9180f158cc27::t_77a51bece9b164 1-25
+README.md
+  s_8f9180f158cc27::t_f9b908e5ab2eed 326-330,332
+scripts/replay/replay-service.sh
+  s_8f9180f158cc27::t_917d33e9a54f3d 4-5,19,25-28,31-39,41-58,60-65,76-79,83-85,89-90,95-120,122-123,127-135,137-141,144,154-157,159-162,169-196,201,211,215-222,227,233-244,247
+  s_8f9180f158cc27::t_ea584591103271 121,124-126
+scripts/replay/mint_jwt.py
+  s_8f9180f158cc27::t_e7bc4d0d02e682 1-45
+tests/replay/services/transactions-service/stubs/003-comply.json
+  s_8f9180f158cc27::t_693e73539523fc 1-20
+.github/workflows/ci.yml
+  s_8f9180f158cc27::t_5d1156f972d68e 228
+  s_8f9180f158cc27::t_6e4201cc2aea15 104-106,108-118,136-139,141,146-151,153-154,156-157,159-161
+  s_8f9180f158cc27::t_db644ed0d57c88 155
+scripts/replay/services/notification-service.env
+  s_8f9180f158cc27::t_237812c03107e5 1-25
+scripts/replay/services/ai-service.env
+  s_8f9180f158cc27::t_4003c87c6b4bc3 1-29
+tests/replay/services/accounts-service/stubs/002-plaid-exchange.json
+  s_8f9180f158cc27::t_6ac01d5b951b73 1-15
+Makefile
+  s_8f9180f158cc27::t_709344fb3eeb32 261
+  s_8f9180f158cc27::t_0cc7e0f8f97257 102-105,108,112,114
+tests/replay/services/transactions-service/stubs/002-paypal.json
+  s_8f9180f158cc27::t_b1cebe1c9d7828 1-16
+scripts/replay/services/api-gateway.env
+  s_8f9180f158cc27::t_c50db95003ee5d 1-33
+tests/replay/services/ai-service/stubs/002-openai.json
+  s_8f9180f158cc27::t_cca401d3d6bac6 1-21
+tests/replay/README.md
+  s_8f9180f158cc27::t_29dd673070f588 3,8-12,14-16
+tests/replay/services/accounts-service/stubs/001-plaid-public-token.json
+  s_8f9180f158cc27::t_0b5fc6dd136411 1-15
+tests/replay/services/ai-service/stubs/005-openrouter.json
+  s_8f9180f158cc27::t_3ff1804bc8b59f 1-21
+tests/replay/services/accounts-service/requests.json
+  s_8f9180f158cc27::t_b18960fde6c7ce 1-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de18affe11372fa57e5019cc8b9642684713ac9f",
+  "prompts": {},
+  "sessions": {
+    "s_8f9180f158cc27": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "dfd8e9d3-54da-4ae4-a58a-3b6669395828",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
