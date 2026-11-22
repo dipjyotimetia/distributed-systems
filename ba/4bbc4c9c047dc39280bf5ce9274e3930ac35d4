@@ -1,0 +1,19 @@
+README.md
+  s_d12a222432ba04::t_1e75803f689857 1,3,5,9,15,17,19-21,23,25,27-33,35,37,39,41-59,63-72,75,80,83,85-86,88-90,92,94,97-101,104-105,108,111,114-116,119-124,126,128-130,132,134,136-146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba4bbc4c9c047dc39280bf5ce9274e3930ac35d4",
+  "prompts": {},
+  "sessions": {
+    "s_d12a222432ba04": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0e2a44b3-29f7-4519-95d1-6ce7c46baf5d",
+        "model": "default"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
