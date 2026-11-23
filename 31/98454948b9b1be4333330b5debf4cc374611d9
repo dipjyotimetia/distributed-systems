@@ -1,0 +1,19 @@
+tests/integration/temporal/stack/compose.yml
+  s_8e00ef169e48f0::t_6ae1ca17bacaa2 125-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3198454948b9b1be4333330b5debf4cc374611d9",
+  "prompts": {},
+  "sessions": {
+    "s_8e00ef169e48f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20878-096c-7352-a310-8e617f67ad07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
