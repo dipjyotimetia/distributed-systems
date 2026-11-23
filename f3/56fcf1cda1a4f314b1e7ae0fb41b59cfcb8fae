@@ -1,0 +1,27 @@
+tests/integration/temporal/run-payments.sh
+  s_8e00ef169e48f0::t_edbf2c44306341 30
+backend/knowledge-service/db.py
+  s_8e00ef169e48f0::t_edbf2c44306341 21
+tests/integration/temporal/run.sh
+  s_8e00ef169e48f0::t_edbf2c44306341 118
+backend/ai-service/Dockerfile.dockerignore
+  s_8e00ef169e48f0::t_0737dc160ab1cb 1-5
+backend/knowledge-service/Dockerfile.dockerignore
+  s_8e00ef169e48f0::t_0737dc160ab1cb 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f356fcf1cda1a4f314b1e7ae0fb41b59cfcb8fae",
+  "prompts": {},
+  "sessions": {
+    "s_8e00ef169e48f0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20878-096c-7352-a310-8e617f67ad07",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
