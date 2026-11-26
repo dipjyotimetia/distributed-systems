@@ -1,0 +1,19 @@
+tests/integration/temporal/run.sh
+  s_17c90bd1910f30::t_65f4815a59980f 6-15,17,20-48,131-138,140,142,146,149,160,162,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f3453cf9367d5cc88181014d9832c1c18cce5558",
+  "prompts": {},
+  "sessions": {
+    "s_17c90bd1910f30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217e3-8c2e-7ad0-9bb9-d03492e33b40",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
