@@ -1,0 +1,27 @@
+.github/workflows/ci.yml
+  s_17c90bd1910f30::t_6d1c2e0a747b16 336-337,356-357
+.github/actions/setup-buildkit-cache/action.yml
+  s_17c90bd1910f30::t_6d1c2e0a747b16 1-16
+scripts/ci/build-and-load-kind-images.sh
+  s_17c90bd1910f30::t_6d1c2e0a747b16 21,70-72
+.github/workflows/temporal-integration.yml
+  s_17c90bd1910f30::t_6d1c2e0a747b16 6,107
+.github/workflows/hybrid-payments-acceptance.yml
+  s_17c90bd1910f30::t_6d1c2e0a747b16 10,69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1eb856f8a3714f4b95782d2e91d140eb5d625b9b",
+  "prompts": {},
+  "sessions": {
+    "s_17c90bd1910f30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217e3-8c2e-7ad0-9bb9-d03492e33b40",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
