@@ -1,0 +1,20 @@
+.github/workflows/workflow-proto.yml
+  s_17c90bd1910f30::t_276cb0698b81d4 132,135
+  s_17c90bd1910f30::t_5ca872dd466eeb 133-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "873de50aaed86bc8563eff1850b95303acf5385c",
+  "prompts": {},
+  "sessions": {
+    "s_17c90bd1910f30": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a217e3-8c2e-7ad0-9bb9-d03492e33b40",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
