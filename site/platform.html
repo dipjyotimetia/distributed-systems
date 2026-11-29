@@ -42,7 +42,7 @@
     <div class="container split">
       <div>
         <h2>Data ownership</h2>
-        <p>Compose runs a single Postgres with one schema per service. That is a shortcut to save memory on a laptop; the rule is still database per service. No service queries another’s schema. If transactions needs an account, it asks accounts over gRPC.</p>
+        <p>Compose runs a single Postgres with one schema per service. That is a shortcut to save memory on a laptop; the rule is still database per service. No service queries another’s schema. If transactions needs an account, it asks accounts over gRPC. Each service connects with its own Postgres role, and the kyc and cards roles own only their schema.</p>
         <p>notification-service keeps events and delivery state in MongoDB. knowledge-service keeps document blobs in S3-compatible storage (RustFS) and embeddings for retrieval. Redis backs the gateway rate limiter.</p>
       </div>
       <div class="register-wrap">

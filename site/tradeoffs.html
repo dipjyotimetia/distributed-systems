@@ -33,23 +33,13 @@
     <div class="container">
       <span class="sheet-no">Sheet 06</span>
       <h1>Trade-offs and exercises</h1>
-      <p class="lead">A design review: each shortcut, its production answer, something to try.</p>
+      <p class="lead">A design review: open shortcuts, their production answers, and what was fixed.</p>
     </div>
   </header>
 
   <section class="section">
     <div class="container">
       <h2>Consistency and delivery</h2>
-
-      <article class="finding">
-        <div><h3>The outbox claim ends before the send</h3><span class="sev">delivery</span></div>
-        <dl>
-          <dt>Today</dt><dd>The relay’s <code>FOR UPDATE SKIP LOCKED</code> transaction commits as soon as it reads the row, so the lock is gone before the Kafka send. With one replica that is fine. With two, both can pick the same row and publish it twice.</dd>
-          <dt>Production</dt><dd>Lease the row: set <code>claimed_until = now() + interval</code> in the claim, or hold the lock across the send. Either way consumers must still deduplicate, because a crash after the send and before marking resends anyway.</dd>
-          <dt>Status</dt><dd>Lease-based claim in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/62">pull request 62</a>.</dd>
-          <dt>Try it</dt><dd>Scale transactions-service to two replicas, make a few transfers and count duplicates in the notification-service logs.</dd>
-        </dl>
-      </article>
 
       <article class="finding">
         <div><h3>Quarantine reorders events</h3><span class="sev">ordering</span></div>
@@ -64,7 +54,7 @@
         <div><h3>Remote calls inside database locks</h3><span class="sev">throughput</span></div>
         <dl>
           <dt>Today</dt><dd>The movement worker holds its row lock while it calls fraud and the ledger over gRPC, each with a <span class="num">4 s</span> deadline. A slow dependency holds database connections open.</dd>
-          <dt>Production</dt><dd>Claim with a lease, release the lock, make the remote call, then update the row with a compare-and-set on the stage.</dd>
+          <dt>Production</dt><dd>Claim with a lease, release the lock, make the remote call, then update the row with a compare-and-set on the stage. The outbox relay already works this way.</dd>
           <dt>Try it</dt><dd>Add latency to fraud-service and watch Postgres connection use.</dd>
         </dl>
       </article>
@@ -77,6 +67,15 @@
           <dt>Try it</dt><dd>Add a cash clearing account and write a test that the sum of all postings is always zero.</dd>
         </dl>
       </article>
+
+      <article class="finding">
+        <div><h3>One active outbox publisher</h3><span class="sev">throughput</span></div>
+        <dl>
+          <dt>Today</dt><dd>To keep events in order, only one relay claims rows at a time (a short Postgres advisory lock). Extra replicas give failover, not more publishing throughput.</dd>
+          <dt>Production</dt><dd>Partition the outbox by aggregate, for example by account, and let each relay own a set of partitions, the way Kafka partitions a topic.</dd>
+          <dt>Try it</dt><dd>Run three replicas, push a burst of transfers and compare <code>transactions.outbox.oldest.seconds</code> with one replica.</dd>
+        </dl>
+      </article>
     </div>
   </section>
 
@@ -85,30 +84,18 @@
       <h2>Security</h2>
 
       <article class="finding">
-        <div><h3>One secret signs everything</h3><span class="sev">blast radius</span></div>
+        <div><h3>A shared symmetric JWT key</h3><span class="sev">blast radius</span></div>
         <dl>
-          <dt>Today</dt><dd>The development JWT signing key is also used as the ledger movement HMAC key, and it is committed for Compose and Kubernetes. Any service that can verify a token can also mint one and sign ledger calls.</dd>
-          <dt>Production</dt><dd>Asymmetric JWTs (RS256 or EdDSA) with a JWKS endpoint, so services verify but cannot sign. Separate, rotated secrets from a secret manager per purpose. Service identity through mTLS or a mesh rather than shared keys.</dd>
-          <dt>Status</dt><dd>Movement key separated from the JWT key in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/58">pull request 58</a>.</dd>
+          <dt>Today</dt><dd>Tokens are signed with an HMAC key, and every service that verifies tokens holds that same key, so any of them could mint a token. The ledger movement key is now separate (see below).</dd>
+          <dt>Production</dt><dd>Asymmetric JWTs (RS256 or EdDSA) with a JWKS endpoint, so services verify but cannot sign. Rotated keys from a secret manager.</dd>
         </dl>
       </article>
 
       <article class="finding">
-        <div><h3>A direct balance setter</h3><span class="sev">authorisation</span></div>
+        <div><h3>fraud-service trusts every caller</h3><span class="sev">defence in depth</span></div>
         <dl>
-          <dt>Today</dt><dd><code>PUT /accounts/{id}/balance</code> lets the account owner set any balance. It is journalled as a manual adjustment, but nothing checks for an operator role.</dd>
-          <dt>Production</dt><dd>Balances change only through postings. Manual adjustments need an operator role, a reason, and ideally a second approver.</dd>
-          <dt>Status</dt><dd>Now requires an admin role in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/58">pull request 58</a>.</dd>
-        </dl>
-      </article>
-
-      <article class="finding">
-        <div><h3>Edges that trust too much</h3><span class="sev">defence in depth</span></div>
-        <dl>
-          <dt>Today</dt><dd>fraud-service accepts calls without authentication unless the mTLS overlay is on. The gateway decides public routes with a substring match on the path. KYC and cards connect to Postgres as the superuser, so schema isolation is by convention.</dd>
-          <dt>Production</dt><dd>Authenticate every internal call, match public routes exactly, and give each service a database role that can only reach its own schema.</dd>
-          <dt>Status</dt><dd>Per-service database roles for KYC and cards in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/60">pull request 60</a>.</dd>
-          <dt>Status</dt><dd>Exact public-route matching in the gateway in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/61">pull request 61</a>.</dd>
+          <dt>Today</dt><dd>fraud-service accepts calls without authentication unless the mTLS overlay is on.</dd>
+          <dt>Production</dt><dd>Authenticate every internal call with mTLS or a service mesh, or at least a scoped service token.</dd>
         </dl>
       </article>
 
@@ -136,16 +123,6 @@
       </article>
 
       <article class="finding">
-        <div><h3>No circuit breakers at the edge</h3><span class="sev">latency</span></div>
-        <dl>
-          <dt>Today</dt><dd>The gateway rate-limits per user but has no circuit breaker or time limiter, and its HTTP client waits up to <span class="num">60 s</span> for a response. Behind it, gRPC deadlines are <span class="num">4 s</span>.</dd>
-          <dt>Production</dt><dd>Timeouts budgeted from the edge inward, with each hop shorter than its caller. Circuit breakers per route, and retries only on idempotent requests.</dd>
-          <dt>Status</dt><dd>Per-route circuit breakers, budgeted timeouts and GET-only retries in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/61">pull request 61</a>.</dd>
-          <dt>Try it</dt><dd>Set <code>FAULT_INJECTION_RATE=0.2</code> on the gateway and watch Grafana.</dd>
-        </dl>
-      </article>
-
-      <article class="finding">
         <div><h3>Gaps in the trace</h3><span class="sev">observability</span></div>
         <dl>
           <dt>Today</dt><dd>The gRPC clients in transactions-service and the Python Temporal worker have no OpenTelemetry interceptor, so traces can break at those hops.</dd>
@@ -159,6 +136,64 @@
         <dl>
           <dt>Today</dt><dd>One Postgres, one Temporal dev server on SQLite, single-node Redpanda. That is right for a laptop.</dd>
           <dt>Production</dt><dd>Managed or replicated databases, a Temporal cluster on Postgres or Cassandra, three or more brokers with replication factor 3 and <code>min.insync.replicas=2</code>.</dd>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Fixed after the review</h2>
+
+      <article class="finding">
+        <div><h3>The outbox claim ended before the send</h3><span class="sev">fixed</span></div>
+        <dl>
+          <dt>Was</dt><dd>The relay’s <code>FOR UPDATE SKIP LOCKED</code> transaction committed as soon as it read the row, so the lock was gone before the Kafka send. Two replicas could send the same row.</dd>
+          <dt>Now</dt><dd>The claim leases the row: it sets <code>claimed_until</code> and a fresh <code>claim_token</code>, and marking it published or failed only succeeds while the token still matches. A crashed relay’s lease expires and another relay retries. <a href="https://github.com/dipjyotimetia/distributed-systems/pull/62">pull request 62</a>.</dd>
+          <dt>Lesson</dt><dd>Delivery is still at least once (a crash after the send resends), so consumers still deduplicate. The lease removes concurrent duplicates, not all duplicates.</dd>
+          <dt>Try it</dt><dd>Scale transactions-service to two replicas, make transfers and confirm each event appears once in notification-service.</dd>
+        </dl>
+      </article>
+
+      <article class="finding">
+        <div><h3>Lost KYC workflow starts</h3><span class="sev">fixed</span></div>
+        <dl>
+          <dt>Was</dt><dd>The KYC dispatcher marked a case as started before asking Temporal to start it, and only logged a failure. If Temporal was down, the review never began.</dd>
+          <dt>Now</dt><dd>The dispatcher leases the row, marks it started only after Temporal accepts, and treats “already started” as success. The workflow also re-reads the stored decision, so a lost signal cannot hang it. <a href="https://github.com/dipjyotimetia/distributed-systems/pull/58">pull request 58</a>.</dd>
+          <dt>Lesson</dt><dd>A workflow outbox must record success after the side effect, never before.</dd>
+        </dl>
+      </article>
+
+      <article class="finding">
+        <div><h3>A direct balance setter</h3><span class="sev">fixed</span></div>
+        <dl>
+          <dt>Was</dt><dd><code>PUT /accounts/{id}/balance</code> let the account owner set any balance.</dd>
+          <dt>Now</dt><dd>It requires <code>ROLE_ADMIN</code>; customers get 403. Customer money moves only through ledger postings. <a href="https://github.com/dipjyotimetia/distributed-systems/pull/58">pull request 58</a>.</dd>
+        </dl>
+      </article>
+
+      <article class="finding">
+        <div><h3>One key for tokens and ledger calls</h3><span class="sev">fixed</span></div>
+        <dl>
+          <dt>Was</dt><dd>The JWT key doubled as the HMAC key that signs ledger movements, so any service that could read a token could also move money.</dd>
+          <dt>Now</dt><dd><code>MOVEMENT_SECRET</code> is a separate key with no fallback; services refuse to start without it. <a href="https://github.com/dipjyotimetia/distributed-systems/pull/58">pull request 58</a>.</dd>
+        </dl>
+      </article>
+
+      <article class="finding">
+        <div><h3>Services as the database superuser</h3><span class="sev">fixed</span></div>
+        <dl>
+          <dt>Was</dt><dd>kyc and cards connected to Postgres as <code>postgres</code>, so schema-per-service was only a convention for them.</dd>
+          <dt>Now</dt><dd>Each has its own role that owns only its schema, created by a bootstrap step in Compose and Kubernetes. <a href="https://github.com/dipjyotimetia/distributed-systems/pull/60">pull request 60</a>.</dd>
+        </dl>
+      </article>
+
+      <article class="finding">
+        <div><h3>No circuit breakers at the edge</h3><span class="sev">fixed</span></div>
+        <dl>
+          <dt>Was</dt><dd>The gateway had no circuit breaker and waited up to <span class="num">60 s</span> for a response, against <span class="num">4 s</span> gRPC deadlines behind it. Public routes were matched by substring.</dd>
+          <dt>Now</dt><dd>Each business route has a Resilience4j breaker that returns a JSON 503 or 504, a <span class="num">10 s</span> default response timeout (longer for statements, knowledge and payments, all under the frontend’s <span class="num">30 s</span>), retries only for GET and HEAD, and exact public-route matching. <a href="https://github.com/dipjyotimetia/distributed-systems/pull/61">pull request 61</a>.</dd>
+          <dt>Try it</dt><dd>Set <code>FAULT_INJECTION_RATE=0.2</code> on the gateway and watch <code>resilience4j_circuitbreaker_state</code> in Prometheus.</dd>
         </dl>
       </article>
     </div>

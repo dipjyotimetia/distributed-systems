@@ -14,15 +14,15 @@ Publish the API before the handlers:
 
 ## 2. Identity
 
-Every service except `user-service` checks the caller JWT. Copy the filter style in `backend/accounts-service` or `backend/transactions-service`: read `Authorization: Bearer`, verify the shared HMAC secret, and take the user id from the token. Do not trust a user id in the body.
+Every service except `user-service` checks the caller JWT. Copy the filter style in `backend/accounts-service` or `backend/transactions-service`: read `Authorization: Bearer`, verify the JWT signing secret, and take the user id from the token. Do not trust a user id in the body.
 
-The Next.js frontend is the browser's API. For an HTTP service, add a route under `frontend/src/app/api` that calls `API_GATEWAY_URL` and forwards `Authorization`, `Idempotency-Key`, and `traceparent`. Then add the gateway route in `GatewayConfig`. KYC and cards routes call the generated gRPC clients in `frontend/src/lib/grpc/banking.ts` and forward `Authorization` as gRPC metadata.
+The Next.js frontend is the browser's API. For an HTTP service, add a route under `frontend/src/app/api` that calls `API_GATEWAY_URL` and forwards `Authorization`, `Idempotency-Key`, and `traceparent`. Then add the gateway route in `GatewayConfig`. Business routes get a per-route circuit breaker and timeout from `gateway.resilience.*`; give the route a longer budget there only if it is legitimately slow, and keep it under the frontend's 30 s client timeout. KYC and cards routes call the generated gRPC clients in `frontend/src/lib/grpc/banking.ts` and forward `Authorization` as gRPC metadata.
 
 ## 3. Data
 
-Compose runs one PostgreSQL database. Each service owns a schema (`user_service`, `accounts_service`, `transactions_service`, `payments`, `disputes`). That shared database is a demo shortcut, not a pattern to copy into production. Put migrations in the service, grant the service user rights on its schema only, and do not query another service's tables.
+Compose runs one PostgreSQL database. Each service owns a schema (`user_service`, `accounts_service`, `transactions_service`, `payments`, `disputes`). That shared database is a demo shortcut, not a pattern to copy into production. Put migrations in the service and give it its own login role that owns only its schema, never the `postgres` superuser. `kubernetes/base/database/kyc-bootstrap.sql` and the `kyc-schema` Compose service show the pattern: a one-shot bootstrap creates the role and schema before the service starts. Do not query another service's tables.
 
-If a write must be followed by a message or a workflow start, insert an outbox row in the same database transaction. `payments.outbox`, `disputes.workflow_outbox`, and `transactions_service.event_outbox` are the examples. Relays should claim with `FOR UPDATE SKIP LOCKED`, mark published only after the downstream ack, quarantine poison rows so the queue cannot stall, and retain published rows only for a bounded window. Money movement that a client may retry should store an `Idempotency-Key` and return the original result.
+If a write must be followed by a message or a workflow start, insert an outbox row in the same database transaction. `payments.outbox`, `disputes.workflow_outbox`, and `transactions_service.event_outbox` are the examples. Relays must not let two replicas send the same row at once: either hold the row lock until the downstream ack (`payments.outbox`) or lease the row with an expiry and owner token (`transactions_service.event_outbox`, see `docs/money-movement-recovery.md`). Mark published only after the ack, quarantine poison rows so the queue cannot stall, and retain published rows only for a bounded window. Money movement that a client may retry should store an `Idempotency-Key` and return the original result.
 
 ## 4. Local Compose
 

@@ -74,8 +74,9 @@ sequenceDiagram
           <thead><tr><th scope="col">Concern</th><th scope="col">How</th><th scope="col">Source</th></tr></thead>
           <tbody>
             <tr><td>Routing</td><td>Path predicates per service: <code>/api/v1/users/**</code>, <code>/api/v1/accounts/**</code>, <code>/api/v1/movements/**</code>, <code>/api/v1/disputes/**</code>, <code>/api/v1/knowledge/**</code>; payments only when the overlay is on</td><td><code>api-gateway/…/GatewayConfig.java</code></td></tr>
-            <tr><td>Authentication</td><td>A JWT filter on every business route, with a list of public paths such as login and register</td><td><code>filter/AuthenticationFilter.java</code>, <code>config/RouterValidator.java</code></td></tr>
+            <tr><td>Authentication</td><td>A JWT filter on every business route; public paths such as login and register are matched exactly after normalising the path</td><td><code>filter/AuthenticationFilter.java</code>, <code>config/RouterValidator.java</code></td></tr>
             <tr><td>Rate limiting</td><td>Redis token bucket keyed by user: <span class="num">10 req/s</span> refill, <span class="num">20</span> burst, on accounts and transactions</td><td><code>GatewayConfig.redisRateLimiter()</code></td></tr>
+            <tr><td>Resilience</td><td>A Resilience4j circuit breaker per route that answers JSON 503 or 504; <span class="num">2 s</span> connect and <span class="num">10 s</span> response timeouts (<span class="num">20–25 s</span> for payments, knowledge and statements); GET and HEAD retried at most twice</td><td><code>config/ResilienceConfig.java</code>, <code>gateway.resilience.*</code></td></tr>
             <tr><td>Tracing</td><td>W3C <code>traceparent</code> and <code>tracestate</code> forwarded to the service</td><td><code>filter/TracePropagationFilter.java</code></td></tr>
             <tr><td>Chaos</td><td>An optional fault filter, off unless <code>FAULT_INJECTION_RATE</code> is above zero</td><td><code>filter/FaultInjectionFilter.java</code></td></tr>
           </tbody>

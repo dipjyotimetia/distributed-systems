@@ -63,8 +63,12 @@ flowchart LR
 
 Local Compose uses one PostgreSQL database with a schema per service
 (`user_service`, `accounts_service`, `transactions_service`, `payments`,
-`disputes`). That is a demo shortcut. A new service should still treat its
-schema as private and should not read another service's tables.
+`disputes`, `kyc`, `cards`, `knowledge_service`). That is a demo shortcut.
+Each service connects with its own Postgres role; `kyc_service_user` and
+`cards_service_user` own only their schema and are created by the `kyc-schema`
+/ `cards-schema` Compose services and the `banking-service-db-bootstrap-v1`
+Kubernetes Job. A new service should treat its schema as private and should
+not read another service's tables.
 
 Completed ledger movements record an `Idempotency-Key` when the client sends
 one, and write `transaction-events` through `transactions_service.event_outbox`

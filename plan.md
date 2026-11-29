@@ -9,12 +9,13 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - **KYC and cards** — Go gRPC services (`:8091` / `:8092`), frontend Buf clients, optional mTLS Compose overlay
 - **Disputes** — intake API, Temporal escalation/investigation, operator HITL, transactions query gRPC
 - **Avro event pipeline** — Confluent Avro via Schema Registry for `transaction-events`, `payment-events.v1`, `movement-lifecycle-v1`
-- **Financial outbox hardening** — `SKIP LOCKED` claim, poison-row quarantine (`failed_at`), published-row retention for transactions and payments Kafka relays
+- **Financial outbox hardening** — leased claims (`claimed_until` + `claim_token`) so replicas never send the same transactions row concurrently, poison-row quarantine (`failed_at`), published-row retention for transactions and payments Kafka relays
 - **Temporal workers** — disputes, statement exports, KYC review, AI banking agent (payments worker on overlay)
 - **Internal gRPC mesh** — accounts ledger `:9092`, transactions query `:9095`, dispute research proto
 - **Optional payments** — Compose/K8s overlays with Artemis clearing and reconciliation
 - **Provider isolation** — `kubernetes/overlays/provider-isolation` with first-party `provider-fixtures` (Speedscale removed)
 - **Offline replay** — WireMock request suites under `tests/replay/` for api-gateway and user-service CI gates
+- **Design-review fixes** — balance overwrite restricted to `ROLE_ADMIN`; KYC workflow starts leased and retried; ledger movement key separated from the JWT key; least-privilege Postgres roles for kyc and cards; gateway circuit breakers, budgeted timeouts and GET-only retries; exact public-route matching. Open items are listed on the site's trade-offs page.
 - **Knowledge vault** — `knowledge-service` document store + fixture embeddings, AI `search_knowledge` / `get_document_excerpt` tools, thin MCP stdio server
 
 ## Phase 1: Project Setup & Infrastructure ✅ COMPLETED
@@ -77,7 +78,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [ ] Deploy to production cluster with SSL/TLS and ingress
   - [ ] Production monitoring, backup, and disaster recovery
 - [ ] **Security Hardening**
-  - [ ] Service-to-service authentication
+  - [x] Separate ledger movement signing key; least-privilege Postgres roles for kyc and cards
+  - [x] Gateway circuit breakers, budgeted timeouts, idempotent-only retries
+  - [ ] Service-to-service authentication (fraud-service still unauthenticated without the mTLS overlay)
   - [ ] Rate limiting and CORS hardening
   - [ ] JWT improvements (refresh tokens, rotation)
   - [ ] Security headers and input validation
