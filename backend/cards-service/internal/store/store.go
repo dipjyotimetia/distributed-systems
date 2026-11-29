@@ -23,7 +23,12 @@ func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
-		CREATE SCHEMA IF NOT EXISTS cards;
+		-- The schema is normally pre-created and owned by the service role (see
+		-- kubernetes/base/database/cards-bootstrap.sql). Only create it when missing, because
+		-- CREATE SCHEMA checks database-level CREATE even with IF NOT EXISTS.
+		DO $$ BEGIN
+			IF to_regnamespace('cards') IS NULL THEN CREATE SCHEMA cards; END IF;
+		END $$;
 		CREATE TABLE IF NOT EXISTS cards.cards (
 			token UUID PRIMARY KEY,
 			customer_id BIGINT NOT NULL,

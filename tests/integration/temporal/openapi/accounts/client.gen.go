@@ -631,14 +631,18 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/accounts/{accountId}/balance (the `GetAccountBalance` operationId).
 	GetAccountBalance(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateAccountBalanceWithBody Update account balance
+	// UpdateAccountBalanceWithBody Manually adjust account balance (operators only)
+	//
+	// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PUT /api/v1/accounts/{accountId}/balance (the `UpdateAccountBalance` operationId).
 	UpdateAccountBalanceWithBody(ctx context.Context, accountId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateAccountBalance Update account balance
+	// UpdateAccountBalance Manually adjust account balance (operators only)
+	//
+	// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -860,7 +864,9 @@ func (c *Client) GetAccountBalance(ctx context.Context, accountId int64, reqEdit
 	return c.Client.Do(req)
 }
 
-// UpdateAccountBalanceWithBody Update account balance
+// UpdateAccountBalanceWithBody Manually adjust account balance (operators only)
+//
+// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 //
 // Takes any type of body and a specified content type.
 //
@@ -877,7 +883,9 @@ func (c *Client) UpdateAccountBalanceWithBody(ctx context.Context, accountId int
 	return c.Client.Do(req)
 }
 
-// UpdateAccountBalance Update account balance
+// UpdateAccountBalance Manually adjust account balance (operators only)
+//
+// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2097,14 +2105,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/accounts/{accountId}/balance (the `GetAccountBalance` operationId).
 	GetAccountBalanceWithResponse(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*GetAccountBalanceHTTP, error)
 
-	// UpdateAccountBalanceWithBodyWithResponse Update account balance
+	// UpdateAccountBalanceWithBodyWithResponse Manually adjust account balance (operators only)
+	//
+	// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PUT /api/v1/accounts/{accountId}/balance (the `UpdateAccountBalance` operationId).
 	UpdateAccountBalanceWithBodyWithResponse(ctx context.Context, accountId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAccountBalanceHTTP, error)
 
-	// UpdateAccountBalanceWithResponse Update account balance
+	// UpdateAccountBalanceWithResponse Manually adjust account balance (operators only)
+	//
+	// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3088,7 +3100,9 @@ func (c *ClientWithResponses) GetAccountBalanceWithResponse(ctx context.Context,
 	return ParseGetAccountBalanceHTTP(rsp)
 }
 
-// UpdateAccountBalanceWithBodyWithResponse Update account balance
+// UpdateAccountBalanceWithBodyWithResponse Manually adjust account balance (operators only)
+//
+// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3101,7 +3115,9 @@ func (c *ClientWithResponses) UpdateAccountBalanceWithBodyWithResponse(ctx conte
 	return ParseUpdateAccountBalanceHTTP(rsp)
 }
 
-// UpdateAccountBalanceWithResponse Update account balance
+// UpdateAccountBalanceWithResponse Manually adjust account balance (operators only)
+//
+// Requires the ADMIN role. Customers move money through ledger-backed transfers.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

@@ -1,6 +1,7 @@
 # OpenTelemetry Trace Propagation Fixes
 
 > Historical engineering record. See the [current project guide](../OBSERVABILITY.md) for supported workflows.
+> The `RestTemplateConfig` classes described below have since been removed; nothing used them and `RestTemplate` is deprecated for removal.
 
 ## Problem Summary
 

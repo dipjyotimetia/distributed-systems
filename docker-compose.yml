@@ -369,10 +369,24 @@ services:
     networks:
       - banking-network
 
+  kyc-schema:
+    image: postgres:19.0-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: password
+    # Creates the dev-only kyc_service_user role, which owns only the kyc schema.
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "banking_app", "-v", "kyc_password=kyc_service_pass", "-f", "/migrations/kyc-bootstrap.sql"]
+    volumes:
+      - ./kubernetes/base/database:/migrations:ro
+    networks:
+      - banking-network
+
   kyc-service:
     build: ./backend/kyc-service
     environment:
-      DATABASE_URL: postgres://postgres:password@postgres:5432/banking_app?sslmode=disable
+      DATABASE_URL: postgres://kyc_service_user:kyc_service_pass@postgres:5432/banking_app?sslmode=disable
       JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       TEMPORAL_ADDRESS: disputes-temporal:7233
       KYC_OPERATOR_IDS: ${KYC_OPERATOR_IDS:-}
@@ -383,8 +397,8 @@ services:
       OTEL_PROPAGATORS: tracecontext
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
     depends_on:
-      postgres:
-        condition: service_healthy
+      kyc-schema:
+        condition: service_completed_successfully
       disputes-temporal:
         condition: service_healthy
     ports: ["8091:8091"]
@@ -394,25 +408,41 @@ services:
     build: ./backend/kyc-service
     environment:
       KYC_MODE: worker
-      DATABASE_URL: postgres://postgres:password@postgres:5432/banking_app?sslmode=disable
+      DATABASE_URL: postgres://kyc_service_user:kyc_service_pass@postgres:5432/banking_app?sslmode=disable
       TEMPORAL_ADDRESS: disputes-temporal:7233
       OTEL_SERVICE_NAME: kyc-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_PROPAGATORS: tracecontext
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
     depends_on:
+      kyc-schema:
+        condition: service_completed_successfully
       kyc-service:
         condition: service_started
       disputes-temporal:
         condition: service_healthy
     networks: [banking-network]
 
+  cards-schema:
+    image: postgres:19.0-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: password
+    # Creates the dev-only cards_service_user role, which owns only the cards schema.
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "banking_app", "-v", "cards_password=cards_service_pass", "-f", "/migrations/cards-bootstrap.sql"]
+    volumes:
+      - ./kubernetes/base/database:/migrations:ro
+    networks:
+      - banking-network
+
   cards-service:
     build:
       context: ./backend
       dockerfile: cards-service/Dockerfile
     environment:
-      DATABASE_URL: postgres://postgres:password@postgres:5432/banking_app?sslmode=disable
+      DATABASE_URL: postgres://cards_service_user:cards_service_pass@postgres:5432/banking_app?sslmode=disable
       JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       # Ledger movement signing key (dev-only; distinct from JWT_SECRET)
       MOVEMENT_SECRET: dev-only-ledger-movement-signing-key-not-for-production
@@ -426,8 +456,8 @@ services:
       OTEL_PROPAGATORS: tracecontext
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
     depends_on:
-      postgres:
-        condition: service_healthy
+      cards-schema:
+        condition: service_completed_successfully
       kyc-service:
         condition: service_started
       fraud-service:

@@ -47,7 +47,9 @@ class TransactionEventOutboxPublishTest {
         metrics = new SimpleMeterRegistry();
         lenient().when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         outbox = new TransactionEventOutbox(jdbc, manager, kafka, encoder, metrics,
-                "transaction-events", true, 5, 14);
+                "transaction-events", true, 5, 14, 30);
+        lenient().when(jdbc.queryForObject(contains("pg_try_advisory_xact_lock"), eq(Boolean.class), any()))
+                .thenReturn(true);
         lenient().when(encoder.encode(anyString(), anyString())).thenAnswer(invocation ->
                 invocation.getArgument(1, String.class).getBytes(StandardCharsets.UTF_8));
     }
@@ -71,9 +73,9 @@ class TransactionEventOutboxPublishTest {
         assertNotNull(record.headers().lastHeader("traceparent"));
         assertEquals("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
                 new String(record.headers().lastHeader("traceparent").value(), StandardCharsets.US_ASCII));
-        verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(11L));
-        verify(jdbc, atLeastOnce()).query(contains("FOR UPDATE OF e SKIP LOCKED"), any(RowMapper.class));
-        verify(jdbc, atLeastOnce()).query(contains("LIMIT 1"), any(RowMapper.class));
+        verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(11L), eq("token-11"));
+        verify(jdbc, atLeastOnce()).query(contains("FOR UPDATE OF e SKIP LOCKED"), any(RowMapper.class), eq(30), any());
+        verify(jdbc, atLeastOnce()).query(contains("claimed_until = clock_timestamp()"), any(RowMapper.class), eq(30), any());
     }
 
     @Test
@@ -86,9 +88,9 @@ class TransactionEventOutboxPublishTest {
         outbox.publishPending();
 
         verify(kafka, times(1)).send(any(ProducerRecord.class));
-        verify(jdbc).update(contains("publish_attempts = ?"), eq(1), contains("TimeoutException"), eq(1L));
-        verify(jdbc, never()).update(contains("published_at = CURRENT_TIMESTAMP"), any(Object.class));
-        verify(jdbc, never()).update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any());
+        verify(jdbc).update(contains("publish_attempts = ?"), eq(1), contains("TimeoutException"), eq(1L), eq("token-1"));
+        verify(jdbc, never()).update(contains("published_at = CURRENT_TIMESTAMP"), any(), any());
+        verify(jdbc, never()).update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any());
     }
 
     @Test
@@ -97,6 +99,7 @@ class TransactionEventOutboxPublishTest {
         stubClaimSequence(
                 row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4),
                 row(2L, "20", null, null, "{\"transaction_id\":20}", null, 0));
+        when(jdbc.update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any())).thenReturn(1);
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new TimeoutException("poison")))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
@@ -104,9 +107,34 @@ class TransactionEventOutboxPublishTest {
         outbox.publishPending();
 
         verify(kafka, times(2)).send(any(ProducerRecord.class));
-        verify(jdbc).update(contains("failed_at = CURRENT_TIMESTAMP"), eq(5), contains("TimeoutException"), eq(1L));
-        verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(2L));
+        verify(jdbc).update(contains("failed_at = CURRENT_TIMESTAMP"), eq(5), contains("TimeoutException"), eq(1L), eq("token-1"));
+        verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(2L), eq("token-2"));
         assertEquals(1.0, metrics.counter("transactions.outbox.quarantined").count());
+    }
+
+    @Test
+    void lostLeaseDuringQuarantineStopsTheBatchWithoutCounting() throws Exception {
+        stubOldestAge(0.0);
+        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4));
+        when(kafka.send(any(ProducerRecord.class)))
+                .thenReturn(CompletableFuture.failedFuture(new TimeoutException("poison")));
+
+        outbox.publishPending();
+
+        verify(kafka, times(1)).send(any(ProducerRecord.class));
+        assertEquals(0.0, metrics.counter("transactions.outbox.quarantined").count());
+    }
+
+    @Test
+    void publishPendingClaimsNothingWhileAnotherRelayIsClaiming() {
+        stubOldestAge(0.0);
+        when(jdbc.queryForObject(contains("pg_try_advisory_xact_lock"), eq(Boolean.class), any()))
+                .thenReturn(false);
+
+        outbox.publishPending();
+
+        verify(jdbc, never()).query(contains("FOR UPDATE OF e SKIP LOCKED"), any(RowMapper.class), any(), any());
+        verify(kafka, never()).send(any(ProducerRecord.class));
     }
 
     @Test
@@ -123,7 +151,7 @@ class TransactionEventOutboxPublishTest {
         verify(kafka).send(captor.capture());
         assertEquals("movement-lifecycle-v1", captor.getValue().topic());
         assertEquals("mov-1", captor.getValue().key());
-        verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(7L));
+        verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(7L), eq("token-7"));
     }
 
     @Test
@@ -141,7 +169,7 @@ class TransactionEventOutboxPublishTest {
     @Test
     void cleanupPublishedRunsWhenPublishDisabled() {
         TransactionEventOutbox disabled = new TransactionEventOutbox(jdbc, manager, kafka, encoder, metrics,
-                "transaction-events", false, 5, 14);
+                "transaction-events", false, 5, 14, 30);
         when(jdbc.update(contains("DELETE FROM transactions_service.event_outbox"), eq(14), eq(14)))
                 .thenReturn(1);
 
@@ -158,7 +186,7 @@ class TransactionEventOutboxPublishTest {
     @SuppressWarnings("unchecked")
     private void stubClaimSequence(ResultSet... rows) throws Exception {
         AtomicInteger index = new AtomicInteger();
-        when(jdbc.query(contains("FOR UPDATE OF e SKIP LOCKED"), any(RowMapper.class))).thenAnswer(invocation -> {
+        when(jdbc.query(contains("FOR UPDATE OF e SKIP LOCKED"), any(RowMapper.class), any(), any())).thenAnswer(invocation -> {
             RowMapper<Object> mapper = invocation.getArgument(1);
             int i = index.getAndIncrement();
             if (i >= rows.length) {
@@ -178,6 +206,7 @@ class TransactionEventOutboxPublishTest {
         when(rs.getString("payload")).thenReturn(payload);
         when(rs.getString("trace_parent")).thenReturn(traceParent);
         when(rs.getInt("publish_attempts")).thenReturn(publishAttempts);
+        when(rs.getString("claim_token")).thenReturn("token-" + id);
         return rs;
     }
 }

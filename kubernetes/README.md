@@ -41,6 +41,27 @@ frontend. The legacy test Job submitted by `make test-deployment` waits for
 the frontend smoke check for the current base.
 
 
+## Base secrets and database roles
+
+`kubernetes/base/configmaps/app-secrets.yaml` ships dev-only values. Replace
+them out of band for any shared cluster.
+
+| Secret | Keys | Used by |
+| --- | --- | --- |
+| `banking-jwt-secret` | JWT signing key | every service that validates customer tokens |
+| `banking-movement-secret` | `MOVEMENT_SECRET` | accounts (verifies), transactions and cards (sign ledger movements); deliberately separate from the JWT key |
+| `banking-service-db-credentials` | `kyc-password`, `cards-password` | kyc-service, kyc-worker, cards-service |
+
+The `banking-service-db-bootstrap-v1` Job runs
+`database/kyc-bootstrap.sql` and `database/cards-bootstrap.sql`. They create
+`kyc_service_user` and `cards_service_user`, which own only their own schema and
+have no superuser, `CREATEDB` or `CREATEROLE` rights. The scripts are safe to
+re-run and take ownership of tables created earlier by `postgres`.
+
+```bash
+kubectl -n banking-app wait --for=condition=complete job/banking-service-db-bootstrap-v1 --timeout=5m
+```
+
 ## Full banking overlay
 
 `kubernetes/overlays/full` adds the disputes API and worker, the statement

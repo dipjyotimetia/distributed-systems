@@ -21,9 +21,11 @@ spring:
                 allowedHeaders: "*"
                 allowCredentials: true
                 maxAge: 3600
+          # Defaults for routes without their own budget (health checks). Business
+          # routes take theirs from gateway.resilience below.
           httpclient:
-            connect-timeout: 30000
-            response-timeout: 60s
+            connect-timeout: ${GATEWAY_CONNECT_TIMEOUT_MS:2000}
+            response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:10s}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -66,6 +68,33 @@ services:
     url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8093}
   transactions-service:
     url: ${TRANSACTIONS_SERVICE_URL:http://localhost:8083}
+
+# Timeouts, retries and circuit breakers for proxied routes (ResilienceProperties).
+# Budgeted from the edge inward: the frontend gives up after 30 s, so no route here
+# may exceed that; ordinary routes get 10 s, above the services' 4 s gRPC deadlines.
+gateway:
+  resilience:
+    connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:2s}
+    response-timeout: ${GATEWAY_RESPONSE_TIMEOUT:10s}
+    retries: ${GATEWAY_RETRIES:2}          # GET and HEAD only
+    first-backoff: 100ms
+    max-backoff: 500ms
+    circuit-breaker:
+      sliding-window-size: 20
+      minimum-number-of-calls: 10
+      failure-rate-threshold: 50
+      wait-duration-in-open-state: 10s
+      permitted-calls-in-half-open-state: 3
+    routes:
+      # Synchronous statement export and file downloads
+      accounts-statements:
+        response-timeout: ${GATEWAY_STATEMENTS_RESPONSE_TIMEOUT:25s}
+      # Document uploads are stored and embedded before the response
+      knowledge-service:
+        response-timeout: ${GATEWAY_KNOWLEDGE_RESPONSE_TIMEOUT:25s}
+      # Outbound payments and operator reviews (payments overlay only)
+      payments-service:
+        response-timeout: ${GATEWAY_PAYMENTS_RESPONSE_TIMEOUT:20s}
 
 # Random gateway faults are off unless a demo sets FAULT_INJECTION_RATE above 0.
 fault:

@@ -78,7 +78,7 @@ jobs:
       run: |
         ./gradlew \
           :accounts-service:test --tests "*MovementReservationsPostgresTest" --tests "*StatementJobsPostgresTest" \
-          :transactions-service:test --tests "*CustomerMovementsPostgresTest"
+          :transactions-service:test --tests "*CustomerMovementsPostgresTest" --tests "*TransactionEventOutboxLeasePostgresTest"
 
   test-frontend:
     runs-on: ubuntu-latest

@@ -235,7 +235,7 @@ curl http://localhost:8081/actuator/metrics/jvm.memory.used
 - User Service: http://user-service:8081/actuator/prometheus
 - Accounts Service: http://accounts-service:8082/actuator/prometheus  
 - Transactions Service: http://transactions-service:8083/actuator/prometheus
-- API Gateway: http://api-gateway:8080/actuator/prometheus
+- API Gateway: http://api-gateway:8080/actuator/prometheus (includes `resilience4j_circuitbreaker_*` per-route breaker state)
 
 **Key Metrics**:
 - `http_server_requests_total` - HTTP request counts

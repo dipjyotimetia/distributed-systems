@@ -38,6 +38,19 @@ Current application backends: `api-gateway`, `user-service`, `accounts-service`,
 - Follow atomic transaction patterns in transactions-service
 - Store JWT tokens in HttpOnly cookies on frontend
 
+## Pull Requests and Merging
+
+A pull request only merges into its own base branch. GitHub still shows a PR merged into a feature branch as "Merged", even though nothing reached `main` (#60–#62 were lost this way).
+
+- Base every PR on `main`. Rebase on `main` to pick up another PR's changes; don't stack by default.
+- If stacking is unavoidable, add the `stacked` label and say so in the PR body. Retarget each child to `main` (`gh pr edit <n> --base main`) after its parent merges and before merging the child.
+- A change is done only when it is on `main`. After a merge, check `git merge-base --is-ancestor <merge-sha> origin/main` and that the `main` CI run is green.
+- Guardrails:
+  - `.github/workflows/pr-base-guard.yml` fails PRs whose base isn't `main` unless they have the `stacked` label, and comments on any PR merged elsewhere.
+  - `.claude/hooks/check-pr-base.sh` blocks Claude Code from creating PRs on other bases (unless the body says `STACKED-OK`) and from merging them.
+  - The repository deletes merged branches, so GitHub retargets stacked PRs to `main`.
+  - A ruleset on `main` requires `ci-gate`.
+
 ## Version Bump Policy
 
 The project uses a two-tier versioning model:

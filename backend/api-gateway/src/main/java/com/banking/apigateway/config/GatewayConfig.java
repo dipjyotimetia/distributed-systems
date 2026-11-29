@@ -1,21 +1,34 @@
 package com.banking.apigateway.config;
 
+import com.banking.apigateway.controller.FallbackController;
 import com.banking.apigateway.filter.AuthenticationFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.ratelimit.KeyResolver;
 import org.springframework.cloud.gateway.filter.ratelimit.RedisRateLimiter;
 import org.springframework.cloud.gateway.route.RouteLocator;
+import org.springframework.cloud.gateway.route.builder.GatewayFilterSpec;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
+import org.springframework.cloud.gateway.route.builder.UriSpec;
+import org.springframework.cloud.gateway.support.RouteMetadataUtils;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
+
+import java.io.IOException;
+import java.util.Set;
+import java.util.concurrent.TimeoutException;
 
 @Configuration
 public class GatewayConfig {
 
     @Autowired
     AuthenticationFilter authFilter;
+
+    @Autowired(required = false)
+    ResilienceProperties resilience = new ResilienceProperties();
 
     // Rate limiting is backed by Redis. It can be disabled (e.g. in tests or
     // environments without Redis) so the gateway still routes without a Redis backend.
@@ -62,7 +75,8 @@ public class GatewayConfig {
                 .route("api-gateway-health", r -> r.path("/api/v1/healthz")
                         .filters(f -> f.rewritePath("/api/v1/healthz", "/api/v1/health"))
                         .uri("http://localhost:8080"))
-                // Health check routes (no authentication required)
+                // Health check routes (no authentication required). They stay outside the
+                // circuit breakers so they always report the service's real state.
                 .route("user-service-health", r -> r.path("/api/v1/user-service/health")
                         .filters(f -> f.rewritePath("/api/v1/user-service/health", "/actuator/health"))
                         .uri(userServiceUrl))
@@ -72,57 +86,63 @@ public class GatewayConfig {
                 .route("transactions-service-health", r -> r.path("/api/v1/transactions-service/health")
                         .filters(f -> f.rewritePath("/api/v1/transactions-service/health", "/actuator/health"))
                         .uri(transactionsServiceUrl))
-                // Main API routes with authentication and rate limiting
+                // Main API routes with authentication, rate limiting and resilience
                 .route("user-service", r -> r.path("/api/v1/users/**")
-                        .filters(f -> f.filter(authFilter))
+                        .filters(f -> resilient("user-service", f.filter(authFilter)))
                         .uri(userServiceUrl))
+                // Synchronous statement exports and downloads can take longer than the rest
+                // of the accounts API, so they get their own route and time budget.
+                .route("accounts-statements", r -> r.order(-1)
+                        .path("/api/v1/accounts/*/export-statement",
+                                "/api/v1/accounts/*/statement-jobs/*/download",
+                                "/api/v2/accounts/*/statement-jobs/*/download")
+                        .filters(f -> protectedRoute("accounts-statements", f))
+                        .uri(accountsServiceUrl))
                 .route("accounts-service", r -> r.path("/api/v1/accounts/**", "/api/v2/accounts/**")
-                        .filters(f -> {
-                            f.filter(authFilter);
-                            if (rateLimiterEnabled) {
-                                f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
-                            }
-                            return f;
-                        })
+                        .filters(f -> protectedRoute("accounts-service", f))
                         .uri(accountsServiceUrl))
                 .route("transactions-service", r -> r.path("/api/v1/transactions/**", "/api/v1/movements", "/api/v1/movements/**")
-                        .filters(f -> {
-                            f.filter(authFilter);
-                            if (rateLimiterEnabled) {
-                                f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
-                            }
-                            return f;
-                        })
+                        .filters(f -> protectedRoute("transactions-service", f))
                         .uri(transactionsServiceUrl))
                 .route("disputes-service", r -> r.path("/api/v1/disputes/**", "/api/v1/operations/disputes/**")
-                        .filters(f -> {
-                            f.filter(authFilter);
-                            if (rateLimiterEnabled) {
-                                f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
-                            }
-                            return f;
-                        })
+                        .filters(f -> protectedRoute("disputes-service", f))
                         .uri(disputesServiceUrl))
                 .route("knowledge-service", r -> r.path("/api/v1/knowledge/**")
-                        .filters(f -> {
-                            f.filter(authFilter);
-                            if (rateLimiterEnabled) {
-                                f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
-                            }
-                            return f;
-                        })
+                        .filters(f -> protectedRoute("knowledge-service", f))
                         .uri(knowledgeServiceUrl));
         if (paymentsServiceUrl != null && !paymentsServiceUrl.isBlank()) {
             routes.route("payments-service", r -> r.path("/api/v1/payments", "/api/v1/payments/**", "/api/v1/operations/payments/**")
-                    .filters(f -> {
-                        f.filter(authFilter);
-                        if (rateLimiterEnabled) {
-                            f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
-                        }
-                        return f;
-                    })
+                    .filters(f -> protectedRoute("payments-service", f))
                     .uri(paymentsServiceUrl));
         }
         return routes.build();
+    }
+
+    // Authentication, then the per-user rate limit, then resilience. Rejected and
+    // throttled requests never reach the downstream, so they never count against its breaker.
+    private UriSpec protectedRoute(String routeId, GatewayFilterSpec f) {
+        f.filter(authFilter);
+        if (rateLimiterEnabled) {
+            f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
+        }
+        return resilient(routeId, f);
+    }
+
+    // A circuit breaker per route wraps a retry that only ever repeats GET and HEAD.
+    // The gateway never retries a write: a POST that timed out may already have been
+    // applied, and only the caller, holding its Idempotency-Key, can safely send it again.
+    UriSpec resilient(String routeId, GatewayFilterSpec f) {
+        return f
+                .circuitBreaker(c -> c.setName(routeId)
+                        .setFallbackUri("forward:" + FallbackController.PATH + "/" + routeId)
+                        .setStatusCodes(Set.of("502", "503", "504")))
+                .retry(c -> c.setRetries(resilience.getRetries())
+                        .setMethods(HttpMethod.GET, HttpMethod.HEAD)
+                        .setSeries()
+                        .setStatuses(HttpStatus.BAD_GATEWAY, HttpStatus.SERVICE_UNAVAILABLE, HttpStatus.GATEWAY_TIMEOUT)
+                        .setExceptions(IOException.class, TimeoutException.class)
+                        .setBackoff(resilience.getFirstBackoff(), resilience.getMaxBackoff(), 2))
+                .metadata(RouteMetadataUtils.CONNECT_TIMEOUT_ATTR, (int) resilience.getConnectTimeout().toMillis())
+                .metadata(RouteMetadataUtils.RESPONSE_TIMEOUT_ATTR, (int) resilience.responseTimeoutFor(routeId).toMillis());
     }
 }

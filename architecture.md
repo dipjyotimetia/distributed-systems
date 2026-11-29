@@ -63,14 +63,18 @@ flowchart LR
 
 Local Compose uses one PostgreSQL database with a schema per service
 (`user_service`, `accounts_service`, `transactions_service`, `payments`,
-`disputes`). That is a demo shortcut. A new service should still treat its
-schema as private and should not read another service's tables.
+`disputes`, `kyc`, `cards`, `knowledge_service`). That is a demo shortcut.
+Each service connects with its own Postgres role; `kyc_service_user` and
+`cards_service_user` own only their schema and are created by the `kyc-schema`
+/ `cards-schema` Compose services and the `banking-service-db-bootstrap-v1`
+Kubernetes Job. A new service should treat its schema as private and should
+not read another service's tables.
 
 Completed ledger movements record an `Idempotency-Key` when the client sends
 one, and write `transaction-events` through `transactions_service.event_outbox`
-in the same database transaction as the ledger row. The outbox publisher claims
-one row at a time with a short `FOR UPDATE SKIP LOCKED` transaction (Kafka I/O
-outside the lock), quarantines poison payloads after repeated failures
+in the same database transaction as the ledger row. The outbox publisher leases
+one row at a time (`claimed_until` + `claim_token`, Kafka I/O outside the claim
+transaction) so replicas never publish the same row concurrently, quarantines poison payloads after repeated failures
 (`failed_at`), and deletes published/quarantined rows after a retention window.
 `movement-lifecycle-v1` remains for external consumers (dedupe by `eventId`);
 notification-service consumes `transaction-events` and, on the payments overlay,
@@ -79,6 +83,19 @@ The gateway fault filter stays off unless `FAULT_INJECTION_RATE` is set above
 zero. Default Compose runs `ai-service` in fixture mode so chat does not call
 live LLM providers. `payments-service` stays on the Artemis and payments Compose
 overlays.
+
+Each business route in the gateway has its own Resilience4j circuit breaker
+(`gateway.resilience.*` in `backend/api-gateway/src/main/resources/application.yml`).
+Connect timeout is 2 s and response timeout 10 s, with 25 s for synchronous
+statement exports/downloads and knowledge uploads and 20 s for payments, all
+under the frontend's 30 s client timeout. Only GET and HEAD are retried (twice,
+with backoff, on connect errors and 502/503/504); writes are never retried by
+the gateway because only the caller's `Idempotency-Key` makes a resend safe.
+Connect errors, timeouts and 502/503/504 count as breaker failures; 4xx and 500
+pass through. Failures come back as `application/problem+json` (503
+`UPSTREAM_UNAVAILABLE` or 504 `UPSTREAM_TIMEOUT`), and breaker state is exported
+as `resilience4j_circuitbreaker_*` metrics on `/actuator/prometheus`. Public
+user routes are matched exactly after path normalisation.
 
 ### Internal gRPC and Temporal workers
 

@@ -106,8 +106,10 @@ application-local.properties
 backend/*/replay-results/
 **/*.log
 
-# Claude Code
-.claude/
+# Claude Code: share project settings and hooks; keep local state out.
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 thoughts/
 
 # Local Temporal integration reports
