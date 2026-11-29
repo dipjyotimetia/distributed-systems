@@ -1,0 +1,51 @@
+name: PR base guard
+
+# A pull request merged into another feature branch never reaches main, but
+# GitHub still shows it as "Merged" (this happened to #60-#62). This workflow
+# fails any PR whose base is not main, unless it carries the `stacked` label,
+# and comments loudly if such a PR is merged anyway.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled, closed]
+
+permissions:
+  contents: read
+
+jobs:
+  base-is-main:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main as the base branch
+        env:
+          BASE: ${{ github.base_ref }}
+          STACKED: ${{ contains(github.event.pull_request.labels.*.name, 'stacked') }}
+        run: |
+          if [ "$BASE" = "main" ]; then
+            echo "Base is main."
+            exit 0
+          fi
+          if [ "$STACKED" = "true" ]; then
+            echo "::warning::Stacked PR on '$BASE'. Retarget it to main (gh pr edit --base main) before merging, or it will not reach main."
+            exit 0
+          fi
+          echo "::error::This PR targets '$BASE', not main. Merging it will not put the change on main. Retarget with 'gh pr edit <n> --base main', or add the 'stacked' label if stacking is deliberate."
+          exit 1
+
+  merged-off-main:
+    if: github.event.action == 'closed' && github.event.pull_request.merged && github.base_ref != 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Flag a merge that did not reach main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh pr comment "$PR" --repo "$REPO" --body "⚠️ This PR was merged into \`$BASE\`, not \`main\`, so its changes are **not on main**. Open a PR from \`$BASE\` to \`main\` (or retarget the stack) to land them."
+          echo "::error::Merged into '$BASE', not main."
+          exit 1
