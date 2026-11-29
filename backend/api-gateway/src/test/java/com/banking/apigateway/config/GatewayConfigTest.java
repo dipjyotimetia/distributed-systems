@@ -1,7 +1,14 @@
 package com.banking.apigateway.config;
 
 import com.banking.apigateway.filter.AuthenticationFilter;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.github.resilience4j.timelimiter.TimeLimiterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.cloud.circuitbreaker.resilience4j.ReactiveResilience4JCircuitBreakerFactory;
+import org.springframework.cloud.gateway.filter.factory.RetryGatewayFilterFactory;
+import org.springframework.cloud.gateway.filter.factory.SpringCloudCircuitBreakerResilience4JFilterFactory;
+import org.springframework.web.reactive.DispatcherHandler;
+import java.time.Duration;
 import org.springframework.cloud.gateway.filter.factory.RewritePathGatewayFilterFactory;
 import org.springframework.cloud.gateway.handler.predicate.PathRoutePredicateFactory;
 import org.springframework.cloud.gateway.route.Route;
@@ -40,12 +47,16 @@ class GatewayConfigTest {
             context.getBeanFactory().registerSingleton("pathPredicate",
                     new PathRoutePredicateFactory(new org.springframework.boot.webflux.autoconfigure.WebFluxProperties()));
             context.registerSingleton("rewritePathFilter", RewritePathGatewayFilterFactory.class);
+            registerResilienceFactories(context);
             Route route = config.routes(new RouteLocatorBuilder(context)).getRoutes()
                     .filter(candidate -> candidate.getId().equals("disputes-service"))
                     .blockFirst();
             assertNotNull(route);
             assertEquals("http://disputes:8080", route.getUri().toString());
-            assertEquals(1, route.getFilters().size());
+            // auth, circuit breaker, retry (the rate limiter is off in this context)
+            assertEquals(3, route.getFilters().size());
+            assertEquals(10_000, route.getMetadata().get("response-timeout"));
+            assertEquals(2_000, route.getMetadata().get("connect-timeout"));
             for (String path : new String[]{"/api/v1/disputes", "/api/v1/disputes/1",
                     "/api/v1/operations/disputes", "/api/v1/operations/disputes/1/resolve"}) {
                 assertTrue(matches(route, path));
@@ -76,6 +87,7 @@ class GatewayConfigTest {
             context.getBeanFactory().registerSingleton("pathPredicate",
                     new PathRoutePredicateFactory(new org.springframework.boot.webflux.autoconfigure.WebFluxProperties()));
             context.registerSingleton("rewritePathFilter", RewritePathGatewayFilterFactory.class);
+            registerResilienceFactories(context);
             routes = config.routes(new RouteLocatorBuilder(context)).getRoutes().collectList().block();
         }
         assertNotNull(routes);
@@ -105,6 +117,67 @@ class GatewayConfigTest {
                     MockServerHttpRequest.get(path).build()));
         }
         assertTrue(validator.requiresAuthentication.test(MockServerHttpRequest.get("/api/v1/accounts").build()));
+    }
+
+    @Test
+    void longRunningRoutesGetTheirOwnTimeBudget() {
+        GatewayConfig config = new GatewayConfig();
+        config.authFilter = mock(AuthenticationFilter.class);
+        ResilienceProperties resilience = new ResilienceProperties();
+        ResilienceProperties.Route statements = new ResilienceProperties.Route();
+        statements.setResponseTimeout(Duration.ofSeconds(25));
+        resilience.getRoutes().put("accounts-statements", statements);
+        config.resilience = resilience;
+        ReflectionTestUtils.setField(config, "userServiceUrl", "http://users:8080");
+        ReflectionTestUtils.setField(config, "accountsServiceUrl", "http://accounts:8080");
+        ReflectionTestUtils.setField(config, "transactionsServiceUrl", "http://transactions:8080");
+        ReflectionTestUtils.setField(config, "disputesServiceUrl", "http://disputes:8080");
+        ReflectionTestUtils.setField(config, "knowledgeServiceUrl", "http://knowledge:8080");
+        try (StaticApplicationContext context = new StaticApplicationContext()) {
+            context.getBeanFactory().registerSingleton("pathPredicate",
+                    new PathRoutePredicateFactory(new org.springframework.boot.webflux.autoconfigure.WebFluxProperties()));
+            context.registerSingleton("rewritePathFilter", RewritePathGatewayFilterFactory.class);
+            registerResilienceFactories(context);
+            List<Route> routes = config.routes(new RouteLocatorBuilder(context)).getRoutes().collectList().block();
+            assertNotNull(routes);
+            Route exports = routes.stream().filter(r -> r.getId().equals("accounts-statements")).findFirst().orElseThrow();
+            Route accounts = routes.stream().filter(r -> r.getId().equals("accounts-service")).findFirst().orElseThrow();
+            assertTrue(exports.getOrder() < accounts.getOrder());
+            assertTrue(matches(exports, "/api/v1/accounts/7/export-statement"));
+            assertTrue(matches(exports, "/api/v2/accounts/7/statement-jobs/3/download"));
+            assertFalse(matches(exports, "/api/v1/accounts/7"));
+            assertEquals(25_000, exports.getMetadata().get("response-timeout"));
+            assertEquals(10_000, accounts.getMetadata().get("response-timeout"));
+        }
+    }
+
+    @Test
+    void publicPathsMatchExactlyAfterNormalisation() {
+        RouterValidator validator = new RouterValidator();
+        for (String open : List.of("/api/v1/users/login", "/api/v1/users/login/", "/api/v1/users//login",
+                "/api/v1/users/x/../login")) {
+            assertFalse(validator.requiresAuthentication.test(MockServerHttpRequest.post(open).build()), open);
+        }
+        for (String crafted : List.of(
+                "/api/v1/accounts/x/users/login",
+                "/api/v1/accounts/1/api/v1/users/login",
+                "/api/v1/accounts?next=/api/v1/users/login",
+                "/api/v1/users/login/../../accounts",
+                "/api/v1/users/loginx",
+                "/api/v1/users/login/extra",
+                "/api/v1/transactions/api/v1/users/register")) {
+            assertTrue(validator.requiresAuthentication.test(MockServerHttpRequest.get(crafted).build()), crafted);
+        }
+    }
+
+    private static void registerResilienceFactories(StaticApplicationContext context) {
+        var breakers = new ReactiveResilience4JCircuitBreakerFactory(
+                CircuitBreakerRegistry.ofDefaults(), TimeLimiterRegistry.ofDefaults(), null,
+                new org.springframework.cloud.circuitbreaker.resilience4j.Resilience4JConfigurationProperties());
+        context.getBeanFactory().registerSingleton("circuitBreakerFilter",
+                new SpringCloudCircuitBreakerResilience4JFilterFactory(
+                        breakers, context.getBeanProvider(DispatcherHandler.class)));
+        context.getBeanFactory().registerSingleton("retryFilter", new RetryGatewayFilterFactory());
     }
 
     private boolean matches(Route route, String path) {
