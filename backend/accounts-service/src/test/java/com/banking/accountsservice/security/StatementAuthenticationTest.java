@@ -70,8 +70,8 @@ class StatementAuthenticationTest {
     }
 
     private static String signed(Object customerId, Instant expiration, String key) {
-        return Jwts.builder().setSubject("customer").claim("userId", customerId).claim("roles", "USER")
-                .setExpiration(Date.from(expiration))
+        return Jwts.builder().subject("customer").claim("userId", customerId).claim("roles", "USER")
+                .expiration(Date.from(expiration))
                 .signWith(Keys.hmacShaKeyFor(key.getBytes(StandardCharsets.UTF_8))).compact();
     }
 }

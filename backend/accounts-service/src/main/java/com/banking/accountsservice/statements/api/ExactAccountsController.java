@@ -78,7 +78,7 @@ public class ExactAccountsController implements ExactAccountsApi {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "INVALID_PERIOD");
         }
         if (start.isBefore(statements.coverageStart()) || end.isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "PERIOD_OUTSIDE_POSTING_COVERAGE");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "PERIOD_OUTSIDE_POSTING_COVERAGE");
         }
         var job = store.createPeriod(accountId, user, start, end);
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore())

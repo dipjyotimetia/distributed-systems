@@ -74,6 +74,7 @@ openApiGenerate {
         "useTags" to "true",
         "skipDefaultInterface" to "true",
         "openApiNullable" to "false",
+        "useJspecify" to "true",
         "documentationProvider" to "none",
         "annotationLibrary" to "none",
         "useBeanValidation" to "false",

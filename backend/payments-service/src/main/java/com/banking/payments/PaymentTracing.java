@@ -8,15 +8,14 @@ import io.opentelemetry.context.Context;
 import io.opentelemetry.context.propagation.TextMapGetter;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.UUID;
 
 @Component
 public class PaymentTracing {
     private static final String TRACE_PARENT = "traceparent";
     private static final W3CTraceContextPropagator W3C = W3CTraceContextPropagator.getInstance();
+    // W3C extraction only calls get(); keys() is deprecated and its default is enough.
     private static final TextMapGetter<String> READER = new TextMapGetter<>() {
-        public Iterable<String> keys(String carrier) { return List.of(TRACE_PARENT); }
         public String get(String carrier, String key) { return TRACE_PARENT.equalsIgnoreCase(key) ? carrier : null; }
     };
     private final Tracer tracer;

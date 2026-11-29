@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sessionCookieName } from '@/lib/auth/session';
 
-// Simple logging function that works in Edge Runtime
-const logApiRequest = (method: string, url: string, userAgent?: string, ip?: string) => {
+// Structured request log line; runs in the Next.js proxy (Node.js runtime)
+const logApiRequest = (
+  method: string,
+  url: string,
+  userAgent?: string,
+  ip?: string,
+) => {
   const logEntry = {
     timestamp: new Date().toISOString(),
     level: 'info',
@@ -12,14 +17,14 @@ const logApiRequest = (method: string, url: string, userAgent?: string, ip?: str
     method,
     url,
     userAgent,
-    ip
+    ip,
   };
-  
+
   // Output as structured JSON that will appear in pod logs
   console.log(JSON.stringify(logEntry));
 };
 
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   // Only log API requests
   if (request.nextUrl.pathname.startsWith('/api/')) {
     const method = request.method;

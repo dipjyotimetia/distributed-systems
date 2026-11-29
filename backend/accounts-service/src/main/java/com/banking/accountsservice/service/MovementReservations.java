@@ -80,7 +80,7 @@ public class MovementReservations {
         if (action == Action.RESERVE && ((currency != null
                 && locked.stream().anyMatch(account -> !currency.equals(account.getCurrency())))
                 || (from != null && to != null && !from.getCurrency().equals(to.getCurrency())))) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_MISMATCH");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "CURRENCY_MISMATCH");
         }
         var rows = jdbc.query("""
                 SELECT * FROM accounts_service.movement_reservations WHERE operation_id = ?
@@ -125,7 +125,7 @@ public class MovementReservations {
                 }
             }
             if (from != null && from.getBalance().subtract(held(from.getId())).compareTo(movement.amount()) < 0) {
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "INSUFFICIENT_FUNDS");
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "INSUFFICIENT_FUNDS");
             }
             if (to != null && to.getBalance().add(pendingCredits(to.getId())).add(movement.amount()).precision() > 19) {
                 throw conflict("Destination balance exceeds the supported range");
