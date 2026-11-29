@@ -1,0 +1,81 @@
+.github/workflows/ci.yml
+  s_1a89daa044d527::t_8272a9977282c6 81
+architecture.md
+  s_1a89daa044d527::t_a8ba1a977a2153 71-73,83-95
+backend/api-gateway/build.gradle.kts
+  s_1a89daa044d527::t_8f88f46c97dbaa 25
+backend/api-gateway/gradle.properties
+  s_1a89daa044d527::t_62550f6245c6da 1
+backend/api-gateway/src/main/java/com/banking/apigateway/config/GatewayConfig.java
+  s_1a89daa044d527::t_a98ddf3d2e3cfe 3,10,12-13,16-17,20-23,30-32,78-79,89,91,93-100,102,105,108,111,115,120-147
+backend/api-gateway/src/main/java/com/banking/apigateway/config/ResilienceConfig.java
+  s_1a89daa044d527::t_0e1615e6d4ab64 1-42
+backend/api-gateway/src/main/java/com/banking/apigateway/config/ResilienceProperties.java
+  s_1a89daa044d527::t_e50f964c62a6d0 1-95
+backend/api-gateway/src/main/java/com/banking/apigateway/config/RouterValidator.java
+  s_1a89daa044d527::t_f5542bd2fbf81f 6,20-22,24-53
+backend/api-gateway/src/main/java/com/banking/apigateway/controller/FallbackController.java
+  s_1a89daa044d527::t_058dd3d30176ae 1-62
+backend/api-gateway/src/main/resources/application.yml
+  s_1a89daa044d527::t_e1d03450ab497d 24-25,27-28,72-98
+backend/api-gateway/src/test/java/com/banking/apigateway/ResilienceIntegrationTest.java
+  s_1a89daa044d527::t_6cd64e326b0e07 1-213
+backend/api-gateway/src/test/java/com/banking/apigateway/config/GatewayConfigTest.java
+  s_1a89daa044d527::t_df05d0bca27fa3 4-5,7-11,50,56-59,90,122-182
+backend/cards-service/internal/store/store.go
+  s_1a89daa044d527::t_583d5e6c3266e6 26-31
+backend/kyc-service/internal/store/store.go
+  s_1a89daa044d527::t_87f0787c2499f1 33-38
+backend/transactions-service/gradle.properties
+  s_1a89daa044d527::t_9189380d3a4577 1
+backend/transactions-service/src/main/java/com/banking/transactionsservice/event/TransactionEventOutbox.java
+  s_1a89daa044d527::t_02ee653e3e2b21 32-33,43,53-54,63-64,120,139-150,152-156,158-177,179-180,183-184,189-202,211,213-214,216-221,229,231-232,269-270
+backend/transactions-service/src/main/resources/application.yml
+  s_1a89daa044d527::t_af1b125763d647 86-87
+backend/transactions-service/src/main/resources/db/migration/V10__Outbox_claim_lease.sql
+  s_1a89daa044d527::t_2f75d89fed3db4 1-8
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxLeasePostgresTest.java
+  s_1a89daa044d527::t_b0596e54826e36 1-111
+backend/transactions-service/src/test/java/com/banking/transactionsservice/event/TransactionEventOutboxPublishTest.java
+  s_1a89daa044d527::t_a8ecbf5d4ebaa6 50-52,76-78,91-93,102,110-111,115-139,154,172,189,209
+contracts/avro/README.md
+  s_1a89daa044d527::t_6c45f0182345e8 36
+docker-compose.yml
+  s_1a89daa044d527::t_254a4619c448ea 372-385,389,400-401,411,418-419,426-439,445,459-460
+docs/money-movement-recovery.md
+  s_1a89daa044d527::t_28ccb94f4948d7 5
+kubernetes/base/configmaps/app-secrets.yaml
+  s_1a89daa044d527::t_f74e8d44c8783e 39-55
+kubernetes/base/database/cards-bootstrap.sql
+  s_1a89daa044d527::t_06b59c150dd116 1-29
+kubernetes/base/database/kyc-bootstrap.sql
+  s_1a89daa044d527::t_e214b65968d805 1-29
+kubernetes/base/deployments/cards-service-deployment.yaml
+  s_1a89daa044d527::t_cfce997fead0fe 31-35,37
+kubernetes/base/deployments/kyc-service-deployment.yaml
+  s_1a89daa044d527::t_72fdea093514b4 31-35,37
+kubernetes/base/jobs/service-db-bootstrap.yaml
+  s_1a89daa044d527::t_c7e18dcffc1c2d 1-54
+kubernetes/base/kustomization.yaml
+  s_1a89daa044d527::t_4eea312aa7de61 64-71
+kubernetes/overlays/full/kyc-worker.yaml
+  s_1a89daa044d527::t_f4fdbff13f454a 22-26,28
+tests/integration/temporal/openapi/accounts/client.gen.go
+  s_1a89daa044d527::t_ab2319498d7fcf 634-636,643-645,867-869,886-888,2108-2110,2117-2119,3103-3105,3118-3120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "293e8cf24182f13c8b7242383c312964c30b16ec",
+  "prompts": {},
+  "sessions": {
+    "s_1a89daa044d527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a28d3023e66dd05e6",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
