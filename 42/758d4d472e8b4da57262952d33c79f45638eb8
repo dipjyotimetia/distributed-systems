@@ -1,0 +1,37 @@
+OBSERVABILITY.md
+  s_1a89daa044d527::t_b7a877214527df 238
+architecture.md
+  s_1a89daa044d527::t_ea9813f810fc64 66-71
+docs/TRACE_PROPAGATION_FIXES.md
+  s_1a89daa044d527::t_2fe2d11ce7c183 4
+docs/add-a-service.md
+  s_1a89daa044d527::t_ce513d98c42468 17,19,23,25
+kubernetes/README.md
+  s_1a89daa044d527::t_9932126a8083ed 44-64
+plan.md
+  s_1a89daa044d527::t_02a8f8d4fa15de 12,18,81-83
+site/money-movement.html
+  s_1a89daa044d527::t_477ae79b1ad15d 114-115,131-133
+site/platform.html
+  s_1a89daa044d527::t_62d87f7a6a1b7b 45
+site/request-path.html
+  s_1a89daa044d527::t_849a8ffd489753 77,79
+site/tradeoffs.html
+  s_1a89daa044d527::t_be4b2861df6814 36,57,70-78,87,89-90,95,97-98,144-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "42758d4d472e8b4da57262952d33c79f45638eb8",
+  "prompts": {},
+  "sessions": {
+    "s_1a89daa044d527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a28d3023e66dd05e6",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
