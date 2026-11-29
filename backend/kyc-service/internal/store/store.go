@@ -30,7 +30,12 @@ func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
-		CREATE SCHEMA IF NOT EXISTS kyc;
+		-- The schema is normally pre-created and owned by the service role (see
+		-- kubernetes/base/database/kyc-bootstrap.sql). Only create it when missing, because
+		-- CREATE SCHEMA checks database-level CREATE even with IF NOT EXISTS.
+		DO $$ BEGIN
+			IF to_regnamespace('kyc') IS NULL THEN CREATE SCHEMA kyc; END IF;
+		END $$;
 		CREATE TABLE IF NOT EXISTS kyc.cases (
 			id UUID PRIMARY KEY,
 			customer_id BIGINT NOT NULL,
