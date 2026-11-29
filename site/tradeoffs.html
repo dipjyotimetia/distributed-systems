@@ -46,6 +46,7 @@
         <dl>
           <dt>Today</dt><dd>The relay’s <code>FOR UPDATE SKIP LOCKED</code> transaction commits as soon as it reads the row, so the lock is gone before the Kafka send. With one replica that is fine. With two, both can pick the same row and publish it twice.</dd>
           <dt>Production</dt><dd>Lease the row: set <code>claimed_until = now() + interval</code> in the claim, or hold the lock across the send. Either way consumers must still deduplicate, because a crash after the send and before marking resends anyway.</dd>
+          <dt>Status</dt><dd>Lease-based claim in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/62">pull request 62</a>.</dd>
           <dt>Try it</dt><dd>Scale transactions-service to two replicas, make a few transfers and count duplicates in the notification-service logs.</dd>
         </dl>
       </article>
