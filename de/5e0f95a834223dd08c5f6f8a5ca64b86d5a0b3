@@ -1,0 +1,19 @@
+scripts/verify-frontend-isolation.sh
+  s_1a89daa044d527::t_48b9b6e8961f0c 35-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de5e0f95a834223dd08c5f6f8a5ca64b86d5a0b3",
+  "prompts": {},
+  "sessions": {
+    "s_1a89daa044d527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a28d3023e66dd05e6",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
