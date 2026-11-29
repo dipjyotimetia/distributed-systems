@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Durable workflows · Distributed banking</title>
+  <meta name="description" content="Temporal task queues, the store-then-start workflow outbox and long-running processes for disputes, KYC, statements and the AI agent.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav aria-label="Chapters">
+      <ul class="nav__links">
+        <li><a href="request-path.html">Request path</a></li>
+        <li><a href="money-movement.html">Money movement</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="workflows.html" aria-current="page">Workflows</a></li>
+        <li><a href="platform.html">Platform</a></li>
+        <li><a href="tradeoffs.html">Trade-offs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">Sheet 04</span>
+      <h1>Durable workflows</h1>
+      <p class="lead">Processes that wait days for people, surviving crashes and deploys.</p>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="container">
+      <h2>Task queues</h2>
+      <p>Compose runs one shared Temporal development server. Each service owns its task queue and runs its own worker process.</p>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Queue</th><th scope="col">Worker</th><th scope="col">What it runs</th></tr></thead>
+          <tbody>
+            <tr><td class="num">disputes-escalation</td><td>disputes-worker (Go)</td><td>Dispute investigation: evidence deadlines, escalation, operator decisions</td></tr>
+            <tr><td class="num">accounts-statement-exports</td><td>statement-worker (Java, accounts image)</td><td>Statement export jobs; results stay in Postgres with an expiry</td></tr>
+            <tr><td class="num">kyc-review</td><td>kyc-worker (Go)</td><td>Identity review waiting on a reviewer’s decision signal</td></tr>
+            <tr><td class="num">ai-banking</td><td>ai-worker (Python)</td><td>The banking agent: LLM call, guardrails, read-only tools; dispute research</td></tr>
+            <tr><td>payments queues</td><td>payments-worker (Java)</td><td>Outbound payments, clearing and reconciliation; overlay only</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Store, then start</h2>
+        <p>Opening a dispute writes a case row and starts a workflow. That is two systems again: if the process dies between them, there is a case with no workflow, or a workflow with no case.</p>
+        <p>The fix is the outbox pattern applied to workflow starts. The case and a <code>workflow_outbox</code> row are inserted in one Postgres transaction. A dispatcher reads the outbox, starts the workflow, and deletes the row only after the start succeeds.</p>
+        <p>The workflow id is deterministic (<code>dispute-{caseId}</code>) with a reject-duplicate reuse policy, and “already started” counts as success. A retried dispatch is therefore harmless.</p>
+      </div>
+      <figure class="fig" aria-labelledby="wf-cap">
+<pre class="mermaid">
+sequenceDiagram
+  participant API as disputes API
+  participant DB as Postgres
+  participant D as dispatcher
+  participant T as Temporal
+  API->>DB: one transaction: insert case + workflow_outbox row
+  API-->>API: respond to the caller
+  loop poll
+    D->>DB: read workflow_outbox
+    D->>T: start dispute-{caseId}, REJECT_DUPLICATE
+    T-->>D: started, or already started
+    D->>DB: delete outbox row
+  end
+</pre>
+        <figcaption id="wf-cap">From <code>disputes-service/internal/temporal/legacy.go</code>. Statement exports use the same shape.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Carry ids, reload state</h2>
+        <p>Workflow inputs and history are stored by Temporal forever and replayed on every recovery. So workflows carry only a case id and revision, and read current deadlines and status through an activity.</p>
+        <ul>
+          <li>History stays small and holds no copy of the case.</li>
+          <li>The database stays the single source of truth.</li>
+          <li>Signals such as <code>caseChangedV1</code> tell a running workflow to reload, rather than carrying the new state.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Determinism</h3>
+        <p>Workflow code is replayed, so it must produce the same commands each time. Time comes from <code>workflow.Now</code>, waits use <code>workflow.Sleep</code> or timers, and every network call is an activity.</p>
+        <h3>The AI agent</h3>
+        <p>In agent mode, chat starts a workflow on <code>ai-banking</code>. The LLM call and each tool call are activities with retries, guardrails run after the model, and large conversation history is passed by reference (claim check). For disputes, a research workflow drafts findings into <code>disputes.cases.ai_draft</code> and an operator approves them: a human in the loop.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav class="container pager" aria-label="Chapter navigation">
+    <a href="events.html"><span class="dir">Previous</span><span class="t">Events and Kafka</span></a>
+    <a class="next" href="platform.html"><span class="dir">Next</span><span class="t">Data, observability, deployment</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="wordmark">Distributed banking</p>
+      <p class="muted">A teaching codebase. Not a real bank, and not production-hardened: see the trade-offs chapter.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/backend/disputes-service/internal/temporal">Disputes workflows</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/backend/ai-service/temporal">AI agent workflows</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/tests/integration/README.md">Temporal integration tests</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

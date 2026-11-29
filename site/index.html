@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Distributed banking, drawn out</title>
+  <meta name="description" content="A field guide to a polyglot banking system built for learning system design: gateways, gRPC, ledgers, outboxes, Kafka, Temporal and OpenTelemetry.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav aria-label="Chapters">
+      <ul class="nav__links">
+        <li><a href="request-path.html">Request path</a></li>
+        <li><a href="money-movement.html">Money movement</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="workflows.html">Workflows</a></li>
+        <li><a href="platform.html">Platform</a></li>
+        <li><a href="tradeoffs.html">Trade-offs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="container hero__grid">
+      <div>
+        <div class="hero__rule" aria-hidden="true"></div>
+        <h1>A bank, drawn as a system</h1>
+        <p class="lead">Fourteen services in five languages, built to study real distributed-systems patterns.</p>
+        <div class="actions">
+          <a class="btn btn--primary" href="#chapters">Read the chapters</a>
+          <a class="btn" href="https://github.com/dipjyotimetia/distributed-systems">Source on GitHub</a>
+        </div>
+      </div>
+      <figure class="fig" aria-labelledby="topo-cap">
+<pre class="mermaid">
+flowchart LR
+  browser([Browser]) --> fe[Next.js frontend]
+  fe --> gw[api-gateway&lt;br/&gt;JWT, routing]
+  fe -- gRPC --> kyc[kyc-service]
+  fe -- gRPC --> cards[cards-service]
+  fe --> ai[ai-service]
+  gw --> users[user-service]
+  gw --> acc[accounts-service]
+  gw --> tx[transactions-service]
+  gw --> disp[disputes-service]
+  tx -- ledger gRPC --> acc
+  tx -- gRPC --> fraud[fraud-service]
+  cards -- gRPC --> fraud
+  cards -- ledger gRPC --> acc
+  disp -- query gRPC --> tx
+  tx -- outbox --> kafka[(Redpanda)]
+  kafka --> notif[notification-service]
+</pre>
+        <figcaption id="topo-cap">Runtime topology, default Docker Compose stack.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <h2>What it teaches</h2>
+      <div>
+        <p>The application is a working retail bank: sign up, open accounts, move money, raise disputes, verify identity, issue cards and chat with an assistant. Every feature is there because it needs a distributed-systems pattern to work correctly.</p>
+        <div class="register-wrap">
+          <table class="register">
+            <thead><tr><th scope="col">Pattern</th><th scope="col">Where to look</th></tr></thead>
+            <tbody>
+              <tr><td>API gateway and backend-for-frontend</td><td>Next.js route handlers in front of Spring Cloud Gateway</td></tr>
+              <tr><td>Idempotent writes</td><td><code>Idempotency-Key</code> on money movements, unique per user</td></tr>
+              <tr><td>Saga with compensation</td><td>Ledger reserve, commit, compensate over gRPC</td></tr>
+              <tr><td>Transactional outbox</td><td><code>transactions_service.event_outbox</code> to Kafka</td></tr>
+              <tr><td>Schema-governed events</td><td>Avro on Redpanda with Schema Registry</td></tr>
+              <tr><td>Durable workflows</td><td>Temporal for disputes, KYC, statements, the AI agent</td></tr>
+              <tr><td>Database per service</td><td>One Postgres schema per service, MongoDB for notifications</td></tr>
+              <tr><td>Distributed tracing</td><td>OpenTelemetry across HTTP, gRPC and Kafka headers</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="chapters">
+    <div class="container">
+      <h2>Chapters</h2>
+      <ol class="chapters">
+        <li><a href="request-path.html"><span class="num">01</span><span class="t">The request path</span><span class="d">Browser to frontend proxy to gateway to services, and the two places that skip the gateway.</span></a></li>
+        <li><a href="money-movement.html"><span class="num">02</span><span class="t">Moving money safely</span><span class="d">Idempotency keys, the reserve and commit ledger, fraud screening and the outbox.</span></a></li>
+        <li><a href="events.html"><span class="num">03</span><span class="t">Events and Kafka</span><span class="d">Topics, Avro contracts, at-least-once delivery and how consumers stay correct.</span></a></li>
+        <li><a href="workflows.html"><span class="num">04</span><span class="t">Durable workflows</span><span class="d">Temporal task queues and the store-then-start pattern behind disputes and KYC.</span></a></li>
+        <li><a href="platform.html"><span class="num">05</span><span class="t">Data, observability, deployment</span><span class="d">Schema per service, traces and metrics, Compose and Kustomize overlays.</span></a></li>
+        <li><a href="tradeoffs.html"><span class="num">06</span><span class="t">Trade-offs and exercises</span><span class="d">Where the demo takes shortcuts, what production would need, and things to try.</span></a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <h2>The services</h2>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Service</th><th scope="col">Stack</th><th scope="col">Role</th></tr></thead>
+          <tbody>
+            <tr><td>api-gateway</td><td>Java, Spring Cloud Gateway</td><td>Edge routing, JWT checks</td></tr>
+            <tr><td>user-service</td><td>.NET</td><td>Registration, login, profiles</td></tr>
+            <tr><td>accounts-service</td><td>Java</td><td>Accounts, balances, ledger gRPC <span class="num">:9092</span></td></tr>
+            <tr><td>transactions-service</td><td>Java</td><td>Movements, outbox, query gRPC <span class="num">:9095</span></td></tr>
+            <tr><td>fraud-service</td><td>Go, gRPC</td><td>Risk scoring</td></tr>
+            <tr><td>kyc-service</td><td>Go, gRPC <span class="num">:8091</span></td><td>Identity review with a Temporal worker</td></tr>
+            <tr><td>cards-service</td><td>Go, gRPC <span class="num">:8092</span></td><td>Virtual cards</td></tr>
+            <tr><td>disputes-service</td><td>Go</td><td>Dispute intake and escalation workflows</td></tr>
+            <tr><td>notification-service</td><td>Go</td><td>Kafka to Slack, SendGrid, Twilio</td></tr>
+            <tr><td>ai-service, ai-worker</td><td>Python</td><td>Chat and a Temporal banking agent</td></tr>
+            <tr><td>knowledge-service</td><td>Python</td><td>Document vault and retrieval</td></tr>
+            <tr><td>payments-service</td><td>Java, overlay only</td><td>Outbound payments over Artemis</td></tr>
+            <tr><td>frontend</td><td>Next.js 16</td><td>UI and server-side proxy</td></tr>
+            <tr><td>simulation-client</td><td>Node.js</td><td>Load generation on Kubernetes</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <h2>Run it locally</h2>
+      <div>
+        <p>Everything starts with Docker Compose. Register a user, sign in, open an account and make a transfer, then follow the same request through Jaeger.</p>
+<pre class="code"><code>git clone https://github.com/dipjyotimetia/distributed-systems
+cd distributed-systems
+docker compose up -d
+
+# frontend    http://localhost:3000
+# gateway     http://localhost:8080
+# grafana     http://localhost:3001
+# prometheus  http://localhost:9090
+# jaeger      http://localhost:16686</code></pre>
+        <p>Scripted tours live in <code>scripts/demo/walkthrough.sh</code> (transfer, dispute, statement, KYC, card, AI chat) and <code>scripts/demo/failure-scenarios.sh</code> (pause Kafka, stop fraud, watch the outbox panel).</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="wordmark">Distributed banking</p>
+      <p class="muted">A teaching codebase. Not a real bank, and not production-hardened: see the trade-offs chapter.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems">Repository</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/architecture.md">architecture.md</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/contracts">Contracts</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/money-movement-recovery.md">Money movement recovery</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/OBSERVABILITY.md">Observability</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/add-a-service.md">Add a service</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

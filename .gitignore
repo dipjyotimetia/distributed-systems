@@ -124,3 +124,6 @@ thoughts/
 .archify/
 **/.archify-delivery-lock.json
 **/*.delivery-pending.json
+site/diagrams/
+.hallmark/
+_site/

@@ -1,0 +1,75 @@
+name: Architecture site
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'site/**'
+      - 'docs/architecture/*.html'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - 'site/**'
+      - 'docs/architecture/*.html'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -R site/. _site/
+          mkdir -p _site/diagrams
+          cp docs/architecture/*.html _site/diagrams/
+          touch _site/.nojekyll
+
+      - name: Check internal links
+        run: |
+          rc=0
+          for page in _site/*.html; do
+            refs=$(grep -oE '(href|src)="[^"]+"' "$page" | sed -E 's/^(href|src)="//; s/"$//' \
+              | grep -vE '^(https?:|mailto:|#)' | sed -E 's/[?#].*$//')
+            for ref in $refs; do
+              target="_site/${ref}"
+              [ "$ref" = "./" ] && target="_site/index.html"
+              if [ ! -e "$target" ]; then
+                echo "::error file=${page}::broken reference ${ref}"
+                rc=1
+              fi
+            done
+          done
+          exit $rc
+
+      - uses: actions/configure-pages@v6.0.0
+        if: github.event_name != 'pull_request'
+
+      - uses: actions/upload-pages-artifact@v5.0.0
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1
