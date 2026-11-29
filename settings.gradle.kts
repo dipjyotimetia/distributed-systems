@@ -1,21 +1,23 @@
 pluginManagement {
     repositories {
-        gradlePluginPortal()
-        mavenCentral()
+        // Mirror first: Gradle disables a repo after a 429, so a later fallback never gets tried.
         maven {
             name = "google-maven-central"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2")
         }
+        gradlePluginPortal()
+        mavenCentral()
     }
 }
 
 dependencyResolutionManagement {
     repositories {
-        mavenCentral()
+        // Mirror first: Maven Central rate-limits shared CI runners (HTTP 429).
         maven {
             name = "google-maven-central"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2")
         }
+        mavenCentral()
     }
 }
 
