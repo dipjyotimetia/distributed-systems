@@ -1,0 +1,27 @@
+.claude/hooks/check-pr-base.sh
+  s_1a89daa044d527::t_55b8317ddc1e17 1-74
+.claude/settings.json
+  s_1a89daa044d527::t_e06c4ac39b28f9 1-16
+.github/workflows/pr-base-guard.yml
+  s_1a89daa044d527::t_eb9d95939b17ce 1-51
+.gitignore
+  s_1a89daa044d527::t_044cca37c1b3bb 109-112
+AGENTS.md
+  s_1a89daa044d527::t_dedfb5270aebed 41-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aac96c8958ed3d03894ac0a3b4113b6f381184b8",
+  "prompts": {},
+  "sessions": {
+    "s_1a89daa044d527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a28d3023e66dd05e6",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
