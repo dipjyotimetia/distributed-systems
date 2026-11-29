@@ -48,14 +48,15 @@ export async function registerNode() {
       return;
     }
 
-    const { NodeTracerProvider } =
-      await import('@opentelemetry/sdk-trace-node');
     const {
+      TracerProvider,
       ConsoleSpanExporter,
       BatchSpanProcessor,
       SimpleSpanProcessor,
-    } = await import('@opentelemetry/sdk-trace-base');
-    type SpanProcessor = import('@opentelemetry/sdk-trace-base').SpanProcessor;
+    } = await import('@opentelemetry/sdk-trace');
+    type SpanProcessor = import('@opentelemetry/sdk-trace').SpanProcessor;
+    const { AsyncLocalStorageContextManager } =
+      await import('@opentelemetry/context-async-hooks');
     const { OTLPTraceExporter } =
       await import('@opentelemetry/exporter-trace-otlp-http');
     const { resourceFromAttributes } = await import('@opentelemetry/resources');
@@ -74,13 +75,15 @@ export async function registerNode() {
         'http://localhost:4318/v1/traces',
     });
     const spanProcessors: SpanProcessor[] = [
-      new BatchSpanProcessor(otlpExporter),
+      new BatchSpanProcessor({ exporter: otlpExporter }),
     ];
     if (isDebugMode) {
-      spanProcessors.push(new SimpleSpanProcessor(new ConsoleSpanExporter()));
+      spanProcessors.push(
+        new SimpleSpanProcessor({ exporter: new ConsoleSpanExporter() }),
+      );
     }
 
-    const tracerProvider = new NodeTracerProvider({
+    const tracerProvider = new TracerProvider({
       resource: resourceFromAttributes({
         [ATTR_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME || 'frontend',
         [ATTR_SERVICE_VERSION]: '1.0.0',
@@ -95,7 +98,12 @@ export async function registerNode() {
       }),
       spanProcessors,
     });
-    tracerProvider.register();
+    // @opentelemetry/sdk-trace has no register(): install the context manager
+    // and provider on the global API explicitly (what NodeTracerProvider did).
+    context.setGlobalContextManager(
+      new AsyncLocalStorageContextManager().enable(),
+    );
+    trace.setGlobalTracerProvider(tracerProvider);
 
     log(
       'OpenTelemetry instrumentation registered successfully for frontend server',

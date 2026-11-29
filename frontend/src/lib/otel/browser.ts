@@ -16,8 +16,7 @@ export async function registerBrowserOtel() {
   started = true;
 
   const [
-    { WebTracerProvider },
-    { BatchSpanProcessor },
+    { TracerProvider, BatchSpanProcessor },
     { OTLPTraceExporter },
     { resourceFromAttributes },
     { ATTR_SERVICE_NAME, ATTR_SERVICE_NAMESPACE },
@@ -27,8 +26,7 @@ export async function registerBrowserOtel() {
     { W3CTraceContextPropagator },
     api,
   ] = await Promise.all([
-    import('@opentelemetry/sdk-trace-web'),
-    import('@opentelemetry/sdk-trace-base'),
+    import('@opentelemetry/sdk-trace'),
     import('@opentelemetry/exporter-trace-otlp-http'),
     import('@opentelemetry/resources'),
     import('@opentelemetry/semantic-conventions'),
@@ -44,16 +42,15 @@ export async function registerBrowserOtel() {
   const exporter = new OTLPTraceExporter({
     url: '/api/otel',
   });
-  const provider = new WebTracerProvider({
+  const provider = new TracerProvider({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: 'frontend-browser',
       [ATTR_SERVICE_NAMESPACE]: 'banking-app',
     }),
-    spanProcessors: [new BatchSpanProcessor(exporter)],
+    spanProcessors: [new BatchSpanProcessor({ exporter })],
   });
-  provider.register({
-    contextManager: new ZoneContextManager(),
-  });
+  api.context.setGlobalContextManager(new ZoneContextManager().enable());
+  api.trace.setGlobalTracerProvider(provider);
 
   registerInstrumentations({
     instrumentations: [
