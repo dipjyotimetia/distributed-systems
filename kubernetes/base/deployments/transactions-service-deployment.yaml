@@ -50,6 +50,11 @@ spec:
             secretKeyRef:
               name: banking-jwt-secret
               key: secret
+        - name: MOVEMENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-movement-secret
+              key: secret
         - name: ACCOUNTS_GRPC_ADDRESS
           value: banking-accounts:9092
         - name: TRANSACTIONS_GRPC_PORT

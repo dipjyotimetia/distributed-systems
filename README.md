@@ -129,7 +129,7 @@ make test-integration-temporal-ui       # Temporal UI hold
 
 - Global release: `VERSION` (`make version`, `make version-bump BUMP_TYPE=patch`)
 - Java services: `backend/<service>/gradle.properties` (`serviceVersion`)
-- Frontend / simulation / K8s image tags: synced by CI on merge to `master`
+- Frontend / simulation / K8s image tags: synced by the CI release job on push to `master` (merges to the default `main` branch build images without publishing)
 
 Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 

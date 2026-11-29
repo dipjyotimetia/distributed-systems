@@ -30,11 +30,50 @@ func Review(ctx workflow.Context, in Input) error {
 	if decided != nil {
 		status = statusFrom(*decided)
 	} else if status == "REVIEW" {
-		var approve bool
-		workflow.GetSignalChannel(ctx, DecisionSignal).Receive(ctx, &approve)
+		approve, err := awaitDecision(ctx, in.CaseID)
+		if err != nil {
+			return err
+		}
 		status = statusFrom(approve)
 	}
 	return workflow.ExecuteActivity(ctx, "Complete", in.CaseID, status).Get(ctx, nil)
+}
+
+// DecisionRecheckInterval bounds how long a review waits on a lost signal.
+// The decision is committed in PostgreSQL before the signal is sent, so the
+// workflow periodically reloads it instead of relying on signal delivery alone.
+const DecisionRecheckInterval = time.Minute
+
+func awaitDecision(ctx workflow.Context, caseID string) (bool, error) {
+	signals := workflow.GetSignalChannel(ctx, DecisionSignal)
+	var approve bool
+	// Histories recorded before the recheck loop keep the original blocking receive.
+	if workflow.GetVersion(ctx, "kyc-decision-recheck", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		signals.Receive(ctx, &approve)
+		return approve, nil
+	}
+	for {
+		received := false
+		timerCtx, cancel := workflow.WithCancel(ctx)
+		selector := workflow.NewSelector(ctx)
+		selector.AddReceive(signals, func(c workflow.ReceiveChannel, _ bool) {
+			c.Receive(ctx, &approve)
+			received = true
+		})
+		selector.AddFuture(workflow.NewTimer(timerCtx, DecisionRecheckInterval), func(workflow.Future) {})
+		selector.Select(ctx)
+		cancel()
+		if received {
+			return approve, nil
+		}
+		var decided *bool
+		if err := workflow.ExecuteActivity(ctx, "PendingDecision", caseID).Get(ctx, &decided); err != nil {
+			return false, err
+		}
+		if decided != nil {
+			return *decided, nil
+		}
+	}
 }
 
 func statusFrom(approve bool) string {

@@ -93,7 +93,7 @@ Secrets in the `banking-app` namespace.
 | --- | --- |
 | `banking-payments-db` | `PAYMENTS_DB_URL`, `PAYMENTS_DB_USER`, `PAYMENTS_DB_PASSWORD` |
 | `banking-clearing-db` | `CLEARING_DB_URL`, `CLEARING_DB_USER`, `CLEARING_DB_PASSWORD` |
-| `banking-payment-movement` | `MOVEMENT_SECRET` shared by accounts, transactions, and the payment worker |
+| `banking-payment-movement` | `MOVEMENT_SECRET` shared by accounts, transactions, cards, and the payment worker (replaces the base `banking-movement-secret`) |
 | `banking-payments-worker` | `PAYMENTS_COMPLIANCE_URL`, `PAYMENTS_COMPLIANCE_TOKEN` |
 | `banking-payments-mq`, `banking-clearing-mq` | `MQ_PASSWORD`. For shared deployments also supply `MQ_ADDRESS` and `MQ_USERNAME` |
 | `banking-settlement-writer`, `banking-settlement-reader` | `SETTLEMENT_BUCKET`, storage credentials or runtime credential configuration, and `SETTLEMENT_S3_ENDPOINT` for an S3-compatible endpoint |

@@ -300,7 +300,8 @@ paths:
       - accounts
       operationId: getAccountBalance
     put:
-      summary: Update account balance
+      summary: Manually adjust account balance (operators only)
+      description: Requires the ADMIN role. Customers move money through ledger-backed transfers.
       security:
       - bearerAuth: []
       parameters:
@@ -319,6 +320,8 @@ paths:
       responses:
         '200':
           description: Balance updated successfully
+        '403':
+          description: Caller does not have the ADMIN role
         '404':
           description: Account not found
       tags:

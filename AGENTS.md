@@ -52,11 +52,13 @@ The project uses a two-tier versioning model:
 |------|--------------|-------|
 | `backend/<service>/gradle.properties` | Agent / developer | Required in any PR that modifies code under `backend/<service>/` |
 | `VERSION` | Agent / developer | When a global release version change is needed (e.g. a minor or major bump) |
-| `frontend/package.json` | **CI only — do not touch** | Auto-synced from `VERSION` on every merge to `master` |
-| `simulation-client/package.json` | **CI only — do not touch** | Auto-synced from `VERSION` on every merge to `master` |
-| `kubernetes/base/deployments/*.yaml` | **CI only — do not touch** | Auto-updated from `VERSION` on every merge to `master` |
+| `frontend/package.json` | **CI only — do not touch** | Auto-synced from `VERSION` by the release job on push to `master` |
+| `simulation-client/package.json` | **CI only — do not touch** | Auto-synced from `VERSION` by the release job on push to `master` |
+| `kubernetes/base/deployments/*.yaml` | **CI only — do not touch** | Auto-updated from `VERSION` by the release job on push to `master` |
 
-### How CI handles versioning (on merge to `master`)
+### How CI handles versioning (on push to `master`)
+
+The default branch is `main`. Pushes to `main` build and validate images but do not publish them or sync versions. The release job below runs only on pushes to `master`.
 
 The `update-k8s-manifests` CI job runs `make update-frontend-version` followed by `make update-k8s-version` and commits any resulting changes back to the branch. This is implemented via:
 

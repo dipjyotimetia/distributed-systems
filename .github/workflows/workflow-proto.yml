@@ -21,7 +21,7 @@ on:
       - 'frontend/package-lock.json'
       - 'tests/integration/temporal/openapi/**'
   push:
-    branches: [master, develop]
+    branches: [main, master, develop]
     paths:
       - '.github/workflows/workflow-proto.yml'
       - 'contracts/**'
