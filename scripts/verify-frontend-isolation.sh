@@ -32,8 +32,15 @@ if ! grep -q 'nodePort: 30080' <<<"$local_manifest"; then
 fi
 echo "PASS: local overlay retains banking-frontend-nodeport on 30080"
 
-deployment_count=$(grep -c '^kind: Deployment$' <<<"$local_manifest")
-protected_deployment_count=$(grep -c 'automountServiceAccountToken: false' <<<"$local_manifest")
+# Count per Deployment document, so Jobs or other kinds that also disable
+# token automount do not skew the comparison.
+read -r deployment_count protected_deployment_count < <(awk '
+  function flush() { if (kind) { total++; if (protected) ok++ } kind = 0; protected = 0 }
+  /^---$/ { flush(); next }
+  /^kind: Deployment$/ { kind = 1 }
+  /automountServiceAccountToken: false/ { protected = 1 }
+  END { flush(); print total + 0, ok + 0 }
+' <<<"$local_manifest")
 if [[ "$deployment_count" -ne "$protected_deployment_count" ]]; then
   echo "FAIL: $protected_deployment_count of $deployment_count base deployments disable service-account tokens"
   exit 1
