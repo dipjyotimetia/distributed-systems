@@ -58,7 +58,7 @@ public class StatementExportService {
     @PostConstruct
     void init() {
         configure(System.getenv("AWS_S3_BUCKET"), System.getenv("AWS_REGION"),
-                System.getenv("AWS_S3_ENDPOINT_URL"), DefaultCredentialsProvider.create());
+                System.getenv("AWS_S3_ENDPOINT_URL"), DefaultCredentialsProvider.builder().build());
     }
 
     void configure(String bucket, String regionName, String endpoint, AwsCredentialsProvider credentials) {

@@ -314,11 +314,11 @@ public class CustomerMovements {
         try {
             currencyScale = Currency.getInstance(currency).getDefaultFractionDigits();
         } catch (IllegalArgumentException unknown) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "CURRENCY_MISMATCH");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "CURRENCY_MISMATCH");
         }
         if (currencyScale < 0 || currencyScale > 2 || amount.scale() > currencyScale
                 || amount.signum() <= 0 || amount.setScale(2, RoundingMode.UNNECESSARY).precision() > 19) {
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_INPUT");
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_INPUT");
         }
         return new Intent(input.getType(), from, to, currency, amount.setScale(2, RoundingMode.UNNECESSARY), description);
     }

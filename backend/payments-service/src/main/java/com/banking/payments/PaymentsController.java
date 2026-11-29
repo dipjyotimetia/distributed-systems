@@ -45,7 +45,7 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
-import static org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY;
+import static org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT;
 
 @Profile("!clearing & !payment-worker & !reconciliation")
 @RestController
@@ -207,7 +207,7 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi {
                         AND (kind <> 'SETTLED' OR business_date IS NOT NULL)
                 )
                 """, Boolean.class, request.getEvidenceId(), id, kind, target.amount(), target.reference(), target.reference()));
-        if (!verified) throw new ResponseStatusException(UNPROCESSABLE_ENTITY, "EVIDENCE_MISMATCH");
+        if (!verified) throw new ResponseStatusException(UNPROCESSABLE_CONTENT, "EVIDENCE_MISMATCH");
         int inserted = db.update("""
                 INSERT INTO payments.review_resolution
                     (id, payment_id, operator_id, idempotency_key, expected_revision, evidence_id, action, reason)
