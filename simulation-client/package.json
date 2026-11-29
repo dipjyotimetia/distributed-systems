@@ -33,5 +33,8 @@
     "node": ">=26.13.1"
   },
   "author": "Banking App Team",
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "test-exclude": "^8.0.0"
+  }
 }
