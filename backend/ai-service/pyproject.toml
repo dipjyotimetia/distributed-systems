@@ -27,6 +27,7 @@ live = [
 
 [dependency-groups]
 dev = [
+  "httpx2>=2.16.2",
   "pytest>=9.2.0",
   "pytest-asyncio>=1.5.0",
   "respx>=0.23.1",
