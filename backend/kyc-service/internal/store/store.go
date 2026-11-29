@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -42,6 +43,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 			case_id UUID PRIMARY KEY REFERENCES kyc.cases(id),
 			started_at TIMESTAMPTZ
 		);
+		ALTER TABLE kyc.outbox ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ;
 		CREATE TABLE IF NOT EXISTS kyc.decisions (
 			case_id UUID PRIMARY KEY REFERENCES kyc.cases(id),
 			approve BOOLEAN NOT NULL
@@ -162,10 +164,21 @@ func (s *Store) Complete(ctx context.Context, id, status string) error {
 	return err
 }
 
+// ClaimLease is how long a claimed outbox row stays reserved for one worker.
+// A worker that crashes between Claim and MarkStarted leaves the row to be
+// reclaimed after the lease expires.
+const ClaimLease = time.Minute
+
+// Claim leases up to 20 outbox rows whose review workflow has not been started.
+// started_at is only set by MarkStarted once Temporal accepted the start.
 func (s *Store) Claim(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `UPDATE kyc.outbox SET started_at=now()
-		WHERE case_id IN (SELECT case_id FROM kyc.outbox WHERE started_at IS NULL ORDER BY case_id LIMIT 20)
-		RETURNING case_id`)
+	rows, err := s.db.QueryContext(ctx, `UPDATE kyc.outbox SET claimed_at=now()
+		WHERE case_id IN (
+			SELECT case_id FROM kyc.outbox
+			WHERE started_at IS NULL AND (claimed_at IS NULL OR claimed_at < now() - make_interval(secs => $1))
+			ORDER BY case_id LIMIT 20
+			FOR UPDATE SKIP LOCKED)
+		RETURNING case_id`, ClaimLease.Seconds())
 	if err != nil {
 		return nil, err
 	}
@@ -179,4 +192,16 @@ func (s *Store) Claim(ctx context.Context) ([]string, error) {
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// MarkStarted records that the review workflow for a case exists.
+func (s *Store) MarkStarted(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE kyc.outbox SET started_at=now() WHERE case_id=$1`, id)
+	return err
+}
+
+// Release returns a claimed row to the queue after a failed start.
+func (s *Store) Release(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE kyc.outbox SET claimed_at=NULL WHERE case_id=$1 AND started_at IS NULL`, id)
+	return err
 }

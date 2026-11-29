@@ -41,6 +41,7 @@ import java.util.Map;
 public class AccountController implements AccountsApi {
 
     private static final Logger logger = LoggerFactory.getLogger(AccountController.class);
+    private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
 
     @Autowired
     private AccountService accountService;
@@ -203,6 +204,11 @@ public class AccountController implements AccountsApi {
         Span span = tracer.spanBuilder("update-account-balance").startSpan();
         try {
             Long userId = getUserIdFromAuthentication();
+            if (!hasRole(ADMIN_AUTHORITY)) {
+                // Customers move money through ledger-backed transfers, never by setting balances.
+                logger.warn("Rejected manual balance update for account {} by non-admin user {}", accountId, userId);
+                return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+            }
             logger.info("Updating balance for account {} for user: {}", accountId, userId);
             BigDecimal newBalance = balanceUpdateRequest.getBalance();
             if (newBalance == null) {
@@ -256,6 +262,12 @@ public class AccountController implements AccountsApi {
     private static AccountQuery query(String type, AccountStatus status, String q, Integer page, Integer size, String sort) {
         Status parsed = status == null ? null : Status.valueOf(status.getValue());
         return new AccountQuery(type, parsed, q, page, size, sort);
+    }
+
+    private boolean hasRole(String authority) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(granted -> authority.equals(granted.getAuthority()));
     }
 
     private Long getUserIdFromAuthentication() {

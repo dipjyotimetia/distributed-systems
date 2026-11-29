@@ -212,7 +212,18 @@ class AccountControllerTest {
     }
 
     @Test
-    void updateBalance_Success() throws Exception {
+    void updateBalance_ForbiddenForCustomer() throws Exception {
+        mockMvc.perform(put("/api/v1/accounts/{accountId}/balance", testAccountId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"balance\": 1500.00}"))
+                .andExpect(status().isForbidden());
+
+        verify(accountService, never()).updateBalance(any(), any(), any());
+    }
+
+    @Test
+    void updateBalance_SuccessForAdmin() throws Exception {
+        authenticateWithRoles("ROLE_ADMIN");
         when(accountService.updateBalance(eq(testAccountId), any(BigDecimal.class), eq(testUserId))).thenReturn(true);
 
         mockMvc.perform(put("/api/v1/accounts/{accountId}/balance", testAccountId)
@@ -222,7 +233,8 @@ class AccountControllerTest {
     }
 
     @Test
-    void updateBalance_Unauthorized() throws Exception {
+    void updateBalance_AdminAccountNotFound() throws Exception {
+        authenticateWithRoles("ROLE_ADMIN");
         when(accountService.updateBalance(eq(testAccountId), any(BigDecimal.class), eq(testUserId)))
                 .thenThrow(new RuntimeException("Account not found or access denied"));
 
@@ -230,6 +242,16 @@ class AccountControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"balance\": 1500.00}"))
                 .andExpect(status().isNotFound());
+    }
+
+    private void authenticateWithRoles(String... authorities) {
+        UserAuthenticationDetails userDetails = new UserAuthenticationDetails(mock(HttpServletRequest.class), testUserId);
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                "testuser", null, java.util.Arrays.stream(authorities)
+                        .map(org.springframework.security.core.authority.SimpleGrantedAuthority::new)
+                        .toList());
+        authentication.setDetails(userDetails);
+        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
 

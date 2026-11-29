@@ -18,6 +18,7 @@ import ledger.v1.GetAccountResponse;
 import ledger.v1.MovementRequest;
 import ledger.v1.MovementResult;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,6 +33,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 @Component
+@ConditionalOnProperty(name = "ledger.grpc.enabled", havingValue = "true", matchIfMissing = true)
 public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     static final Metadata.Key<String> SIGNATURE = Metadata.Key.of("x-movement-signature", Metadata.ASCII_STRING_MARSHALLER);
     static final Context.Key<Metadata> HEADERS = Context.key("ledger-headers");
@@ -41,14 +43,19 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     private final JwtTokenUtil jwt;
     private final String secret;
 
-    @Value("${movement.exact-internal-secret:${movement.secret:${jwt.secret}}}")
+    // Movement signing keys are deliberately separate from the JWT key: a service
+    // that can verify customer tokens must not be able to sign ledger movements.
+    @Value("${movement.exact-internal-secret:${movement.secret}}")
     private String exactInternalSecret;
 
-    @Value("${movement.exact-outbound-secret:${movement.secret:${jwt.secret}}}")
+    @Value("${movement.exact-outbound-secret:${movement.secret}}")
     private String exactOutboundSecret;
 
     public LedgerGrpcService(MovementReservations reservations, AccountService accounts, JwtTokenUtil jwt,
-                             @Value("${movement.secret:${jwt.secret}}") String secret) {
+                             @Value("${movement.secret}") String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("MOVEMENT_SECRET (movement.secret) must be set for the ledger gRPC service");
+        }
         this.reservations = reservations;
         this.accounts = accounts;
         this.jwt = jwt;

@@ -36,10 +36,11 @@ public class AccountsServiceClient {
     private static final Metadata.Key<String> SIGNATURE = Metadata.Key.of("x-movement-signature", Metadata.ASCII_STRING_MARSHALLER);
     private static final Metadata.Key<String> AUTHORIZATION = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER);
 
-    @Value("${movement.secret:${jwt.secret}}")
+    // Ledger movement signing is keyed separately from JWT verification.
+    @Value("${movement.secret}")
     private String movementSecret;
 
-    @Value("${movement.exact-internal-secret:${movement.secret:${jwt.secret}}}")
+    @Value("${movement.exact-internal-secret:${movement.secret}}")
     private String exactMovementSecret;
 
     private final AccountLedgerGrpc.AccountLedgerBlockingStub ledger;

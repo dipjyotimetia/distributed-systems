@@ -521,7 +521,8 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Update account balance
+     * Requires the ADMIN role. Customers move money through ledger-backed transfers.
+     * Manually adjust account balance (operators only)
      */
     async updateAccountBalanceRaw(requestParameters: UpdateAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
         if (requestParameters['accountId'] == null) {
@@ -568,7 +569,8 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Update account balance
+     * Requires the ADMIN role. Customers move money through ledger-backed transfers.
+     * Manually adjust account balance (operators only)
      */
     async updateAccountBalance(requestParameters: UpdateAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.updateAccountBalanceRaw(requestParameters, initOverrides);

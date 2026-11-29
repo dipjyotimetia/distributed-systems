@@ -90,6 +90,10 @@ services:
     environment:
       MOVEMENT_SECRET: ${BANKING_PAYMENTS_MOVEMENT_SECRET:?Set the account movement secret}
 
+  cards-service:
+    environment:
+      MOVEMENT_SECRET: ${BANKING_PAYMENTS_MOVEMENT_SECRET:?Set the account movement secret}
+
   prometheus:
     volumes:
       - ./config/prometheus-payments-targets.yml:/etc/prometheus/hybrid-payments/targets.yml:ro

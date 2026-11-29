@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"strings"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/gen/kyc/v1"
@@ -82,7 +83,11 @@ func (s *Server) Decide(ctx context.Context, request *kycv1.DecideRequest) (*kyc
 		return nil, status.Error(codes.Internal, "could not record the decision")
 	}
 	if s.Temporal != nil {
-		_ = s.Temporal.SignalWorkflow(ctx, request.GetCaseId(), "", "kycDecisionV1", request.GetApprove())
+		// The decision is already committed, so a failed signal is not an error for
+		// the operator: the review workflow reloads stored decisions periodically.
+		if err := s.Temporal.SignalWorkflow(ctx, request.GetCaseId(), "", "kycDecisionV1", request.GetApprove()); err != nil {
+			log.Printf("kyc decision signal for case %s failed; workflow will pick it up on recheck: %v", request.GetCaseId(), err)
+		}
 	}
 	return toProto(item), nil
 }

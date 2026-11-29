@@ -64,8 +64,9 @@ return HTTP 503. A new request creates a new operation, so callers should
 check the ledger before resubmitting an ambiguous movement.
 
 Apply both services' migrations before enabling the new movement flow.
-Both services must use the same `MOVEMENT_SECRET` if configured. The
-existing shared JWT secret supplies the default signing key.
+Accounts, transactions, and cards must all use the same `MOVEMENT_SECRET`.
+It is required and is separate from `JWT_SECRET`; there is no fallback to
+the JWT key.
 
 ## Disputes and statement worker recovery
 

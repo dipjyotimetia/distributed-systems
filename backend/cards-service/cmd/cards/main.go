@@ -61,9 +61,14 @@ func main() {
 	}
 	server := grpc.NewServer(options...)
 	secret := env("JWT_SECRET", "")
+	// Ledger movements are signed with their own key, never the JWT key.
+	movementSecret := env("MOVEMENT_SECRET", "")
+	if movementSecret == "" {
+		log.Fatal("MOVEMENT_SECRET must be set to sign ledger movements")
+	}
 	cardsv1.RegisterCardsServer(server, &service.Server{
 		Repo: db, Secret: []byte(secret),
-		Ledger: ledger.Client{Ledger: ledgerv1.NewAccountLedgerClient(accountsConn), Secret: env("MOVEMENT_SECRET", secret)},
+		Ledger: ledger.Client{Ledger: ledgerv1.NewAccountLedgerClient(accountsConn), Secret: movementSecret},
 		Fraud:  fraudv1.NewFraudCheckerClient(fraudConn),
 		Kyc:    kycv1.NewKycClient(kycConn),
 	})

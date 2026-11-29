@@ -93,7 +93,7 @@ func runWorker(cases *store.Store) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	work := worker.New(client, "kyc-review", worker.Options{
+	work := worker.New(client, workflow.TaskQueue, worker.Options{
 		Interceptors: []interceptor.WorkerInterceptor{tracing},
 	})
 	work.RegisterWorkflow(workflow.Review)
@@ -105,12 +105,24 @@ func runWorker(cases *store.Store) {
 func claim(cases *store.Store, client sdk.Client) {
 	for {
 		ids, err := cases.Claim(context.Background())
-		if err == nil {
-			for _, id := range ids {
-				_, err = client.ExecuteWorkflow(context.Background(), sdk.StartWorkflowOptions{ID: id, TaskQueue: "kyc-review"}, workflow.Review, workflow.Input{CaseID: id})
-				if err != nil {
-					log.Println("workflow start", id, err)
+		if err != nil {
+			log.Println("kyc outbox claim", err)
+		}
+		for _, id := range ids {
+			startCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			err := workflow.Start(startCtx, client, id)
+			cancel()
+			if err != nil {
+				log.Println("workflow start", id, err)
+				if err := cases.Release(context.Background(), id); err != nil {
+					log.Println("kyc outbox release", id, err)
 				}
+				continue
+			}
+			if err := cases.MarkStarted(context.Background(), id); err != nil {
+				// The lease expires and the start is retried; Start treats the
+				// existing workflow as success.
+				log.Println("kyc outbox mark started", id, err)
 			}
 		}
 		time.Sleep(time.Second)

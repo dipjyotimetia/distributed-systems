@@ -37,18 +37,60 @@ patches:
         value:
           name: PAYMENT_KAFKA_TOPIC
           value: payment-events.v1
-  - target:
+  # Payments uses its own movement secret; merge by env name so the base value is replaced.
+  - patch: |
+      apiVersion: apps/v1
       kind: Deployment
-      name: banking-(accounts|transactions)
-    patch: |
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: MOVEMENT_SECRET
-          valueFrom:
-            secretKeyRef:
-              name: banking-payment-movement
-              key: MOVEMENT_SECRET
+      metadata:
+        name: banking-accounts
+        namespace: banking-app
+      spec:
+        template:
+          spec:
+            containers:
+              - name: accounts-service
+                env:
+                  - name: MOVEMENT_SECRET
+                    valueFrom:
+                      secretKeyRef:
+                        name: banking-payment-movement
+                        key: MOVEMENT_SECRET
+  # Payments uses its own movement secret; merge by env name so the base value is replaced.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: banking-transactions
+        namespace: banking-app
+      spec:
+        template:
+          spec:
+            containers:
+              - name: transactions-service
+                env:
+                  - name: MOVEMENT_SECRET
+                    valueFrom:
+                      secretKeyRef:
+                        name: banking-payment-movement
+                        key: MOVEMENT_SECRET
+  # Payments uses its own movement secret; merge by env name so the base value is replaced.
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: banking-cards
+        namespace: banking-app
+      spec:
+        template:
+          spec:
+            containers:
+              - name: cards-service
+                env:
+                  - name: MOVEMENT_SECRET
+                    valueFrom:
+                      secretKeyRef:
+                        name: banking-payment-movement
+                        key: MOVEMENT_SECRET
   - patch: |
       apiVersion: apps/v1
       kind: Deployment

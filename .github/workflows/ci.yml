@@ -231,9 +231,9 @@ jobs:
     # image matrix as soon as unit/replay gates pass.
     needs: [test-backend, test-frontend, test-go-services, replay-gate]
     runs-on: ubuntu-latest
-    # Runs on PRs too (amd64-only, no push) so the image build gates the merge,
-    # and on push to master (full multi-arch, pushed). Platforms/push are set
-    # per-event on the build step below.
+    # Runs on PRs and pushes to main (amd64-only, no push) so the image build
+    # gates the merge, and on push to master/develop (full multi-arch, pushed).
+    # Platforms/push are set per-event on the build step below.
 
     permissions:
       contents: read
@@ -356,6 +356,9 @@ jobs:
         cache-from: type=gha,scope=image-${{ matrix.service }}
         cache-to: type=gha,mode=max,scope=image-${{ matrix.service }}
 
+  # Releases (image push + version sync) only run from master. Pushes to main
+  # build and validate images without publishing (see build-and-push), so this
+  # job is intentionally not triggered by merges to main.
   update-k8s-manifests:
     needs: [build-and-push]
     runs-on: ubuntu-latest
