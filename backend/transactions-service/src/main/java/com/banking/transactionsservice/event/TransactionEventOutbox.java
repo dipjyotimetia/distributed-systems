@@ -29,6 +29,8 @@ public class TransactionEventOutbox {
     private static final W3CTraceContextPropagator W3C = W3CTraceContextPropagator.getInstance();
     private static final int ERROR_MAX_LEN = 1000;
     private static final int BATCH_LIMIT = 20;
+    /** Serializes the short claim transaction across replicas; see {@link #claimNext()}. */
+    private static final long CLAIM_LOCK_KEY = 7_470_110_100_118_001L;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -38,6 +40,7 @@ public class TransactionEventOutbox {
     private final boolean publishEnabled;
     private final int maxAttempts;
     private final int retentionDays;
+    private final int leaseSeconds;
     private final AtomicReference<Double> oldestSeconds = new AtomicReference<>(0.0);
     private final Counter quarantined;
 
@@ -47,7 +50,8 @@ public class TransactionEventOutbox {
                                   @Value("${kafka.topic.transactions:transaction-events}") String topic,
                                   @Value("${transactions.outbox.publish-enabled:true}") boolean publishEnabled,
                                   @Value("${transactions.outbox.max-attempts:5}") int maxAttempts,
-                                  @Value("${transactions.outbox.retention-days:14}") int retentionDays) {
+                                  @Value("${transactions.outbox.retention-days:14}") int retentionDays,
+                                  @Value("${transactions.outbox.lease-seconds:30}") int leaseSeconds) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(manager);
         this.kafka = kafka;
@@ -56,6 +60,8 @@ public class TransactionEventOutbox {
         this.publishEnabled = publishEnabled;
         this.maxAttempts = Math.max(1, maxAttempts);
         this.retentionDays = Math.max(1, retentionDays);
+        // The lease must outlive one encode + broker send (5 s timeout) with room to spare.
+        this.leaseSeconds = Math.max(10, leaseSeconds);
         Gauge.builder("transactions.outbox.oldest.seconds", oldestSeconds, AtomicReference::get).register(registry);
         this.quarantined = Counter.builder("transactions.outbox.quarantined").register(registry);
     }
@@ -111,7 +117,7 @@ public class TransactionEventOutbox {
                 }
                 continue;
             }
-            markPublished(event.id());
+            markPublished(event);
         }
     }
 
@@ -130,30 +136,70 @@ public class TransactionEventOutbox {
         }
     }
 
-    private Pending claimNext() {
+    /**
+     * Leases the oldest ready row. The lease is committed before the Kafka send, so another replica
+     * skips the row until the lease expires instead of publishing it concurrently. Nothing is claimed
+     * while an earlier row is leased elsewhere, which keeps publication in id order across replicas
+     * (a row that keeps failing still holds back later rows until it is quarantined).
+     *
+     * <p>Claims are serialized with a transaction-scoped advisory lock: without it, a concurrent claimer
+     * cannot see another's uncommitted lease and would skip ahead to a later row. A relay that does not
+     * get the lock claims nothing this round. The lock is held only for the claim, not the send.
+     */
+    Pending claimNext() {
+        UUID token = UUID.randomUUID();
         return transaction.execute(status -> {
+            Boolean claimer = jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean.class,
+                    CLAIM_LOCK_KEY);
+            if (!Boolean.TRUE.equals(claimer)) {
+                return null;
+            }
             List<Pending> pending = jdbc.query("""
-                    SELECT e.id, e.transaction_id, e.movement_id, e.topic, e.payload, e.trace_parent,
-                           e.publish_attempts
-                    FROM transactions_service.event_outbox e
-                    WHERE e.published_at IS NULL AND e.failed_at IS NULL AND NOT EXISTS (
-                        SELECT 1 FROM transactions_service.movement_decisions d
-                        WHERE d.ledger_id = e.transaction_id AND NOT d.finalized
+                    UPDATE transactions_service.event_outbox o
+                    SET claimed_until = clock_timestamp() + CAST(? AS INT) * INTERVAL '1 second',
+                        claim_token = ?
+                    WHERE o.id = (
+                        SELECT e.id
+                        FROM transactions_service.event_outbox e
+                        WHERE e.published_at IS NULL AND e.failed_at IS NULL
+                          AND (e.claimed_until IS NULL OR e.claimed_until < clock_timestamp())
+                          AND NOT EXISTS (
+                              SELECT 1 FROM transactions_service.movement_decisions d
+                              WHERE d.ledger_id = e.transaction_id AND NOT d.finalized
+                          )
+                          AND NOT EXISTS (
+                              SELECT 1 FROM transactions_service.event_outbox earlier
+                              WHERE earlier.id < e.id
+                                AND earlier.published_at IS NULL AND earlier.failed_at IS NULL
+                                AND earlier.claimed_until >= clock_timestamp()
+                          )
+                        ORDER BY e.id LIMIT 1
+                        FOR UPDATE OF e SKIP LOCKED
                     )
-                    ORDER BY e.id LIMIT 1
-                    FOR UPDATE OF e SKIP LOCKED
+                    RETURNING o.id, o.transaction_id, o.movement_id, o.topic, o.payload, o.trace_parent,
+                              o.publish_attempts, o.claim_token
                     """, (rs, row) -> new Pending(rs.getLong("id"),
                     rs.getString("transaction_id"), rs.getString("movement_id"), rs.getString("topic"),
-                    rs.getString("payload"), rs.getString("trace_parent"), rs.getInt("publish_attempts")));
+                    rs.getString("payload"), rs.getString("trace_parent"), rs.getInt("publish_attempts"),
+                    rs.getString("claim_token")), leaseSeconds, token);
             return pending.isEmpty() ? null : pending.getFirst();
         });
     }
 
-    private void markPublished(long id) {
-        transaction.executeWithoutResult(status -> jdbc.update("""
-                UPDATE transactions_service.event_outbox SET published_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND published_at IS NULL
-                """, id));
+    /** @return false when the lease was lost and another relay now owns the row */
+    boolean markPublished(Pending event) {
+        Integer updated = transaction.execute(status -> jdbc.update("""
+                UPDATE transactions_service.event_outbox
+                SET published_at = CURRENT_TIMESTAMP, claimed_until = NULL, claim_token = NULL
+                WHERE id = ? AND published_at IS NULL AND claim_token = CAST(? AS UUID)
+                """, event.id(), event.claimToken()));
+        if (updated == null || updated == 0) {
+            // The lease expired and another relay reclaimed the row; it will publish again.
+            // Consumers already deduplicate, so this is a duplicate send, not a lost event.
+            logger.warn("Transaction event outbox lease lost for id {} after publish", event.id());
+            return false;
+        }
+        return true;
     }
 
     /** @return true when the row was quarantined */
@@ -162,11 +208,17 @@ public class TransactionEventOutbox {
         String error = truncate(failure.toString());
         return Boolean.TRUE.equals(transaction.execute(status -> {
             if (attempts >= maxAttempts) {
-                jdbc.update("""
+                int updated = jdbc.update("""
                         UPDATE transactions_service.event_outbox
-                        SET publish_attempts = ?, last_error = ?, failed_at = CURRENT_TIMESTAMP
+                        SET publish_attempts = ?, last_error = ?, failed_at = CURRENT_TIMESTAMP,
+                            claimed_until = NULL, claim_token = NULL
                         WHERE id = ? AND published_at IS NULL AND failed_at IS NULL
-                        """, attempts, error, event.id());
+                          AND claim_token = CAST(? AS UUID)
+                        """, attempts, error, event.id(), event.claimToken());
+                if (updated == 0) {
+                    // Lease lost: the relay that reclaimed the row owns its outcome now.
+                    return false;
+                }
                 quarantined.increment();
                 logger.error("Transaction event outbox quarantined id {} after {} attempt(s): {}",
                         event.id(), attempts, error);
@@ -174,9 +226,10 @@ public class TransactionEventOutbox {
             }
             jdbc.update("""
                     UPDATE transactions_service.event_outbox
-                    SET publish_attempts = ?, last_error = ?
+                    SET publish_attempts = ?, last_error = ?, claimed_until = NULL, claim_token = NULL
                     WHERE id = ? AND published_at IS NULL AND failed_at IS NULL
-                    """, attempts, error, event.id());
+                      AND claim_token = CAST(? AS UUID)
+                    """, attempts, error, event.id(), event.claimToken());
             return false;
         }));
     }
@@ -213,6 +266,6 @@ public class TransactionEventOutbox {
         return value.get();
     }
 
-    private record Pending(long id, String transactionId, String movementId, String topic, String payload,
-                           String traceParent, int publishAttempts) {}
+    record Pending(long id, String transactionId, String movementId, String topic, String payload,
+                   String traceParent, int publishAttempts, String claimToken) {}
 }

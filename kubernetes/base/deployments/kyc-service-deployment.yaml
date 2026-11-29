@@ -28,8 +28,13 @@ spec:
           value: "8091"
         - name: METRICS_PORT
           value: "9092"
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: banking-service-db-credentials
+              key: kyc-password
         - name: DATABASE_URL
-          value: postgres://postgres:password@banking-postgres:5432/banking_app?sslmode=disable
+          value: postgres://kyc_service_user:$(DB_PASSWORD)@banking-postgres:5432/banking_app?sslmode=disable
         - name: JWT_SECRET
           valueFrom:
             secretKeyRef:

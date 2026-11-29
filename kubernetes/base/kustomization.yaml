@@ -61,6 +61,14 @@ resources:
 
   # Customer account
   - jobs/seed-user-pool.yaml
+  # kyc and cards database roles
+  - jobs/service-db-bootstrap.yaml
+
+configMapGenerator:
+  - name: service-db-bootstrap
+    files:
+      - database/kyc-bootstrap.sql
+      - database/cards-bootstrap.sql
 
 namespace: banking-app
 
