@@ -41,7 +41,7 @@ func (a *Activities) VerifyAccountLifecycle(ctx context.Context, input Input, id
 		return nil
 	}
 
-	if err := change(accounts.FROZEN, http.StatusOK); err != nil {
+	if err := change(accounts.StatusUpdateRequestStatusFROZEN, http.StatusOK); err != nil {
 		return BoundaryEvidence{}, err
 	}
 	tx, err := a.transactionsAPI()
@@ -57,7 +57,7 @@ func (a *Activities) VerifyAccountLifecycle(ctx context.Context, input Input, id
 	if frozen.StatusCode() != http.StatusConflict {
 		return BoundaryEvidence{}, unexpectedStatus(http.MethodPost, "/api/v1/transactions/deposit", frozen.StatusCode(), http.StatusConflict)
 	}
-	if err := change(accounts.ACTIVE, http.StatusOK); err != nil {
+	if err := change(accounts.StatusUpdateRequestStatusACTIVE, http.StatusOK); err != nil {
 		return BoundaryEvidence{}, err
 	}
 	deposited, err := tx.DepositWithResponse(ctx, movement, txEditor)
@@ -65,7 +65,7 @@ func (a *Activities) VerifyAccountLifecycle(ctx context.Context, input Input, id
 		return BoundaryEvidence{}, fmt.Errorf("active account deposit did not settle")
 	}
 	deposit := ledgerFrom(*deposited.JSON201)
-	if err := change(accounts.CLOSED, http.StatusConflict); err != nil {
+	if err := change(accounts.StatusUpdateRequestStatusCLOSED, http.StatusConflict); err != nil {
 		return BoundaryEvidence{}, err
 	}
 	withdrawn, err := tx.WithdrawWithResponse(ctx, transactions.WithdrawRequest{
@@ -84,7 +84,7 @@ func (a *Activities) VerifyAccountLifecycle(ctx context.Context, input Input, id
 			return BoundaryEvidence{}, fmt.Errorf("closing zero-balance account did not return empty HTTP 204")
 		}
 	}
-	if err := change(accounts.ACTIVE, http.StatusConflict); err != nil {
+	if err := change(accounts.StatusUpdateRequestStatusACTIVE, http.StatusConflict); err != nil {
 		return BoundaryEvidence{}, err
 	}
 	var history transactions.TransactionList
