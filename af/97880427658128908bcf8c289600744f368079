@@ -1,0 +1,125 @@
+.github/workflows/performance.yml
+  s_6abb854357b7eb::t_2c7d50be14ea50 1-114
+.github/workflows/temporal-integration.yml
+  s_6abb854357b7eb::t_158b9ba88c034e 43-46
+.gitignore
+  s_6abb854357b7eb::t_e1461a40663b83 117
+Makefile
+  s_6abb854357b7eb::t_c1a1fd9a82dc89 262-263,325-410
+README.md
+  s_6abb854357b7eb::t_e90b8948c76c05 126
+docs/banking-journey-coverage.md
+  s_6abb854357b7eb::t_120dca808d2868 45-49,52
+scripts/ci/check-docker-image-tags.py
+  s_6abb854357b7eb::t_b528420db7edbe 25
+tests/integration/README.md
+  s_6abb854357b7eb::t_4679fa91cae004 9,13-14,21-22,41-46,90-191,213-221,230-231
+tests/integration/temporal/activities.go
+  s_6abb854357b7eb::t_533dfc2a4f7eb0 11,24,179,182,199,202,205,212,215,218,220,224,227,232,234-236
+tests/integration/temporal/cmd/provider-fixtures/financial.go
+  s_6abb854357b7eb::t_9187fd0e170f18 8,15-18,20,27-33,42-63
+tests/integration/temporal/cmd/provider-fixtures/financial_test.go
+  s_6abb854357b7eb::t_0a3dc7aaf1439c 1-90
+tests/integration/temporal/cmd/provider-fixtures/go.mod
+  s_6abb854357b7eb::t_2efdf013e2deb2 3
+tests/integration/temporal/disputes_temporal_test.go
+  s_6abb854357b7eb::t_e7f4944a4c6a0a 1-526
+tests/integration/temporal/edge_test.go
+  s_6abb854357b7eb::t_b55944e8abbd4a 1-278
+tests/integration/temporal/edge_workflow_test.go
+  s_6abb854357b7eb::t_d634fe16a427be 1-78
+tests/integration/temporal/gateway.go
+  s_6abb854357b7eb::t_d01e9c66aaf71c 1-458
+tests/integration/temporal/identity.go
+  s_6abb854357b7eb::t_e0579cbcc8264f 33-48,50-51
+tests/integration/temporal/integration_test.go
+  s_6abb854357b7eb::t_68e2669f263105 39-40,46,68-71,185,266-277
+tests/integration/temporal/journey.go
+  s_6abb854357b7eb::t_2320f3369d53a5 66-67,75
+tests/integration/temporal/kyccards.go
+  s_6abb854357b7eb::t_67577bdaf0d95e 1-600
+tests/integration/temporal/kyccards_test.go
+  s_6abb854357b7eb::t_e4e2015f5b686d 1-251
+tests/integration/temporal/ledger.go
+  s_6abb854357b7eb::t_f05250a5c1e091 98-114
+tests/integration/temporal/movement_events.go
+  s_6abb854357b7eb::t_58db1d200872ee 1-268
+tests/integration/temporal/openapi/transactions/rejection.go
+  s_6abb854357b7eb::t_24d444d7cc84ab 5-8
+tests/integration/temporal/polling.go
+  s_6abb854357b7eb::t_3a08197b32e943 1-59
+tests/integration/temporal/recovery.go
+  s_6abb854357b7eb::t_fef4b8171958ca 5,8,47-48,57-58,70,93-95,97-101,103-111,114-115,122,128,132
+tests/integration/temporal/run-payments-kind.sh
+  s_6abb854357b7eb::t_9eee1758b26b1f 135,137-140,143-146
+tests/integration/temporal/run-payments.sh
+  s_6abb854357b7eb::t_72cc0a1996e95a 96,98-101,104-107
+tests/integration/temporal/run.sh
+  s_6abb854357b7eb::t_b38f7ef0805a88 23,26,50-55,57-63,65,77-78,90-95,109-114,183-189,198-200,213-227
+tests/integration/temporal/stack/kyc.compose.yml
+  s_6abb854357b7eb::t_26745a3859c4bd 1-20
+tests/integration/temporal/stack/statements.compose.yml
+  s_6abb854357b7eb::t_a2b8ee69346497 1-7
+tests/integration/temporal/statement.go
+  s_6abb854357b7eb::t_b055b14fb1d90b 93,98
+tests/integration/temporal/statementjobs.go
+  s_6abb854357b7eb::t_83dc7b1c45b5d4 1-390
+tests/integration/temporal/statementjobs_test.go
+  s_6abb854357b7eb::t_652a0d419819de 1-171
+tests/integration/temporal/verify-financial-restore.sh
+  s_6abb854357b7eb::t_64ee447f8d9181 40,42-45,48-51,134,136-153
+tests/integration/temporal/versioned_movements_test.go
+  s_6abb854357b7eb::t_fae1c6fcc807ee 116-122
+tests/integration/temporal/workflow_test.go
+  s_6abb854357b7eb::t_41e569bca35581 26,28,31,80-280
+tests/performance/k6/README.md
+  s_6abb854357b7eb::t_e103652a3de99f 1-398
+tests/performance/k6/compose.perf.yml
+  s_6abb854357b7eb::t_2c64af1779e258 1-30
+tests/performance/k6/lib/accounts.ts
+  s_6abb854357b7eb::t_73f6c36b13bf94 1-42
+tests/performance/k6/lib/config.ts
+  s_6abb854357b7eb::t_ba403a2b7deaef 1-117
+tests/performance/k6/lib/fixtures.ts
+  s_6abb854357b7eb::t_b2e60d24dec93c 1-203
+tests/performance/k6/lib/http.ts
+  s_6abb854357b7eb::t_4aa99e29d3b542 1-93
+tests/performance/k6/lib/metrics.ts
+  s_6abb854357b7eb::t_5b54bdad1ab83d 1-20
+tests/performance/k6/lib/mix.ts
+  s_6abb854357b7eb::t_936ce88ea4f6dc 1-46
+tests/performance/k6/lib/movements.ts
+  s_6abb854357b7eb::t_e206f29e39edf3 1-176
+tests/performance/k6/lib/prometheus.ts
+  s_6abb854357b7eb::t_1bdb17c597d96b 1-80
+tests/performance/k6/lib/reads.ts
+  s_6abb854357b7eb::t_c6b99fbae07318 1-55
+tests/performance/k6/lib/reconcile.ts
+  s_6abb854357b7eb::t_e8de2cc64bc2dd 1-134
+tests/performance/k6/lib/thresholds.ts
+  s_6abb854357b7eb::t_d41f9e410789c4 1-37
+tests/performance/k6/load.ts
+  s_6abb854357b7eb::t_5690feac73dd7d 1-59
+tests/performance/k6/smoke.ts
+  s_6abb854357b7eb::t_7018de06356293 1-136
+tests/performance/k6/statement-jobs.ts
+  s_6abb854357b7eb::t_bb282ad7aa7221 1-178
+tests/performance/k6/stress.ts
+  s_6abb854357b7eb::t_5fd5d9759c5660 1-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af97880427658128908bcf8c289600744f368079",
+  "prompts": {},
+  "sessions": {
+    "s_6abb854357b7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d92dc47c-af25-4160-8546-ae86d2e26cc4",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
