@@ -78,6 +78,19 @@ zero. Default Compose runs `ai-service` in fixture mode so chat does not call
 live LLM providers. `payments-service` stays on the Artemis and payments Compose
 overlays.
 
+Each business route in the gateway has its own Resilience4j circuit breaker
+(`gateway.resilience.*` in `backend/api-gateway/src/main/resources/application.yml`).
+Connect timeout is 2 s and response timeout 10 s, with 25 s for synchronous
+statement exports/downloads and knowledge uploads and 20 s for payments, all
+under the frontend's 30 s client timeout. Only GET and HEAD are retried (twice,
+with backoff, on connect errors and 502/503/504); writes are never retried by
+the gateway because only the caller's `Idempotency-Key` makes a resend safe.
+Connect errors, timeouts and 502/503/504 count as breaker failures; 4xx and 500
+pass through. Failures come back as `application/problem+json` (503
+`UPSTREAM_UNAVAILABLE` or 504 `UPSTREAM_TIMEOUT`), and breaker state is exported
+as `resilience4j_circuitbreaker_*` metrics on `/actuator/prometheus`. Public
+user routes are matched exactly after path normalisation.
+
 ### Internal gRPC and Temporal workers
 
 | Contract | Default address | Callers |
