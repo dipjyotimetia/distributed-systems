@@ -1,0 +1,19 @@
+site/tradeoffs.html
+  s_1a89daa044d527::t_c04049418ca488 109-110,142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2592ef272fdddc5d7ab61c0b233aa4f994258f1e",
+  "prompts": {},
+  "sessions": {
+    "s_1a89daa044d527": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a28d3023e66dd05e6",
+        "model": "unknown"
+      },
+      "human_author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
