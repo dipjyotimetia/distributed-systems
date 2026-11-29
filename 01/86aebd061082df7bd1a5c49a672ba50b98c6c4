@@ -1,0 +1,14 @@
+CLAUDE.md
+  h_41ad98b1cc541b 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0186aebd061082df7bd1a5c49a672ba50b98c6c4",
+  "prompts": {},
+  "humans": {
+    "h_41ad98b1cc541b": {
+      "author": "Dipjyoti Metia <dipjyotimetia@gmail.com>"
+    }
+  }
+}
