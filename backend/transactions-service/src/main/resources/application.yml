@@ -83,6 +83,8 @@ transactions:
     max-attempts: ${TRANSACTIONS_OUTBOX_MAX_ATTEMPTS:5}
     retention-days: ${TRANSACTIONS_OUTBOX_RETENTION_DAYS:14}
     cleanup-delay-ms: ${TRANSACTIONS_OUTBOX_CLEANUP_DELAY_MS:3600000}
+    # Must comfortably exceed one encode + Kafka send (5 s timeout); minimum 10.
+    lease-seconds: ${TRANSACTIONS_OUTBOX_LEASE_SECONDS:30}
 
 # Logging Configuration
 logging:
