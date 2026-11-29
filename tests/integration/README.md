@@ -6,19 +6,20 @@ Run the deterministic journeys from the repository root.
 make test-integration-temporal
 ```
 
-The command requires Docker Compose 2.24.4 or newer, Go 1.26 or newer, and
+The command requires Docker Compose 2.24.4 or newer, Go 1.27.4 or newer, and
 Python 3. Each scenario gets a fresh Compose project, a synthetic identity,
 and a unique Temporal task queue. The harness runs the Temporal workflows,
 replays their histories in memory, and writes one JSON report per scenario
-under `temporal/results/`. The reports record execution, replay and cleanup
+to `temporal/results/<project>-<scenario>.json`. Set `MICROSVC_REPORT` to
+choose another base path; the scenario name is appended to it. The reports record execution, replay and cleanup
 verdicts, and successful boundary assertions.
 
 Use `MICROSVC_BROWSER=1` to run the real-stack Chromium check in the identity
 scenario. Install it once with `cd frontend && npm ci && npx playwright install chromium`.
 The PR workflow installs Chromium and enables the check. To run just the
 extended notification recovery scenario, use
-`MICROSVC_SCENARIO=consumer-recovery make test-integration-temporal`. Scheduled
-and manual CI runs include this scenario.
+`MICROSVC_SCENARIO=consumer-recovery make test-integration-temporal`. Every
+orchestrated run, including pull request runs, already includes this scenario.
 
 ## Follow a transfer
 
@@ -37,9 +38,12 @@ and manual CI runs include this scenario.
 
 The recovery scenario stops the consumer before publishing the transfer,
 starts it and waits for its offset to commit, then restarts the broker and
-verifies its committed offset. It restarts the consumer and publishes a duplicate. It checks that the document remains unique and that each provider
-was called once, including the configured Slack HTTP 503. Delivery is
-best-effort if a crash interrupts the fan-out after persistence.
+verifies its committed offset. It restarts the consumer and redelivers the
+original record, using the same key and value bytes, as a duplicate. It checks that the document remains unique.
+SendGrid and Twilio each receive one request. The fixture fails the first Slack
+request with HTTP 503, so Slack receives two requests, the 503 and a retry that
+returns HTTP 202. Delivery is best-effort if a crash interrupts the fan-out
+after persistence.
 
 The notification service verifies its MongoDB unique index on startup.
 Existing collections with repeated transaction ID and status pairs require
@@ -83,6 +87,108 @@ checks queued export recovery, authenticated download, and the synchronous
 export. It also verifies that the replacement worker completes expiry and
 that the download returns HTTP 410 afterward.
 
+After the browser journeys and the shared smoke test, the scenario inspects
+the disputes Temporal server with `docker exec ... temporal workflow list` and
+`workflow show`, and the dispute rows with `psql`
+(`TestDisputesTemporalEvidence`). It requires exactly one completed
+`investigateDisputeV1` workflow (`dispute-<case>` on `disputes-escalation`)
+whose case is `RESOLVED`. That workflow must have received `caseChangedV1`
+signals, fired its escalation timer, run the advance activity at least twice,
+and been served by more than one worker identity. The smoke test's open
+dispute must still be running. Every `statement-<job>` workflow on
+`accounts-statement-exports` must be running or completed, and at least one
+must have completed after its expiry timer fired. The observed workflows are
+written to the `temporal_evidence` field of the report; the report is
+`workflow_passed: false` unless all of this holds.
+
+## Gateway edge checks
+
+The `identity` scenario ends with three checks that talk to the API gateway
+directly (`MICROSVC_GATEWAY`) and, where noted, to the frontend proxy:
+
+- Authentication: missing, non-Bearer, opaque, unsigned (`alg: none`),
+  tampered, wrongly signed and expired tokens each return an empty 401 on the
+  accounts route, and a crafted path that merely contains a public endpoint
+  stays protected. Movements routes return `{"code":"UNAUTHENTICATED"}` on the
+  gateway and the frontend. Valid tokens, including one the harness signs
+  itself, are accepted. The harness signs with the gateway's development key
+  (`JWT_SECRET` in `docker-compose.yml`); set `MICROSVC_JWT_SECRET` if the
+  stack uses another key.
+- Identity: a spoofed `X-User-Id` (single, repeated, or without a token)
+  cannot read another user's account. The foreign account stays an empty 404
+  and the header alone returns 401, because the gateway overwrites the header
+  from the JWT.
+- Rate limit: 60 concurrent reads of `/api/v1/accounts`, each with a different
+  spoofed `X-User-Id`, must produce at least one 429 that advertises the
+  configured limit (replenish 10 per second, burst 20), no 5xx, and recovered
+  reads once the bucket refills. The accounts route is used because the
+  user-service route has no rate limiter.
+
+## Movement lifecycle events
+
+The `ledger` scenario submits four movements through `/api/v1/movements` on
+two extra accounts (a deposit, a withdrawal and a transfer that post, and a
+withdrawal that the ledger rejects for insufficient funds), replays one
+`Idempotency-Key`, then reads the `movement-lifecycle-v1` topic through the
+Schema Registry. Only this flow produces lifecycle events; the legacy
+deposit, withdraw and create endpoints publish to `transaction-events`. The
+check requires exactly eight events: a `PENDING` event per movement, then
+`POSTED` or `REJECTED`. Each has a distinct event ID derived from the movement
+ID and status, the expected account IDs and amount, a timestamp ending in `Z`,
+and is published after the movement's `PENDING` event. The replayed key must
+add no event.
+
+## Statement jobs and KYC cards scenarios
+
+Both scenarios run without a browser. Each one uses the shared Compose
+project like the other scenarios, or run one alone with
+`MICROSVC_SCENARIO=statement-jobs make test-integration-temporal` or
+`MICROSVC_SCENARIO=kyc-cards make test-integration-temporal`.
+
+The `statement-jobs` scenario adds the statement worker through
+`temporal/stack/statements.compose.yml`, which keeps a finished job
+downloadable for ten minutes. It deposits into a new account, asks for a
+period statement through `POST /api/v2/accounts/{id}/statement-jobs` with the
+posting coverage start and the service's own clock as the period, and polls
+for READY with a bounded wait. The download must list the opening entry and
+the deposit, match the ledger entry, and close at the exact posted balance.
+A second customer gets HTTP 404 on the job status, the download and job
+creation, and an anonymous caller gets HTTP 401. The scenario then stops the
+statement worker and queues a second job. That job must stay QUEUED, with
+HTTP 409 on download, until the worker starts again. It then reaches READY with
+the same document contents. The harness reaches the worker through
+`MICROSVC_STATEMENT_WORKER_CONTAINER`, which `run.sh` exports.
+
+The `kyc-cards` scenario adds `kyc-service`, `kyc-worker` and `cards-service`.
+It calls the frontend KYC and cards routes, which call both services over
+gRPC with the caller's `Authorization` header. The frontend returns HTTP 401,
+403 and 400 for Unauthenticated, PermissionDenied and InvalidArgument and HTTP
+502 for every other code, so the harness identifies FailedPrecondition by the
+service message. The scenario checks these outcomes:
+
+- IssueCard is refused with PermissionDenied before an application and while a
+  `REVIEW` case is pending, and the case waits in the operator queue.
+- An operator's Decide approves the case and GetStatus reaches APPROVED. A
+  customer cannot decide, and cannot list the queue.
+- IssueCard then succeeds on an owned account and is refused on another
+  customer's account. ListCards returns the card to its owner only.
+- Authorize approves a USD 10 purchase and debits the account. Repeating the
+  request with the same idempotency key, amount and merchant returns the stored
+  authorization. Reusing the key for a different amount or merchant returns
+  FailedPrecondition, and a missing key returns InvalidArgument. A `DECLINE`
+  merchant is declined and does not move funds.
+- A second customer who applies with a `REJECT` reference ends REJECTED and
+  cannot get a card. Deciding an already decided case returns
+  FailedPrecondition.
+
+Operators are identified by user ID. The scenario's
+`temporal/stack/kyc.compose.yml` sets `KYC_OPERATOR_IDS` to `1` (override it
+with `MICROSVC_KYC_OPERATOR_IDS`) and `SIM_USER_COUNT` to `0`, so the first
+registration in the fresh database is ID 1. The workflow registers the
+operator before any customer, and `AssertKYCOperator` fails with a message
+naming `KYC_OPERATOR_IDS` if the operator is not allowlisted. A scenario that
+registers users in another order must set the IDs itself.
+
 ## Outbound payment acceptance
 
 Run `make test-integration-payments` on a Docker host with space for the test images and volumes.
@@ -104,6 +210,15 @@ cd frontend
 MICROSVC_PAYMENTS=1 npm run test:e2e:real-backend -- payments.real-backend.spec.ts --workers=1
 ```
 
+The Compose runner also finishes by restoring paired database backups and reconciling
+them (`verify-financial-restore.sh`). The legacy ledger audit fails the run
+when it finds an amount mismatch or a completed transaction without an exact
+decision. The Kind runner does not run this restore check. The script depends
+on Compose project labels, `docker exec` into the database and broker
+containers, and a disposable PostgreSQL container started from the same image.
+The Kind deployment uses StatefulSet pods with different database users and
+no quiesce step, so the check needs its own pod-based implementation.
+
 The Compose runner also pauses MQ while replacing the payments worker,
 pauses Redpanda during a separate payment, and uses disposable PostgreSQL
 triggers to reject acknowledgement writes after MQ or Kafka has accepted
@@ -112,8 +227,8 @@ and one customer notification after recovery.
 
 For an isolated Kind run, use `make test-integration-payments-kind`. This runner uses checkout-built images and the same
 browser, settlement-file, MQ backout, and broker recovery assertions. The
-manual **Hybrid payments acceptance** workflow runs both environments after
-manual dispatch.
+**Hybrid payments acceptance** workflow runs both environments on pull
+requests that touch payments paths, weekly, and on manual dispatch.
 
 The payments Maven tests also support focused checks on disposable services.
 Set `PAYMENTS_TEST_TEMPORAL_ADDRESS` for workflow replacement,

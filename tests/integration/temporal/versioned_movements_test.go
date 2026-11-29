@@ -113,3 +113,10 @@ func TestVersionedMovements(t *testing.T) {
 		t.Fatalf("expected one durable posting and one logical posted event, got %q: %v", records, err)
 	}
 }
+
+// statusOf reports the HTTP status of a possibly nil response, so a failed
+// request does not hide behind a nil error in assertion messages.
+func statusOf[T interface{ StatusCode() int }](response T) int {
+	defer func() { _ = recover() }()
+	return response.StatusCode()
+}

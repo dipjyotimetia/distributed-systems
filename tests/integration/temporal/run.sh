@@ -20,10 +20,10 @@ if [[ -z "${MICROSVC_SCENARIO:-}" ]]; then
   suite_compose=(docker compose -p "$MICROSVC_SHARED_PROJECT" -f docker-compose.yml -f "$suite/stack/compose.yml")
   build_services=(frontend notification-service)
   if [[ -z "${TEMPORAL_TEST_UI_PORT:-}" ]]; then
-    build_services+=(ai-service provider-fixtures)
+    build_services+=(ai-service provider-fixtures statement-worker kyc-service kyc-worker cards-service)
     if [[ "${MICROSVC_BROWSER:-0}" == 1 ]]; then
       suite_compose+=(-f "$suite/stack/disputes.compose.yml")
-      build_services+=(disputes-worker statement-worker)
+      build_services+=(disputes-worker)
     fi
   fi
   cleanup_suite() {
@@ -47,15 +47,22 @@ if [[ -z "${MICROSVC_SCENARIO:-}" ]]; then
   export MICROSVC_IMAGES_PREPARED=1
 
   status=0
-  MICROSVC_SCENARIO=transfer-worker-replacement bash "$suite/run.sh" || status=$?
+  # Every scenario gets its own report; an explicit MICROSVC_REPORT is used as
+  # the base name and the scenario name is appended to it.
+  run_scenario() {
+    MICROSVC_SCENARIO="$1" MICROSVC_REPORT_SUFFIX="$1" bash "$suite/run.sh" || status=$?
+  }
+  run_scenario transfer-worker-replacement
   if [[ -z "${TEMPORAL_TEST_UI_PORT:-}" ]]; then
-    MICROSVC_SCENARIO=identity MICROSVC_REPORT_SUFFIX="${MICROSVC_REPORT:+identity}" bash "$suite/run.sh" || status=$?
-    MICROSVC_SCENARIO=ledger MICROSVC_REPORT_SUFFIX="${MICROSVC_REPORT:+ledger}" bash "$suite/run.sh" || status=$?
-    MICROSVC_SCENARIO=consumer-recovery MICROSVC_REPORT_SUFFIX="${MICROSVC_REPORT:+consumer-recovery}" bash "$suite/run.sh" || status=$?
-    MICROSVC_SCENARIO=statement-export MICROSVC_REPORT_SUFFIX="${MICROSVC_REPORT:+statement-export}" bash "$suite/run.sh" || status=$?
-    MICROSVC_SCENARIO=ai MICROSVC_REPORT_SUFFIX="${MICROSVC_REPORT:+ai}" bash "$suite/run.sh" || status=$?
+    run_scenario identity
+    run_scenario ledger
+    run_scenario consumer-recovery
+    run_scenario statement-export
+    run_scenario statement-jobs
+    run_scenario kyc-cards
+    run_scenario ai
     if [[ "${MICROSVC_BROWSER:-0}" == 1 ]]; then
-      MICROSVC_SCENARIO=disputes MICROSVC_REPORT_SUFFIX="${MICROSVC_REPORT:+disputes}" bash "$suite/run.sh" || status=$?
+      run_scenario disputes
     fi
   fi
   exit "$status"
@@ -67,8 +74,8 @@ if [[ "$MICROSVC_SCENARIO" == consumer-recovery ]]; then
   export MICROSVC_FAILED_PROVIDER=slack
 fi
 project="${MICROSVC_SHARED_PROJECT:-temporal-$(openssl rand -hex 8)}"
-report="${MICROSVC_REPORT:-$PWD/$suite/results/$project.json}"
-if [[ -n "${MICROSVC_REPORT_SUFFIX:-}" ]]; then
+report="${MICROSVC_REPORT:-$PWD/$suite/results/$project-$MICROSVC_SCENARIO.json}"
+if [[ -n "${MICROSVC_REPORT_SUFFIX:-}" && -n "${MICROSVC_REPORT:-}" ]]; then
   report="${report%.json}-$MICROSVC_REPORT_SUFFIX.json"
 fi
 export MICROSVC_REPORT="$report"
@@ -79,6 +86,12 @@ if [[ "$MICROSVC_SCENARIO" == disputes ]]; then
 fi
 if [[ "$MICROSVC_SCENARIO" == consumer-recovery ]]; then
   compose+=(-f "$suite/stack/recovery.compose.yml")
+fi
+if [[ "$MICROSVC_SCENARIO" == statement-jobs ]]; then
+  compose+=(-f "$suite/stack/statements.compose.yml")
+fi
+if [[ "$MICROSVC_SCENARIO" == kyc-cards ]]; then
+  compose+=(-f "$suite/stack/kyc.compose.yml")
 fi
 mkdir -p "$(dirname "$report")"
 printf '{"scenario":"%s","workflow_passed":false}\n' "$MICROSVC_SCENARIO" >"$report"
@@ -92,6 +105,12 @@ cleanup() {
     "${compose[@]}" logs --tail 60 frontend api-gateway user-service accounts-service transactions-service ai-service notification-service || true
     if [[ "$MICROSVC_SCENARIO" == disputes ]]; then
       "${compose[@]}" logs --tail 40 postgres disputes-schema disputes-service disputes-worker disputes-temporal statement-worker || true
+    fi
+    if [[ "$MICROSVC_SCENARIO" == statement-jobs ]]; then
+      "${compose[@]}" logs --tail 40 statement-worker disputes-temporal || true
+    fi
+    if [[ "$MICROSVC_SCENARIO" == kyc-cards ]]; then
+      "${compose[@]}" logs --tail 40 kyc-schema kyc-service kyc-worker cards-schema cards-service fraud-service disputes-temporal || true
     fi
   fi
   # Keep images across orchestrated scenarios; only drop volumes/containers.
@@ -161,7 +180,13 @@ if [[ "$MICROSVC_SCENARIO" == ai ]]; then
 elif [[ "$MICROSVC_SCENARIO" == disputes ]]; then
   compose_up frontend disputes-worker statement-worker notification-service
 else
-  compose_up frontend notification-service
+  # Temporal-backed services the scenario needs beyond the default stack.
+  extra_services=()
+  case "$MICROSVC_SCENARIO" in
+    statement-jobs) extra_services=(statement-worker) ;;
+    kyc-cards) extra_services=(kyc-service kyc-worker cards-service) ;;
+  esac
+  compose_up frontend notification-service ${extra_services[@]+"${extra_services[@]}"}
   export MICROSVC_GATEWAY="http://$("${compose[@]}" port api-gateway 8080)"
   export MICROSVC_NOTIFICATIONS="http://$("${compose[@]}" port notification-service 8080)"
   export MICROSVC_BROKER_CONTAINER="$("${compose[@]}" ps -q redpanda)"
@@ -170,6 +195,9 @@ else
   export MICROSVC_FRAUD_CONTAINER="$("${compose[@]}" ps -q fraud-service)"
   export MICROSVC_TRANSACTIONS_CONTAINER="$("${compose[@]}" ps -q transactions-service)"
   export MICROSVC_CONSUMER_CONTAINER="$("${compose[@]}" ps -q notification-service)"
+  if [[ "$MICROSVC_SCENARIO" == statement-jobs ]]; then
+    export MICROSVC_STATEMENT_WORKER_CONTAINER="$("${compose[@]}" ps -q statement-worker)"
+  fi
 fi
 export MICROSVC_FRONTEND="http://$("${compose[@]}" port frontend 3000)"
 if [[ "$MICROSVC_SCENARIO" == disputes ]]; then
@@ -182,7 +210,21 @@ if [[ "$MICROSVC_SCENARIO" == disputes ]]; then
   stage=shared-journeys
   notifications="http://$("${compose[@]}" port notification-service 8080)"
   python3 tests/integration/kubernetes-smoke.py "$MICROSVC_FRONTEND" - "$notifications"
-  printf '{"scenario":"disputes","workflow_passed":true}\n' >"$report"
+  # Read the workflows and cases the journeys left behind; the test merges its observations into the report.
+  stage=temporal-evidence
+  export MICROSVC_DISPUTES_TEMPORAL_CONTAINER="$("${compose[@]}" ps -q disputes-temporal)"
+  export MICROSVC_POSTGRES_CONTAINER="$("${compose[@]}" ps -q postgres)"
+  (cd "$suite" && go test -count=1 -timeout=4m -run '^TestDisputesTemporalEvidence$' -v .)
+  # A skipped test would leave the initial failing report, so require the evidence to be present.
+  python3 - "$report" <<'EVIDENCE'
+import json
+import sys
+
+report = json.load(open(sys.argv[1]))
+evidence = report.get("temporal_evidence") or {}
+if not (report.get("workflow_passed") is True and evidence.get("dispute_workflows") and evidence.get("statement_workflows")):
+    sys.exit("disputes report has no passing Temporal workflow evidence")
+EVIDENCE
   stage=complete
   exit 0
 fi

@@ -1,11 +1,11 @@
 package integration
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/hex"
 	"fmt"
 	"os/exec"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/workflow"
@@ -44,7 +44,8 @@ func RecoveryJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 	if err := workflow.ExecuteActivity(writes, a.RestartBroker).Get(ctx, nil); err != nil {
 		return nil, err
 	}
-	if err := workflow.ExecuteActivity(reads, a.VerifyCommittedOffset, 1).Get(ctx, nil); err != nil {
+	var afterBrokerRestart string
+	if err := workflow.ExecuteActivity(reads, a.VerifyCommittedOffset, 1).Get(ctx, &afterBrokerRestart); err != nil {
 		return nil, err
 	}
 	if err := workflow.ExecuteActivity(writes, a.ControlConsumer, "restart").Get(ctx, nil); err != nil {
@@ -53,7 +54,8 @@ func RecoveryJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 	if err := workflow.ExecuteActivity(writes, a.PublishDuplicate, transfer).Get(ctx, nil); err != nil {
 		return nil, err
 	}
-	if err := workflow.ExecuteActivity(reads, a.VerifyCommittedOffset, 2).Get(ctx, nil); err != nil {
+	var afterDuplicate string
+	if err := workflow.ExecuteActivity(reads, a.VerifyCommittedOffset, 2).Get(ctx, &afterDuplicate); err != nil {
 		return nil, err
 	}
 	var mongo, deliveries BoundaryEvidence
@@ -65,7 +67,7 @@ func RecoveryJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 	}
 	return []BoundaryEvidence{broker, mongo, deliveries, {
 		Boundary: "Kafka consumer group", Expected: "committed offset survives broker restart and duplicate commits after consumer restart",
-		Observed: "consumer resumed with one stored event and retried only the transiently failed channel after committing offsets 1 and 2",
+		Observed: fmt.Sprintf("after broker restart: %s; after redelivering the original record: %s", afterBrokerRestart, afterDuplicate),
 	}}, nil
 }
 
@@ -88,35 +90,46 @@ func (a *Activities) RestartBroker(ctx context.Context) error {
 	return nil
 }
 
+// PublishDuplicate redelivers the original transaction event. It reads the first
+// record as hex without schema decoding and produces the same key and value
+// bytes, so the duplicate has the same Avro (or JSON) encoding as the original.
 func (a *Activities) PublishDuplicate(ctx context.Context, transfer Transfer) error {
-	event := struct {
-		transactionEvent
-		Timestamp time.Time `json:"timestamp"`
-	}{expectedTransferEvent(transfer), time.Now().UTC()}
-	payload, err := json.Marshal(event)
+	consumeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(consumeCtx, "docker", "exec", a.BrokerContainer, "rpk", "topic", "consume",
+		"transaction-events", "-X", "brokers=redpanda:9092", "--offset", "start", "--num", "1",
+		"--format", `%k{hex} %v{hex}\n`).Output()
 	if err != nil {
-		return fmt.Errorf("encode duplicate transfer event")
+		return fmt.Errorf("read original transfer event failed")
+	}
+	fields := strings.Fields(string(raw))
+	if len(fields) != 2 {
+		return fmt.Errorf("original transfer event was not one key and value")
+	}
+	key, err := hex.DecodeString(fields[0])
+	if err != nil || string(key) != fmt.Sprint(transfer.ID) || fields[1] == "" {
+		return fmt.Errorf("original transfer event does not belong to transfer %d", transfer.ID)
 	}
 	cmd := exec.CommandContext(ctx, "docker", "exec", "-i", a.BrokerContainer, "rpk", "topic",
-		"produce", "transaction-events", "-X", "brokers=redpanda:9092", "--key", fmt.Sprint(transfer.ID))
-	cmd.Stdin = bytes.NewReader(append(payload, '\n'))
+		"produce", "transaction-events", "-X", "brokers=redpanda:9092", "--format", `%k{hex} %v{hex}\n`)
+	cmd.Stdin = strings.NewReader(fields[0] + " " + fields[1] + "\n")
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("publish duplicate transfer event failed")
 	}
 	return nil
 }
 
-func (a *Activities) VerifyCommittedOffset(ctx context.Context, offset int) error {
+func (a *Activities) VerifyCommittedOffset(ctx context.Context, offset int) (string, error) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		err := a.checkCommittedOffset(ctx, offset)
 		if err == nil {
-			return nil
+			return fmt.Sprintf("group notification-service committed offset %d of log end %d on transaction-events partition 0", offset, offset), nil
 		}
 		select {
 		case <-ctx.Done():
-			return err
+			return "", err
 		case <-ticker.C:
 		}
 	}

@@ -1,0 +1,7 @@
+services:
+  statement-worker:
+    environment:
+      OTEL_SDK_DISABLED: "true"
+      # Long enough that a job stays downloadable for the whole scenario,
+      # including the wait for a restarted worker.
+      STATEMENTS_TEST_RETENTION_SECONDS: "600"

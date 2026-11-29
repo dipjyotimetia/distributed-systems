@@ -36,11 +36,14 @@ func TestWorkerProcess(t *testing.T) {
 	w.RegisterWorkflow(AIJourney)
 	w.RegisterWorkflow(LedgerJourney)
 	w.RegisterWorkflow(StatementJourney)
+	w.RegisterWorkflow(StatementJobJourney)
+	w.RegisterWorkflow(KYCCardsJourney)
 	w.RegisterActivity(&Activities{
 		Frontend: os.Getenv("MICROSVC_FRONTEND"), Password: os.Getenv("MICROSVC_TEST_PASSWORD"),
 		Deliveries:      os.Getenv("MICROSVC_DELIVERIES"),
 		BrokerContainer: os.Getenv("MICROSVC_BROKER_CONTAINER"), MongoContainer: os.Getenv("MICROSVC_MONGO_CONTAINER"),
 		ConsumerContainer: os.Getenv("MICROSVC_CONSUMER_CONTAINER"), PostgresContainer: os.Getenv("MICROSVC_POSTGRES_CONTAINER"), FailedProvider: os.Getenv("MICROSVC_FAILED_PROVIDER"),
+		StatementWorkerContainer: os.Getenv("MICROSVC_STATEMENT_WORKER_CONTAINER"),
 	})
 	if err := w.Run(worker.InterruptCh()); err != nil {
 		t.Fatal(err)
@@ -62,6 +65,10 @@ func TestBankingIntegration(t *testing.T) {
 		t.Run("ledger", func(t *testing.T) { testJourney(t, "ledger", LedgerJourney, false) })
 	case "statement-export":
 		t.Run("statement-export", func(t *testing.T) { testJourney(t, "statement-export", StatementJourney, false) })
+	case "statement-jobs":
+		t.Run("statement-jobs", func(t *testing.T) { testJourney(t, "statement-jobs", StatementJobJourney, false) })
+	case "kyc-cards":
+		t.Run("kyc-cards", func(t *testing.T) { testJourney(t, "kyc-cards", KYCCardsJourney, false) })
 	default:
 		t.Fatalf("unknown integration scenario %q", scenario)
 	}
@@ -175,7 +182,7 @@ func testJourney(t *testing.T, scenario string, definition any, replaceWorker bo
 	stop := startWorker("initial-worker")
 	defer func() { stop() }()
 	report["workflow_stage"] = "initial_worker"
-	run, err := c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: id, WorkflowExecutionTimeout: 2 * time.Minute}, definition, Input{User: id})
+	run, err := c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: id, TaskQueue: id, WorkflowExecutionTimeout: executionLimit(scenario)}, definition, Input{User: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,6 +261,18 @@ func testJourney(t *testing.T, scenario string, definition any, replaceWorker bo
 	report["history_replay_passed"] = true
 	report["workflow_stage"] = "complete"
 	report["completed_ms"] = time.Since(started).Milliseconds()
+}
+
+// executionLimit bounds one scenario's workflow. The statement-jobs and
+// kyc-cards journeys wait for a restarted worker and for review cases, and the
+// identity and ledger journeys end with gateway and lifecycle-topic checks, so
+// they get a longer budget; the overall test context still caps them.
+func executionLimit(scenario string) time.Duration {
+	switch scenario {
+	case "statement-jobs", "kyc-cards", "identity", "ledger":
+		return 3 * time.Minute
+	}
+	return 2 * time.Minute
 }
 
 func waitFor(t *testing.T, ctx context.Context, probe func(context.Context) bool) {

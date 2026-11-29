@@ -1,0 +1,20 @@
+services:
+  user-service:
+    environment:
+      # No seeded customers, so the first registration in this isolated
+      # database receives ID 1, the default KYC operator below.
+      SIM_USER_COUNT: "0"
+  kyc-service:
+    ports: !reset []
+    environment:
+      # The kyc-cards journey registers its operator first. Override with
+      # MICROSVC_KYC_OPERATOR_IDS if the database ever seeds users.
+      KYC_OPERATOR_IDS: ${MICROSVC_KYC_OPERATOR_IDS:-1}
+      OTEL_SDK_DISABLED: "true"
+  kyc-worker:
+    environment:
+      OTEL_SDK_DISABLED: "true"
+  cards-service:
+    ports: !reset []
+    environment:
+      OTEL_SDK_DISABLED: "true"

@@ -22,6 +22,7 @@ CHECKS: list[tuple[str, str, str, str]] = [
     ("jaegertracing/jaeger", "2.23.0", "2.", r"^2\.\d+\.\d+$"),
     ("prom/prometheus", "v3.16.0", "v3.", r"^v3\.\d+\.\d+$"),
     ("grafana/grafana", "13.3.1", "13.", r"^13\.\d+\.\d+$"),
+    ("grafana/k6", "2.4.0", "2.", r"^2\.\d+\.\d+$"),
     ("grafana/loki", "3.7.10", "3.", r"^3\.\d+\.\d+$"),
     ("grafana/alloy", "v1.22.0", "v1.", r"^v1\.\d+\.\d+$"),
     ("otel/opentelemetry-collector-contrib", "0.165.0", "0.16", r"^0\.\d+\.\d+$"),

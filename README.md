@@ -123,6 +123,7 @@ make test-integration-temporal-ui       # Temporal UI hold
 | Integration / recovery | [tests/integration/README.md](tests/integration/README.md) |
 | Outbound payments | [Compose](docs/banking-journey-coverage.md#activemq-artemis-development-components) · [K8s](kubernetes/README.md#hybrid-outbound-payments) · [acceptance](tests/integration/README.md#outbound-payment-acceptance) |
 | Offline WireMock replay | [`tests/replay/`](tests/replay/) · `make replay-gate` |
+| Performance (Grafana k6) | [`tests/performance/k6/`](tests/performance/k6/README.md) · `make perf-smoke` · weekly [workflow](.github/workflows/performance.yml) |
 | Provider isolation (no third-party egress) | `make provider-isolation-deploy` · [overlay](kubernetes/overlays/provider-isolation/) |
 
 ## Versioning
