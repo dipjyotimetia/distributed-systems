@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The request path · Distributed banking</title>
+  <meta name="description" content="How a browser request travels through the Next.js proxy, the API gateway and the backend services.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav aria-label="Chapters">
+      <ul class="nav__links">
+        <li><a href="request-path.html" aria-current="page">Request path</a></li>
+        <li><a href="money-movement.html">Money movement</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="workflows.html">Workflows</a></li>
+        <li><a href="platform.html">Platform</a></li>
+        <li><a href="tradeoffs.html">Trade-offs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">Sheet 01</span>
+      <h1>The request path</h1>
+      <p class="lead">One front door, one policy point, two deliberate exceptions.</p>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Browser to service</h2>
+        <p>The browser only ever calls relative URLs such as <code>/api/v1/accounts</code> on the Next.js server. Next.js route handlers act as a backend-for-frontend: they read the session from an HttpOnly cookie, attach the JWT as an <code>Authorization</code> header and forward to <code>api-gateway</code> on the internal network.</p>
+        <p>The browser never learns where the backend lives, so there is no <code>NEXT_PUBLIC_API_URL</code> to configure per environment, and the token never touches JavaScript the user can read.</p>
+      </div>
+      <figure class="fig" aria-labelledby="seq-cap">
+<pre class="mermaid">
+sequenceDiagram
+  participant B as Browser
+  participant F as Next.js route handler
+  participant G as api-gateway
+  participant S as Backend service
+  B->>F: GET /api/v1/accounts (session cookie)
+  F->>G: GET /api/v1/accounts + Authorization: Bearer JWT
+  G->>G: AuthenticationFilter, rate limit per user
+  G->>S: forward, traceparent propagated
+  S->>S: validate JWT again
+  S-->>G: 200 JSON
+  G-->>F: 200 JSON
+  F-->>B: 200 JSON
+</pre>
+        <figcaption id="seq-cap">A read request. The service validates the token itself, so a misrouted call cannot skip authentication.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>What the gateway does</h2>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Concern</th><th scope="col">How</th><th scope="col">Source</th></tr></thead>
+          <tbody>
+            <tr><td>Routing</td><td>Path predicates per service: <code>/api/v1/users/**</code>, <code>/api/v1/accounts/**</code>, <code>/api/v1/movements/**</code>, <code>/api/v1/disputes/**</code>, <code>/api/v1/knowledge/**</code>; payments only when the overlay is on</td><td><code>api-gateway/…/GatewayConfig.java</code></td></tr>
+            <tr><td>Authentication</td><td>A JWT filter on every business route, with a list of public paths such as login and register</td><td><code>filter/AuthenticationFilter.java</code>, <code>config/RouterValidator.java</code></td></tr>
+            <tr><td>Rate limiting</td><td>Redis token bucket keyed by user: <span class="num">10 req/s</span> refill, <span class="num">20</span> burst, on accounts and transactions</td><td><code>GatewayConfig.redisRateLimiter()</code></td></tr>
+            <tr><td>Tracing</td><td>W3C <code>traceparent</code> and <code>tracestate</code> forwarded to the service</td><td><code>filter/TracePropagationFilter.java</code></td></tr>
+            <tr><td>Chaos</td><td>An optional fault filter, off unless <code>FAULT_INJECTION_RATE</code> is above zero</td><td><code>filter/FaultInjectionFilter.java</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note"><strong>Defence in depth.</strong> The gateway checks the token, and so does every downstream service except user-service, which issues it. If someone reaches a service directly inside the cluster, the service still refuses an unsigned call.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>The two exceptions</h2>
+        <p><strong>KYC and cards over gRPC.</strong> The Next.js server calls <code>kyc-service</code> (<span class="num">:8091</span>) and <code>cards-service</code> (<span class="num">:8092</span>) directly with Connect/gRPC stubs generated by Buf from <code>contracts/proto</code>. The incoming <code>Authorization</code> header travels as gRPC metadata.</p>
+        <p><strong>AI chat.</strong> The chat proxy calls <code>ai-service</code> directly through <code>AI_SERVICE_URL</code>. In agent mode it starts a Temporal workflow instead of answering inline.</p>
+      </div>
+      <div>
+        <h3>Inside the backend</h3>
+        <p>Services talk to each other over gRPC with contracts in <code>contracts/proto/</code>:</p>
+        <div class="register-wrap">
+          <table class="register">
+            <thead><tr><th scope="col">Contract</th><th scope="col">Address</th><th scope="col">Callers</th></tr></thead>
+            <tbody>
+              <tr><td>Accounts ledger</td><td class="num">accounts-service:9092</td><td>transactions, cards</td></tr>
+              <tr><td>Transactions query</td><td class="num">transactions-service:9095</td><td>disputes, with the caller’s JWT</td></tr>
+              <tr><td>Fraud scoring</td><td class="num">fraud-service:8080</td><td>transactions, cards</td></tr>
+              <tr><td>Dispute research</td><td>disputes research port</td><td>ai-worker</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">HTTP APIs at the edge are described in <code>contracts/openapi/</code>. Generated code is checked in and CI fails if it drifts from the contract.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav class="container pager" aria-label="Chapter navigation">
+    <a class="next" href="money-movement.html"><span class="dir">Next</span><span class="t">Moving money safely</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="wordmark">Distributed banking</p>
+      <p class="muted">A teaching codebase. Not a real bank, and not production-hardened: see the trade-offs chapter.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems">Repository</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/architecture.md">architecture.md</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/backend/api-gateway">api-gateway source</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/contracts/proto">gRPC contracts</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/contracts/openapi">OpenAPI contracts</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

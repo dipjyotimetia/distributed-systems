@@ -1,5 +1,7 @@
 # System Architecture & Traffic Flow
 
+A guided, illustrated version of this document is published at
+<https://dipjyotimetia.github.io/distributed-systems/> (source in [`site/`](site/)).
 Interactive Archify diagrams for the runtime topology, transfer path, and
 event pipeline are under [`docs/architecture/`](docs/architecture/).
 

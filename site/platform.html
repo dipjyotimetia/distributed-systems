@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data, observability, deployment · Distributed banking</title>
+  <meta name="description" content="Schema per service, OpenTelemetry tracing, Prometheus alerts, Docker Compose and Kustomize overlays.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav aria-label="Chapters">
+      <ul class="nav__links">
+        <li><a href="request-path.html">Request path</a></li>
+        <li><a href="money-movement.html">Money movement</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="workflows.html">Workflows</a></li>
+        <li><a href="platform.html" aria-current="page">Platform</a></li>
+        <li><a href="tradeoffs.html">Trade-offs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">Sheet 05</span>
+      <h1>Data, observability, deployment</h1>
+      <p class="lead">Who owns which data, how requests are traced, how it runs.</p>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Data ownership</h2>
+        <p>Compose runs a single Postgres with one schema per service. That is a shortcut to save memory on a laptop; the rule is still database per service. No service queries another’s schema. If transactions needs an account, it asks accounts over gRPC.</p>
+        <p>notification-service keeps events and delivery state in MongoDB. knowledge-service keeps document blobs in S3-compatible storage (RustFS) and embeddings for retrieval. Redis backs the gateway rate limiter.</p>
+      </div>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Store</th><th scope="col">Owner</th></tr></thead>
+          <tbody>
+            <tr><td class="num">user_service</td><td>user-service</td></tr>
+            <tr><td class="num">accounts_service</td><td>accounts-service, statement-worker</td></tr>
+            <tr><td class="num">transactions_service</td><td>transactions-service</td></tr>
+            <tr><td class="num">disputes</td><td>disputes-service, disputes-worker</td></tr>
+            <tr><td class="num">kyc</td><td>kyc-service, kyc-worker</td></tr>
+            <tr><td class="num">cards</td><td>cards-service</td></tr>
+            <tr><td class="num">knowledge_service</td><td>knowledge-service metadata and embeddings</td></tr>
+            <tr><td class="num">payments</td><td>payments-service (overlay)</td></tr>
+            <tr><td>MongoDB</td><td>notification-service</td></tr>
+            <tr><td>RustFS (S3)</td><td>knowledge-service</td></tr>
+            <tr><td>Redis</td><td>api-gateway rate limiter</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Observability</h2>
+        <p>Every service exports OpenTelemetry over OTLP to a collector, which drops health-check noise and fans out: traces to Jaeger, metrics to Prometheus, dashboards in Grafana, logs to Loki on Kubernetes.</p>
+        <p>A W3C <code>traceparent</code> is carried from the browser through the gateway to the services, stored on the outbox row, sent as a Kafka header and picked up by notification-service. The Go Temporal workers use a tracing interceptor so activities join the trace. Two hops still lose context; they are listed in the trade-offs.</p>
+      </div>
+      <figure class="fig" aria-labelledby="otel-cap">
+<pre class="mermaid">
+flowchart LR
+  svc[services, frontend] -- OTLP --> col[OTel Collector]
+  col -- traces --> j[Jaeger]
+  col -- metrics --> p[Prometheus]
+  p --> g[Grafana]
+  p --> a[alert rules]
+</pre>
+        <figcaption id="otel-cap"><code>config/otel-collector.yaml</code> for Compose, <code>kubernetes/observability/</code> for clusters.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Alerts that mean money</h2>
+      <p>The alert rules watch business invariants, not CPU. Each one says a customer is waiting.</p>
+      <div class="register-wrap">
+        <table class="register register--band">
+          <thead><tr><th scope="col">Alert</th><th scope="col">Fires when</th></tr></thead>
+          <tbody>
+            <tr><td>MoneyMovementStalled</td><td>The oldest pending movement is older than <span class="num">120 s</span> for <span class="num">2 min</span></td></tr>
+            <tr><td>FinancialOutboxStalled</td><td>The oldest unpublished outbox row is older than <span class="num">120 s</span></td></tr>
+            <tr><td>FinancialHoldOrReviewStale</td><td>An account hold or payment review is older than <span class="num">15 min</span></td></tr>
+            <tr><td>MovementScreeningUnavailable</td><td>Any fraud or compliance outage in the last <span class="num">10 min</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">From <code>config/money-movement-alerts.yml</code>.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Deployment</h2>
+        <p>Docker Compose is the everyday environment. Kubernetes manifests use a Kustomize base in <code>kubernetes/base</code> with overlays for each variant. CI builds container images and publishes them to GHCR.</p>
+      </div>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Overlay</th><th scope="col">Adds</th></tr></thead>
+          <tbody>
+            <tr><td class="num">local</td><td>Base on a laptop cluster such as Colima or minikube</td></tr>
+            <tr><td class="num">full</td><td>Disputes, statement, KYC and AI workers plus Temporal</td></tr>
+            <tr><td class="num">payments-local, payments-shared</td><td>Outbound payments with Artemis clearing</td></tr>
+            <tr><td class="num">mtls</td><td>Mutual TLS for KYC, cards and fraud</td></tr>
+            <tr><td class="num">kafka-sasl</td><td>Authenticated Kafka</td></tr>
+            <tr><td class="num">provider-isolation</td><td>First-party fixtures instead of third-party providers, no egress</td></tr>
+            <tr><td class="num">replay</td><td>A separate namespace for replay test runs</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <h2>Testing</h2>
+      <div>
+        <ul>
+          <li>Unit and integration tests per service: Gradle, <code>go test</code>, pytest, Jest.</li>
+          <li>Playwright end-to-end tests drive the frontend.</li>
+          <li>Temporal journey tests run isolated Compose scenarios, including broker and worker interruptions.</li>
+          <li>Offline WireMock replay gates check services against recorded vendor traffic without API keys.</li>
+          <li>CI fails when generated gRPC, OpenAPI or Avro code drifts from the contracts.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <nav class="container pager" aria-label="Chapter navigation">
+    <a href="workflows.html"><span class="dir">Previous</span><span class="t">Durable workflows</span></a>
+    <a class="next" href="tradeoffs.html"><span class="dir">Next</span><span class="t">Trade-offs and exercises</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="wordmark">Distributed banking</p>
+      <p class="muted">A teaching codebase. Not a real bank, and not production-hardened: see the trade-offs chapter.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/OBSERVABILITY.md">OBSERVABILITY.md</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/tree/main/kubernetes">Kubernetes manifests</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/banking-journey-coverage.md">Journey coverage</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/add-a-service.md">Add a service</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

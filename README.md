@@ -36,7 +36,7 @@ Cluster setup: [kubernetes/README.md](kubernetes/README.md).
 
 ## Services
 
-Interactive diagrams: [`docs/architecture/`](docs/architecture/). Design notes: [`architecture.md`](architecture.md).
+Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-systems/). Interactive diagrams: [`docs/architecture/`](docs/architecture/). Design notes: [`architecture.md`](architecture.md).
 
 | Service | Stack | Role |
 |---|---|---|
@@ -137,6 +137,7 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 
 | Doc | Contents |
 |---|---|
+| [Architecture site](https://dipjyotimetia.github.io/distributed-systems/) | Illustrated guide to the design, patterns and trade-offs (source in [`site/`](site/)) |
 | [architecture.md](architecture.md) | Runtime topology and design decisions |
 | [docs/architecture/](docs/architecture/) | Interactive Archify diagrams |
 | [plan.md](plan.md) | Delivery milestones and remaining work |

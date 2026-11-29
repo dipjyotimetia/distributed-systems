@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moving money safely · Distributed banking</title>
+  <meta name="description" content="Idempotency keys, a reserve and commit ledger saga, fraud screening and the transactional outbox.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav aria-label="Chapters">
+      <ul class="nav__links">
+        <li><a href="request-path.html">Request path</a></li>
+        <li><a href="money-movement.html" aria-current="page">Money movement</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="workflows.html">Workflows</a></li>
+        <li><a href="platform.html">Platform</a></li>
+        <li><a href="tradeoffs.html">Trade-offs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">Sheet 02</span>
+      <h1>Moving money safely</h1>
+      <p class="lead">Every step of a transfer can be retried without paying twice.</p>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="container">
+      <h2>The movement lifecycle</h2>
+      <p>Deposits, withdrawals and transfers go to <code>POST /api/v1/movements</code>. The API accepts the intent and returns at once; a background worker in transactions-service drives it through four stages.</p>
+      <ol class="steps">
+        <li><h3>Accept</h3><p>Insert the intent keyed by <code>(user_id, Idempotency-Key)</code>. Respond <code>PENDING</code>.</p></li>
+        <li><h3>Screen</h3><p>Fraud gRPC and a compliance check. A rejection ends the movement; an outage retries in <span class="num">30 s</span>.</p></li>
+        <li><h3>Reserve</h3><p>Ledger gRPC places a hold on the funds. Insufficient funds or a closed account rejects.</p></li>
+        <li><h3>Post</h3><p>Ledger gRPC commits the hold, then the ledger row and its events are written together. Status <code>POSTED</code>.</p></li>
+      </ol>
+      <figure class="fig" aria-labelledby="state-cap">
+<pre class="mermaid">
+flowchart LR
+  start((POST)) --> S[SCREENING]
+  S -- approved --> R[RESERVE]
+  R -- hold placed --> P[POST]
+  P -- committed --> D[POSTED]
+  S -- fraud rejected --> X[REJECTED]
+  R -- no funds, inactive, wrong currency --> X
+</pre>
+        <figcaption id="state-cap">Stages of <code>transactions_service.customer_movements</code>, from <code>CustomerMovements.java</code>. A fraud or compliance outage retries screening after 30 s; an unresolved ledger call retries after 15 s.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Idempotency keys</h2>
+        <p>Networks drop responses, so clients retry. Without a key, a retried transfer is a second transfer. The browser generates a key per submitted form and keeps it in the tab session, so a reload or a retry sends the same key.</p>
+        <p>The server makes the database do the deduplication. Two concurrent requests with the same key race on a unique index; exactly one insert wins, and both requests then read the same row.</p>
+        <p>If the key comes back with a <em>different</em> body, the server answers <code>409 IDEMPOTENCY_KEY_REUSED</code> rather than silently returning the old result.</p>
+      </div>
+<pre class="code"><code>INSERT INTO transactions_service.customer_movements
+    (id, user_id, idempotency_key, type,
+     from_account_id, to_account_id, currency, amount, description)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (user_id, idempotency_key) DO NOTHING;
+
+SELECT * FROM transactions_service.customer_movements
+WHERE user_id = ? AND idempotency_key = ?;
+-- different intent for the same key: 409</code></pre>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Reserve, commit, compensate</h2>
+        <p>The ledger belongs to accounts-service; transactions-service cannot write balances. It asks over gRPC in two phases, the shape of a saga:</p>
+        <ul>
+          <li><strong>Reserve</strong> places a hold. Available funds are balance minus existing holds.</li>
+          <li><strong>Commit</strong> turns the hold into a posting in the journal.</li>
+          <li><strong>Compensate</strong> releases the hold if the movement is abandoned.</li>
+        </ul>
+        <p>Every call carries an operation id, and the journal has <code>UNIQUE(account_id, operation_id)</code>, so a retried reserve or commit is a no-op. A compensate that arrives before its reserve blocks the late reserve. Requests are HMAC-signed so only trusted callers can move money.</p>
+      </div>
+      <div>
+        <h3>Avoiding deadlocks</h3>
+        <p>A transfer locks two account rows. If one transfer locks A then B while another locks B then A, both wait forever. The ledger takes <code>PESSIMISTIC_WRITE</code> locks in sorted account-id order, so every transfer queues in the same direction.</p>
+        <h3>Fraud: fail open or fail closed</h3>
+        <p>When fraud-service is down, the movements path waits and retries; money does not move unscreened. The older <code>/transactions</code> path fails open by default (<code>FRAUD_FAIL_OPEN</code>), trading risk for availability. Comparing the two is one of the exercises.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>The transactional outbox</h2>
+        <p>After posting, other services must hear about it. Publishing to Kafka inside the request creates a dual write: the database commits and Kafka fails, or the reverse, and the two disagree forever.</p>
+        <p>Instead the event is inserted into <code>transactions_service.event_outbox</code> in the <strong>same database transaction</strong> as the ledger row. Either both exist or neither does. A relay then reads unpublished rows and sends them to Kafka.</p>
+        <ul>
+          <li>Claims one row with <code>FOR UPDATE SKIP LOCKED</code>, publishes outside the lock, then marks <code>published_at</code>.</li>
+          <li>Holds an event back while its movement is still being finalised.</li>
+          <li>Quarantines a row that keeps failing (<code>failed_at</code>) so one bad payload cannot stall the topic.</li>
+          <li>Deletes published and quarantined rows after <span class="num">14 days</span>.</li>
+          <li>Stores the <code>traceparent</code> with the row, so the Kafka message continues the original trace.</li>
+        </ul>
+        <p>Lifecycle event ids are derived from <code>movement id + status</code>, so a re-sent event has the same id and consumers can drop the duplicate.</p>
+      </div>
+      <figure class="fig" aria-labelledby="outbox-cap">
+<pre class="mermaid">
+flowchart TB
+  subgraph tx [one database transaction]
+    L[(transactions row)]
+    O[(event_outbox row)]
+  end
+  W[movement worker] --> tx
+  R[outbox relay] -- SELECT ... FOR UPDATE SKIP LOCKED --> O
+  R -- publish Avro, acks=all --> K[(Redpanda)]
+  R -- mark published_at --> O
+  K --> N[notification-service]
+</pre>
+        <figcaption id="outbox-cap">Write once, publish later. Delivery is at least once.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Interactive transfer diagram</h2>
+      <p>An animated sequence of the transfer path through frontend, gateway, transactions, fraud, accounts and Kafka. It was drawn for the older <code>/transactions/transfer</code> endpoint, which calls the same services synchronously.</p>
+      <figure class="fig fig--frame">
+        <iframe src="diagrams/transfer-money.html?embed=1&amp;theme=dark" title="Interactive transfer sequence diagram" loading="lazy"></iframe>
+        <figcaption><a href="diagrams/transfer-money.html">Open the diagram full screen</a></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <nav class="container pager" aria-label="Chapter navigation">
+    <a href="request-path.html"><span class="dir">Previous</span><span class="t">The request path</span></a>
+    <a class="next" href="events.html"><span class="dir">Next</span><span class="t">Events and Kafka</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="wordmark">Distributed banking</p>
+      <p class="muted">A teaching codebase. Not a real bank, and not production-hardened: see the trade-offs chapter.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/backend/transactions-service/src/main/java/com/banking/transactionsservice/service/CustomerMovements.java">CustomerMovements.java</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/backend/transactions-service/src/main/java/com/banking/transactionsservice/service/MovementCoordinator.java">MovementCoordinator.java</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/contracts/proto/ledger/ledger.proto">ledger.proto</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/money-movement-recovery.md">Money movement recovery</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
