@@ -1,0 +1,54 @@
+# Creates the kyc and cards Postgres roles and hands each one ownership of its
+# own schema. Runs as the postgres superuser so the services themselves never
+# need it. Idempotent: safe to re-run against an existing volume.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: banking-service-db-bootstrap-v1
+  namespace: banking-app
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: postgres:19.0-alpine
+          command: [sh, -ec]
+          args:
+            - |
+              until pg_isready -q -h banking-postgres -U postgres -d banking_app; do sleep 2; done
+              psql -h banking-postgres -U postgres -d banking_app -v kyc_password="$KYC_PASSWORD" -f /bootstrap/kyc-bootstrap.sql
+              psql -h banking-postgres -U postgres -d banking_app -v cards_password="$CARDS_PASSWORD" -f /bootstrap/cards-bootstrap.sql
+          env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-postgres-secret
+                  key: password
+            - name: KYC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-service-db-credentials
+                  key: kyc-password
+            - name: CARDS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-service-db-credentials
+                  key: cards-password
+          volumeMounts:
+            - name: bootstrap
+              mountPath: /bootstrap
+              readOnly: true
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: bootstrap
+          configMap:
+            name: service-db-bootstrap

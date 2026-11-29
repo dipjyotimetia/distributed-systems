@@ -28,8 +28,13 @@ spec:
           value: "8092"
         - name: METRICS_PORT
           value: "9093"
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: banking-service-db-credentials
+              key: cards-password
         - name: DATABASE_URL
-          value: postgres://postgres:password@banking-postgres:5432/banking_app?sslmode=disable
+          value: postgres://cards_service_user:$(DB_PASSWORD)@banking-postgres:5432/banking_app?sslmode=disable
         - name: ACCOUNTS_GRPC_ADDRESS
           value: banking-accounts:9092
         - name: KYC_GRPC_ADDR
