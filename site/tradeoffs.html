@@ -46,6 +46,7 @@
         <dl>
           <dt>Today</dt><dd>The relay’s <code>FOR UPDATE SKIP LOCKED</code> transaction commits as soon as it reads the row, so the lock is gone before the Kafka send. With one replica that is fine. With two, both can pick the same row and publish it twice.</dd>
           <dt>Production</dt><dd>Lease the row: set <code>claimed_until = now() + interval</code> in the claim, or hold the lock across the send. Either way consumers must still deduplicate, because a crash after the send and before marking resends anyway.</dd>
+          <dt>Status</dt><dd>Lease-based claim in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/62">pull request 62</a>.</dd>
           <dt>Try it</dt><dd>Scale transactions-service to two replicas, make a few transfers and count duplicates in the notification-service logs.</dd>
         </dl>
       </article>
@@ -106,6 +107,8 @@
         <dl>
           <dt>Today</dt><dd>fraud-service accepts calls without authentication unless the mTLS overlay is on. The gateway decides public routes with a substring match on the path. KYC and cards connect to Postgres as the superuser, so schema isolation is by convention.</dd>
           <dt>Production</dt><dd>Authenticate every internal call, match public routes exactly, and give each service a database role that can only reach its own schema.</dd>
+          <dt>Status</dt><dd>Per-service database roles for KYC and cards in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/60">pull request 60</a>.</dd>
+          <dt>Status</dt><dd>Exact public-route matching in the gateway in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/61">pull request 61</a>.</dd>
         </dl>
       </article>
 
@@ -137,6 +140,7 @@
         <dl>
           <dt>Today</dt><dd>The gateway rate-limits per user but has no circuit breaker or time limiter, and its HTTP client waits up to <span class="num">60 s</span> for a response. Behind it, gRPC deadlines are <span class="num">4 s</span>.</dd>
           <dt>Production</dt><dd>Timeouts budgeted from the edge inward, with each hop shorter than its caller. Circuit breakers per route, and retries only on idempotent requests.</dd>
+          <dt>Status</dt><dd>Per-route circuit breakers, budgeted timeouts and GET-only retries in <a href="https://github.com/dipjyotimetia/distributed-systems/pull/61">pull request 61</a>.</dd>
           <dt>Try it</dt><dd>Set <code>FAULT_INJECTION_RATE=0.2</code> on the gateway and watch Grafana.</dd>
         </dl>
       </article>
