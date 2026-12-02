@@ -37,6 +37,7 @@ resources:
   - deployments/transactions-service-deployment.yaml
   - deployments/fraud-service-deployment.yaml
   - deployments/kyc-service-deployment.yaml
+  - deployments/openbanking-service-deployment.yaml
   - deployments/cards-service-deployment.yaml
   - deployments/notification-service-deployment.yaml
   - deployments/ai-service-deployment.yaml
@@ -52,6 +53,7 @@ resources:
   - services/transactions-service-service.yaml
   - services/fraud-service-service.yaml
   - services/kyc-service-service.yaml
+  - services/openbanking-service-service.yaml
   - services/cards-service-service.yaml
   - services/notification-service-service.yaml
   - services/ai-service-service.yaml
@@ -61,7 +63,7 @@ resources:
 
   # Customer account
   - jobs/seed-user-pool.yaml
-  # kyc and cards database roles
+  # kyc, cards and openbanking database roles
   - jobs/service-db-bootstrap.yaml
 
 configMapGenerator:
@@ -69,6 +71,7 @@ configMapGenerator:
     files:
       - database/kyc-bootstrap.sql
       - database/cards-bootstrap.sql
+      - database/openbanking-bootstrap.sql
 
 namespace: banking-app
 

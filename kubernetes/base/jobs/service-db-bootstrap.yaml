@@ -1,4 +1,4 @@
-# Creates the kyc and cards Postgres roles and hands each one ownership of its
+# Creates the kyc, cards and openbanking Postgres roles and hands each one ownership of its
 # own schema. Runs as the postgres superuser so the services themselves never
 # need it. Idempotent: safe to re-run against an existing volume.
 apiVersion: batch/v1
@@ -22,6 +22,7 @@ spec:
               until pg_isready -q -h banking-postgres -U postgres -d banking_app; do sleep 2; done
               psql -h banking-postgres -U postgres -d banking_app -v kyc_password="$KYC_PASSWORD" -f /bootstrap/kyc-bootstrap.sql
               psql -h banking-postgres -U postgres -d banking_app -v cards_password="$CARDS_PASSWORD" -f /bootstrap/cards-bootstrap.sql
+              psql -h banking-postgres -U postgres -d banking_app -v openbanking_password="$OPENBANKING_PASSWORD" -f /bootstrap/openbanking-bootstrap.sql
           env:
             - name: PGPASSWORD
               valueFrom:
@@ -38,6 +39,11 @@ spec:
                 secretKeyRef:
                   name: banking-service-db-credentials
                   key: cards-password
+            - name: OPENBANKING_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-service-db-credentials
+                  key: openbanking-password
           volumeMounts:
             - name: bootstrap
               mountPath: /bootstrap

@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-openbanking
+  namespace: banking-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: banking-openbanking
+  template:
+    metadata:
+      labels:
+        app: banking-openbanking
+        app.kubernetes.io/service: openbanking-service
+    spec:
+      serviceAccountName: banking-app-sa
+      containers:
+      - name: openbanking-service
+        image: ghcr.io/dipjyotimetia/distributed-systems/openbanking-service:v1.4.140
+        ports:
+        - containerPort: 8097
+          name: http
+        - containerPort: 9097
+          name: metrics
+        readinessProbe:
+          httpGet:
+            path: /api/v1/health
+            port: http
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /api/v1/health
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 20
+        env:
+        - name: HTTP_PORT
+          value: "8097"
+        - name: METRICS_PORT
+          value: "9097"
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: banking-service-db-credentials
+              key: openbanking-password
+        - name: DATABASE_URL
+          value: postgres://openbanking_service_user:$(DB_PASSWORD)@banking-postgres:5432/banking_app?sslmode=disable
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-jwt-secret
+              key: secret
+        - name: OPENBANKING_TOKEN_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-openbanking-token-secret
+              key: secret
+        - name: ACCOUNTS_SERVICE_URL
+          value: http://banking-accounts:80
+        - name: TRANSACTIONS_SERVICE_URL
+          value: http://banking-transactions:80

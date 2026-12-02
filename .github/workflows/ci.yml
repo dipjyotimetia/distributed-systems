@@ -189,6 +189,7 @@ jobs:
           backend/disputes-service/go.sum
           backend/kyc-service/go.sum
           backend/cards-service/go.sum
+          backend/openbanking-service/go.sum
 
     - name: Test fraud-service
       run: |
@@ -226,6 +227,12 @@ jobs:
         (cd backend/kyc-service && go test ./...)
         (cd backend/cards-service && go test ./...)
 
+    - name: Test openbanking-service
+      working-directory: backend/openbanking-service
+      env:
+        OPENBANKING_TEST_DATABASE_URL: postgres://postgres:password@127.0.0.1:${{ job.services.disputes_postgres.ports['5432'] }}/postgres?sslmode=disable
+      run: go test -race ./...
+
   build-and-push:
     # e2e runs in parallel; ci-gate still requires it. Decoupling starts the
     # image matrix as soon as unit/replay gates pass.
@@ -258,6 +265,7 @@ jobs:
           - payments-service
           - kyc-service
           - cards-service
+          - openbanking-service
     
     steps:
     - uses: actions/checkout@v7.0.1

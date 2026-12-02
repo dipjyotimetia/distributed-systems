@@ -47,6 +47,7 @@ Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-sys
 | `fraud-service` | Go gRPC `:8080` | Risk scoring |
 | `kyc-service` | Go gRPC `:8091` | Identity review (+ Temporal worker) |
 | `cards-service` | Go gRPC `:8092` | Virtual cards |
+| `openbanking-service` | Go HTTP `:8097` | Consent-based third-party read API, CDR-style ([docs](docs/open-banking.md)) |
 | `disputes-service` | Go | Dispute intake and Temporal escalation |
 | `notification-service` | Go | Kafka → Slack / SendGrid / Twilio |
 | `ai-service` / `ai-worker` | Python | Chat + Temporal banking agent |

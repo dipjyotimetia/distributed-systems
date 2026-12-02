@@ -150,6 +150,7 @@ updates:
       - /backend/disputes-service
       - /backend/fraud-service
       - /backend/kyc-service
+      - /backend/openbanking-service
       - /backend/notification-service
       - /tests/integration/temporal
       - /tests/integration/temporal/cmd/provider-fixtures
@@ -311,6 +312,7 @@ updates:
       - /backend/disputes-service
       - /backend/fraud-service
       - /backend/kyc-service
+      - /backend/openbanking-service
       - /backend/notification-service
       - /backend/payments-service
       - /backend/transactions-service
