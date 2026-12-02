@@ -78,6 +78,12 @@ services:
       TRANSACTIONS_GRPC_ADDRESS: transactions-service:9095
       DISPUTES_GRPC_PORT: "9096"
       DISPUTES_OPERATOR_IDS: ${DISPUTES_OPERATOR_IDS:-}
+      # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required
+      # by the API. Dev-only value; in production keep it in a secret store, not in the database.
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      # Four-eyes for dispute resolutions. Empty (default) = off. Any value turns it on and then
+      # EVERY resolution needs a second operator (the declared amount is not trusted for routing).
+      DISPUTES_FOUR_EYES_THRESHOLD_MINOR: ${DISPUTES_FOUR_EYES_THRESHOLD_MINOR:-}
       DISPUTES_INTERNAL_TOKEN: local-disputes-internal
       OTEL_SERVICE_NAME: disputes-service
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -390,6 +396,13 @@ services:
       JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       TEMPORAL_ADDRESS: disputes-temporal:7233
       KYC_OPERATOR_IDS: ${KYC_OPERATOR_IDS:-}
+      # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required.
+      # Dev-only value; in production keep it in a secret store, not in the database.
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      # Comma-separated document references whose approval needs a second operator. Empty = off.
+      KYC_FOUR_EYES_REFERENCES: ${KYC_FOUR_EYES_REFERENCES:-}
+      # Operator audit routes (/api/v1/operations/kyc/audit/*) listen here, apart from metrics.
+      KYC_AUDIT_PORT: "9093"
       GRPC_PORT: "8091"
       METRICS_PORT: "9092"
       OTEL_SERVICE_NAME: kyc-service
@@ -409,6 +422,10 @@ services:
     environment:
       KYC_MODE: worker
       DATABASE_URL: postgres://kyc_service_user:kyc_service_pass@postgres:5432/banking_app?sslmode=disable
+      # The worker records automated decisions in the audit chain with a system actor, and must
+      # treat four-eyes references as REVIEW, so it needs the same key and reference list.
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      KYC_FOUR_EYES_REFERENCES: ${KYC_FOUR_EYES_REFERENCES:-}
       TEMPORAL_ADDRESS: disputes-temporal:7233
       OTEL_SERVICE_NAME: kyc-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317

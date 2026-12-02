@@ -15,7 +15,6 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	casesmodel "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
-	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 )
 
 type auditPage struct {
@@ -25,7 +24,7 @@ type auditPage struct {
 // trail returns the audit actions for a dispute, oldest first.
 func trail(t *testing.T, routes http.Handler, operator string, id int64) string {
 	t.Helper()
-	page := parse[auditPage](t, call(routes, "GET", fmt.Sprintf("/api/v1/operations/audit/events?subjectType=dispute&subjectId=%d", id), operator, ""))
+	page := parse[auditPage](t, call(routes, "GET", fmt.Sprintf("/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=%d", id), operator, ""))
 	names := make([]string, 0, len(page.Items))
 	for i := len(page.Items) - 1; i >= 0; i-- {
 		names = append(names, strings.TrimPrefix(page.Items[i].Action, "dispute."))
@@ -64,7 +63,7 @@ func TestFourEyesResolutionAndAuditTrail(t *testing.T) {
 		}
 	})
 
-	s := postgres.New(db)
+	s := mustStore(t, db)
 	policy, err := approval.ParseThreshold("50000")
 	if err != nil {
 		t.Fatal(err)
@@ -89,11 +88,22 @@ func TestFourEyesResolutionAndAuditTrail(t *testing.T) {
 		return n
 	}
 
-	// At or below the threshold one operator resolves immediately.
+	// The operator-declared amount cannot route around four-eyes: even a tiny
+	// declared amount below the threshold needs a second operator (fail closed).
 	small := newCase(1)
-	expect(t, call(routes, "POST", path(small, "resolve"), first, `{"resolution":"Refund granted","amountMinor":50000}`), 200)
-	if got := trail(t, routes, first, small.ID); got != "resolved" {
+	expect(t, call(routes, "POST", path(small, "resolve"), first, `{"resolution":"Refund granted","amountMinor":1}`), 202)
+	if signals(small) != 0 {
+		t.Fatal("a low declared amount resolved the dispute with one operator")
+	}
+	expect(t, call(routes, "POST", path(small, "resolution/approve"), first, ""), 403)
+	expect(t, call(routes, "POST", path(small, "resolution/approve"), second, ""), 200)
+	if got := trail(t, routes, first, small.ID); got != "resolution.proposed,resolution.self_approval_refused,resolution.approved" {
 		t.Fatalf("small dispute trail %s", got)
+	}
+	// The declared amount is informational and always recorded in the audit state.
+	events := parse[auditPage](t, call(routes, "GET", fmt.Sprintf("/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=%d", small.ID), first, ""))
+	if len(events.Items) == 0 || !strings.Contains(string(events.Items[0].After), `"amountMinor":1`) {
+		t.Fatalf("approved audit state lacks the declared amount: %+v", events.Items)
 	}
 	expect(t, call(routes, "POST", path(small, "resolve"), first, `{"resolution":"x","amountMinor":-1}`), 400)
 
@@ -170,8 +180,8 @@ func TestFourEyesResolutionAndAuditTrail(t *testing.T) {
 	if signals(unknown) != 0 {
 		t.Fatal("a rejected proposal queued a workflow signal")
 	}
-	expect(t, call(routes, "POST", path(unknown, "resolve"), first, `{"resolution":"Smaller refund","amountMinor":100}`), 200)
-	if got := trail(t, routes, first, unknown.ID); got != "resolution.proposed,resolution.rejected,resolved" {
+	expect(t, call(routes, "POST", path(unknown, "resolve"), first, `{"resolution":"Smaller refund","amountMinor":100}`), 202)
+	if got := trail(t, routes, first, unknown.ID); got != "resolution.proposed,resolution.rejected,resolution.proposed" {
 		t.Fatalf("audit trail %s", got)
 	}
 
@@ -183,6 +193,11 @@ func TestFourEyesResolutionAndAuditTrail(t *testing.T) {
 		t.Fatalf("audit trail %s", got)
 	}
 	expect(t, call(routes, "POST", path(withdrawn, "resolution/reject"), first, ""), 409)
+	// After withdrawing, the same operator still cannot resolve single-handedly.
+	expect(t, call(routes, "POST", path(withdrawn, "resolve"), first, `{"resolution":"Oops","amountMinor":1}`), 202)
+	if signals(withdrawn) != 0 {
+		t.Fatal("a re-proposal after withdrawal resolved the dispute")
+	}
 	expect(t, call(routes, "POST", fmt.Sprintf("%s/%d/resolution/approve", queue, 1<<40), second, ""), 404)
 	expect(t, call(routes, "POST", queue+"/bad/resolution/approve", second, ""), 400)
 
@@ -199,18 +214,18 @@ func TestFourEyesResolutionAndAuditTrail(t *testing.T) {
 	}
 
 	// Read and verify endpoints are protected by the operator allowlist.
-	for _, request := range []string{"/api/v1/operations/audit/verify", "/api/v1/operations/audit/events?subjectType=dispute&subjectId=1"} {
+	for _, request := range []string{"/api/v1/operations/disputes/audit/verify", "/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=1"} {
 		expect(t, call(routes, "GET", request, "", ""), 401)
 		expect(t, call(routes, "GET", request, customer, ""), 403)
 	}
 	for _, bad := range []string{
-		"/api/v1/operations/audit/events?subjectType=dispute",
-		"/api/v1/operations/audit/events?subjectType=dispute&subjectId=1&limit=0",
-		"/api/v1/operations/audit/events?subjectType=dispute&subjectId=1&limit=abc",
+		"/api/v1/operations/disputes/audit/events?subjectType=dispute",
+		"/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=1&limit=0",
+		"/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=1&limit=abc",
 	} {
 		expect(t, call(routes, "GET", bad, first, ""), 400)
 	}
-	verified := call(routes, "GET", "/api/v1/operations/audit/verify", first, "")
+	verified := call(routes, "GET", "/api/v1/operations/disputes/audit/verify", first, "")
 	expect(t, verified, 200)
 	if report := parse[audit.Report](t, verified); !report.OK || report.Checked == 0 {
 		t.Fatalf("verify report %+v", report)
@@ -247,7 +262,7 @@ func TestAuditTamperingAndConcurrency(t *testing.T) {
 			}
 		}
 	})
-	s := postgres.New(db)
+	s := mustStore(t, db)
 
 	// Concurrent resolutions serialise on the chain head, so the chain stays linear.
 	const disputes = 10
@@ -265,7 +280,29 @@ func TestAuditTamperingAndConcurrency(t *testing.T) {
 			errs <- err
 		}()
 	}
+	// Verification during appends must see one consistent snapshot, never a
+	// head that disagrees with the events it reads.
+	stop := make(chan struct{})
+	verified := make(chan error, 1)
+	go func() {
+		defer close(verified)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if r, err := s.VerifyAudit(ctx); err != nil || !r.OK {
+				verified <- fmt.Errorf("verify during appends: %+v %v", r, err)
+				return
+			}
+		}
+	}()
 	wg.Wait()
+	close(stop)
+	if err := <-verified; err != nil {
+		t.Fatal(err)
+	}
 	close(errs)
 	for err := range errs {
 		if err != nil {
@@ -305,7 +342,11 @@ func TestAuditTamperingAndConcurrency(t *testing.T) {
 	if _, err := tx.ExecContext(ctx, `UPDATE disputes.audit_events SET actor_id=999 WHERE seq=$1`, seq); err != nil {
 		t.Fatal(err)
 	}
-	broken, err := audit.New("disputes").Verify(ctx, tx)
+	log, err := audit.New("disputes", testAuditKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken, err := log.Verify(ctx, tx)
 	if err != nil || broken.OK || broken.FirstBrokenSeq != seq {
 		t.Fatalf("tampering not detected at seq %d: %+v %v", seq, broken, err)
 	}

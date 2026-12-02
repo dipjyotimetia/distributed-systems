@@ -124,16 +124,16 @@ type RespondToEvidenceParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// OperationsQueueParams defines parameters for OperationsQueue.
+type OperationsQueueParams struct {
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
 	SubjectType string `form:"subjectType" json:"subjectType"`
 	SubjectId   string `form:"subjectId" json:"subjectId"`
 	Limit       *int   `form:"limit,omitempty" json:"limit,omitempty"`
-}
-
-// OperationsQueueParams defines parameters for OperationsQueue.
-type OperationsQueueParams struct {
-	Page *int `form:"page,omitempty" json:"page,omitempty"`
 }
 
 // RequestEvidenceParams defines parameters for RequestEvidence.
@@ -167,15 +167,15 @@ type ServerInterface interface {
 	// RespondToEvidence Respond to an evidence request
 	// (POST /api/v1/disputes/{id}/evidence-requests/{requestId}/response)
 	RespondToEvidence(w http.ResponseWriter, r *http.Request, id Id, requestId RequestId, params RespondToEvidenceParams)
-	// ListAuditEvents List audit events for a subject
-	// (GET /api/v1/operations/audit/events)
-	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
-	// VerifyAuditLog Recompute the audit hash chain
-	// (GET /api/v1/operations/audit/verify)
-	VerifyAuditLog(w http.ResponseWriter, r *http.Request)
 	// OperationsQueue List the operations dispute queue
 	// (GET /api/v1/operations/disputes)
 	OperationsQueue(w http.ResponseWriter, r *http.Request, params OperationsQueueParams)
+	// ListAuditEvents List audit events for a subject
+	// (GET /api/v1/operations/disputes/audit/events)
+	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
+	// VerifyAuditLog Recompute the audit hash chain
+	// (GET /api/v1/operations/disputes/audit/verify)
+	VerifyAuditLog(w http.ResponseWriter, r *http.Request)
 	// RequestEvidence Ask the customer for evidence
 	// (POST /api/v1/operations/disputes/{id}/evidence-requests)
 	RequestEvidence(w http.ResponseWriter, r *http.Request, id Id, params RequestEvidenceParams)
@@ -316,6 +316,39 @@ func (siw *ServerInterfaceWrapper) RespondToEvidence(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// OperationsQueue operation middleware
+func (siw *ServerInterfaceWrapper) OperationsQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OperationsQueueParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OperationsQueue(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAuditEvents operation middleware
 func (siw *ServerInterfaceWrapper) ListAuditEvents(w http.ResponseWriter, r *http.Request) {
 
@@ -380,39 +413,6 @@ func (siw *ServerInterfaceWrapper) VerifyAuditLog(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyAuditLog(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// OperationsQueue operation middleware
-func (siw *ServerInterfaceWrapper) OperationsQueue(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params OperationsQueueParams
-
-	// ------------- Optional query parameter "page" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.OperationsQueue(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -681,10 +681,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes", wrapper.OperationsQueue)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolve", wrapper.ResolveDispute)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/evidence-requests", wrapper.RequestEvidence)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/audit/events", wrapper.ListAuditEvents)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/audit/verify", wrapper.VerifyAuditLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolution/approve", wrapper.ApproveDisputeResolution)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolution/reject", wrapper.RejectDisputeResolution)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes/audit/events", wrapper.ListAuditEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes/audit/verify", wrapper.VerifyAuditLog)
 
 	return m
 }

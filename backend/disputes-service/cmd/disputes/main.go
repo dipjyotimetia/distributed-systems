@@ -4,6 +4,7 @@ import (
 	researchv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/disputes/research/v1"
 	transactionsv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/transactions/v1"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/temporal"
@@ -91,7 +92,11 @@ func run(ctx context.Context, mode string) error {
 	}
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
-	s := postgres.New(db)
+	auditKey := []byte(os.Getenv("AUDIT_HMAC_KEY"))
+	s, err := postgres.New(db, auditKey)
+	if err != nil {
+		return err
+	}
 	switch mode {
 	case "worker":
 		// Compose starts the worker after the dispute schema and API are ready.
@@ -101,6 +106,11 @@ func run(ctx context.Context, mode string) error {
 		transactionsAddress := os.Getenv("TRANSACTIONS_GRPC_ADDRESS")
 		if len(secret) < 32 || transactionsAddress == "" {
 			return errors.New("JWT_SECRET of at least 32 bytes and TRANSACTIONS_GRPC_ADDRESS are required")
+		}
+		// The API performs the audited operator actions, so the audit key is required
+		// (the worker opens the store without audit support).
+		if len(auditKey) < audit.MinKeyBytes {
+			return fmt.Errorf("AUDIT_HMAC_KEY of at least %d bytes is required", audit.MinKeyBytes)
 		}
 		operators, err := httpapi.OperatorIDs(os.Getenv("DISPUTES_OPERATOR_IDS"))
 		if err != nil {

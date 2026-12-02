@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"strconv"
 	"testing"
@@ -45,7 +46,7 @@ func TestDecideSignalsOnlyAfterFinalApproval(t *testing.T) {
 		t.Skip("KYC_TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
-	db, err := store.Open(url)
+	db, err := store.Open(url, []byte("synthetic-audit-hmac-key-0123456789"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,26 @@ func TestDecideSignalsOnlyAfterFinalApproval(t *testing.T) {
 	server := &Server{Store: db, Secret: decideSecret, Operators: map[int64]bool{8: true, 9: true}, Temporal: temporal}
 
 	// A fresh customer per run: Apply returns the latest open or approved case.
-	applicant := asUser(t, strconv.FormatInt(1_000_000+time.Now().UnixNano()%1_000_000_000, 10))
+	customer := 1_000_000 + time.Now().UnixNano()%1_000_000_000
+	applicant := asUser(t, strconv.FormatInt(customer, 10))
+	t.Cleanup(func() {
+		cleanup, err := sql.Open("pgx", url)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer cleanup.Close()
+		for _, statement := range []string{
+			`DELETE FROM kyc.pending_approvals WHERE case_id IN (SELECT id FROM kyc.cases WHERE customer_id=$1)`,
+			`DELETE FROM kyc.decisions WHERE case_id IN (SELECT id FROM kyc.cases WHERE customer_id=$1)`,
+			`DELETE FROM kyc.outbox WHERE case_id IN (SELECT id FROM kyc.cases WHERE customer_id=$1)`,
+			`DELETE FROM kyc.cases WHERE customer_id=$1`,
+		} {
+			if _, err := cleanup.ExecContext(ctx, statement, customer); err != nil {
+				t.Error(err)
+			}
+		}
+	})
 	item, err := server.Apply(applicant, &kycv1.ApplyRequest{FullName: "Rpc Applicant", DocumentReference: "PEP-REVIEW"})
 	if err != nil {
 		t.Fatal(err)

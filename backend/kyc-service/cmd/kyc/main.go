@@ -12,6 +12,7 @@ import (
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/gen/kyc/v1"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/auditapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/mtls"
 	otelsetup "github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/otel"
@@ -34,7 +35,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer func() { _ = shutdown(context.Background()) }()
-	cases, err := store.Open(env("DATABASE_URL", "postgres://postgres:password@postgres:5432/banking_app?sslmode=disable"))
+	// AUDIT_HMAC_KEY keys the audit hash chain. It is a secret that must not be
+	// stored in the database, so a database-only compromise cannot forge the chain.
+	cases, err := store.Open(env("DATABASE_URL", "postgres://postgres:password@postgres:5432/banking_app?sslmode=disable"), []byte(os.Getenv("AUDIT_HMAC_KEY")))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -75,9 +78,9 @@ func runAPI(cases *store.Store) {
 	allowed := operators()
 	secret := []byte(env("JWT_SECRET", ""))
 	kycv1.RegisterKycServer(server, &rpc.Server{Store: cases, Secret: secret, Operators: allowed, Temporal: temporal})
+	go serveAudit(cases, secret, allowed)
 	go func() {
 		mux := http.NewServeMux()
-		auditapi.Handler{Source: cases, Secret: secret, Operators: allowed}.Register(mux)
 		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 		mux.Handle("/metrics", promhttp.Handler())
 		log.Println("kyc metrics", env("METRICS_PORT", "9092"))
@@ -89,6 +92,26 @@ func runAPI(cases *store.Store) {
 	}
 	log.Println("kyc gRPC", lis.Addr())
 	log.Fatal(server.Serve(lis))
+}
+
+// serveAudit runs the operator audit routes on their own port (KYC_AUDIT_PORT,
+// default 9093), over TLS with client certificates when MTLS_ENABLED=true.
+func serveAudit(cases *store.Store, secret []byte, allowed map[int64]bool) {
+	tlsConfig, err := mtls.HTTPServerConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	auditapi.Handler{Source: cases, Secret: secret, Operators: allowed, Verify: audit.NewCache(10 * time.Second)}.Register(mux)
+	server := &http.Server{
+		Addr: ":" + env("KYC_AUDIT_PORT", "9093"), Handler: mux, TLSConfig: tlsConfig,
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: time.Minute,
+	}
+	log.Println("kyc audit API", server.Addr, "mtls", tlsConfig != nil)
+	if tlsConfig != nil {
+		log.Fatal(server.ListenAndServeTLS("", ""))
+	}
+	log.Fatal(server.ListenAndServe())
 }
 
 func runWorker(cases *store.Store) {

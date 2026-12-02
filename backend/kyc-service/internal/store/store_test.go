@@ -2,27 +2,13 @@ package store
 
 import (
 	"context"
-	"os"
+	"slices"
 	"testing"
 )
 
 func TestApplyAndDecision(t *testing.T) {
-	url := os.Getenv("KYC_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("KYC_TEST_DATABASE_URL is not set")
-	}
+	db := testStore(t, 42)
 	ctx := context.Background()
-	db, err := Open(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := db.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.pending_approvals; DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
-		t.Fatal(err)
-	}
 	first, err := db.Apply(ctx, 42, "Ada", "REVIEW")
 	if err != nil || first.Status != "PENDING" {
 		t.Fatal(err, first)
@@ -41,55 +27,49 @@ func TestApplyAndDecision(t *testing.T) {
 	}
 }
 
+// The outbox is shared by every test and package that applies for KYC, so these
+// assertions look only at this test's own row.
 func TestClaimLeasesUntilStarted(t *testing.T) {
-	url := os.Getenv("KYC_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("KYC_TEST_DATABASE_URL is not set")
-	}
+	db := testStore(t, 7)
 	ctx := context.Background()
-	db, err := Open(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := db.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.pending_approvals; DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
-		t.Fatal(err)
-	}
 	item, err := db.Apply(ctx, 7, "Grace", "REVIEW")
 	if err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := db.Claim(ctx)
-	if err != nil || len(claimed) != 1 || claimed[0] != item.ID {
-		t.Fatal(err, claimed)
+	claims := func() bool {
+		ids, err := db.Claim(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(ids, item.ID)
 	}
-	if again, err := db.Claim(ctx); err != nil || len(again) != 0 {
-		t.Fatal("leased row was claimed twice", err, again)
+	if !claims() {
+		t.Fatal("fresh row was not claimed")
+	}
+	if claims() {
+		t.Fatal("leased row was claimed twice")
 	}
 	// A failed start releases the row for the next poll.
 	if err := db.Release(ctx, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if retry, err := db.Claim(ctx); err != nil || len(retry) != 1 {
-		t.Fatal("released row was not reclaimed", err, retry)
+	if !claims() {
+		t.Fatal("released row was not reclaimed")
 	}
 	// A crashed worker's lease expires.
-	if _, err := db.db.ExecContext(ctx, `UPDATE kyc.outbox SET claimed_at=now() - interval '2 minutes'`); err != nil {
+	if _, err := db.db.ExecContext(ctx, `UPDATE kyc.outbox SET claimed_at=now() - interval '2 minutes' WHERE case_id=$1`, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if expired, err := db.Claim(ctx); err != nil || len(expired) != 1 {
-		t.Fatal("expired lease was not reclaimed", err, expired)
+	if !claims() {
+		t.Fatal("expired lease was not reclaimed")
 	}
 	if err := db.MarkStarted(ctx, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.db.ExecContext(ctx, `UPDATE kyc.outbox SET claimed_at=now() - interval '2 minutes'`); err != nil {
+	if _, err := db.db.ExecContext(ctx, `UPDATE kyc.outbox SET claimed_at=now() - interval '2 minutes' WHERE case_id=$1`, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if done, err := db.Claim(ctx); err != nil || len(done) != 0 {
-		t.Fatal("started row was claimed again", err, done)
+	if claims() {
+		t.Fatal("started row was claimed again")
 	}
 }

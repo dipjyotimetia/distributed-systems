@@ -35,19 +35,16 @@ func TestThresholdLogic(t *testing.T) {
 		amount *int64
 		want   bool
 	}{
-		{"below", amount(49999), false},
-		{"equal is not above", amount(50000), false},
+		// The declared amount never routes around four-eyes: fail closed.
+		{"below", amount(49999), true},
+		{"equal", amount(50000), true},
 		{"above", amount(50001), true},
-		{"zero", amount(0), false},
-		{"unknown fails closed", nil, true},
+		{"zero", amount(0), true},
+		{"unknown", nil, true},
 	} {
 		if got := policy.Required(tc.amount); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
-	}
-	always := Policy{Enabled: true}
-	if !always.Required(amount(1)) || always.Required(amount(0)) {
-		t.Fatal("zero threshold must require approval for any positive amount")
 	}
 }
 

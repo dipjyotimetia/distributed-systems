@@ -74,6 +74,19 @@ type API struct {
 	delay         time.Duration
 	internalToken string
 	policy        approval.Policy
+	verify        *audit.Cache
+}
+
+// VerifyInterval is how long a full audit verification result is reused, so the
+// endpoint cannot be used to force repeated full-table scans. The report carries
+// its verifiedAt timestamp.
+const VerifyInterval = 10 * time.Second
+
+// WithVerifyInterval overrides the audit verification cache lifetime; zero
+// disables caching.
+func (a API) WithVerifyInterval(d time.Duration) API {
+	a.verify = audit.NewCache(d)
+	return a
 }
 
 // WithFourEyes returns the API with a dispute four-eyes policy: resolutions above
@@ -436,7 +449,7 @@ func (a API) auditEvents(w http.ResponseWriter, r *http.Request, _ int64) {
 // auditVerify answers 200 when the hash chain is intact and 409 with the first
 // broken link when it is not, so a plain probe can alert on the status code.
 func (a API) auditVerify(w http.ResponseWriter, r *http.Request, _ int64) {
-	report, err := a.VerifyAudit(r.Context())
+	report, err := a.verify.Verify(r.Context(), a.VerifyAudit)
 	if err != nil {
 		storeError(w, err)
 		return
@@ -481,7 +494,7 @@ func New(db *sql.DB, store caseStore, secret []byte, operators map[int64]bool, t
 }
 
 func NewWithInternal(db *sql.DB, store caseStore, secret []byte, operators map[int64]bool, transfers TransferLookup, delay time.Duration, internalToken string) API {
-	return API{caseStore: store, db: db, secret: secret, operators: operators, transfers: transfers, delay: delay, internalToken: internalToken}
+	return API{caseStore: store, db: db, secret: secret, operators: operators, transfers: transfers, delay: delay, internalToken: internalToken, verify: audit.NewCache(VerifyInterval)}
 }
 
 func (a API) evidence(w http.ResponseWriter, r *http.Request, actor int64) {

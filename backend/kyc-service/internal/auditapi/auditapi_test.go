@@ -21,6 +21,8 @@ type fakeSource struct {
 	err    error
 	asked  [3]string
 	limit  int
+
+	verifies int
 }
 
 func (f *fakeSource) Audit(_ context.Context, subjectType, subjectID string, limit int) ([]audit.Event, error) {
@@ -28,7 +30,24 @@ func (f *fakeSource) Audit(_ context.Context, subjectType, subjectID string, lim
 	return f.events, f.err
 }
 
-func (f *fakeSource) VerifyAudit(context.Context) (audit.Report, error) { return f.report, f.err }
+func (f *fakeSource) VerifyAudit(context.Context) (audit.Report, error) {
+	f.verifies++
+	return f.report, f.err
+}
+
+func TestVerifyIsRateLimitedByTheCache(t *testing.T) {
+	source := &fakeSource{report: audit.Report{OK: true, Checked: 1}}
+	mux := http.NewServeMux()
+	Handler{Source: source, Secret: secret, Operators: map[int64]bool{8: true}, Verify: audit.NewCache(time.Hour)}.Register(mux)
+	for range 3 {
+		if got := do(mux, "/api/v1/operations/kyc/audit/verify", bearer(t, "8")).Code; got != 200 {
+			t.Fatal(got)
+		}
+	}
+	if source.verifies != 1 {
+		t.Fatalf("%d full verifications for 3 requests", source.verifies)
+	}
+}
 
 func bearer(t *testing.T, user string) string {
 	t.Helper()
@@ -57,7 +76,7 @@ func routes(source Source) *http.ServeMux {
 
 func TestOperatorAllowlistProtectsAuditRoutes(t *testing.T) {
 	mux := routes(&fakeSource{report: audit.Report{OK: true}})
-	for _, path := range []string{"/api/v1/operations/audit/verify", "/api/v1/operations/audit/events?subjectType=kyc_case&subjectId=1"} {
+	for _, path := range []string{"/api/v1/operations/kyc/audit/verify", "/api/v1/operations/kyc/audit/events?subjectType=kyc_case&subjectId=1"} {
 		if got := do(mux, path, "").Code; got != 401 {
 			t.Errorf("%s without token: %d", path, got)
 		}
@@ -75,7 +94,7 @@ func TestOperatorAllowlistProtectsAuditRoutes(t *testing.T) {
 
 func TestVerifyReportsBrokenLink(t *testing.T) {
 	source := &fakeSource{report: audit.Report{OK: false, Checked: 2, FirstBrokenSeq: 3, Reason: "modified"}}
-	response := do(routes(source), "/api/v1/operations/audit/verify", bearer(t, "8"))
+	response := do(routes(source), "/api/v1/operations/kyc/audit/verify", bearer(t, "8"))
 	if response.Code != 409 {
 		t.Fatalf("broken chain status %d", response.Code)
 	}
@@ -84,7 +103,7 @@ func TestVerifyReportsBrokenLink(t *testing.T) {
 		t.Fatalf("%+v %v", report, err)
 	}
 	source.err = errors.New("db down")
-	if got := do(routes(source), "/api/v1/operations/audit/verify", bearer(t, "8")).Code; got != 500 {
+	if got := do(routes(source), "/api/v1/operations/kyc/audit/verify", bearer(t, "8")).Code; got != 500 {
 		t.Fatalf("verify error status %d", got)
 	}
 }
@@ -94,21 +113,21 @@ func TestEventsQueryValidation(t *testing.T) {
 	mux := routes(source)
 	auth := bearer(t, "8")
 	for _, path := range []string{
-		"/api/v1/operations/audit/events",
-		"/api/v1/operations/audit/events?subjectType=kyc_case",
-		"/api/v1/operations/audit/events?subjectType=a&subjectId=b&limit=0",
-		"/api/v1/operations/audit/events?subjectType=a&subjectId=b&limit=x",
+		"/api/v1/operations/kyc/audit/events",
+		"/api/v1/operations/kyc/audit/events?subjectType=kyc_case",
+		"/api/v1/operations/kyc/audit/events?subjectType=a&subjectId=b&limit=0",
+		"/api/v1/operations/kyc/audit/events?subjectType=a&subjectId=b&limit=x",
 	} {
 		if got := do(mux, path, auth).Code; got != 400 {
 			t.Errorf("%s: %d", path, got)
 		}
 	}
-	response := do(mux, "/api/v1/operations/audit/events?subjectType=kyc_case&subjectId=abc&limit=5", auth)
+	response := do(mux, "/api/v1/operations/kyc/audit/events?subjectType=kyc_case&subjectId=abc&limit=5", auth)
 	if response.Code != 200 || source.asked[0] != "kyc_case" || source.asked[1] != "abc" || source.limit != 5 {
 		t.Fatalf("%d %v %d", response.Code, source.asked, source.limit)
 	}
 	source.err = errors.New("db down")
-	if got := do(mux, "/api/v1/operations/audit/events?subjectType=a&subjectId=b", auth).Code; got != 500 {
+	if got := do(mux, "/api/v1/operations/kyc/audit/events?subjectType=a&subjectId=b", auth).Code; got != 500 {
 		t.Fatalf("list error status %d", got)
 	}
 }

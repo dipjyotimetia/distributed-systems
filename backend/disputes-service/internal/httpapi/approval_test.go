@@ -20,6 +20,7 @@ type approvalStore struct {
 	researchStore
 	resolveCase     cases.Case
 	resolveErr      error
+	verifies        int
 	requireApproval bool
 	amount          *int64
 	actor           audit.Actor
@@ -50,12 +51,24 @@ func (s *approvalStore) Audit(_ context.Context, subjectType, subjectID string, 
 }
 
 func (s *approvalStore) VerifyAudit(context.Context) (audit.Report, error) {
+	s.verifies++
 	return s.report, s.resolveErr
 }
 
 func approvalRoutes(store *approvalStore, policy approval.Policy) http.Handler {
-	api := NewWithInternal(nil, store, testKey, map[int64]bool{8: true}, nil, 0, "").WithFourEyes(policy)
+	api := NewWithInternal(nil, store, testKey, map[int64]bool{8: true}, nil, 0, "").WithFourEyes(policy).WithVerifyInterval(0)
 	return api.Routes()
+}
+
+func TestVerifyIsCachedAndTimestamped(t *testing.T) {
+	store := &approvalStore{report: audit.Report{OK: true, Checked: 2}}
+	routes := NewWithInternal(nil, store, testKey, map[int64]bool{8: true}, nil, 0, "").WithVerifyInterval(time.Hour).Routes()
+	for range 3 {
+		expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/verify", signed(t, "8"), ""), 200)
+	}
+	if store.verifies != 1 {
+		t.Fatalf("%d full verifications for 3 requests", store.verifies)
+	}
 }
 
 func TestResolveAppliesFourEyesPolicy(t *testing.T) {
@@ -69,7 +82,7 @@ func TestResolveAppliesFourEyesPolicy(t *testing.T) {
 		amount  *int64
 	}{
 		{"disabled policy", approval.Policy{}, `{"resolution":"ok","amountMinor":999999}`, false, amount(999999)},
-		{"below", policy, `{"resolution":"ok","amountMinor":1000}`, false, amount(1000)},
+		{"below threshold still needs two operators", policy, `{"resolution":"ok","amountMinor":1}`, true, amount(1)},
 		{"above", policy, `{"resolution":"ok","amountMinor":1001}`, true, amount(1001)},
 		{"undeclared fails closed", policy, `{"resolution":"ok"}`, true, nil},
 	} {
@@ -150,23 +163,23 @@ func TestAuditEndpoints(t *testing.T) {
 	store := &approvalStore{events: []audit.Event{{Seq: 2, Action: "dispute.resolved"}}, report: audit.Report{OK: true, Checked: 2}}
 	routes := approvalRoutes(store, approval.Policy{})
 	operator := signed(t, "8")
-	expect(t, call(routes, "GET", "/api/v1/operations/audit/events?subjectType=dispute&subjectId=7&limit=25", operator, ""), 200)
+	expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=7&limit=25", operator, ""), 200)
 	if store.subject != [2]string{"dispute", "7"} || store.limit != 25 {
 		t.Fatalf("%v %d", store.subject, store.limit)
 	}
-	expect(t, call(routes, "GET", "/api/v1/operations/audit/events?subjectType=dispute&subjectId=7&limit=501", operator, ""), 400)
-	expect(t, call(routes, "GET", "/api/v1/operations/audit/events?subjectType=dispute&subjectId=7", signed(t, "9"), ""), 403)
-	expect(t, call(routes, "GET", "/api/v1/operations/audit/verify", operator, ""), 200)
+	expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=7&limit=501", operator, ""), 400)
+	expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=7", signed(t, "9"), ""), 403)
+	expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/verify", operator, ""), 200)
 
 	// A broken chain is reported with 409 and the first broken link.
 	store.report = audit.Report{OK: false, Checked: 4, FirstBrokenSeq: 5, Reason: "hash does not match the event content (event modified)"}
-	broken := call(routes, "GET", "/api/v1/operations/audit/verify", operator, "")
+	broken := call(routes, "GET", "/api/v1/operations/disputes/audit/verify", operator, "")
 	expect(t, broken, 409)
 	if !strings.Contains(broken.Body.String(), `"firstBrokenSeq":5`) {
 		t.Fatalf("body %s", broken.Body)
 	}
 
 	store.resolveErr = errors.New("db down")
-	expect(t, call(routes, "GET", "/api/v1/operations/audit/verify", operator, ""), 500)
-	expect(t, call(routes, "GET", "/api/v1/operations/audit/events?subjectType=dispute&subjectId=7", operator, ""), 500)
+	expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/verify", operator, ""), 500)
+	expect(t, call(routes, "GET", "/api/v1/operations/disputes/audit/events?subjectType=dispute&subjectId=7", operator, ""), 500)
 }

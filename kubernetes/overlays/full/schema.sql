@@ -48,6 +48,7 @@ ALTER TABLE disputes.cases
 -- schema's audit tables.
 CREATE TABLE IF NOT EXISTS disputes.audit_events (
 	seq bigint PRIMARY KEY,
+	hash_alg text NOT NULL,
 	actor_id bigint NOT NULL,
 	actor_roles jsonb NOT NULL,
 	action text NOT NULL,

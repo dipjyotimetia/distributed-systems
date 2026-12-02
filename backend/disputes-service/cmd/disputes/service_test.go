@@ -4,7 +4,6 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	casesmodel "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
-	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/temporal"
 
 	"context"
@@ -117,7 +116,7 @@ func TestDisputeLifecycle(t *testing.T) {
 	ctx := context.Background()
 	migrateTestDatabase(t, db)
 	customer, stranger, operator := signed(t, "7"), signed(t, "9"), signed(t, "8")
-	s := postgres.New(db)
+	s := mustStore(t, db)
 	const delay = 24 * time.Hour
 	a := httpapi.New(db, s, testKey, map[int64]bool{8: true}, lifecycleTransfers{customer: customer}, delay)
 	routes := a.Routes()
@@ -329,6 +328,7 @@ func TestRuntime(t *testing.T) {
 	migrateTestDatabase(t, db)
 	t.Setenv("DATABASE_URL", dsn)
 	t.Setenv("JWT_SECRET", string(testKey))
+	t.Setenv("AUDIT_HMAC_KEY", string(testAuditKey))
 	t.Setenv("TRANSACTIONS_GRPC_ADDRESS", "transactions-service:9095")
 	t.Setenv("DISPUTES_OPERATOR_IDS", "8")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
@@ -356,7 +356,7 @@ func TestRuntime(t *testing.T) {
 
 	db.Close()
 	expect(t, call(httpapi.HealthRoutes(db), "GET", "/api/v1/health", "", ""), 503)
-	expect(t, call(httpapi.New(db, postgres.New(db), testKey, nil, nil, 0).Routes(), "GET", "/api/v1/disputes", signed(t, "7"), ""), 500)
+	expect(t, call(httpapi.New(db, mustStore(t, db), testKey, nil, nil, 0).Routes(), "GET", "/api/v1/disputes", signed(t, "7"), ""), 500)
 }
 
 func waitUntil(t *testing.T, check func() bool) {
@@ -385,7 +385,7 @@ func TestWorkerDispatchesAndEscalates(t *testing.T) {
 	}
 	defer db.Close()
 	migrateTestDatabase(t, db)
-	s := postgres.New(db)
+	s := mustStore(t, db)
 	item, created, err := s.Create(ctx, 7, time.Now().UnixNano(), "Check this transfer", time.Second)
 	if err != nil || !created {
 		t.Fatalf("create case: %v", err)
@@ -492,6 +492,11 @@ func TestProcessStartup(t *testing.T) {
 		t.Fatal("missing transactions address accepted")
 	}
 	t.Setenv("TRANSACTIONS_GRPC_ADDRESS", "127.0.0.1:9095")
+	t.Setenv("AUDIT_HMAC_KEY", "too-short")
+	if err := run(context.Background(), "api"); err == nil || !strings.Contains(err.Error(), "AUDIT_HMAC_KEY") {
+		t.Fatalf("short audit key: %v", err)
+	}
+	t.Setenv("AUDIT_HMAC_KEY", string(testAuditKey))
 	t.Setenv("DISPUTES_OPERATOR_IDS", "nope")
 	if err := run(context.Background(), "api"); err == nil {
 		t.Fatal("invalid operator list accepted")
@@ -575,7 +580,7 @@ func TestAiDraftInternalAPI(t *testing.T) {
 	defer db.Close()
 	ctx := context.Background()
 	migrateTestDatabase(t, db)
-	store := postgres.New(db)
+	store := mustStore(t, db)
 	const token = "test-internal-token"
 	a := httpapi.NewWithInternal(db, store, testKey, map[int64]bool{8: true}, nil, time.Hour, token)
 

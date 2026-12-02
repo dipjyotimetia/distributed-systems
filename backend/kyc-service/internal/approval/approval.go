@@ -9,6 +9,7 @@ package approval
 
 import (
 	"errors"
+	"sort"
 	"strings"
 )
 
@@ -33,6 +34,16 @@ func ParseRule(list string) Rule {
 // HighRisk reports whether the document reference is classed as high risk.
 func (r Rule) HighRisk(reference string) bool {
 	return r.highRisk[strings.ToUpper(strings.TrimSpace(reference))]
+}
+
+// References lists the high-risk document references, upper-cased.
+func (r Rule) References() []string {
+	list := make([]string, 0, len(r.highRisk))
+	for reference := range r.highRisk {
+		list = append(list, reference)
+	}
+	sort.Strings(list)
+	return list
 }
 
 // ApprovalNeedsSecondOperator reports whether a decision needs a second

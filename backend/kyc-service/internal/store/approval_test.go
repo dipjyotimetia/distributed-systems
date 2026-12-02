@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -14,17 +15,20 @@ import (
 
 func operator(id int64) audit.Actor { return audit.Operator(id, "req-test", "") }
 
-// testStore opens the DB-gated test database with a clean case set. audit_events
-// is append-only, so it is never cleaned: tests look events up by subject and
-// verify the whole accumulated chain.
-func testStore(t *testing.T) *Store {
+var testAuditKey = []byte("synthetic-audit-hmac-key-0123456789")
+
+// testStore opens the DB-gated test database. Packages run in parallel against
+// one database, so a test only removes (before and after) the cases of the
+// customer ids it owns. audit_events is append-only and never cleaned: tests
+// look events up by subject and verify the whole accumulated chain.
+func testStore(t *testing.T, customers ...int64) *Store {
 	t.Helper()
 	url := os.Getenv("KYC_TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("KYC_TEST_DATABASE_URL is not set")
 	}
 	ctx := context.Background()
-	db, err := Open(url)
+	db, err := Open(url, testAuditKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,9 +36,21 @@ func testStore(t *testing.T) *Store {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.pending_approvals; DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
-		t.Fatal(err)
+	clean := func() {
+		for _, statement := range []string{
+			`DELETE FROM kyc.pending_approvals WHERE case_id IN (SELECT id FROM kyc.cases WHERE customer_id = ANY($1))`,
+			`DELETE FROM kyc.decisions WHERE case_id IN (SELECT id FROM kyc.cases WHERE customer_id = ANY($1))`,
+			`DELETE FROM kyc.outbox WHERE case_id IN (SELECT id FROM kyc.cases WHERE customer_id = ANY($1))`,
+			`DELETE FROM kyc.cases WHERE customer_id = ANY($1)`,
+		} {
+			if _, err := db.db.ExecContext(ctx, statement, customers); err != nil {
+				t.Error(err)
+			}
+		}
 	}
+	clean()
+	// Registered after db.Close, so it runs first.
+	t.Cleanup(clean)
 	return db
 }
 
@@ -56,7 +72,7 @@ func assertChainIntact(t *testing.T, db *Store) {
 }
 
 func TestFourEyesApprovalNeedsSecondOperator(t *testing.T) {
-	db := testStore(t)
+	db := testStore(t, 51)
 	ctx := context.Background()
 	db.FourEyes = approval.ParseRule("PEP-REVIEW")
 	item, err := db.Apply(ctx, 51, "Hedy", "PEP-REVIEW")
@@ -71,18 +87,16 @@ func TestFourEyesApprovalNeedsSecondOperator(t *testing.T) {
 	if decision, err := db.Decision(ctx, item.ID); err != nil || decision != nil {
 		t.Fatalf("a proposal must not be a decision: %v %v", decision, err)
 	}
-	if queue, err := db.Queue(ctx); err != nil || len(queue) != 1 || queue[0].Status != StatusPendingApproval {
-		t.Fatalf("pending approval missing from the queue: %v %v", queue, err)
+	if !queued(t, db, item.ID, StatusPendingApproval) {
+		t.Fatal("pending approval missing from the queue")
 	}
 	// Applying again must not open a second case while one waits for approval.
 	if again, err := db.Apply(ctx, 51, "Hedy", "PEP-REVIEW"); err != nil || again.ID != item.ID {
 		t.Fatalf("duplicate case: %v %v", again, err)
 	}
-	// The proposer cannot approve or reject their own proposal.
-	for _, approve := range []bool{true, false} {
-		if _, err := db.RecordDecision(ctx, item.ID, approve, operator(8)); !errors.Is(err, approval.ErrSameOperator) {
-			t.Fatalf("same operator (approve=%v): %v", approve, err)
-		}
+	// The proposer cannot approve their own proposal.
+	if _, err := db.RecordDecision(ctx, item.ID, true, operator(8)); !errors.Is(err, approval.ErrSameOperator) {
+		t.Fatalf("same operator: %v", err)
 	}
 	// A second operator approves: now final.
 	final, err := db.RecordDecision(ctx, item.ID, true, operator(9))
@@ -99,7 +113,7 @@ func TestFourEyesApprovalNeedsSecondOperator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "kyc.decision.proposed,kyc.decision.self_approval_refused,kyc.decision.self_approval_refused,kyc.decision.approved"
+	want := "kyc.decision.proposed,kyc.decision.self_approval_refused,kyc.decision.approved"
 	if got := actions(events); got != want {
 		t.Fatalf("audit trail %s, want %s", got, want)
 	}
@@ -110,7 +124,7 @@ func TestFourEyesApprovalNeedsSecondOperator(t *testing.T) {
 }
 
 func TestFourEyesRejectionAndStandardRisk(t *testing.T) {
-	db := testStore(t)
+	db := testStore(t, 52, 53)
 	ctx := context.Background()
 	db.FourEyes = approval.ParseRule("PEP-REVIEW")
 	high, _ := db.Apply(ctx, 52, "Ida", "PEP-REVIEW")
@@ -144,7 +158,7 @@ func TestFourEyesRejectionAndStandardRisk(t *testing.T) {
 }
 
 func TestAuditEventsAreAppendOnlyAndTamperEvident(t *testing.T) {
-	db := testStore(t)
+	db := testStore(t, 54)
 	ctx := context.Background()
 	item, _ := db.Apply(ctx, 54, "Kay", "REVIEW")
 	if _, err := db.RecordDecision(ctx, item.ID, true, operator(8)); err != nil {
@@ -180,18 +194,54 @@ func TestAuditEventsAreAppendOnlyAndTamperEvident(t *testing.T) {
 	}
 }
 
-func TestConcurrentDecisionsKeepChainLinear(t *testing.T) {
-	db := testStore(t)
-	ctx := context.Background()
+func queued(t *testing.T, db *Store, id, status string) bool {
+	t.Helper()
+	queue, err := db.Queue(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range queue {
+		if item.ID == id && item.Status == status {
+			return true
+		}
+	}
+	return false
+}
+
+func TestConcurrentDecisionsKeepChainLinearAndVerifiable(t *testing.T) {
 	const cases = 12
+	customers := make([]int64, cases)
+	for i := range customers {
+		customers[i] = int64(100 + i)
+	}
+	db := testStore(t, customers...)
+	ctx := context.Background()
 	ids := make([]string, cases)
-	for i := range ids {
-		item, err := db.Apply(ctx, int64(100+i), "Concurrent", "REVIEW")
+	for i, customer := range customers {
+		item, err := db.Apply(ctx, customer, "Concurrent", "REVIEW")
 		if err != nil {
 			t.Fatal(err)
 		}
 		ids[i] = item.ID
 	}
+	// Verification runs in its own snapshot, so appends that commit while it
+	// scans must never look like tampering.
+	stop := make(chan struct{})
+	verified := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				verified <- nil
+				return
+			default:
+			}
+			if report, err := db.VerifyAudit(ctx); err != nil || !report.OK {
+				verified <- fmt.Errorf("verification during appends: %+v %v", report, err)
+				return
+			}
+		}
+	}()
 	errs := make(chan error, cases)
 	for _, id := range ids {
 		go func() {
@@ -204,5 +254,86 @@ func TestConcurrentDecisionsKeepChainLinear(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	close(stop)
+	if err := <-verified; err != nil {
+		t.Fatal(err)
+	}
 	assertChainIntact(t, db)
+}
+
+func TestProposerCanWithdrawTheirProposal(t *testing.T) {
+	db := testStore(t, 55)
+	ctx := context.Background()
+	db.FourEyes = approval.ParseRule("PEP-REVIEW")
+	item, _ := db.Apply(ctx, 55, "Lou", "PEP-REVIEW")
+	if _, err := db.RecordDecision(ctx, item.ID, true, operator(8)); err != nil {
+		t.Fatal(err)
+	}
+	back, err := db.RecordDecision(ctx, item.ID, false, operator(8))
+	if err != nil || back.Final || back.Case.Status != "PENDING" {
+		t.Fatalf("%+v %v", back, err)
+	}
+	events, _ := db.Audit(ctx, "kyc_case", item.ID, 10)
+	if got := actions(events); got != "kyc.decision.proposed,kyc.decision.proposal_withdrawn" {
+		t.Fatalf("audit trail %s", got)
+	}
+	// A high-risk reference is routed to the operator queue even though it is not "REVIEW".
+	if !queued(t, db, item.ID, "PENDING") {
+		t.Fatal("high-risk case is not in the operator queue")
+	}
+}
+
+func TestAutomationNeverApprovesHighRiskCases(t *testing.T) {
+	db := testStore(t, 56, 57, 58)
+	ctx := context.Background()
+	db.FourEyes = approval.ParseRule("PEP-REVIEW")
+	high, _ := db.Apply(ctx, 56, "Mae", "PEP-REVIEW")
+	if err := db.Complete(ctx, high.ID, "APPROVED"); !errors.Is(err, ErrApprovalRequired) {
+		t.Fatalf("automated approval of a high-risk case: %v", err)
+	}
+	if current, _ := db.Latest(ctx, 56); current.Status != "PENDING" {
+		t.Fatalf("status %s", current.Status)
+	}
+	// Automation may still reject, and ordinary references complete as before; both are audited.
+	if err := db.Complete(ctx, high.ID, "REJECTED"); err != nil {
+		t.Fatal(err)
+	}
+	plain, _ := db.Apply(ctx, 57, "Ned", "passport")
+	if err := db.Complete(ctx, plain.ID, "APPROVED"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{high.ID, plain.ID} {
+		events, _ := db.Audit(ctx, "kyc_case", id, 10)
+		if len(events) != 1 || events[0].Action != "kyc.screening.completed" || events[0].ActorID != 0 || events[0].ActorRoles[0] != "system" {
+			t.Fatalf("automated completion not audited as the system: %+v", events)
+		}
+	}
+	// Completing again is a no-op and adds no event.
+	if err := db.Complete(ctx, plain.ID, "APPROVED"); err != nil {
+		t.Fatal(err)
+	}
+	if events, _ := db.Audit(ctx, "kyc_case", plain.ID, 10); len(events) != 1 {
+		t.Fatalf("repeat completion changed the audit trail: %d events", len(events))
+	}
+	// After a four-eyes approval the stored decision lets the workflow's Complete through.
+	reviewed, _ := db.Apply(ctx, 58, "Oz", "PEP-REVIEW")
+	if _, err := db.RecordDecision(ctx, reviewed.ID, true, operator(8)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.RecordDecision(ctx, reviewed.ID, true, operator(9)); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Complete(ctx, reviewed.ID, "APPROVED"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Complete(ctx, "00000000-0000-0000-0000-000000000000", "APPROVED"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("unknown case: %v", err)
+	}
+	assertChainIntact(t, db)
+}
+
+func TestOpenRequiresAnAuditKey(t *testing.T) {
+	if _, err := Open("postgres://unused", []byte("short")); err == nil {
+		t.Fatal("store opened without a usable audit key")
+	}
 }

@@ -384,7 +384,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
-  /api/v1/operations/audit/events:
+  /api/v1/operations/disputes/audit/events:
     get:
       tags: [audit]
       operationId: listAuditEvents
@@ -434,7 +434,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
-  /api/v1/operations/audit/verify:
+  /api/v1/operations/disputes/audit/verify:
     get:
       tags: [audit]
       operationId: verifyAuditLog

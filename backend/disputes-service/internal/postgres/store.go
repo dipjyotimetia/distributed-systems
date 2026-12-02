@@ -18,8 +18,9 @@ const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, 
 const selectByTransfer = "SELECT " + caseColumns + " FROM disputes.cases WHERE customer_id=$1 AND transfer_id=$2"
 
 type Store struct {
-	db    *sql.DB
-	audit audit.Log
+	db      *sql.DB
+	audit   audit.Log
+	auditOn bool
 }
 
 func scanCase(row interface{ Scan(...any) error }) (cases.Case, error) {
@@ -133,14 +134,15 @@ type caseState struct {
 	resolution  *string
 	pendingBy   *int64
 	pendingText *string
+	pendingAmt  *int64
 }
 
 // lock reads the case state under a row lock, which serialises concurrent
 // proposals, approvals and rejections of one dispute.
 func lock(ctx context.Context, tx *sql.Tx, id int64) (caseState, error) {
 	var st caseState
-	err := tx.QueryRowContext(ctx, `SELECT status, resolution, pending_by, pending_resolution FROM disputes.cases WHERE id=$1 FOR UPDATE`, id).
-		Scan(&st.status, &st.resolution, &st.pendingBy, &st.pendingText)
+	err := tx.QueryRowContext(ctx, `SELECT status, resolution, pending_by, pending_resolution, pending_amount_minor FROM disputes.cases WHERE id=$1 FOR UPDATE`, id).
+		Scan(&st.status, &st.resolution, &st.pendingBy, &st.pendingText, &st.pendingAmt)
 	return st, err
 }
 
@@ -190,7 +192,7 @@ func (s *Store) Resolve(ctx context.Context, id int64, actor audit.Actor, summar
 		}
 		if err = s.appendAudit(ctx, tx, actor, "dispute.resolved", id,
 			map[string]any{"status": st.status},
-			map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": actor.ID}); err != nil {
+			map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": actor.ID, "amountMinor": amountMinor}); err != nil {
 			return cases.Case{}, err
 		}
 	}
@@ -236,8 +238,8 @@ func (s *Store) ApproveResolution(ctx context.Context, id int64, actor audit.Act
 		return c, err
 	}
 	if err = s.appendAudit(ctx, tx, actor, "dispute.resolution.approved", id,
-		map[string]any{"status": st.status, "pendingResolution": summary, "proposedBy": *st.pendingBy},
-		map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": *st.pendingBy, "approvedBy": actor.ID}); err != nil {
+		map[string]any{"status": st.status, "pendingResolution": summary, "proposedBy": *st.pendingBy, "amountMinor": st.pendingAmt},
+		map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": *st.pendingBy, "approvedBy": actor.ID, "amountMinor": st.pendingAmt}); err != nil {
 		return cases.Case{}, err
 	}
 	return c, tx.Commit()
@@ -278,7 +280,14 @@ func (s *Store) RejectResolution(ctx context.Context, id int64, actor audit.Acto
 	return c, tx.Commit()
 }
 
+// ErrAuditDisabled is returned by audited operations on a store opened without an
+// audit key (the worker process, which performs no operator actions).
+var ErrAuditDisabled = errors.New("audit log is not configured: AUDIT_HMAC_KEY is required")
+
 func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, actor audit.Actor, action string, id int64, before, after any) error {
+	if !s.auditOn {
+		return ErrAuditDisabled
+	}
 	_, err := s.audit.Append(ctx, tx, audit.Entry{Actor: actor, Action: action, SubjectType: "dispute", SubjectID: strconv.FormatInt(id, 10), Before: before, After: after})
 	return err
 }
@@ -286,6 +295,9 @@ func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, actor audit.Actor, 
 // recordRefusal audits a refused self-approval. The refusal must not fail because
 // the audit write failed, so a write error is only logged.
 func (s *Store) recordRefusal(ctx context.Context, actor audit.Actor, id, proposer int64) {
+	if !s.auditOn {
+		return
+	}
 	err := s.audit.Record(ctx, s.db, audit.Entry{Actor: actor, Action: "dispute.resolution.self_approval_refused", SubjectType: "dispute",
 		SubjectID: strconv.FormatInt(id, 10), Before: map[string]any{"proposedBy": proposer}})
 	if err != nil {
@@ -295,12 +307,18 @@ func (s *Store) recordRefusal(ctx context.Context, actor audit.Actor, id, propos
 
 // Audit returns the newest audit events for a subject (for example "dispute", "12").
 func (s *Store) Audit(ctx context.Context, subjectType, subjectID string, limit int) ([]audit.Event, error) {
+	if !s.auditOn {
+		return nil, ErrAuditDisabled
+	}
 	return s.audit.List(ctx, s.db, subjectType, subjectID, limit)
 }
 
-// VerifyAudit recomputes the audit hash chain.
+// VerifyAudit recomputes the audit hash chain in one consistent snapshot.
 func (s *Store) VerifyAudit(ctx context.Context) (audit.Report, error) {
-	return s.audit.Verify(ctx, s.db)
+	if !s.auditOn {
+		return audit.Report{}, ErrAuditDisabled
+	}
+	return s.audit.VerifyDB(ctx, s.db)
 }
 
 func (s *Store) Escalate(ctx context.Context, id int64) error {
@@ -343,4 +361,17 @@ func (s *Store) NeedsAiDraft(ctx context.Context, id int64) (bool, error) {
 	return needed, err
 }
 
-func New(db *sql.DB) *Store { return &Store{db: db, audit: audit.New("disputes")} }
+// New returns the store. auditKey is the audit hash-chain HMAC key
+// (AUDIT_HMAC_KEY). An empty key opens the store without audit support, which is
+// only for processes that perform no operator actions (the worker); audited
+// operations then fail with ErrAuditDisabled. A key that is set must be valid.
+func New(db *sql.DB, auditKey []byte) (*Store, error) {
+	if len(auditKey) == 0 {
+		return &Store{db: db}, nil
+	}
+	log, err := audit.New("disputes", auditKey)
+	if err != nil {
+		return nil, err
+	}
+	return &Store{db: db, audit: log, auditOn: true}, nil
+}

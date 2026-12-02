@@ -10,7 +10,6 @@ import (
 
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	casesmodel "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
-	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 )
 
 func TestStoreMethodsSurfaceDatabaseErrors(t *testing.T) {
@@ -19,7 +18,7 @@ func TestStoreMethodsSurfaceDatabaseErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	s := postgres.New(db)
+	s := mustStore(t, db)
 	ctx := context.Background()
 	actor := audit.Operator(8, "", "")
 	if _, err := s.Resolve(ctx, 1, actor, "x", false, nil); err == nil {
@@ -54,7 +53,7 @@ func TestResolutionCommandsOnMissingAndResolvedDisputes(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 	ctx := context.Background()
 	migrateTestDatabase(t, db)
-	s := postgres.New(db)
+	s := mustStore(t, db)
 	actor := audit.Operator(8, "", "")
 	const missing = int64(1) << 41
 	if _, err := s.Resolve(ctx, missing, actor, "x", false, nil); !errors.Is(err, sql.ErrNoRows) {
