@@ -33,3 +33,47 @@ CREATE TABLE IF NOT EXISTS disputes.signal_outbox (
     case_id bigint PRIMARY KEY REFERENCES disputes.cases (id) ON DELETE CASCADE,
     revision bigint NOT NULL
 );
+
+-- Four-eyes: a resolution above the configured amount threshold is first proposed by
+-- one operator and only applied when a different operator approves it. The case stays
+-- OPEN/ESCALATED and no workflow signal is queued until the approval.
+ALTER TABLE disputes.cases
+    ADD COLUMN IF NOT EXISTS pending_resolution text,
+    ADD COLUMN IF NOT EXISTS pending_amount_minor bigint,
+    ADD COLUMN IF NOT EXISTS pending_by bigint,
+    ADD COLUMN IF NOT EXISTS pending_at timestamptz;
+
+-- Tamper-evident audit log of operator actions (see docs/audit-and-approvals.md).
+-- Mirrored by backend/disputes-service/internal/audit and kept in step with the kyc
+-- schema's audit tables.
+CREATE TABLE IF NOT EXISTS disputes.audit_events (
+	seq bigint PRIMARY KEY,
+	actor_id bigint NOT NULL,
+	actor_roles jsonb NOT NULL,
+	action text NOT NULL,
+	subject_type text NOT NULL,
+	subject_id text NOT NULL,
+	before_state jsonb,
+	after_state jsonb,
+	request_id text NOT NULL DEFAULT '',
+	trace_id text NOT NULL DEFAULT '',
+	occurred_at timestamptz NOT NULL,
+	prev_hash text NOT NULL CHECK (char_length(prev_hash) = 64),
+	hash text NOT NULL UNIQUE CHECK (char_length(hash) = 64)
+);
+CREATE INDEX IF NOT EXISTS audit_events_subject_idx ON disputes.audit_events (subject_type, subject_id, seq DESC);
+-- One row whose lock serialises appends, so the chain stays linear.
+CREATE TABLE IF NOT EXISTS disputes.audit_chain_head (
+	id smallint PRIMARY KEY CHECK (id = 1),
+	seq bigint NOT NULL,
+	hash text NOT NULL CHECK (char_length(hash) = 64)
+);
+INSERT INTO disputes.audit_chain_head (id, seq, hash) VALUES (1, 0, repeat('0', 64)) ON CONFLICT (id) DO NOTHING;
+CREATE OR REPLACE FUNCTION disputes.audit_events_append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+	RAISE EXCEPTION 'disputes.audit_events is append-only' USING ERRCODE = 'integrity_constraint_violation';
+END $fn$;
+CREATE OR REPLACE TRIGGER audit_events_no_update_delete BEFORE UPDATE OR DELETE ON disputes.audit_events
+	FOR EACH ROW EXECUTE FUNCTION disputes.audit_events_append_only();
+CREATE OR REPLACE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON disputes.audit_events
+	FOR EACH STATEMENT EXECUTE FUNCTION disputes.audit_events_append_only();

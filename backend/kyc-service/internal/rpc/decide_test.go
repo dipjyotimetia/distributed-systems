@@ -1,0 +1,88 @@
+package rpc
+
+import (
+	"context"
+	"os"
+	"strconv"
+	"testing"
+	"time"
+
+	kycv1 "github.com/dipjyotimetia/distributed-systems/backend/kyc-service/gen/kyc/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/store"
+	"github.com/golang-jwt/jwt/v5"
+	sdk "go.temporal.io/sdk/client"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+)
+
+var decideSecret = []byte("synthetic-test-signing-key-for-kyc-decide")
+
+// signalRecorder is the only Temporal call Decide makes.
+type signalRecorder struct {
+	sdk.Client
+	signals []string
+}
+
+func (s *signalRecorder) SignalWorkflow(_ context.Context, workflowID, _, name string, _ any) error {
+	s.signals = append(s.signals, workflowID+":"+name)
+	return nil
+}
+
+func asUser(t *testing.T, user string) context.Context {
+	t.Helper()
+	raw, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"userId": user, "exp": time.Now().Add(time.Hour).Unix()}).SignedString(decideSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+raw, "x-request-id", "req-rpc"))
+}
+
+func TestDecideSignalsOnlyAfterFinalApproval(t *testing.T) {
+	url := os.Getenv("KYC_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("KYC_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	db, err := store.Open(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	db.FourEyes = approval.ParseRule("PEP-REVIEW")
+	temporal := &signalRecorder{}
+	server := &Server{Store: db, Secret: decideSecret, Operators: map[int64]bool{8: true, 9: true}, Temporal: temporal}
+
+	// A fresh customer per run: Apply returns the latest open or approved case.
+	applicant := asUser(t, strconv.FormatInt(1_000_000+time.Now().UnixNano()%1_000_000_000, 10))
+	item, err := server.Apply(applicant, &kycv1.ApplyRequest{FullName: "Rpc Applicant", DocumentReference: "PEP-REVIEW"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	proposed, err := server.Decide(asUser(t, "8"), &kycv1.DecideRequest{CaseId: item.Id, Approve: true})
+	if err != nil || proposed.Status != store.StatusPendingApproval || len(temporal.signals) != 0 {
+		t.Fatalf("%v %v signals=%v", proposed, err, temporal.signals)
+	}
+	// The applicant keeps seeing an ordinary pending review.
+	if got, err := server.GetStatus(applicant, &kycv1.GetStatusRequest{}); err != nil || got.Status != "PENDING" || got.Latest.Status != "PENDING" {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := server.Decide(asUser(t, "8"), &kycv1.DecideRequest{CaseId: item.Id, Approve: true}); status.Code(err) != codes.PermissionDenied || len(temporal.signals) != 0 {
+		t.Fatalf("same operator: %v signals=%v", err, temporal.signals)
+	}
+	if _, err := server.Decide(asUser(t, "77"), &kycv1.DecideRequest{CaseId: item.Id, Approve: true}); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("non-operator: %v", err)
+	}
+	final, err := server.Decide(asUser(t, "9"), &kycv1.DecideRequest{CaseId: item.Id, Approve: true})
+	if err != nil || final.Status != "APPROVED" || len(temporal.signals) != 1 || temporal.signals[0] != item.Id+":kycDecisionV1" {
+		t.Fatalf("%v %v signals=%v", final, err, temporal.signals)
+	}
+	if _, err := server.Decide(asUser(t, "9"), &kycv1.DecideRequest{CaseId: item.Id, Approve: true}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("decided case: %v", err)
+	}
+}

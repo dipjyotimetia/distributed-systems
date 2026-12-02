@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	casesmodel "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
@@ -30,6 +31,8 @@ import (
 	disputesv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/generated/disputes/v1"
 	"go.temporal.io/sdk/client"
 )
+
+func ops(id int64) audit.Actor { return audit.Operator(id, "", "") }
 
 var testKey = []byte("synthetic-test-signing-key-for-disputes")
 
@@ -258,7 +261,7 @@ func TestDisputeLifecycle(t *testing.T) {
 	expect(t, call(routes, "POST", responsePath, customer, answer), 409)
 	advanced := make(chan error, 1)
 	go func() { _, _, err := s.Advance(ctx, timeout.ID); advanced <- err }()
-	if _, err := s.Resolve(ctx, timeout.ID, 8, "Resolved during timeout"); err != nil {
+	if _, err := s.Resolve(ctx, timeout.ID, ops(8), "Resolved during timeout", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-advanced; err != nil {
@@ -269,7 +272,7 @@ func TestDisputeLifecycle(t *testing.T) {
 	}
 
 	overdue := result.Items[1]
-	if _, err := s.RequestEvidence(ctx, overdue.ID, 8, "overdue", "Provide a written response"); err != nil {
+	if _, err := s.RequestEvidence(ctx, overdue.ID, ops(8), "overdue", "Provide a written response"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, "UPDATE disputes.cases SET evidence_deadline=now()-interval '1 second' WHERE id=$1", overdue.ID); err != nil {
@@ -404,13 +407,13 @@ func TestWorkerDispatchesAndEscalates(t *testing.T) {
 		item, err := s.ByID(ctx, 7, item.ID)
 		return err == nil && item.Status == "ESCALATED" && item.EscalatedAt != nil
 	})
-	if _, err := s.RequestEvidence(ctx, item.ID, 8, "ask", "Review this transfer"); err != nil {
+	if _, err := s.RequestEvidence(ctx, item.ID, ops(8), "ask", "Review this transfer"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.RespondToEvidence(ctx, item.ID, 7, fmt.Sprint(item.ID), "answer", "I recognize it"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Resolve(ctx, item.ID, 8, "Reviewed"); err != nil {
+	if _, err := s.Resolve(ctx, item.ID, ops(8), "Reviewed", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, func() bool {
@@ -616,7 +619,7 @@ func TestAiDraftInternalAPI(t *testing.T) {
 		t.Fatalf("expected signal outbox row, pending=%d err=%v", pending, err)
 	}
 
-	if _, err := store.Resolve(ctx, c.ID, 8, "Closed after draft"); err != nil {
+	if _, err := store.Resolve(ctx, c.ID, ops(8), "Closed after draft", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, err = store.SaveAiDraft(ctx, c.ID, json.RawMessage(`{"summary":"late"}`))

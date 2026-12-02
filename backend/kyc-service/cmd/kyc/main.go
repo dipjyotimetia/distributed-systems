@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/gen/kyc/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/auditapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/mtls"
 	otelsetup "github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/otel"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/rpc"
@@ -37,6 +39,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer cases.Close()
+	// KYC_FOUR_EYES_REFERENCES lists document references whose approval needs a
+	// second operator. Empty (the default) keeps single-operator decisions.
+	cases.FourEyes = approval.ParseRule(os.Getenv("KYC_FOUR_EYES_REFERENCES"))
 	if err := cases.Migrate(ctx); err != nil {
 		log.Fatal(err)
 	}
@@ -67,9 +72,12 @@ func runAPI(cases *store.Store) {
 		options = append(options, option)
 	}
 	server := grpc.NewServer(options...)
-	kycv1.RegisterKycServer(server, &rpc.Server{Store: cases, Secret: []byte(env("JWT_SECRET", "")), Operators: operators(), Temporal: temporal})
+	allowed := operators()
+	secret := []byte(env("JWT_SECRET", ""))
+	kycv1.RegisterKycServer(server, &rpc.Server{Store: cases, Secret: secret, Operators: allowed, Temporal: temporal})
 	go func() {
 		mux := http.NewServeMux()
+		auditapi.Handler{Source: cases, Secret: secret, Operators: allowed}.Register(mux)
 		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 		mux.Handle("/metrics", promhttp.Handler())
 		log.Println("kyc metrics", env("METRICS_PORT", "9092"))

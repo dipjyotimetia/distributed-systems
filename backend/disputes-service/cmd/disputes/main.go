@@ -3,6 +3,7 @@ package main
 import (
 	researchv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/disputes/research/v1"
 	transactionsv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/transactions/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/approval"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/temporal"
@@ -109,7 +110,11 @@ func run(ctx context.Context, mode string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases, disputes.workflow_outbox, disputes.signal_outbox LIMIT 0"); err != nil {
+		policy, err := approval.ParseThreshold(os.Getenv("DISPUTES_FOUR_EYES_THRESHOLD_MINOR"))
+		if err != nil {
+			return err
+		}
+		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases, disputes.workflow_outbox, disputes.signal_outbox, disputes.audit_events, disputes.audit_chain_head LIMIT 0"); err != nil {
 			return fmt.Errorf("check dispute schema: %w", err)
 		}
 		conn, err := grpc.NewClient(transactionsAddress,
@@ -120,7 +125,7 @@ func run(ctx context.Context, mode string) error {
 			return err
 		}
 		defer conn.Close()
-		a := httpapi.New(db, s, []byte(secret), operators, httpapi.Query{Client: transactionsv1.NewTransactionQueryClient(conn)}, delay)
+		a := httpapi.New(db, s, []byte(secret), operators, httpapi.Query{Client: transactionsv1.NewTransactionQueryClient(conn)}, delay).WithFourEyes(policy)
 		if err := serveResearch(ctx, a); err != nil {
 			return err
 		}

@@ -20,7 +20,7 @@ func TestApplyAndDecision(t *testing.T) {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
+	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.pending_approvals; DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
 		t.Fatal(err)
 	}
 	first, err := db.Apply(ctx, 42, "Ada", "REVIEW")
@@ -31,9 +31,9 @@ func TestApplyAndDecision(t *testing.T) {
 	if err != nil || again.ID != first.ID {
 		t.Fatal(err, again.ID, first.ID)
 	}
-	decided, err := db.RecordDecision(ctx, first.ID, true)
-	if err != nil || decided.Status != "APPROVED" {
-		t.Fatal(err, decided.Status)
+	decided, err := db.RecordDecision(ctx, first.ID, true, operator(8))
+	if err != nil || decided.Case.Status != "APPROVED" || !decided.Final {
+		t.Fatal(err, decided.Case.Status)
 	}
 	latest, err := db.Latest(ctx, 42)
 	if err != nil || latest.Status != "APPROVED" {
@@ -55,7 +55,7 @@ func TestClaimLeasesUntilStarted(t *testing.T) {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
+	if _, err = db.db.ExecContext(ctx, `DELETE FROM kyc.pending_approvals; DELETE FROM kyc.decisions; DELETE FROM kyc.outbox; DELETE FROM kyc.cases`); err != nil {
 		t.Fatal(err)
 	}
 	item, err := db.Apply(ctx, 7, "Grace", "REVIEW")
