@@ -17,7 +17,10 @@ public class TransferRequest {
     private Double amount;
     
     private String description;
-    
+
+    /** Optional FX rate lock from the quote endpoint, for a cross-currency transfer. */
+    private java.util.UUID quoteId;
+
     public TransferRequest() {}
     
     public TransferRequest(Long fromAccountId, Long toAccountId, Double amount, String description) {
@@ -57,5 +60,13 @@ public class TransferRequest {
     
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public java.util.UUID getQuoteId() {
+        return quoteId;
+    }
+
+    public void setQuoteId(java.util.UUID quoteId) {
+        this.quoteId = quoteId;
     }
 }

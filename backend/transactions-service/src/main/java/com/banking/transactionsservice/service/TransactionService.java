@@ -2,6 +2,10 @@ package com.banking.transactionsservice.service;
 
 import com.banking.transactionsservice.client.AccountsServiceClient;
 import com.banking.transactionsservice.client.FraudServiceClient;
+import com.banking.transactionsservice.fx.CurrencyMath;
+import com.banking.transactionsservice.fx.FxQuoteService;
+import com.banking.transactionsservice.fx.RateLock;
+import com.banking.transactionsservice.limits.LimitService;
 import com.banking.transactionsservice.dto.*;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
@@ -83,6 +87,15 @@ public class TransactionService {
 
     @Autowired
     private PaymentComplianceService paymentComplianceService;
+
+    @Autowired
+    private LimitService limitService;
+
+    @Autowired
+    private FxQuoteService fxQuoteService;
+
+    @Autowired
+    private TransferHoldService transferHoldService;
 
     @Autowired
     private DoubleHistogram depositAmountHistogram;
@@ -264,6 +277,7 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.WITHDRAWAL, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        limitService.checkPerTransaction(userId, draft.getAmount(), null);
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -285,8 +299,16 @@ public class TransactionService {
 
         Transaction draft = new Transaction(userId, request.getFromAccountId(), request.getToAccountId(),
                 request.getAmount(), Transaction.TransactionType.TRANSFER, request.getDescription());
+        if (request.getQuoteId() != null) {
+            // Bound before the replay lookup so the idempotency fingerprint covers the quote.
+            draft.setFx(request.getQuoteId(), null, null, null, null);
+        }
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        if (request.getQuoteId() != null) {
+            priceFxTransfer(draft, userId);
+        }
+        limitService.checkPerTransaction(userId, draft.getAmount(), draft.getFxSourceCurrency());
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -297,6 +319,11 @@ public class TransactionService {
         }
 
         paymentComplianceService.verifyTransferCompliance(request.getFromAccountId(), request.getToAccountId());
+        if (limitService.requiresHold(userId, draft.getAmount(), draft.getFxSourceCurrency())) {
+            // Recorded as HELD with no ledger effect; an operator releases it later. Limits are
+            // charged when it is released, not now.
+            return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
+        }
         return complete(draft, httpRequest,
                 () -> transferAmountHistogram.record(request.getAmount().doubleValue()),
                 saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "TRANSFER", request.getAmount()));
@@ -309,8 +336,28 @@ public class TransactionService {
                 .map(existing -> replay(existing, Idempotency.fingerprint(draft))).orElse(null);
     }
 
+    /**
+     * Validates the rate lock and records the FX legs on the draft, then stops at the ledger boundary:
+     * the ledger cannot settle distinct source and target legs yet (see docs/limits-and-fx.md).
+     */
+    private void priceFxTransfer(Transaction draft, Long userId) {
+        RateLock lock = fxQuoteService.validate(draft.getFxQuoteId(), userId);
+        if (draft.getAmount().stripTrailingZeros().scale() > CurrencyMath.exponent(lock.sourceCurrency())) {
+            throw new CodedProblemException(HttpStatus.BAD_REQUEST, "FX_AMOUNT_PRECISION",
+                    "Amount has more decimals than " + lock.sourceCurrency() + " allows");
+        }
+        draft.setFx(lock.id(), lock.rate(), lock.sourceCurrency(), lock.targetCurrency(), lock.convert(draft.getAmount()));
+        accountsServiceClient.requireCrossCurrencySettlement();
+    }
+
     private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,
                                          java.util.function.Consumer<Transaction> afterCommit) {
+        return complete(draft, httpRequest, metrics, afterCommit, movementCoordinator::execute);
+    }
+
+    private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,
+                                         java.util.function.Consumer<Transaction> afterCommit,
+                                         java.util.function.UnaryOperator<Transaction> executor) {
         String key = Idempotency.key(httpRequest);
         String hash = null;
         if (key != null) {
@@ -323,7 +370,7 @@ public class TransactionService {
             }
         }
         try {
-            Transaction saved = movementCoordinator.execute(draft);
+            Transaction saved = executor.apply(draft);
             metrics.run();
             afterCommit.accept(saved);
             return convertToResponse(saved);
@@ -382,7 +429,7 @@ public class TransactionService {
         }
     }
 
-    private TransactionResponse convertToResponse(Transaction transaction) {
+    public TransactionResponse convertToResponse(Transaction transaction) {
         return new TransactionResponse(
             transaction.getId(),
             transaction.getUserId(),

@@ -49,6 +49,18 @@ class TransactionServiceTest {
     private PaymentComplianceService paymentComplianceService;
 
     @Mock
+    private com.banking.transactionsservice.limits.LimitService limitService;
+
+    @Mock
+    private com.banking.transactionsservice.fx.FxQuoteService fxQuoteService;
+
+    @Mock
+    private TransferHoldService transferHoldService;
+
+    @Mock
+    private com.banking.transactionsservice.client.AccountsServiceClient accountsServiceClient;
+
+    @Mock
     private DoubleHistogram depositAmountHistogram;
 
     @Mock

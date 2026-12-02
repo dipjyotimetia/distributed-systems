@@ -51,6 +51,16 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
                       @Param("cancelled") Transaction.TransactionStatus cancelled,
                       @Param("processedAt") LocalDateTime processedAt);
     
+    /** Atomic status change used to claim or reject a HELD transfer; returns 1 only for the winner. */
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Transaction t SET t.status = :to, t.processedAt = :processedAt
+            WHERE t.id = :id AND t.status = :from AND t.movementPosting = false
+            """)
+    int transition(@Param("id") Long id, @Param("from") Transaction.TransactionStatus from,
+                   @Param("to") Transaction.TransactionStatus to, @Param("processedAt") LocalDateTime processedAt);
+
     @Query("SELECT t FROM Transaction t WHERE t.userId = :userId AND t.status = :status ORDER BY t.createdAt DESC")
     List<Transaction> findByUserIdAndStatus(@Param("userId") Long userId, @Param("status") Transaction.TransactionStatus status);
     

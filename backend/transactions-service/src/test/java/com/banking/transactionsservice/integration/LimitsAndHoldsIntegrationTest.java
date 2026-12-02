@@ -1,0 +1,284 @@
+package com.banking.transactionsservice.integration;
+
+import com.banking.transactionsservice.client.AccountsServiceClient;
+import com.banking.transactionsservice.client.FraudServiceClient;
+import com.banking.transactionsservice.dto.TransferRequest;
+import com.banking.transactionsservice.entity.Transaction;
+import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
+import com.banking.transactionsservice.fx.FxQuoteService;
+import com.banking.transactionsservice.limits.LimitExceededException;
+import com.banking.transactionsservice.limits.LimitType;
+import com.banking.transactionsservice.repository.TransactionRepository;
+import com.banking.transactionsservice.service.CodedProblemException;
+import com.banking.transactionsservice.service.CrossCurrencyUnsupportedException;
+import com.banking.transactionsservice.service.MovementCoordinator;
+import com.banking.transactionsservice.service.MovementCoordinator.Action;
+import com.banking.transactionsservice.service.PaymentComplianceService;
+import com.banking.transactionsservice.service.TransactionService;
+import com.banking.transactionsservice.service.TransferHoldService;
+import fraud.v1.Fraud.FraudCheckResponse;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * Runs against H2 by default and against Postgres when MICROSVC_TX_POSTGRES_URL is set (with Flyway
+ * migrations applied). Not transactional: the concurrency tests need real commits.
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+class LimitsAndHoldsIntegrationTest {
+    private static final BigDecimal THOUSAND = new BigDecimal("1000.00");
+
+    @Autowired private MovementCoordinator coordinator;
+    @Autowired private TransactionService transactions;
+    @Autowired private TransferHoldService holds;
+    @Autowired private TransactionRepository repository;
+    @Autowired private FxQuoteService quotes;
+    @Autowired private JdbcTemplate jdbc;
+    @MockitoBean private AccountsServiceClient accounts;
+    @MockitoBean private FraudServiceClient fraud;
+    @MockitoBean private PaymentComplianceService compliance;
+
+    @BeforeEach
+    void setUp() {
+        when(fraud.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))
+                .thenReturn(FraudCheckResponse.newBuilder().setApproved(true).setRiskScore(0.0).setReason("OK").build());
+    }
+
+    private static long newUser() {
+        return 1_000_000L + Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L);
+    }
+
+    private void override(long user, String column, Object value) {
+        jdbc.update("INSERT INTO transactions_service.customer_limit_overrides (user_id, " + column + ") VALUES (?, ?)", user, value);
+    }
+
+    private TransferRequest transfer(long from, long to, String amount) {
+        return new TransferRequest(from, to, new BigDecimal(amount).doubleValue(), "limits test");
+    }
+
+    private int usageRows(long user) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transactions_service.limit_events WHERE user_id = ?", Integer.class, user);
+    }
+
+    @Test
+    void parallelWithdrawalsCannotBothPassTheDailyLimit() throws Exception {
+        long user = newUser();
+        jdbc.update("""
+                INSERT INTO transactions_service.customer_limit_overrides
+                    (user_id, daily_limit, per_transaction_max, velocity_count, velocity_window_seconds)
+                VALUES (?, 5000.00, 5000.00, 1000, 600)
+                """, user);
+        int threads = 12;
+        var pool = Executors.newFixedThreadPool(threads);
+        var start = new CountDownLatch(1);
+        var accepted = new AtomicInteger();
+        var rejected = new AtomicInteger();
+        var results = new ArrayList<Future<?>>();
+        for (int i = 0; i < threads; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    coordinator.execute(new Transaction(user, 501L, null, THOUSAND,
+                            Transaction.TransactionType.WITHDRAWAL, "parallel"));
+                    accepted.incrementAndGet();
+                } catch (LimitExceededException limit) {
+                    assertEquals(LimitType.DAILY, limit.type());
+                    rejected.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (var result : results) result.get();
+        pool.shutdown();
+
+        assertEquals(5, accepted.get());
+        assertEquals(threads - 5, rejected.get());
+        assertEquals(5, usageRows(user));
+        assertEquals(5, repository.findByUserIdOrderByCreatedAtDesc(user).size());
+        // A rejected movement is stopped before the ledger is asked to hold anything.
+        verify(accounts, times(5)).applyMovement(any(), eq(Action.RESERVE), argThat(movement -> movement.userId() == user));
+    }
+
+    @Test
+    void aLedgerRejectionDoesNotConsumeTheDailyLimit() {
+        long user = newUser();
+        override(user, "daily_limit", new BigDecimal("1000.00"));
+        doThrow(new com.banking.transactionsservice.service.InsufficientFundsException("no funds"))
+                .doNothing().when(accounts).applyMovement(any(), eq(Action.RESERVE), any());
+        assertThrows(com.banking.transactionsservice.service.InsufficientFundsException.class, () -> coordinator.execute(
+                new Transaction(user, 501L, null, THOUSAND, Transaction.TransactionType.WITHDRAWAL, "no funds")));
+        assertEquals(0, usageRows(user));
+        // The full limit is still available.
+        coordinator.execute(new Transaction(user, 501L, null, THOUSAND, Transaction.TransactionType.WITHDRAWAL, "retry"));
+        assertEquals(1, usageRows(user));
+    }
+
+    @Test
+    void depositsAreNotOutboundAndAreNeverLimited() {
+        long user = newUser();
+        override(user, "daily_limit", new BigDecimal("10.00"));
+        coordinator.execute(new Transaction(user, null, 502L, THOUSAND, Transaction.TransactionType.DEPOSIT, "in"));
+        assertEquals(0, usageRows(user));
+    }
+
+    @Test
+    void transferAbovePerTransactionMaxIsRejectedBeforeFraudAndLedger() {
+        long user = newUser();
+        override(user, "per_transaction_max", new BigDecimal("500.00"));
+        var failure = assertThrows(LimitExceededException.class,
+                () -> transactions.transfer(transfer(11, 12, "500.01"), user, null));
+        assertEquals(LimitType.PER_TRANSACTION, failure.type());
+        verifyNoInteractions(fraud, accounts);
+    }
+
+    @Test
+    void largeTransferIsHeldThenReleasedExactlyOnceAndChargedAtRelease() throws Exception {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+
+        var held = transactions.transfer(transfer(21, 22, "150.00"), user, null);
+        assertEquals(TransactionStatus.HELD, held.getStatus());
+        verify(accounts, never()).applyMovement(any(), any(), any());
+        assertEquals(0, usageRows(user));
+
+        int threads = 6;
+        var pool = Executors.newFixedThreadPool(threads);
+        var start = new CountDownLatch(1);
+        var released = new AtomicInteger();
+        var conflicts = new AtomicInteger();
+        var results = new ArrayList<Future<?>>();
+        for (int i = 0; i < threads; i++) {
+            results.add(pool.submit(() -> {
+                start.await();
+                try {
+                    holds.release(held.getId());
+                    released.incrementAndGet();
+                } catch (CodedProblemException notHeld) {
+                    assertEquals("NOT_HELD", notHeld.code());
+                    conflicts.incrementAndGet();
+                }
+                return null;
+            }));
+        }
+        start.countDown();
+        for (var result : results) result.get();
+        pool.shutdown();
+
+        assertEquals(1, released.get());
+        assertEquals(threads - 1, conflicts.get());
+        assertEquals(TransactionStatus.COMPLETED, repository.findById(held.getId()).orElseThrow().getStatus());
+        assertEquals(1, usageRows(user));
+        verify(accounts, times(1)).applyMovement(any(), eq(Action.RESERVE), any());
+        verify(accounts, times(1)).applyMovement(any(), eq(Action.COMMIT), any());
+    }
+
+    @Test
+    void rejectingAHeldTransferCancelsItWithoutMovingMoney() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+        var held = transactions.transfer(transfer(31, 32, "150.00"), user, null);
+
+        assertEquals(TransactionStatus.CANCELLED, holds.reject(held.getId()).getStatus());
+        assertEquals("NOT_HELD", assertThrows(CodedProblemException.class, () -> holds.release(held.getId())).code());
+        assertEquals("NOT_HELD", assertThrows(CodedProblemException.class, () -> holds.reject(held.getId())).code());
+        verify(accounts, never()).applyMovement(any(), any(), any());
+    }
+
+    @Test
+    void aReleaseThatBreachesALimitLeavesTheTransferHeld() {
+        long user = newUser();
+        jdbc.update("""
+                INSERT INTO transactions_service.customer_limit_overrides (user_id, hold_threshold, daily_limit)
+                VALUES (?, 100.00, 120.00)
+                """, user);
+        var held = transactions.transfer(transfer(41, 42, "150.00"), user, null);
+        assertEquals(TransactionStatus.HELD, held.getStatus());
+
+        var failure = assertThrows(LimitExceededException.class, () -> holds.release(held.getId()));
+        assertEquals(LimitType.DAILY, failure.type());
+        assertEquals(TransactionStatus.HELD, repository.findById(held.getId()).orElseThrow().getStatus());
+        // The operator can still reject it.
+        assertEquals(TransactionStatus.CANCELLED, holds.reject(held.getId()).getStatus());
+    }
+
+    @Test
+    void heldTransferReplaysWithTheSameIdempotencyKey() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+        var request = mock(jakarta.servlet.http.HttpServletRequest.class);
+        when(request.getHeader("Idempotency-Key")).thenReturn("hold-" + UUID.randomUUID());
+        var first = transactions.transfer(transfer(51, 52, "150.00"), user, request);
+        var second = transactions.transfer(transfer(51, 52, "150.00"), user, request);
+        assertEquals(TransactionStatus.HELD, first.getStatus());
+        assertEquals(first.getId(), second.getId());
+    }
+
+    @Test
+    void fxTransferIsPricedAndValidatedThenRejectedAtTheLedgerBoundary() {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        doThrow(new CrossCurrencyUnsupportedException()).when(accounts).requireCrossCurrencySettlement();
+        var request = transfer(61, 62, "100.00");
+        request.setQuoteId(quote.id());
+
+        var failure = assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null));
+        assertEquals("CROSS_CURRENCY_UNSUPPORTED", failure.code());
+        assertEquals(422, failure.getStatusCode().value());
+        verify(accounts, never()).applyMovement(any(), any(), any());
+        // Nothing was consumed, so the customer keeps the lock until it expires.
+        quotes.validate(quote.id(), user);
+        assertEquals(0, repository.findByUserIdOrderByCreatedAtDesc(user).size());
+    }
+
+    @Test
+    void fxPricingIsRecordedOnTheTransactionAndTheQuoteIsConsumedWhenSettlementIsAllowed() {
+        // Simulates the ledger accepting per-leg settlement (requireCrossCurrencySettlement does nothing).
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var request = transfer(71, 72, "100.00");
+        request.setQuoteId(quote.id());
+
+        var response = transactions.transfer(request, user, null);
+        Transaction saved = repository.findById(response.getId()).orElseThrow();
+        assertEquals(quote.id(), saved.getFxQuoteId());
+        assertEquals(0, quote.rate().compareTo(saved.getFxRate()));
+        assertEquals("AUD", saved.getFxSourceCurrency());
+        assertEquals("JPY", saved.getFxTargetCurrency());
+        assertEquals(new BigDecimal("100.00"), saved.getAmount());
+        assertEquals(0, new BigDecimal("9801").compareTo(saved.getFxConvertedAmount()));
+
+        var reuse = transfer(71, 72, "100.00");
+        reuse.setQuoteId(quote.id());
+        assertEquals("FX_QUOTE_ALREADY_USED",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(reuse, user, null)).code());
+    }
+
+    @Test
+    void fxAmountMustFitTheSourceCurrencyMinorUnit() {
+        long user = newUser();
+        var quote = quotes.quote(user, "JPY", "AUD");
+        var request = transfer(81, 82, "100.50");
+        request.setQuoteId(quote.id());
+        assertEquals("FX_AMOUNT_PRECISION",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null)).code());
+    }
+}

@@ -10,6 +10,10 @@ In a shared environment, give transactions-service and accounts-service the same
 
 Payment operators can inspect reviews under `/operations/payments` and record a decision against a specific evidence ID and revision. A timeout keeps the debit hold active. Late conflicting replies appear in the queue for investigation. A resolution is applied only after the ledger acknowledges the idempotent posting or release.
 
+## Limits and held transfers
+
+Outbound limits are checked and recorded inside the durable reserve transaction (see `limits-and-fx.md`), so a rejected or rolled-back movement leaves no usage and recovery needs no extra step. A `HELD` transfer has no decision row and no ledger hold; it is a plain `transactions` row until an operator releases it, at which point the normal `STARTED` / `READY_TO_POST` flow above applies. A release that fails with `503` stays `PENDING` and is finished by the reconciler like any other movement.
+
 ## Disposable recovery gates
 
 Run `make test-integration-temporal`, `make test-integration-payments`, and `make test-integration-payments-kind`. The Compose payment gate quiesces its own test services, takes paired PostgreSQL backups, restores them into an isolated PostgreSQL container, and compares account balances, reservations, postings, payment state, and financial outbox records. It reconciles settled payments to debits and settlement events, checks review holds, and replays archived financial events into a disposable Kafka topic. Its JSON report under `tests/integration/temporal/results/` records observed duration and losses for the compared rows. The companion legacy audit identifies amount mismatches, completed transactions without exact decisions, and nonzero historical baselines for investigation. The broker and worker interruption scenarios exercise replay and redelivery separately.

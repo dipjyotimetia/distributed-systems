@@ -6,6 +6,8 @@ import com.banking.transactionsservice.contract.model.MovementIntent;
 import com.banking.transactionsservice.contract.model.MovementOutcome;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.event.TransactionEventOutbox;
+import com.banking.transactionsservice.limits.LimitExceededException;
+import com.banking.transactionsservice.limits.LimitService;
 import com.banking.transactionsservice.service.MovementCoordinator.Action;
 import com.banking.transactionsservice.service.MovementCoordinator.Movement;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,6 +75,7 @@ public class CustomerMovements {
     private final FraudServiceClient fraud;
     private final PaymentComplianceService compliance;
     private final TransactionEventOutbox outbox;
+    private final LimitService limits;
     // Jackson 2 for outbox JSON; Boot auto-configures tools.jackson (Jackson 3) as the ObjectMapper bean.
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicReference<Double> oldestPendingSeconds = new AtomicReference<>(0.0);
@@ -81,7 +84,8 @@ public class CustomerMovements {
 
     public CustomerMovements(JdbcTemplate jdbc, PlatformTransactionManager manager, AccountsServiceClient accounts,
                              FraudServiceClient fraud, PaymentComplianceService compliance,
-                             TransactionEventOutbox outbox, MeterRegistry metrics) {
+                             TransactionEventOutbox outbox, LimitService limits, MeterRegistry metrics) {
+        this.limits = limits;
         this.jdbc = jdbc;
         transaction = new TransactionTemplate(manager);
         this.accounts = accounts;
@@ -182,8 +186,17 @@ public class CustomerMovements {
     }
 
     private void reserve(Entry entry) {
+        Intent intent = entry.intent();
+        boolean outbound = intent.from() != null;
         try {
+            // Same contract as MovementCoordinator: check under the customer's row lock, record usage
+            // only once the ledger accepted the hold, all in this worker transaction.
+            if (outbound) limits.authorize(entry.userId(), intent.amount(), intent.currency());
             apply(entry, Action.RESERVE);
+            if (outbound) limits.record(entry.userId(), intent.amount(), intent.currency(), entry.id().toString());
+        } catch (LimitExceededException limit) {
+            transition(entry, Stage.REJECTED, limit.reasonCode(), null, 0);
+            return;
         } catch (StatusRuntimeException failure) {
             String rejection = switch (failure.getStatus().getCode()) {
                 case NOT_FOUND -> "ACCOUNT_NOT_FOUND";
