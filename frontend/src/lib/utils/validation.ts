@@ -24,12 +24,17 @@ export const registerSchema = z.object({
     .string()
     .min(1, 'Email is required')
     .email('Please enter a valid email address')
-    .max(255, 'Email is too long'),
+    .max(100, 'Email is too long'),
+  // Mirrors the user-service policy (RegistrationValidator): bcrypt only reads 72 bytes.
   password: z
     .string()
     .min(1, 'Password is required')
     .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password is too long'),
+    .max(72, 'Password must be at most 72 characters')
+    .regex(
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
+      'Password must contain a lowercase letter, an uppercase letter and a digit',
+    ),
   confirmPassword: z
     .string()
     .min(1, 'Password confirmation is required'),

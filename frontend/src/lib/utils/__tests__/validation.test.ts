@@ -64,8 +64,8 @@ describe('Validation Schemas', () => {
       const validData = {
         username: 'testuser',
         email: 'test@example.com',
-        password: 'password123',
-        confirmPassword: 'password123',
+        password: 'Password123',
+        confirmPassword: 'Password123',
         seedAccountData: false,
       };
 
@@ -77,8 +77,8 @@ describe('Validation Schemas', () => {
       const invalidData = {
         username: 'ab',
         email: 'test@example.com',
-        password: 'password123',
-        confirmPassword: 'password123',
+        password: 'Password123',
+        confirmPassword: 'Password123',
         seedAccountData: false,
       };
 
@@ -93,8 +93,8 @@ describe('Validation Schemas', () => {
       const invalidData = {
         username: 'test-user',
         email: 'test@example.com',
-        password: 'password123',
-        confirmPassword: 'password123',
+        password: 'Password123',
+        confirmPassword: 'Password123',
         seedAccountData: false,
       };
 
@@ -109,8 +109,8 @@ describe('Validation Schemas', () => {
       const invalidData = {
         username: 'testuser',
         email: 'invalid-email',
-        password: 'password123',
-        confirmPassword: 'password123',
+        password: 'Password123',
+        confirmPassword: 'Password123',
         seedAccountData: false,
       };
 
@@ -125,7 +125,7 @@ describe('Validation Schemas', () => {
       const invalidData = {
         username: 'testuser',
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Password123',
         confirmPassword: 'differentpassword',
         seedAccountData: false,
       };
@@ -136,8 +136,37 @@ describe('Validation Schemas', () => {
         expect(result.error.issues[0].message).toBe('Passwords do not match');
       }
     });
-  });
 
+    it.each([
+      ['alllowercase1', 'Password must contain a lowercase letter, an uppercase letter and a digit'],
+      ['ALLUPPERCASE1', 'Password must contain a lowercase letter, an uppercase letter and a digit'],
+      ['NoDigitsHere', 'Password must contain a lowercase letter, an uppercase letter and a digit'],
+      [`Aa1${'x'.repeat(70)}`, 'Password must be at most 72 characters'],
+    ])('rejects weak password %#', (password, message) => {
+      const result = registerSchema.safeParse({
+        username: 'testuser',
+        email: 'test@example.com',
+        password,
+        confirmPassword: password,
+        seedAccountData: false,
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].message).toBe(message);
+      }
+    });
+
+    it('rejects an email longer than the 100 character column', () => {
+      const result = registerSchema.safeParse({
+        username: 'testuser',
+        email: `${'a'.repeat(95)}@example.com`,
+        password: 'Password123',
+        confirmPassword: 'Password123',
+        seedAccountData: false,
+      });
+      expect(result.success).toBe(false);
+    });
+  });
   describe('createAccountSchema', () => {
     it('validates valid account data', () => {
       const validData = {

@@ -81,9 +81,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [x] Separate ledger movement signing key; least-privilege Postgres roles for kyc and cards
   - [x] Gateway circuit breakers, budgeted timeouts, idempotent-only retries
   - [ ] Service-to-service authentication (fraud-service still unauthenticated without the mTLS overlay)
-  - [ ] Rate limiting and CORS hardening
-  - [ ] JWT improvements (refresh tokens, rotation)
-  - [ ] Security headers and input validation
+  - [x] Rate limiting and CORS hardening (Redis per-user and per-IP limits, 429 problem+json, explicit CORS origins; see `docs/authentication.md`)
+  - [x] JWT improvements (refresh tokens with rotation and reuse detection, `kid` and previous-key verification in user-service and the gateway; other services still verify with `JWT_SECRET` only)
+  - [x] Security headers and input validation (gateway and Next.js headers, CSP, body size limits, registration rules)
 - [ ] **Observability Fine-tuning**
   - [ ] Custom business metrics and Grafana dashboards
   - [ ] Performance monitoring and alerting

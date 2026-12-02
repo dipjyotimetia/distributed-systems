@@ -67,6 +67,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/users/refresh:
+    post:
+      tags: [users]
+      operationId: refresh
+      summary: Exchange a refresh token for a new access token and a rotated refresh token
+      description: >-
+        The refresh token is single use. Presenting a token that was already exchanged revokes
+        its whole token family, so every session descended from that login must sign in again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Unknown, expired, revoked or already used refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/users/logout:
+    post:
+      tags: [users]
+      operationId: logout
+      summary: Revoke a refresh token family
+      description: Idempotent; an unknown token is ignored so the caller can always clear its session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+      responses:
+        '204':
+          description: Session revoked
   /api/v1/users/profile:
     get:
       tags: [users]
@@ -142,12 +184,26 @@ components:
       properties:
         username:
           type: string
+          minLength: 3
+          maxLength: 50
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
         email:
           type: string
+          format: email
+          maxLength: 100
         password:
           type: string
+          minLength: 8
+          maxLength: 72
+          description: At most 72 UTF-8 bytes, with a lowercase letter, an uppercase letter and a digit.
         seedAccountData:
           type: boolean
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
     LoginRequest:
       type: object
       required: [usernameOrEmail, password]
@@ -181,8 +237,20 @@ components:
       properties:
         token:
           type: string
+          description: Short-lived access token (JWT, HS256, carries a kid header).
         type:
           type: string
+        expiresIn:
+          type: integer
+          format: int64
+          description: Access token lifetime in seconds.
+        refreshToken:
+          type: string
+          description: Opaque single-use refresh token; replaced by every refresh.
+        refreshExpiresIn:
+          type: integer
+          format: int64
+          description: Refresh token lifetime in seconds.
         id:
           type: integer
           format: int64

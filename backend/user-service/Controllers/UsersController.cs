@@ -19,6 +19,10 @@ public class UsersController : UsersApiController
 
     public override async Task<IActionResult> Register(RegisterRequest request)
     {
+        var problems = RegistrationValidator.Validate(request.Username, request.Email, request.Password);
+        if (problems.Count > 0)
+            return BadRequest(ContractError(string.Join("; ", problems)));
+
         try
         {
             _logger.LogInformation("Registration request for username: {Username}", request.Username);
@@ -45,17 +49,9 @@ public class UsersController : UsersApiController
         {
             _logger.LogInformation("Login request for: {UsernameOrEmail}", request.UsernameOrEmail);
 
-            var (user, token) = await _userService.Authenticate(request.UsernameOrEmail, request.Password);
+            var session = await _userService.Authenticate(request.UsernameOrEmail, request.Password);
 
-            return Ok(new LoginResponse
-            {
-                Token = token,
-                Type = "Bearer",
-                Id = user.Id,
-                Username = user.Username,
-                Email = user.Email,
-                Roles = ContractRoles(user.Roles)
-            });
+            return Ok(ContractSession(session));
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("Invalid credentials"))
         {
@@ -67,6 +63,39 @@ public class UsersController : UsersApiController
             _logger.LogError("Authentication failed: {Message}", ex.Message);
             return BadRequest(ContractError(ex.Message));
         }
+    }
+
+    public override async Task<IActionResult> Refresh(RefreshRequest request)
+    {
+        try
+        {
+            var session = await _userService.Refresh(request.RefreshToken);
+            return Ok(ContractSession(session));
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("Invalid refresh token"))
+        {
+            _logger.LogWarning("Token refresh rejected");
+            return Unauthorized(ContractError(ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Token refresh failed: {Message}", ex.Message);
+            return BadRequest(ContractError("Token refresh failed"));
+        }
+    }
+
+    public override async Task<IActionResult> Logout(RefreshRequest request)
+    {
+        try
+        {
+            await _userService.Logout(request.RefreshToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Logout failed: {Message}", ex.Message);
+            return StatusCode(500, ContractError("Logout failed"));
+        }
+        return NoContent();
     }
 
     public override async Task<IActionResult> GetProfile()
@@ -119,6 +148,22 @@ public class UsersController : UsersApiController
 
         return Ok(ContractAvailability(!exists, exists ? "Email is not available" : "Email is available"));
     }
+
+    private static LoginResponse ContractSession(SessionTokens session) => new()
+    {
+        Token = session.AccessToken,
+        Type = "Bearer",
+        ExpiresIn = SecondsUntil(session.AccessTokenExpiresAt),
+        RefreshToken = session.RefreshToken,
+        RefreshExpiresIn = SecondsUntil(session.RefreshTokenExpiresAt),
+        Id = session.User.Id,
+        Username = session.User.Username,
+        Email = session.User.Email,
+        Roles = ContractRoles(session.User.Roles)
+    };
+
+    private static long SecondsUntil(DateTime expiresAtUtc) =>
+        Math.Max(0, (long)Math.Round((expiresAtUtc - DateTime.UtcNow).TotalSeconds));
 
     private static User ContractUser(UserServiceDotnet.Models.User user) => new()
     {

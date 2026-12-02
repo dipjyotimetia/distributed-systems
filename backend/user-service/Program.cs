@@ -19,6 +19,12 @@ var connectionString = $"Host={dbHost};Port={dbPort};Database={dbName};Username=
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
+// Request bodies on this service are tiny JSON documents; cap them well below Kestrel's 30 MB default.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
+
+builder.Services.AddSingleton(AuthOptions.From(builder.Configuration));
+builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddHttpClient<IdentityVerificationService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddControllers()
@@ -72,7 +78,27 @@ using (var scope = app.Services.CreateScope())
             roles         VARCHAR(50)  NOT NULL DEFAULT 'USER',
             created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
             updated_at    TIMESTAMP
-        );";
+        );
+
+        -- Refresh tokens: only the SHA-256 of the opaque token is stored. See
+        -- database/migrations/user-service/V3__Create_refresh_tokens.sql.
+        CREATE TABLE IF NOT EXISTS user_service.refresh_tokens (
+            id         BIGSERIAL PRIMARY KEY,
+            user_id    BIGINT       NOT NULL REFERENCES user_service.users(id) ON DELETE CASCADE,
+            family_id  UUID         NOT NULL,
+            token_hash VARCHAR(64)  NOT NULL UNIQUE,
+            created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ  NOT NULL,
+            used_at    TIMESTAMPTZ,
+            revoked_at TIMESTAMPTZ
+        );
+        -- When the table was created by database init (owned by another role) this role may not
+        -- be allowed to touch its indexes; the init script already created them in that case.
+        DO $$ BEGIN
+            CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family ON user_service.refresh_tokens (family_id);
+            CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON user_service.refresh_tokens (user_id);
+        EXCEPTION WHEN insufficient_privilege THEN NULL;
+        END $$;";
     Exception? lastError = null;
     for (var attempt = 1; attempt <= 8; attempt++)
     {
