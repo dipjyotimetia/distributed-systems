@@ -3,6 +3,8 @@ package main
 import (
 	researchv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/disputes/research/v1"
 	transactionsv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/transactions/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/temporal"
@@ -90,7 +92,11 @@ func run(ctx context.Context, mode string) error {
 	}
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
-	s := postgres.New(db)
+	auditKey := []byte(os.Getenv("AUDIT_HMAC_KEY"))
+	s, err := postgres.New(db, auditKey)
+	if err != nil {
+		return err
+	}
 	switch mode {
 	case "worker":
 		// Compose starts the worker after the dispute schema and API are ready.
@@ -101,6 +107,11 @@ func run(ctx context.Context, mode string) error {
 		if len(secret) < 32 || transactionsAddress == "" {
 			return errors.New("JWT_SECRET of at least 32 bytes and TRANSACTIONS_GRPC_ADDRESS are required")
 		}
+		// The API performs the audited operator actions, so the audit key is required
+		// (the worker opens the store without audit support).
+		if len(auditKey) < audit.MinKeyBytes {
+			return fmt.Errorf("AUDIT_HMAC_KEY of at least %d bytes is required", audit.MinKeyBytes)
+		}
 		operators, err := httpapi.OperatorIDs(os.Getenv("DISPUTES_OPERATOR_IDS"))
 		if err != nil {
 			return err
@@ -109,7 +120,11 @@ func run(ctx context.Context, mode string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases, disputes.workflow_outbox, disputes.signal_outbox LIMIT 0"); err != nil {
+		policy, err := approval.ParseThreshold(os.Getenv("DISPUTES_FOUR_EYES_THRESHOLD_MINOR"))
+		if err != nil {
+			return err
+		}
+		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases, disputes.workflow_outbox, disputes.signal_outbox, disputes.audit_events, disputes.audit_chain_head LIMIT 0"); err != nil {
 			return fmt.Errorf("check dispute schema: %w", err)
 		}
 		conn, err := grpc.NewClient(transactionsAddress,
@@ -120,7 +135,7 @@ func run(ctx context.Context, mode string) error {
 			return err
 		}
 		defer conn.Close()
-		a := httpapi.New(db, s, []byte(secret), operators, httpapi.Query{Client: transactionsv1.NewTransactionQueryClient(conn)}, delay)
+		a := httpapi.New(db, s, []byte(secret), operators, httpapi.Query{Client: transactionsv1.NewTransactionQueryClient(conn)}, delay).WithFourEyes(policy)
 		if err := serveResearch(ctx, a); err != nil {
 			return err
 		}

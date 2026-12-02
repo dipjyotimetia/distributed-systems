@@ -17,20 +17,31 @@ type Evidence struct {
 	ClosedAt    *time.Time `json:"closedAt,omitempty"`
 }
 
+// PendingResolution is a resolution proposed by one operator that is waiting for a
+// different operator to approve it (four-eyes). ProposedBy is not serialised to
+// customers; operator views receive it through the OpenAPI contract.
+type PendingResolution struct {
+	Resolution  string    `json:"resolution"`
+	ProposedBy  int64     `json:"proposedBy"`
+	ProposedAt  time.Time `json:"proposedAt"`
+	AmountMinor *int64    `json:"amountMinor,omitempty"`
+}
+
 type Case struct {
-	EvidenceEnabled    bool       `json:"evidenceEnabled"`
-	InvestigationStage string     `json:"investigationStage"`
-	Evidence           *Evidence  `json:"evidenceRequest,omitempty"`
-	ID                 int64      `json:"id"`
-	TransferID         int64      `json:"transferId"`
-	Reason             string     `json:"reason"`
-	Status             string     `json:"status"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	EscalatedAt        *time.Time `json:"escalatedAt,omitempty"`
-	ResolvedAt         *time.Time `json:"resolvedAt,omitempty"`
-	ResolvedBy         *int64     `json:"-"`
-	Resolution         *string    `json:"resolution,omitempty"`
-	AiDraft            any        `json:"aiDraft,omitempty"`
+	Pending            *PendingResolution `json:"pendingResolution,omitempty"`
+	EvidenceEnabled    bool               `json:"evidenceEnabled"`
+	InvestigationStage string             `json:"investigationStage"`
+	Evidence           *Evidence          `json:"evidenceRequest,omitempty"`
+	ID                 int64              `json:"id"`
+	TransferID         int64              `json:"transferId"`
+	Reason             string             `json:"reason"`
+	Status             string             `json:"status"`
+	CreatedAt          time.Time          `json:"createdAt"`
+	EscalatedAt        *time.Time         `json:"escalatedAt,omitempty"`
+	ResolvedAt         *time.Time         `json:"resolvedAt,omitempty"`
+	ResolvedBy         *int64             `json:"-"`
+	Resolution         *string            `json:"resolution,omitempty"`
+	AiDraft            any                `json:"aiDraft,omitempty"`
 }
 
 var ErrConflict = errors.New("case command conflicts with current state")
@@ -40,9 +51,19 @@ func (c Case) Stage() string {
 	switch {
 	case c.Status == "RESOLVED":
 		return "CLOSED"
+	case c.Pending != nil:
+		return "AWAITING_APPROVAL"
 	case c.Evidence != nil && c.Evidence.ClosedAt == nil:
 		return "WAITING_FOR_EVIDENCE"
 	default:
 		return "OPERATOR_REVIEW"
 	}
+}
+
+// CustomerView removes operator-only approval state, so a customer sees an
+// ordinary case that is still under operator review.
+func (c Case) CustomerView() Case {
+	c.Pending = nil
+	c.InvestigationStage = c.Stage()
+	return c
 }

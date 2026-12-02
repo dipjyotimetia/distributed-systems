@@ -2,10 +2,12 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/screen"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/store"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 )
 
@@ -83,8 +85,19 @@ func statusFrom(approve bool) string {
 	return "REJECTED"
 }
 
+// LoadReference returns the reference the workflow screens. A high-risk
+// reference (four-eyes rule) that the fixture screener would approve is reported
+// as "REVIEW", so automation never approves it: the decision comes from an
+// activity result, which keeps the workflow deterministic.
 func (a *Activities) LoadReference(ctx context.Context, id string) (string, error) {
-	return a.Store.Reference(ctx, id)
+	reference, err := a.Store.Reference(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if a.Store.FourEyes.HighRisk(reference) && screen.Outcome(reference) == "APPROVED" {
+		return "REVIEW", nil
+	}
+	return reference, nil
 }
 
 func (a *Activities) PendingDecision(ctx context.Context, id string) (*bool, error) {
@@ -92,5 +105,10 @@ func (a *Activities) PendingDecision(ctx context.Context, id string) (*bool, err
 }
 
 func (a *Activities) Complete(ctx context.Context, id, status string) error {
-	return a.Store.Complete(ctx, id, status)
+	err := a.Store.Complete(ctx, id, status)
+	if errors.Is(err, store.ErrApprovalRequired) {
+		// Retrying cannot help: an operator has to decide the case.
+		return temporal.NewNonRetryableApplicationError(err.Error(), "ApprovalRequired", err)
+	}
+	return err
 }
