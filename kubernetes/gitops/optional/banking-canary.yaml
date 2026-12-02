@@ -1,0 +1,51 @@
+# Optional, alternative to banking-full: full plus Argo Rollouts canaries (10/50/100,
+# Prometheus analysis) for api-gateway and transactions-service. Needs the Argo
+# Rollouts controller and CRDs (see ../README.md) and banking-observability.
+# Enable exactly one banking-app variant per cluster.
+#   kubectl apply -f kubernetes/gitops/optional/banking-canary.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: banking-canary
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: banking
+  source:
+    repoURL: https://github.com/dipjyotimetia/distributed-systems.git
+    targetRevision: main
+    path: kubernetes/gitops/envs/canary
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: banking-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: banking-sim
+      jsonPointers:
+        - /spec/replicas
+    # The Rollouts own these pods and scale the referenced Deployments to zero.
+    - group: apps
+      kind: Deployment
+      name: banking-gateway
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: banking-transactions
+      jsonPointers:
+        - /spec/replicas

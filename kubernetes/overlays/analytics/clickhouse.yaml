@@ -1,0 +1,153 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: banking-clickhouse-credentials
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: analytics
+type: Opaque
+stringData:
+  # Dev-only value, like kubernetes/base/configmaps/app-secrets.yaml. Replace out of band.
+  password: analytics-dev-only
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: banking-clickhouse-data
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: analytics
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-clickhouse
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: analytics
+    app.kubernetes.io/service: clickhouse
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: banking-clickhouse
+  template:
+    metadata:
+      labels:
+        app: banking-clickhouse
+        app.kubernetes.io/name: banking-app
+        app.kubernetes.io/component: analytics
+        app.kubernetes.io/service: clickhouse
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: wait-for-kafka
+          image: busybox:1.38.0
+          command: [sh, -ec, 'until nc -z -w 2 banking-kafka 9092 && nc -z -w 2 banking-kafka 8081; do sleep 2; done']
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:25.8
+          ports:
+            - containerPort: 8123
+              name: http
+            - containerPort: 9000
+              name: native
+          env:
+            - name: CLICKHOUSE_USER
+              value: analytics
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-clickhouse-credentials
+                  key: password
+            - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
+              value: "0"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: banking-clickhouse-data
+        - name: init
+          configMap:
+            name: banking-clickhouse-init
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: banking-clickhouse
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: analytics
+    app.kubernetes.io/service: clickhouse
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8123
+      targetPort: http
+      name: http
+    - port: 9000
+      targetPort: native
+      name: native
+  selector:
+    app: banking-clickhouse
+---
+# Alias of banking-kafka under the Compose service name, so the shared ClickHouse
+# init SQL (redpanda:9092, http://redpanda:8081) resolves in-cluster. The broker
+# advertises banking-kafka:9092, which resolves after bootstrap.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redpanda
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: analytics
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9092
+      targetPort: 9092
+      name: plaintext
+    - port: 8081
+      targetPort: 8081
+      name: schema-reg
+  selector:
+    app: banking-kafka
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: messaging

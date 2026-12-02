@@ -444,6 +444,16 @@ jobs:
           frontend/test-results/
         retention-days: 30
 
+  # Offline checks (no services): ClickHouse analytics DDL vs contracts/avro, and Argo CD manifest structure.
+  analytics-ddl-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7.0.1
+
+    - name: Validate analytics DDL and GitOps manifests
+      run: python3 -m unittest discover -s tests/analytics -v
+
   # Single aggregate check for branch protection. Require ONLY this context on
   # master instead of every test + per-service build matrix leg — it stays green
   # only if all of them pass, and automatically covers services added later.
@@ -453,6 +463,7 @@ jobs:
       - test-frontend
       - test-go-services
       - replay-gate
+      - analytics-ddl-check
       - e2e-test
       - build-and-push
     if: ${{ always() }}
@@ -466,6 +477,7 @@ jobs:
           echo "  test-frontend=${{ needs.test-frontend.result }}"
           echo "  test-go-services=${{ needs.test-go-services.result }}"
           echo "  replay-gate=${{ needs.replay-gate.result }}"
+          echo "  analytics-ddl-check=${{ needs.analytics-ddl-check.result }}"
           echo "  e2e-test=${{ needs.e2e-test.result }}"
           echo "  build-and-push=${{ needs.build-and-push.result }}"
           exit 1

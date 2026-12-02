@@ -1,0 +1,29 @@
+# App of apps. Apply once after the AppProjects:
+#   kubectl apply -f kubernetes/gitops/projects/banking.yaml
+#   kubectl apply -f kubernetes/gitops/bootstrap/root-app.yaml
+# It syncs kubernetes/gitops/apps, which holds the always-on Applications.
+# Optional variants live in kubernetes/gitops/optional and are applied by hand.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: banking-root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: banking
+  source:
+    repoURL: https://github.com/dipjyotimetia/distributed-systems.git
+    targetRevision: main
+    path: kubernetes/gitops/apps
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false

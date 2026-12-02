@@ -1,0 +1,39 @@
+# Optional, alternative to banking-full: full plus the payments service, Artemis
+# clearing MQ and clearing simulator (kubernetes/overlays/payments-local). Enable
+# exactly one banking-app variant per cluster.
+#   kubectl apply -f kubernetes/gitops/optional/banking-payments.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: banking-payments
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: banking
+  source:
+    repoURL: https://github.com/dipjyotimetia/distributed-systems.git
+    targetRevision: main
+    path: kubernetes/gitops/envs/payments
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: banking-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: banking-sim
+      jsonPointers:
+        - /spec/replicas

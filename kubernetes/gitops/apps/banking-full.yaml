@@ -1,0 +1,43 @@
+# Wave 1: the full platform (base + Temporal, disputes, KYC, statements, AI workers)
+# in the non-prod cluster. Inside this app the sync-wave annotations from
+# kubernetes/gitops/components/sync-waves order namespace/RBAC, config and
+# secrets, datastores and Kafka, database bootstrap Jobs, Temporal, then services.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: banking-full
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: banking
+  source:
+    repoURL: https://github.com/dipjyotimetia/distributed-systems.git
+    targetRevision: main
+    path: kubernetes/gitops/envs/full
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: banking-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  ignoreDifferences:
+    # The simulation-client HPA owns replicas.
+    - group: apps
+      kind: Deployment
+      name: banking-sim
+      jsonPointers:
+        - /spec/replicas

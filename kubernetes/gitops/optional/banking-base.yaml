@@ -1,0 +1,39 @@
+# Optional, alternative to banking-full: the minimal local variant (base plus
+# frontend NodePort; no Temporal workers or disputes). All banking-app variants use
+# the same namespace and object names, so enable exactly one per cluster.
+#   kubectl apply -f kubernetes/gitops/optional/banking-base.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: banking-base
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: banking
+  source:
+    repoURL: https://github.com/dipjyotimetia/distributed-systems.git
+    targetRevision: main
+    path: kubernetes/gitops/envs/base
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: banking-app
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: banking-sim
+      jsonPointers:
+        - /spec/replicas

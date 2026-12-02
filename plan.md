@@ -33,7 +33,7 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [x] Implement responsive UI components for all banking operations
 - [x] Integrate with backend APIs using comprehensive error handling
 
-## Phase 4: Testing ✅ COMPLETED
+## Phase 4: Testing (coverage target open)
 - [x] Complete backend testing suite (unit, integration, API tests)
 - [x] Frontend testing with Jest, React Testing Library, and Playwright E2E tests
 - [ ] Verify the repository’s >80% coverage target across all services
@@ -94,14 +94,33 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [ ] API documentation and security audit
 - [ ] Load testing and production validation
 
+## Phase 12: Platform depth (this PR's work packages)
+
+Tick each bullet when its package is merged to `main`. Sub-bullets describe the intended scope.
+
+- [ ] Double-entry general ledger and end-of-day batch
+- [ ] Limits and FX
+- [ ] ISO 20022 and SFTP
+- [ ] Refresh tokens, rate limiting and security headers
+- [ ] Default mTLS, NetworkPolicies, External Secrets, PII redaction and PCI scoping
+- [ ] Audit log and four-eyes approval
+- [ ] k6 load tests, chaos tests, SLOs and disaster-recovery drills
+- [ ] GitOps, canary delivery and analytics
+  - Argo CD AppProjects and Applications under `kubernetes/gitops/` (sync waves, automated non-prod, manual prod-like)
+  - Argo Rollouts canary (10/50/100 with Prometheus analysis) for api-gateway and transactions-service: `kubernetes/components/progressive-delivery`, `kubernetes/overlays/canary`
+  - ClickHouse analytics fed from the Avro topics: `docker-compose.analytics.yml`, `kubernetes/overlays/analytics`, DDL in `config/clickhouse/init` with an offline drift test in `tests/analytics`
+  - `docs/sagas.md` (orchestration vs choreography, compensation paths)
+  - Schema Registry host port moved to `18082` so it no longer clashes with user-service on `8081`
+
 ## Success Criteria
 
-### Development & Testing (Phases 1-9) ✅ COMPLETE
+### Development & Testing (Phases 1-9) — open items unchecked
 - [x] All services running and communicating properly
 - [x] Users can register, login, and manage accounts
 - [x] Full observability with tracing and metrics
 - [x] All tests passing (unit, integration, E2E)
-- [x] Security requirements met (JWT, HTTPS, input validation)
+- [x] JWT authentication on every service except user-service
+- [ ] HTTPS/TLS at the edge and complete input validation (open: see Phase 10 "Deploy to production cluster with SSL/TLS and ingress" and "Security headers and input validation")
 - [x] Kubernetes manifests created and tested on minikube/Colima
 - [x] CI/CD pipeline operational with image registry
 - [ ] Validate production readiness against the remaining deployment and security work

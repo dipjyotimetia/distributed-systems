@@ -1,0 +1,12 @@
+# Shared by docker-compose.analytics.yml (bind mount of init/) and
+# kubernetes/overlays/analytics (this ConfigMap). One copy of the DDL.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: banking-clickhouse-init
+    files:
+      - init/001_database.sql
+      - init/010_facts.sql
+      - init/020_kafka_sources.sql
+      - init/030_materialized_views.sql
+      - init/040_reporting_views.sql

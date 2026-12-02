@@ -1,0 +1,98 @@
+# Prometheus analysis for canary gates. Metric names come from Spring Boot
+# Micrometer (http_server_requests_seconds_*) as scraped by
+# kubernetes/observability/prometheus-config.yaml under the `job` label
+# (api-gateway, transactions-service). Actuator endpoints are excluded.
+#
+# Every query ends in `or vector(0)` so a quiet service (no samples yet) reads as
+# healthy rather than as an analysis error; the latency templates also tolerate
+# NaN from a window with no requests.
+#
+# Scope: the scrape targets are the stable Services, which select stable and
+# canary pods together, so these gates judge the blended traffic. They catch a
+# canary that degrades the service as a whole; for per-canary-pod metrics, scrape
+# pods and filter on the rollouts-pod-template-hash label.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: http-error-ratio
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: progressive-delivery
+spec:
+  args:
+    - name: job
+    - name: max-ratio
+      value: "0.02"
+  metrics:
+    - name: http-5xx-ratio
+      interval: 30s
+      count: 10
+      failureLimit: 2
+      successCondition: result[0] <= asFloat(args.max-ratio)
+      provider:
+        prometheus:
+          address: http://prometheus.observability.svc.cluster.local:9090
+          query: |
+            (
+              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", status=~"5..", uri!~"/actuator.*"}[2m]))
+              /
+              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+            ) or vector(0)
+---
+# Only api-gateway publishes histogram buckets (percentiles-histogram for
+# http.server.requests in its application.yml).
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: http-p95-latency
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: progressive-delivery
+spec:
+  args:
+    - name: job
+    - name: max-seconds
+      value: "1.0"
+  metrics:
+    - name: http-p95-latency-seconds
+      interval: 30s
+      count: 10
+      failureLimit: 2
+      successCondition: isNaN(result[0]) || result[0] <= asFloat(args.max-seconds)
+      provider:
+        prometheus:
+          address: http://prometheus.observability.svc.cluster.local:9090
+          query: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_server_requests_seconds_bucket{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+            ) or vector(0)
+---
+# transactions-service exports only _count/_sum for http.server.requests (no
+# buckets), so its latency gate uses the mean.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: http-mean-latency
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: progressive-delivery
+spec:
+  args:
+    - name: job
+    - name: max-seconds
+      value: "0.5"
+  metrics:
+    - name: http-mean-latency-seconds
+      interval: 30s
+      count: 10
+      failureLimit: 2
+      successCondition: isNaN(result[0]) || result[0] <= asFloat(args.max-seconds)
+      provider:
+        prometheus:
+          address: http://prometheus.observability.svc.cluster.local:9090
+          query: |
+            (
+              sum(rate(http_server_requests_seconds_sum{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+              /
+              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+            ) or vector(0)

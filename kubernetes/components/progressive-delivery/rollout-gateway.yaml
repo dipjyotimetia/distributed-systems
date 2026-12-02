@@ -1,0 +1,34 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: banking-gateway-rollout
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: gateway
+    app.kubernetes.io/service: api-gateway
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: banking-gateway
+    scaleDown: progressively
+  strategy:
+    canary:
+      # Judges the canary from step 1 until the rollout finishes; a failed
+      # metric aborts and rolls back to the stable ReplicaSet.
+      analysis:
+        startingStep: 1
+        templates:
+          - templateName: http-error-ratio
+          - templateName: http-p95-latency
+        args:
+          - name: job
+            value: api-gateway
+      steps:
+        - setWeight: 10
+        - pause: {duration: 2m}
+        - setWeight: 50
+        - pause: {duration: 3m}
+        - setWeight: 100
