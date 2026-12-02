@@ -59,6 +59,9 @@ resources:
   - services/api-gateway-service.yaml
   - services/frontend-service.yaml
 
+  # Default-deny ingress for fraud/kyc/cards gRPC, allow-listed callers only
+  - network-policies/internal-grpc.yaml
+
   # Customer account
   - jobs/seed-user-pool.yaml
   # kyc and cards database roles

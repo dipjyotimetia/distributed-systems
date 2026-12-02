@@ -18,7 +18,7 @@ Register a user, sign in, and create an account. Demo scripts:
 |---|---|
 | [`scripts/demo/walkthrough.sh`](scripts/demo/walkthrough.sh) | Transfer, dispute, statement, KYC, card, fixture AI chat |
 | [`scripts/demo/failure-scenarios.sh`](scripts/demo/failure-scenarios.sh) | Kafka pause, fraud stop, Grafana outbox panel |
-| [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `docker-compose.mtls.yml` | Optional mTLS for KYC / cards / fraud |
+| [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `certs-init` in `docker-compose.yml` | Dev CA and leaf certificates; mTLS for KYC / cards / fraud is on by default (`MTLS_ENABLED=false` opts out) |
 | `docker-compose.analytics.yml` | Optional ClickHouse analytics fed from the Avro Kafka topics (`-f docker-compose.yml -f docker-compose.analytics.yml`; DDL in `config/clickhouse/init`) |
 
 If the gateway exits on an OpenTelemetry `ContainerAttributes` error, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#gateway-exits-during-opentelemetry-startup).
@@ -145,6 +145,7 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Tracing, metrics, dashboards |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Debugging runbook |
 | [docs/add-a-service.md](docs/add-a-service.md) | Adding a service |
+| [docs/security-architecture.md](docs/security-architecture.md) | Trust boundaries, mTLS, NetworkPolicy, secrets, PII redaction, PCI scope |
 | [docs/money-movement-recovery.md](docs/money-movement-recovery.md) | Movements, outbox, recovery |
 | [AGENTS.md](AGENTS.md) | Guidance for automated agents |
 | [docs/dependency-upgrade.md](docs/dependency-upgrade.md) | Dependency baseline and held versions |

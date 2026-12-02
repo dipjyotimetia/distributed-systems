@@ -1,0 +1,20 @@
+# With Linkerd injected (see kustomization.yaml), the proxy's admin port 4191 serves metrics
+# and tap to linkerd-viz. The base default-deny policy on fraud, kyc and cards would otherwise
+# block it and the dashboards would show those pods as unreachable. Policies are additive.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-grpc-linkerd-viz
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [banking-fraud, banking-kyc, banking-cards]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: linkerd-viz
+      ports:
+        - protocol: TCP
+          port: 4191

@@ -51,7 +51,7 @@ public class PaymentChecks {
                          @Value("${PAYMENTS_COMPLIANCE_TOKEN}") String complianceToken,
                          @Value("${ACCOUNTS_GRPC_ADDRESS:accounts-service:9092}") String accountsGrpc,
                          @Value("${MOVEMENT_SECRET}") String movementSecret, ObjectMapper json) {
-        this.fraud = ManagedChannelBuilder.forTarget(fraudAddress).usePlaintext().build();
+        this.fraud = FraudChannel.build(fraudAddress);
         this.ledger = ManagedChannelBuilder.forTarget(accountsGrpc).usePlaintext().build();
         this.complianceUrl = complianceUrl;
         this.complianceToken = complianceToken;

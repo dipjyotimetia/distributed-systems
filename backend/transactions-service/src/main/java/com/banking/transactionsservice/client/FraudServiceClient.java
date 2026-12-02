@@ -46,14 +46,36 @@ public class FraudServiceClient {
     }
 
     FraudCheckResponse unavailable(String accountId, String userId, Exception failure) {
-        String decision = failOpen ? "fail-open" : "fail-closed";
+        // A TLS/handshake failure means the channel is misconfigured (for example the mtls profile
+        // is not active or the certificates are wrong), not that fraud-service is briefly down.
+        // Failing open there would silently disable fraud screening, so always fail closed.
+        boolean tlsFailure = isTlsFailure(failure);
+        String decision = failOpen && !tlsFailure ? "fail-open" : "fail-closed";
         Span.current().setAttribute("fraud.decision", decision);
-        logger.warn("Fraud service unavailable for account={} user={}, {}: {}",
-                accountId, userId, decision, failure.getMessage());
+        if (tlsFailure) {
+            logger.error("Fraud service TLS handshake failed for account={} user={}, fail-closed regardless of "
+                    + "FRAUD_FAIL_OPEN; check the mtls profile and certificates: {}", accountId, userId, failure.toString());
+        } else {
+            logger.warn("Fraud service unavailable for account={} user={}, {}: {}",
+                    accountId, userId, decision, failure.getMessage());
+        }
         return FraudCheckResponse.newBuilder()
-                .setApproved(failOpen)
+                .setApproved(failOpen && !tlsFailure)
                 .setRiskScore(0.0)
                 .setReason("fraud-service unavailable, " + decision)
                 .build();
+    }
+
+    static boolean isTlsFailure(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof javax.net.ssl.SSLException) {
+                return true;
+            }
+            String text = String.valueOf(t.getMessage()).toLowerCase(java.util.Locale.ROOT);
+            if (text.contains("ssl") || text.contains("tls") || text.contains("handshake") || text.contains("certificate")) {
+                return true;
+            }
+        }
+        return false;
     }
 }

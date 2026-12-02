@@ -19,6 +19,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -41,7 +42,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer kycConn.Close()
-	accountsConn, err := dial(env("ACCOUNTS_GRPC_ADDRESS", "accounts-service:9092"), "accounts-service")
+	// The accounts ledger gRPC server is plaintext (HMAC-signed movements); it has no mTLS identity yet.
+	accountsConn, err := dialPlain(env("ACCOUNTS_GRPC_ADDRESS", "accounts-service:9092"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -92,6 +94,10 @@ func dial(address, serverName string) (*grpc.ClientConn, error) {
 		return nil, err
 	}
 	return grpc.NewClient(address, option, grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
+}
+
+func dialPlain(address string) (*grpc.ClientConn, error) {
+	return grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 }
 
 func env(key, fallback string) string {

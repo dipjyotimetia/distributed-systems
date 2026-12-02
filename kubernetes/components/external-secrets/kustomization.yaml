@@ -1,0 +1,56 @@
+# External Secrets Operator component: replaces the committed dev-only Secrets in
+# kubernetes/base/configmaps/app-secrets.yaml with ExternalSecrets that sync the same
+# Secret names and keys from HashiCorp Vault, so no workload manifest changes.
+#
+# Prerequisites: External Secrets Operator installed (CRDs external-secrets.io/v1) and a
+# Vault with a KV v2 engine and a Kubernetes-auth role. Use it through
+# kubernetes/overlays/external-secrets, or add it to your own overlay:
+#
+#   components:
+#     - ../../components/external-secrets
+#
+# Switch-over steps and the Vault layout are in docs/security-architecture.md.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - secret-store.yaml
+  - external-secrets.yaml
+
+# Drop the plain base Secrets; the ExternalSecrets below create Secrets with the same names.
+patches:
+  - target: {kind: Secret, name: banking-jwt-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-jwt-secret
+  - target: {kind: Secret, name: banking-movement-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-movement-secret
+  - target: {kind: Secret, name: banking-postgres-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-postgres-secret
+  - target: {kind: Secret, name: banking-db-credentials}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-db-credentials
+  - target: {kind: Secret, name: banking-service-db-credentials}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-service-db-credentials
