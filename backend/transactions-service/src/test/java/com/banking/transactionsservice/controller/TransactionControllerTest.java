@@ -55,7 +55,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
     org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration.class,
     org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterAutoConfiguration.class
 })
-@ContextConfiguration(classes = {TransactionController.class, TransactionControllerTest.TestConfig.class})
+@ContextConfiguration(classes = {TransactionController.class, com.banking.transactionsservice.advice.GlobalExceptionHandler.class,
+        TransactionControllerTest.TestConfig.class})
 @WithMockUser(username="testuser")
 class TransactionControllerTest {
 
@@ -330,7 +331,43 @@ class TransactionControllerTest {
         verify(transactionService, times(1)).transfer(any(TransferRequest.class), eq(testUserId), any(HttpServletRequest.class));
     }
 
+    @Test
+    void transfer_LimitExceededIsProblemJsonWithStableCodeAndLimitName() throws Exception {
+        var violation = new com.banking.transactionsservice.limits.LimitPolicy.Violation(
+                com.banking.transactionsservice.limits.LimitType.DAILY, new java.math.BigDecimal("50000.00"),
+                new java.math.BigDecimal("49000.00"), new java.math.BigDecimal("2000.00"));
+        when(transactionService.transfer(any(TransferRequest.class), anyLong(), any(HttpServletRequest.class)))
+                .thenThrow(new com.banking.transactionsservice.limits.LimitExceededException(violation, "AUD"));
 
+        mockMvc.perform(post("/api/v1/transactions/transfer")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(transferRequest)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
+                .andExpect(jsonPath("$.code").value("LIMIT_EXCEEDED"))
+                .andExpect(jsonPath("$.limit").value("DAILY"))
+                .andExpect(jsonPath("$.limitValue").value("50000.00"))
+                .andExpect(jsonPath("$.used").value("49000.00"))
+                .andExpect(jsonPath("$.currency").value("AUD"));
+    }
+
+    @Test
+    void transfer_PassesTheFxQuoteIdToTheService() throws Exception {
+        var quoteId = java.util.UUID.randomUUID();
+        when(transactionService.transfer(any(TransferRequest.class), anyLong(), any(HttpServletRequest.class)))
+                .thenThrow(new com.banking.transactionsservice.service.CrossCurrencyUnsupportedException());
+        transferRequest.setQuoteId(quoteId);
+
+        mockMvc.perform(post("/api/v1/transactions/transfer")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(transferRequest)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CROSS_CURRENCY_UNSUPPORTED"));
+
+        var captured = org.mockito.ArgumentCaptor.forClass(TransferRequest.class);
+        verify(transactionService).transfer(captured.capture(), eq(testUserId), any(HttpServletRequest.class));
+        org.junit.jupiter.api.Assertions.assertEquals(quoteId, captured.getValue().getQuoteId());
+    }
 
     @TestConfiguration
     static class TestConfig {

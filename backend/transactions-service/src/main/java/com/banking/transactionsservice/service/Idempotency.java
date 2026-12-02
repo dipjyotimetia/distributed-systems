@@ -37,7 +37,9 @@ final class Idempotency {
                 + "|" + transaction.getFromAccountId()
                 + "|" + transaction.getToAccountId()
                 + "|" + transaction.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()
-                + "|" + (transaction.getDescription() == null ? "" : transaction.getDescription());
+                + "|" + (transaction.getDescription() == null ? "" : transaction.getDescription())
+                // Appended only for FX transfers so existing fingerprints are unchanged.
+                + (transaction.getFxQuoteId() == null ? "" : "|fx:" + transaction.getFxQuoteId());
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(material.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);

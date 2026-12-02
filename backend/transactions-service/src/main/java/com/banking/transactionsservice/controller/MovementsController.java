@@ -40,6 +40,9 @@ public class MovementsController implements MovementsApi {
 
     @ExceptionHandler(ResponseStatusException.class)
     ResponseEntity<MovementError> status(ResponseStatusException failure) {
+        if (failure instanceof com.banking.transactionsservice.service.CodedProblemException coded) {
+            return ResponseEntity.status(failure.getStatusCode()).body(new MovementError(coded.code()).message(failure.getReason()));
+        }
         return ResponseEntity.status(failure.getStatusCode()).body(new MovementError(failure.getReason()));
     }
 

@@ -3,6 +3,8 @@ package com.banking.transactionsservice.service;
 import com.banking.transactionsservice.client.AccountsServiceClient;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.event.TransactionEventOutbox;
+import com.banking.transactionsservice.fx.FxQuoteService;
+import com.banking.transactionsservice.limits.LimitService;
 import com.banking.transactionsservice.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,9 +34,14 @@ public class MovementCoordinator {
     private final AccountsServiceClient accounts;
     private final TransactionRepository ledger;
     private final TransactionEventOutbox outbox;
+    private final LimitService limits;
+    private final FxQuoteService fxQuotes;
 
     public MovementCoordinator(JdbcTemplate jdbc, PlatformTransactionManager manager, AccountsServiceClient accounts,
-                               TransactionRepository ledger, TransactionEventOutbox outbox) {
+                               TransactionRepository ledger, TransactionEventOutbox outbox,
+                               LimitService limits, FxQuoteService fxQuotes) {
+        this.limits = limits;
+        this.fxQuotes = fxQuotes;
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.ledger = ledger;
@@ -60,16 +67,36 @@ public class MovementCoordinator {
                 VALUES (?, ?, ?, ?, ?, 'STARTED')
                 """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount));
         Transaction saved;
+        CodedProblemException[] refusal = new CodedProblemException[1];
         try {
             saved = durable.execute(status -> {
                 Decision decision = lock(operation);
                 if (!"STARTED".equals(decision.state())) {
                     throw new IllegalStateException("Movement already resolved");
                 }
+                // Outbound limits are checked under a per-customer row lock that is held until this
+                // transaction ends, and usage is recorded in the same transaction as the ledger row.
+                // A rejection or rollback therefore leaves no usage behind.
+                boolean outbound = movement.fromAccountId() != null;
+                String currency = transaction.limitCurrency();
+                try {
+                    if (outbound) limits.authorize(movement.userId(), amount, currency);
+                    if (transaction.getFxQuoteId() != null) fxQuotes.consume(transaction.getFxQuoteId(), movement.userId());
+                } catch (CodedProblemException rejected) {
+                    // Refused before the ledger was asked to hold anything: finalize the decision as
+                    // ABORTED in this commit so there is no reservation to compensate.
+                    jdbc.update("""
+                            UPDATE transactions_service.movement_decisions SET state = 'ABORTED', finalized = TRUE
+                            WHERE operation_id = ?
+                            """, operation);
+                    refusal[0] = rejected;
+                    return null;
+                }
                 accounts.applyMovement(operation, Action.RESERVE, movement);
                 transaction.setStatus(Transaction.TransactionStatus.PENDING);
                 transaction.setMovementPosting(true);
                 Transaction entry = ledger.saveAndFlush(transaction);
+                if (outbound) limits.record(movement.userId(), amount, currency, operation.toString());
                 jdbc.update("""
                         UPDATE transactions_service.movement_decisions SET state = 'READY_TO_POST', ledger_id = ?
                         WHERE operation_id = ?
@@ -91,6 +118,7 @@ public class MovementCoordinator {
             }
             throw failure;
         }
+        if (refusal[0] != null) throw refusal[0];
 
         try {
             resolve(operation);

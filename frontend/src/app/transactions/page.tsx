@@ -227,6 +227,7 @@ const TransactionsView: React.FC = () => {
                   <option value='ALL'>All statuses</option>
                   <option value='COMPLETED'>Completed</option>
                   <option value='PENDING'>Pending</option>
+                  <option value='HELD'>Held for review</option>
                   <option value='FAILED'>Failed</option>
                   <option value='CANCELLED'>Cancelled</option>
                 </select>
