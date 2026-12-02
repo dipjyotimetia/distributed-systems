@@ -1,0 +1,108 @@
+# Default-deny ingress for the internal gRPC services (fraud, kyc, cards), then
+# allow only their known callers. Selecting a pod with an Ingress policy denies
+# everything that no rule allows, so each policy below is both the deny and the allow.
+#
+#   fraud-service :8080  <- transactions-service, cards-service
+#                           (+ payments-worker, added by the payments-shared overlay)
+#   kyc-service   :8091  <- frontend (Next.js route handlers), cards-service
+#   cards-service :8092  <- frontend
+#
+# Metrics ports are open only to the observability namespace. Kubelet probes are
+# not subject to NetworkPolicy. Enforcement needs a CNI that implements
+# NetworkPolicy (Calico, Cilium, kindnet on recent kind). NetworkPolicy is L3/L4
+# only: it does not prove who the caller is. Pair it with mesh mTLS (Linkerd, see
+# docs/security-architecture.md) or the application-level mTLS used in Compose.
+#
+# Note: kustomize's labels transformer adds app.kubernetes.io/name=banking-app to
+# podSelectors, which every banking pod carries. The observability rule therefore
+# uses a namespaceSelector alone: a podSelector there would be rewritten and no
+# longer match the Prometheus pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-fraud-ingress
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: banking-fraud
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: banking-transactions
+        - podSelector:
+            matchLabels:
+              app: banking-cards
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9091
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-kyc-ingress
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: banking-kyc
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: banking-frontend
+        - podSelector:
+            matchLabels:
+              app: banking-cards
+      ports:
+        - protocol: TCP
+          port: 8091
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9092
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-cards-ingress
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: banking-cards
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: banking-frontend
+      ports:
+        - protocol: TCP
+          port: 8092
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 9093

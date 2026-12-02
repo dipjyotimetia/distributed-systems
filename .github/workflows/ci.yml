@@ -102,6 +102,12 @@ jobs:
     - name: Verify frontend isolation
       run: ./scripts/verify-frontend-isolation.sh
 
+    - name: Test OpenTelemetry PII redaction rules
+      run: |
+        python3 -m venv "$RUNNER_TEMP/otel-redaction-venv"
+        "$RUNNER_TEMP/otel-redaction-venv/bin/pip" install --quiet pyyaml
+        "$RUNNER_TEMP/otel-redaction-venv/bin/python" scripts/ci/test_otel_redaction.py
+
   # Replays committed request suites against each HTTP service with WireMock
   # (and Postgres / Mongo / Kafka companions when the service config requires them).
   replay-gate:

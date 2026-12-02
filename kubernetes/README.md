@@ -52,6 +52,11 @@ them out of band for any shared cluster.
 | `banking-movement-secret` | `MOVEMENT_SECRET` | accounts (verifies), transactions and cards (sign ledger movements); deliberately separate from the JWT key |
 | `banking-service-db-credentials` | `kyc-password`, `cards-password` | kyc-service, kyc-worker, cards-service |
 
+To source these Secrets from Vault instead, apply `kubernetes/overlays/external-secrets`
+(External Secrets Operator); to restrict who can reach fraud, kyc and cards, the base ships
+NetworkPolicies and the full overlay carries a Linkerd injection annotation. See
+[docs/security-architecture.md](../docs/security-architecture.md).
+
 The `banking-service-db-bootstrap-v1` Job runs
 `database/kyc-bootstrap.sql` and `database/cards-bootstrap.sql`. They create
 `kyc_service_user` and `cards_service_user`, which own only their own schema and

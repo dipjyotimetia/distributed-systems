@@ -1,0 +1,23 @@
+# Mutual TLS toward fraud-service. fraud-service requires a client certificate
+# signed by the dev CA and an allowed identity (MTLS_ALLOWED_CLIENTS), so this
+# profile is on by default in docker-compose.yml. Disable per run with
+# MTLS_SPRING_PROFILE=off (and MTLS_ENABLED=false for the Go services).
+# The certificate files are issued by the certs-init Compose service.
+spring:
+  grpc:
+    client:
+      channel:
+        fraud-service:
+          negotiation-type: tls
+          ssl:
+            enabled: true
+            bundle: fraud-mtls
+  ssl:
+    bundle:
+      pem:
+        fraud-mtls:
+          keystore:
+            certificate: "file:${MTLS_CERT:/certs/transactions-service.crt}"
+            private-key: "file:${MTLS_KEY:/certs/transactions-service.key}"
+          truststore:
+            certificate: "file:${MTLS_CA:/certs/ca.crt}"

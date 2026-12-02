@@ -6,7 +6,7 @@ The completed phases record delivery milestones. See the [README](README.md) for
 
 These capabilities landed after the numbered Phase 9 checklist and are part of the current product:
 
-- **KYC and cards** — Go gRPC services (`:8091` / `:8092`), frontend Buf clients, optional mTLS Compose overlay
+- **KYC and cards** — Go gRPC services (`:8091` / `:8092`), frontend Buf clients, mTLS (default in Compose)
 - **Disputes** — intake API, Temporal escalation/investigation, operator HITL, transactions query gRPC
 - **Avro event pipeline** — Confluent Avro via Schema Registry for `transaction-events`, `payment-events.v1`, `movement-lifecycle-v1`
 - **Financial outbox hardening** — leased claims (`claimed_until` + `claim_token`) so replicas never send the same transactions row concurrently, poison-row quarantine (`failed_at`), published-row retention for transactions and payments Kafka relays
@@ -80,7 +80,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [ ] **Security Hardening**
   - [x] Separate ledger movement signing key; least-privilege Postgres roles for kyc and cards
   - [x] Gateway circuit breakers, budgeted timeouts, idempotent-only retries
-  - [ ] Service-to-service authentication (fraud-service still unauthenticated without the mTLS overlay)
+  - [x] Service-to-service authentication: mTLS on by default in Compose (`certs-init` dev CA, per-service leaf certs, client-identity allowlists on fraud/kyc/cards), Kubernetes NetworkPolicy default-deny for those pods plus a Linkerd mesh option ([docs/security-architecture.md](docs/security-architecture.md))
+  - [x] External Secrets Operator + Vault component for JWT, movement and database secrets; OTel Collector and Java log PII redaction; cards-service PCI scope boundary documented and guarded by a test
+  - [ ] mTLS for the ledger gRPC hop (accounts-service :9092), production CA/short-lived certificates, egress NetworkPolicies
   - [ ] Rate limiting and CORS hardening
   - [ ] JWT improvements (refresh tokens, rotation)
   - [ ] Security headers and input validation

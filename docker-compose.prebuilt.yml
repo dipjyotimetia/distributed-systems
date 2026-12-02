@@ -7,6 +7,10 @@
 #   accounts isolation:     docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up postgres accounts-service
 #   transactions reproduce: docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up postgres fraud-service transactions-service
 #
+# mTLS is on by default (see docker-compose.yml certs-init). Published images older than the
+# mTLS default lack the transactions-service `mtls` profile and the client allowlist, so
+# with an old MICROSVC_TAG add: MTLS_ENABLED=false MTLS_SPRING_PROFILE=off
+#
 # Image tag is overridable: MICROSVC_TAG=v1.4.62 docker compose ... up
 # OTEL is disabled (no jaeger needed in a subset); postgres' host port publish is
 # dropped so it never clashes with a host-local postgres.

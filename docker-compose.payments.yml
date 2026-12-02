@@ -51,16 +51,25 @@ services:
       KAFKA_VALUE_FORMAT: avro
       ACCOUNTS_GRPC_ADDRESS: accounts-service:9092
       FRAUD_SERVICE_ADDRESS: fraud-service:8080
+      # fraud-service requires mTLS by default (see docker-compose.yml certs-init).
+      MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_CA: /certs/ca.crt
+      MTLS_CERT: /certs/payments-worker.crt
+      MTLS_KEY: /certs/payments-worker.key
       MOVEMENT_SECRET: ${BANKING_PAYMENTS_MOVEMENT_SECRET:?Set the account movement secret}
       PAYMENTS_COMPLIANCE_URL: ${BANKING_PAYMENTS_COMPLIANCE_URL:?Set the compliance searches endpoint}
       PAYMENTS_COMPLIANCE_TOKEN: ${BANKING_PAYMENTS_COMPLIANCE_TOKEN:?Set the compliance token}
     depends_on:
+      certs-init:
+        condition: service_completed_successfully
       payments-postgres:
         condition: service_healthy
       disputes-temporal:
         condition: service_healthy
       redpanda:
         condition: service_healthy
+    volumes:
+      - mtls_certs:/certs:ro
     networks: [banking-network]
 
   payments-reconciliation:

@@ -1,0 +1,229 @@
+# Security architecture
+
+How the playground protects service-to-service traffic, secrets, personal data and card data, and where
+each control stops. Everything here is a local/demo baseline: the dev CA, the committed Secrets and the
+Compose defaults are not production material (see [Known gaps](#known-gaps)).
+
+## Trust boundaries
+
+```
+ browser ──HTTPS/cookie──▶ Next.js server routes ──JWT──▶ api-gateway ──JWT──▶ java services
+ (untrusted)                  │  (frontend)                 (edge, JWT check)     accounts, transactions, user ...
+                              │
+                              ├─gRPC + mTLS + JWT──▶ kyc-service :8091   ─▶ Postgres kyc schema, Temporal
+                              └─gRPC + mTLS + JWT──▶ cards-service :8092 ─▶ Postgres cards schema
+                                                        │ gRPC + mTLS
+                                                        ├──▶ kyc-service
+                                                        └──▶ fraud-service :8080
+ transactions-service ─gRPC + mTLS──▶ fraud-service
+ payments-worker      ─gRPC + mTLS──▶ fraud-service            (payments overlay)
+ transactions/cards   ─gRPC + HMAC──▶ accounts-service ledger  (MOVEMENT_SECRET, plaintext on the wire)
+```
+
+| Boundary | Who may cross | Control |
+|---|---|---|
+| Internet to frontend / gateway | anyone | HTTPS at the ingress (production), JWT in an HttpOnly cookie, gateway JWT validation and rate limits |
+| Frontend / cards to kyc, cards, fraud (gRPC) | named callers only | mutual TLS with a per-service certificate and a client-identity allowlist (Compose); NetworkPolicy and optional Linkerd mesh mTLS (Kubernetes) |
+| Services to the ledger | signed movements only | HMAC `MOVEMENT_SECRET`, separate from `JWT_SECRET` |
+| Service to its database | its own schema only | one Postgres role per service; never read another service's tables |
+| Telemetry out of a service | scrubbed | OTel Collector attribute redaction, Java log masking |
+
+Identity to end users is the JWT, forwarded as gRPC metadata. mTLS identifies the calling service, the JWT
+identifies the customer. Both are required for kyc and cards.
+
+## Mutual TLS for internal gRPC
+
+### Compose (default on)
+
+`docker compose up -d` now starts a one-shot **`certs-init`** service first. It runs
+[`scripts/certs/dev-ca.sh`](../scripts/certs/dev-ca.sh) into the named volume `mtls_certs`, which the
+services mount read-only at `/certs`.
+
+- Idempotent: an existing CA is reused. A leaf certificate is only (re)issued when it is missing, no longer
+  verifies against the CA, or expires within 30 days (leaves last 90 days, the CA 365). Rerunning is a no-op.
+- Leaf identities (CN and SAN DNS name equal the service name): `fraud-service`, `kyc-service`,
+  `cards-service`, `frontend`, `transactions-service`, `payments-worker`. Override with `DEV_CA_SERVICES`.
+- Keys are mode 644 so non-root containers with different uids can read them. The CA key is root-only.
+  This is a dev convenience, not a pattern for production.
+- Rotate everything: `docker compose down && docker volume rm <project>_mtls_certs && docker compose up -d`.
+- You can still generate files on the host with `sh scripts/certs/dev-ca.sh certs/dev` (git-ignored).
+
+| Server | Port | `MTLS_ALLOWED_CLIENTS` |
+|---|---|---|
+| fraud-service | 8080 | `transactions-service,cards-service,payments-worker` |
+| kyc-service | 8091 | `frontend,cards-service` |
+| cards-service | 8092 | `frontend` |
+
+The Go servers (`backend/{fraud,kyc,cards}-service/internal/mtls`, three identical copies because each
+service is its own module) use `tls.RequireAndVerifyClientCert` against `MTLS_CA`, minimum TLS 1.2, and,
+when `MTLS_ALLOWED_CLIENTS` is set, a `VerifyConnection` hook that rejects any client whose certificate CN or
+DNS SAN is not listed. A certificate signed by the CA but off the list is refused during the handshake,
+including on resumed sessions. With the variable empty, any CA-signed client is accepted.
+With `MTLS_ENABLED=true` and missing or unreadable files the server fails to start rather than falling back.
+
+Callers: the frontend (`frontend/src/lib/grpc/banking.ts`, Node `https` options), cards to fraud and kyc
+(`mtls.DialOption`), transactions-service to fraud (Spring profile `mtls`,
+`application-mtls.yml`, an SSL bundle with the service's certificate), payments-worker to fraud
+(`FraudChannel`, gRPC `TlsChannelCredentials`). The server name used for verification is the service name,
+which is a SAN on every leaf.
+
+**Opt-out** (tests or debugging only): `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off docker compose up -d`.
+The first variable switches the Go, Node and payments clients and servers to plaintext, the second drops the
+Spring `mtls` profile from transactions-service. Servers log a warning at startup when mTLS is off.
+
+`docker-compose.mtls.yml` no longer exists: its job is now the default.
+
+### Kubernetes
+
+The base manifests keep gRPC plaintext inside the pod network and rely on two layers instead:
+
+1. **NetworkPolicy** ([`kubernetes/base/network-policies/internal-grpc.yaml`](../kubernetes/base/network-policies/internal-grpc.yaml)),
+   part of the base. Selecting the fraud, kyc and cards pods with an Ingress policy default-denies everything
+   not listed:
+
+   | Pod | Port | Allowed from |
+   |---|---|---|
+   | `banking-fraud` | 8080 | `banking-transactions`, `banking-cards`; `banking-payments-worker` (added by the payments-shared overlay) |
+   | `banking-kyc` | 8091 | `banking-frontend`, `banking-cards` |
+   | `banking-cards` | 8092 | `banking-frontend` |
+   | all three | metrics (9091, 9092, 9093) | any pod in the `observability` namespace |
+
+   It needs a CNI that enforces NetworkPolicy (Calico, Cilium, recent kindnet). It is L3/L4 only: it limits
+   which pods can connect, it does not authenticate them. Kustomize's `labels` transformer adds
+   `app.kubernetes.io/*` labels to pod selectors, so callers defined outside the base (the payments worker)
+   need their own allow policy in their overlay, as `payments-shared` has.
+
+2. **Mesh mTLS with Linkerd** (the option for the full overlay). `kubernetes/overlays/full` annotates the
+   `banking-app` namespace with `linkerd.io/inject: enabled` and opts Jobs out with `linkerd.io/inject: disabled`
+   (a sidecar would keep a Job from completing). With Linkerd installed
+   (`linkerd install --crds | kubectl apply -f -`, then `linkerd install | kubectl apply -f -`), every pod gets
+   a proxy that gives automatic mTLS and workload identity, including gRPC. Without Linkerd the annotation is
+   ignored. Optionally add a Linkerd `Server` and `AuthorizationPolicy` per gRPC port to restrict callers by
+   ServiceAccount identity, which is the mesh equivalent of `MTLS_ALLOWED_CLIENTS`.
+   The base also stamps `sidecar.istio.io/inject: "true"` on every Deployment (an Istio option that predates this
+   work). Run one mesh per cluster, not both.
+
+3. **Application mTLS on Kubernetes** is still available through `kubernetes/overlays/mtls` (kyc only today),
+   which mounts the Secret `banking-dev-certs` and sets the same `MTLS_*` variables. Use it without a mesh;
+   extending it to cards and fraud is a straightforward copy of the kyc patch.
+
+## Secrets
+
+Compose and the base manifests carry **dev-only** values (JWT secret, movement secret, database passwords).
+`MOVEMENT_SECRET` and `JWT_SECRET` are separate on purpose: a service that can verify customer tokens must
+not be able to sign ledger movements.
+
+For a real cluster use External Secrets Operator with Vault:
+
+- Component: [`kubernetes/components/external-secrets`](../kubernetes/components/external-secrets)
+  (a `SecretStore` for Vault Kubernetes auth plus five `ExternalSecret`s, and patches that delete the plain
+  base Secrets). Ready-made overlay: `kubernetes/overlays/external-secrets` (the full stack plus the component).
+- It reproduces the exact Secret names and keys the Deployments already reference, so no workload changes:
+
+  | Secret | Key | Vault KV v2 (mount `secret`) |
+  |---|---|---|
+  | `banking-jwt-secret` | `secret` | `banking/jwt` / `secret` |
+  | `banking-movement-secret` | `secret` | `banking/movement` / `secret` |
+  | `banking-postgres-secret` | `password` | `banking/postgres` / `password` |
+  | `banking-db-credentials` | `user-service-password`, `accounts-service-password`, `transactions-service-password` | `banking/db` |
+  | `banking-service-db-credentials` | `kyc-password`, `cards-password` | `banking/db` |
+
+**Switching from plain Secrets**
+
+1. Install ESO (`helm install external-secrets external-secrets/external-secrets -n external-secrets --create-namespace`)
+   and enable Vault's Kubernetes auth. Create a role `banking-app` bound to ServiceAccount `banking-app-sa`
+   in namespace `banking-app`, with read on `secret/data/banking/*`.
+2. Write the values: `vault kv put secret/banking/jwt secret=...`, `.../movement secret=...`,
+   `.../postgres password=...`, `.../db user-service-password=... accounts-service-password=... transactions-service-password=... kyc-password=... cards-password=...`.
+   The kyc and cards passwords are embedded in `DATABASE_URL`, so keep them URL-safe.
+3. Edit `server` and `path` in `secret-store.yaml` for your Vault, then
+   `kubectl apply -k kubernetes/overlays/external-secrets`.
+4. Check `kubectl -n banking-app get externalsecret` shows `SecretSynced`, then restart the Deployments.
+   The existing Secrets are replaced in place (same names); roll the database role passwords with the bootstrap
+   job (`banking-service-db-bootstrap-v1`) after changing them in Vault.
+
+Third-party API keys (`banking-thirdparty-keys`) are dummy fixtures and are not part of the component.
+
+## PII and log redaction
+
+**Traces and logs through the OTel Collector** (`config/otel-collector.yaml` for Compose,
+`kubernetes/observability/otel-collector.yaml` for Kubernetes; the processor block is identical in both).
+Applied before export, in every pipeline (`traces` always, `logs` in Kubernetes):
+
+- `attributes/pii` deletes credential-bearing attributes: `Authorization`, `Cookie`, `Set-Cookie`,
+  `X-Api-Key`, `X-Movement-Signature` headers and gRPC authorization metadata, plus `user.email` style attributes.
+- `redaction/pii` masks the value of any attribute whose key looks sensitive (`password`, `secret`, `token`,
+  `cvv`, `iban`, `account_number`, `card_number`, `email`, `phone`, `db.query.parameter.*`, ...) and scrubs
+  emails, card PANs (Visa, Mastercard, Discover, Amex shapes), phone numbers, JWTs and bearer tokens
+  from any other attribute value.
+- `transform/pii` drops every literal from `db.statement` / `db.query.text` (quoted strings and long digit
+  runs), masks `token`/`password`/`api_key` query parameters in URLs, and masks emails, PANs, JWTs and bearer
+  tokens inside log bodies.
+
+`python3 scripts/ci/test_otel_redaction.py` (run in CI) loads both configs, checks the blocks are identical,
+every pipeline runs them before `batch`, and the regexes mask the samples and leave epoch timestamps, UUIDs
+and trace ids alone.
+
+**Application logs.** Java services (transactions-service, accounts-service, api-gateway) register
+`com.banking.logging.MaskingMessageConverter` as the `%m`, `%msg` and `%message` words in their
+`logback-spring.xml` (and in the shared reference `config/logback-spring.xml`). It masks emails, card numbers
+that pass the Luhn check (keeping the last four), JWTs, bearer tokens and `password=`/`secret=`/`token=`/`apiKey` pairs.
+The class is copied into each service (there is no shared Java module): keep the three copies identical.
+Unit test: `backend/transactions-service/src/test/java/com/banking/logging/MaskingMessageConverterTest.java`,
+which also checks that every logback file registers the converter.
+
+Not covered: exception stack traces (messages inside a `Throwable` are not rewritten), Go service logs (they
+do not log request bodies or tokens today; add a masking `slog` handler if that changes), and values that never
+pass through a logger or span attribute. Do not log request or response bodies.
+
+## PCI scope
+
+`cards-service` **does not store, process or return a primary account number (PAN), CVV, expiry or PIN**, so no
+tokenisation vault is added. What it holds:
+
+| Item | Where | Notes |
+|---|---|---|
+| `token` (UUID) | `cards.cards`, API | opaque reference; the only identifier clients use to authorise |
+| `last_four` | `cards.cards`, API | display value only. A random four digits in this demo; with a real issuer it is the real last four |
+| `account_id`, `customer_id` | `cards.cards` | ownership, checked against the accounts ledger |
+| authorisation record | `cards.authorizations` | card token, idempotency key, amount, merchant, decision |
+
+Because no cardholder data enters the platform, the **PCI scope boundary is the cards-service API edge**:
+anything that needs a real PAN (issuing a physical card, a card reveal, authorisation against a scheme) belongs
+in a separate, isolated component run by a PCI-compliant processor, which hands this platform only a token and
+the last four. The contract in `contracts/proto/cards/` has no PAN/CVV fields, and
+`backend/cards-service/internal/service/pci_scope_test.go` fails if a field that looks like cardholder data
+(`pan`, `card_number`, `cvv`, `expiry`, `pin`, track data) is added to the proto or the domain structs. That test is the
+tripwire for a deliberate scope decision.
+
+If a PAN is ever needed in this repo, the intended design is: a separate schema and database role used only by
+a vault module; PAN encrypted with AES-256-GCM (random 96-bit nonce per record, key from a secret injected
+through External Secrets, never logged); only the token, last four and BIN stored with the card; the PAN
+returned at most once at issuance. Until then, treat that as a design note, not an implemented feature.
+
+Defence in depth for cards data anywhere else on the platform: the log and trace redaction above masks PAN-shaped
+values, and fraud-service and transactions-service only handle amounts, merchant categories and ids.
+
+## Verification
+
+| Check | Command |
+|---|---|
+| Go mTLS (accept, reject off-allowlist, reject plaintext, reject foreign CA) | `cd backend/<fraud\|kyc\|cards>-service && go test ./internal/mtls/` |
+| Cards PCI tripwire | `cd backend/cards-service && go test ./internal/service/` |
+| Certificate script idempotence | `d=$(mktemp -d); sh scripts/certs/dev-ca.sh $d; sh scripts/certs/dev-ca.sh $d` (second run prints no `issued`) |
+| Compose renders | `docker compose config` |
+| Kubernetes renders | `kubectl kustomize kubernetes/overlays/full`, `.../payments-shared`, `.../external-secrets` |
+| OTel scrubbing rules | `python3 scripts/ci/test_otel_redaction.py` |
+| Log masking | `./gradlew :transactions-service:test --tests 'com.banking.logging.*'` |
+
+## Known gaps
+
+- The ledger gRPC hop (transactions/cards to accounts, `:9092`) is plaintext in Compose and protected only by the
+  HMAC movement signature. Extend `MTLS_*` to accounts-service the same way as fraud.
+- The dev CA key lives in the same Compose volume as the leaves, and leaf keys are world-readable inside it.
+  Production needs a real CA or the mesh, short-lived certificates and certificate reload without restart.
+- NetworkPolicy covers ingress to fraud, kyc and cards only; there is no default-deny egress and no policy for the
+  other services.
+- Vault is a placeholder `SecretStore`; the ExternalSecret component was rendered with kustomize but not applied
+  against a live ESO and Vault.
+- Collector processors were validated structurally and with the regex test, not by running the collector image.
