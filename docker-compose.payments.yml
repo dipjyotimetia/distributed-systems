@@ -46,6 +46,9 @@ services:
       MQ_ADDRESS: tcp://clearing-mq:61616
       MQ_USERNAME: app
       MQ_PASSWORD: ${BANKING_MQ_APP_PASSWORD:?Set the local queue manager application password}
+      # fixed (default) or pacs008: wire format of outbound clearing instructions; receivers accept both.
+      PAYMENTS_CLEARING_MESSAGE_FORMAT: ${BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT:-fixed}
+      PAYMENTS_ORIGINATOR_BSB: ${BANKING_PAYMENTS_ORIGINATOR_BSB:-062000}
       PAYMENTS_KAFKA_BROKERS: redpanda:9092
       SCHEMA_REGISTRY_URL: http://redpanda:8081
       KAFKA_VALUE_FORMAT: avro
@@ -77,10 +80,45 @@ services:
       SETTLEMENT_CUTOFF: ${BANKING_SETTLEMENT_CUTOFF:-17:00}
       SETTLEMENT_BUSINESS_DATE: ${BANKING_SETTLEMENT_BUSINESS_DATE:-}
       SETTLEMENT_FIRST_DATE: ${BANKING_SETTLEMENT_FIRST_DATE:-}
+      # settlement-file (default) reads the fixed-width file from the bucket; camt053-sftp polls camt.053
+      # statements from the SFTP inbox and needs the `sftp` profile (or an external SFTP server).
+      RECONCILIATION_SOURCE: ${BANKING_RECONCILIATION_SOURCE:-settlement-file}
+      SFTP_ENABLED: ${BANKING_SFTP_ENABLED:-false}
+      SFTP_HOST: ${BANKING_SFTP_HOST:-sftp}
+      SFTP_PORT: ${BANKING_SFTP_PORT:-22}
+      SFTP_USERNAME: ${BANKING_SFTP_USERNAME:-bank}
+      SFTP_PASSWORD: ${BANKING_SFTP_PASSWORD:-}
+      # Dev default: the atmoz/sftp container makes a new host key on each start. Set to true and give
+      # BANKING_SFTP_HOST_KEY_SHA256 (SHA256:...) for any server whose key is stable.
+      SFTP_VERIFY_HOST_KEY: ${BANKING_SFTP_VERIFY_HOST_KEY:-false}
+      SFTP_HOST_KEY_SHA256: ${BANKING_SFTP_HOST_KEY_SHA256:-}
     depends_on:
       payments-postgres:
         condition: service_healthy
     networks: [banking-network]
+
+  # Optional SFTP file exchange: `docker compose --profile sftp ...` (see docs/iso20022-and-file-exchange.md).
+  # One account stands in for both the bank and this service. Directories are created inside its chroot.
+  sftp:
+    image: atmoz/sftp:alpine@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6002e88aecff62bab06372
+    profiles: [sftp]
+    environment:
+      SFTP_USERNAME: ${BANKING_SFTP_USERNAME:-bank}
+      SFTP_PASSWORD: ${BANKING_SFTP_PASSWORD:-}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        [ -n "$$SFTP_PASSWORD" ] || { echo "Set BANKING_SFTP_PASSWORD (must not contain ':')" >&2; exit 1; }
+        exec /entrypoint "$$SFTP_USERNAME:$$SFTP_PASSWORD:1001::inbox,outbox,acks,archive,error,settlement"
+    volumes:
+      - payments_sftp_data:/home/${BANKING_SFTP_USERNAME:-bank}
+    networks: [banking-network]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 22"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   accounts-service:
     environment:
@@ -132,3 +170,4 @@ services:
 volumes:
   payments_postgres_data_19:
   payments_redpanda_data:
+  payments_sftp_data:

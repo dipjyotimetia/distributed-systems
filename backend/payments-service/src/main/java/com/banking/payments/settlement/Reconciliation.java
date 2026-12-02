@@ -2,6 +2,7 @@ package com.banking.payments.settlement;
 
 import com.banking.payments.clearing.ClearingRecord;
 import com.banking.payments.clearing.SettlementFile;
+import com.banking.payments.iso20022.Camt053;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,25 +18,47 @@ import java.util.stream.Collectors;
 @org.springframework.context.annotation.Profile("!clearing")
 @Service
 public class Reconciliation {
+    /** Different evidence arrived for a business date that is already reconciled. Permanent, not retryable. */
+    public static final class EvidenceChanged extends IllegalStateException {
+        public EvidenceChanged() {
+            super("Settlement evidence changed after reconciliation");
+        }
+    }
+
     private final JdbcTemplate db;
 
     public Reconciliation(JdbcTemplate db) {
         this.db = db;
     }
 
+    /** Reconciles one business date from a fixed-width settlement file. */
     @Transactional
     public boolean run(LocalDate date, byte[] evidence) {
         SettlementFile file = SettlementFile.decode(evidence);
         if (!date.equals(file.businessDate())) throw new IllegalArgumentException("Wrong settlement business date");
+        return reconcile(date, file, evidence, "SETTLEMENT_FILE");
+    }
+
+    /**
+     * Reconciles the business date of a camt.053 statement. The raw XML is the evidence, so a re-delivery of
+     * the identical statement is a no-op and a different statement for an already reconciled date is refused,
+     * exactly as for the fixed-width file.
+     */
+    @Transactional
+    public boolean runCamt053(Camt053.Statement statement, byte[] evidence) {
+        return reconcile(statement.businessDate(), statement.toSettlementFile(), evidence, "CAMT053");
+    }
+
+    private boolean reconcile(LocalDate date, SettlementFile file, byte[] evidence, String source) {
         String digest = hash(evidence);
         if (db.update("""
-                INSERT INTO payments.reconciliation_run (business_date, file_sequence, sha256, evidence)
-                VALUES (?, ?, ?, ?) ON CONFLICT (business_date) DO NOTHING
-                """, date, file.sequence(), digest, evidence) == 0) {
+                INSERT INTO payments.reconciliation_run (business_date, file_sequence, sha256, evidence, source)
+                VALUES (?, ?, ?, ?, ?) ON CONFLICT (business_date) DO NOTHING
+                """, date, file.sequence(), digest, evidence, source) == 0) {
             if (!digest.equals(db.queryForObject("""
                     SELECT sha256 FROM payments.reconciliation_run WHERE business_date = ?
                     """, String.class, date))) {
-                throw new IllegalStateException("Settlement evidence changed after reconciliation");
+                throw new EvidenceChanged();
             }
             appendMissing(date);
             return false;

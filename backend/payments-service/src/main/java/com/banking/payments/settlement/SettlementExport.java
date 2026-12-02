@@ -2,37 +2,99 @@ package com.banking.payments.settlement;
 
 import com.banking.payments.clearing.ClearingRecord;
 import com.banking.payments.clearing.SettlementFile;
+import com.banking.payments.iso20022.Camt053;
+import com.banking.payments.sftp.SftpOutboundSender;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Component
 @Profile("clearing")
 public class SettlementExport {
+    private static final Logger LOG = LoggerFactory.getLogger(SettlementExport.class);
+    private static final Pattern DIRECTORY = Pattern.compile("[A-Za-z0-9._-]+");
+
     private final JdbcTemplate db;
     private final TransactionTemplate transaction;
     private final BusinessDay calendar;
     private final SettlementObjects objects;
+    private final SftpOutboundSender sftp;
+    private final String statementDir;
+    private final String settlementDir;
+    private final String statementAccount;
+    private final boolean exportStatement;
+    private final boolean exportSettlement;
 
     public SettlementExport(JdbcTemplate db, TransactionTemplate transaction, BusinessDay calendar, SettlementObjects objects) {
+        this(db, transaction, calendar, objects, (SftpOutboundSender) null, "inbox", "settlement", "062000-000001", "camt053,settlement");
+    }
+
+    /**
+     * With SFTP enabled the export is also delivered as a camt.053 statement (into the statement directory,
+     * which the payments reconciliation polls) and/or as the fixed-width settlement file, per
+     * {@code SFTP_EXPORT_FORMATS}. S3 stays the system of record.
+     */
+    @Autowired
+    public SettlementExport(JdbcTemplate db, TransactionTemplate transaction, BusinessDay calendar, SettlementObjects objects,
+                            ObjectProvider<SftpOutboundSender> sftp,
+                            @Value("${SFTP_INBOX_DIR:inbox}") String statementDir,
+                            @Value("${SFTP_SETTLEMENT_DIR:settlement}") String settlementDir,
+                            @Value("${SFTP_STATEMENT_ACCOUNT:062000-000001}") String statementAccount,
+                            @Value("${SFTP_EXPORT_FORMATS:camt053,settlement}") String formats) {
+        this(db, transaction, calendar, objects, sftp.getIfAvailable(), statementDir, settlementDir, statementAccount, formats);
+    }
+
+    private SettlementExport(JdbcTemplate db, TransactionTemplate transaction, BusinessDay calendar, SettlementObjects objects,
+                             SftpOutboundSender sftp, String statementDir, String settlementDir, String statementAccount,
+                             String formats) {
         this.db = db;
         this.transaction = transaction;
         this.calendar = calendar;
         this.objects = objects;
+        this.sftp = sftp;
+        if (!DIRECTORY.matcher(statementDir).matches() || !DIRECTORY.matcher(settlementDir).matches()
+                || !statementAccount.matches("[0-9A-Za-z-]{1,34}")) {
+            throw new IllegalArgumentException("Invalid SFTP export configuration");
+        }
+        this.statementDir = statementDir;
+        this.settlementDir = settlementDir;
+        this.statementAccount = statementAccount;
+        var selected = java.util.Arrays.stream(formats.toLowerCase(Locale.ROOT).split(",")).map(String::trim).toList();
+        if (!java.util.Set.of("camt053", "settlement").containsAll(selected)) {
+            throw new IllegalArgumentException("SFTP_EXPORT_FORMATS accepts camt053 and settlement");
+        }
+        this.exportStatement = selected.contains("camt053");
+        this.exportSettlement = selected.contains("settlement");
     }
 
     @Scheduled(fixedDelayString = "${CLEARING_EXPORT_INTERVAL:30000}")
     public void export() {
         transaction.executeWithoutResult(status -> prepare());
         transaction.executeWithoutResult(status -> upload());
+        if (sftp != null) {
+            try {
+                int acknowledged = sftp.collectAcknowledgements(100);
+                if (acknowledged > 0) LOG.info("Collected {} SFTP acknowledgement(s)", acknowledged);
+            } catch (IOException failure) {
+                LOG.warn("SFTP acknowledgements will be collected on the next run: {}", failure.toString());
+            }
+        }
     }
 
     private void prepare() {
@@ -74,7 +136,23 @@ public class SettlementExport {
         if (pending.isEmpty()) return;
         Export export = pending.getFirst();
         objects.put(export.date(), export.payload());
+        if (sftp != null) deliver(export);
         db.update("UPDATE clearing.settlement_export SET uploaded_at = clock_timestamp() WHERE business_date = ?", export.date());
+    }
+
+    private void deliver(Export export) {
+        SettlementFile file = SettlementFile.decode(export.payload());
+        String stem = "%s-%s".formatted(export.date().toString().replace("-", ""), "%06d".formatted(file.sequence()));
+        try {
+            if (exportStatement) {
+                // Created-at is the close of the business date so a retry regenerates identical bytes.
+                sftp.send(statementDir, "camt053-" + stem + ".xml",
+                        Camt053.build(file, calendar.end(export.date()), statementAccount));
+            }
+            if (exportSettlement) sftp.send(settlementDir, "settlement-" + stem + ".dat", export.payload());
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
     }
 
     private static OffsetDateTime at(Instant instant) {

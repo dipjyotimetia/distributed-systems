@@ -1,6 +1,8 @@
 package com.banking.payments.clearing;
 
 import com.banking.payments.PaymentTracing;
+import com.banking.payments.iso20022.Iso20022Exception;
+import com.banking.payments.iso20022.Pacs008;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import jakarta.jms.BytesMessage;
 import jakarta.jms.ConnectionFactory;
@@ -8,32 +10,64 @@ import jakarta.jms.DeliveryMode;
 import jakarta.jms.JMSContext;
 import jakarta.jms.JMSException;
 import jakarta.jms.Message;
+import jakarta.jms.TextMessage;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.function.BiConsumer;
 
 /** Uses separate local MQ transactions for sends and receives. */
 public final class MqClearingTransport {
     private static final int INVALID_DELIVERY_LIMIT = 3;
+    private static final ZoneId SETTLEMENT_ZONE = ZoneId.of("Australia/Sydney");
     private final ConnectionFactory factory;
     private final String username;
     private final String password;
+    private final Format format;
+    private final String originatorBsb;
+
+    /** Wire format of outbound instructions. Receivers accept both, so a rollout can be staged. */
+    public enum Format {
+        FIXED_WIDTH, PACS008;
+
+        public static Format parse(String value) {
+            return switch (value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT)) {
+                case "", "fixed", "fixed-width", "fixed_width" -> FIXED_WIDTH;
+                case "pacs008", "pacs.008" -> PACS008;
+                default -> throw new IllegalArgumentException("Unknown clearing message format: " + value);
+            };
+        }
+    }
 
     public MqClearingTransport(ConnectionFactory factory, String username, String password) {
+        this(factory, username, password, Format.FIXED_WIDTH, "000000");
+    }
+
+    public MqClearingTransport(ConnectionFactory factory, String username, String password, Format format,
+                               String originatorBsb) {
         this.factory = factory;
         this.username = username;
         this.password = password;
+        this.format = format;
+        this.originatorBsb = originatorBsb;
     }
 
     public static MqClearingTransport connect(String address, String username, String password) {
+        return connect(address, username, password, Format.FIXED_WIDTH, "000000");
+    }
+
+    public static MqClearingTransport connect(String address, String username, String password, Format format,
+                                              String originatorBsb) {
         var factory = new ActiveMQConnectionFactory(address);
         // Kind replaces the broker. Without reconnect, a receive stays blocked on the dead socket
         // and the clearing simulator never publishes settlement.
         factory.setReconnectAttempts(-1);
         factory.setRetryInterval(500);
         factory.setCallTimeout(5_000);
-        return new MqClearingTransport(factory, username, password);
+        return new MqClearingTransport(factory, username, password, format, originatorBsb);
     }
 
     public void send(String queue, ClearingRecord record) throws JMSException {
@@ -45,12 +79,20 @@ public final class MqClearingTransport {
             throw new IllegalArgumentException("Only settlement messages require a clearing business date");
         }
         try (JMSContext context = factory.createContext(username, password, JMSContext.SESSION_TRANSACTED)) {
-            BytesMessage message = context.createBytesMessage();
+            Message message;
+            if (format == Format.PACS008 && record.kind() == ClearingRecord.Kind.INSTRUCTION) {
+                byte[] xml = Pacs008.build(record, Instant.now(), LocalDate.now(SETTLEMENT_ZONE), originatorBsb, "Banking Demo");
+                message = context.createTextMessage(new String(xml, StandardCharsets.UTF_8));
+                message.setStringProperty("messageFormat", "pacs.008.001.08");
+            } else {
+                BytesMessage bytes = context.createBytesMessage();
+                bytes.writeBytes(record.encode());
+                message = bytes;
+            }
             message.setJMSCorrelationID(record.paymentId().toString());
             String parent = PaymentTracing.currentParent();
             if (parent != null) message.setStringProperty("traceparent", parent);
             if (businessDate != null) message.setStringProperty("businessDate", businessDate.toString());
-            message.writeBytes(record.encode());
             context.createProducer().setDeliveryMode(DeliveryMode.PERSISTENT).send(context.createQueue(queue), message);
             context.commit();
         }
@@ -122,6 +164,24 @@ public final class MqClearingTransport {
     }
 
     private static ClearingRecord decode(Message message) throws JMSException {
+        ClearingRecord record = message instanceof TextMessage text ? decodePacs008(text) : decodeFixedWidth(message);
+        if (!record.paymentId().toString().equals(message.getJMSCorrelationID())) {
+            throw new InvalidRecord("MQ correlation ID does not match clearing record");
+        }
+        return record;
+    }
+
+    private static ClearingRecord decodePacs008(TextMessage message) throws JMSException {
+        String text = message.getText();
+        if (text == null || text.length() > Pacs008.MAX_BYTES) throw new InvalidRecord("Invalid pacs.008 message size");
+        try {
+            return Pacs008.parse(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Iso20022Exception | IllegalArgumentException invalid) {
+            throw new InvalidRecord("Malformed pacs.008 clearing message", invalid);
+        }
+    }
+
+    private static ClearingRecord decodeFixedWidth(Message message) throws JMSException {
         if (!(message instanceof BytesMessage bytes) || bytes.getBodyLength() != ClearingRecord.LENGTH) {
             throw new InvalidRecord("Invalid MQ clearing message type or length");
         }
@@ -134,9 +194,6 @@ public final class MqClearingTransport {
             record = ClearingRecord.decode(payload);
         } catch (IllegalArgumentException malformed) {
             throw new InvalidRecord("Malformed MQ clearing record", malformed);
-        }
-        if (!record.paymentId().toString().equals(message.getJMSCorrelationID())) {
-            throw new InvalidRecord("MQ correlation ID does not match clearing record");
         }
         return record;
     }

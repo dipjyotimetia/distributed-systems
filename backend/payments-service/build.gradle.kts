@@ -47,6 +47,7 @@ dependencies {
     implementation("com.google.protobuf:protobuf-java:4.36.2")
     testImplementation("org.mockito:mockito-core")
     implementation("software.amazon.awssdk:s3:2.59.8")
+    implementation("org.apache.sshd:sshd-sftp:2.20.1")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.34.0")
     avroTools("org.apache.avro:avro-tools:1.12.2") { isTransitive = false }

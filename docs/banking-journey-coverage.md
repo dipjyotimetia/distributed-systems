@@ -141,6 +141,8 @@ docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.
 The MQ settlement reply carries the clearing business date as message metadata. Reconciliation uses that date even when network delays move the booking past the cutoff. The job processes closed dates. Set `BANKING_SETTLEMENT_BUSINESS_DATE` to
 replay a specific date. Set `BANKING_SETTLEMENT_FIRST_DATE` to start a new deployment from a known earlier business date. An identical file is idempotent. A changed file
 for an already processed date fails and preserves the original evidence.
+Optional ISO 20022 intake (`pain.001`), clearing instructions (`pacs.008`) and camt.053 reconciliation over SFTP are in
+[iso20022-and-file-exchange.md](iso20022-and-file-exchange.md).
 The read-only queue is available at
 `GET /api/v1/operations/payments/reconciliation` to customers whose IDs are
 listed in `BANKING_PAYMENTS_OPERATOR_IDS`. Operators can open the same queue at `/operations/payments`.

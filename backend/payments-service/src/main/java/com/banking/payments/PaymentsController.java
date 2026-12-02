@@ -5,6 +5,11 @@ import com.banking.payments.PaymentStore.Payment;
 import com.banking.payments.contract.ContractJson;
 import com.banking.payments.contract.PaymentsApi;
 import com.banking.payments.contract.PaymentReviewApi;
+import com.banking.payments.contract.Iso20022Api;
+import com.banking.payments.contract.model.Pain001Error;
+import com.banking.payments.contract.model.Pain001Payment;
+import com.banking.payments.iso20022.Iso20022Exception;
+import com.banking.payments.iso20022.Pain001Parser;
 import com.banking.payments.contract.model.PaymentReview;
 import com.banking.payments.contract.model.PaymentReviewError;
 import com.banking.payments.contract.model.PaymentReviewEvidence;
@@ -49,7 +54,7 @@ import static org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT;
 
 @Profile("!clearing & !payment-worker & !reconciliation")
 @RestController
-public class PaymentsController implements PaymentsApi, PaymentReviewApi {
+public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso20022Api {
     private static final Pattern IDEMPOTENCY_KEY = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private static final Pattern DESTINATION = Pattern.compile("[A-Z0-9]{12}");
 
@@ -84,6 +89,36 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi {
         Span.current().setAttribute("payment.id", payment.id().toString());
         return ResponseEntity.accepted().location(URI.create("/api/v1/payments/" + payment.id()))
                 .cacheControl(CacheControl.noStore()).body(contractJson.convert(payment, com.banking.payments.contract.model.Payment.class));
+    }
+
+    /**
+     * pain.001.001.09 intake. The body is only read once the caller is authenticated, parsed with a hardened
+     * XML parser, and applied in one transaction so a message is accepted whole or not at all. Each credit
+     * transfer uses the idempotency key MsgId:EndToEndId.
+     */
+    @Override
+    @Transactional
+    public ResponseEntity<List<Pain001Payment>> initiatePaymentsFromPain001(org.springframework.core.io.Resource body) {
+        long customer = customer(authorization());
+        Pain001Parser.Message message;
+        try (var in = body.getInputStream()) {
+            message = Pain001Parser.parse(in.readNBytes(Pain001Parser.MAX_BYTES + 1));
+        } catch (java.io.IOException unreadable) {
+            throw new Iso20022Exception("Message could not be read", unreadable);
+        }
+        var accepted = new java.util.ArrayList<Pain001Payment>();
+        for (var transaction : message.transactions()) {
+            Payment payment = store.initiate(customer, message.idempotencyKey(transaction), transaction.instruction());
+            accepted.add(new Pain001Payment(transaction.endToEndId(), payment.id(), payment.status()));
+        }
+        Span.current().setAttribute("payments.pain001.count", accepted.size());
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(accepted);
+    }
+
+    @ExceptionHandler(Iso20022Exception.class)
+    ResponseEntity<Pain001Error> invalidIso20022(Iso20022Exception invalid) {
+        return ResponseEntity.badRequest().cacheControl(CacheControl.noStore())
+                .body(new Pain001Error(Pain001Error.CodeEnum.INVALID_PAIN001, invalid.getMessage()));
     }
 
     @Override

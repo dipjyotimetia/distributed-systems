@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# payments-local plus an SFTP server for ISO 20022 file exchange. Opt in with
+#   kubectl apply -k kubernetes/overlays/payments-sftp
+# after creating the `banking-payments-sftp` Secret (key SFTP_PASSWORD, no ':' in the value).
+namespace: banking-app
+
+resources:
+  - ../payments-local
+  - sftp.yaml
+
+patches:
+  - patch: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: banking-payments-config
+      data:
+        SFTP_ENABLED: "true"
+        SFTP_HOST: banking-payments-sftp
+        SFTP_PORT: "22"
+        SFTP_USERNAME: bank
+        # The dev server generates a new host key per pod. Set SFTP_VERIFY_HOST_KEY to "true" and
+        # SFTP_HOST_KEY_SHA256 to the server's SHA256:... fingerprint for any server with a stable key.
+        SFTP_VERIFY_HOST_KEY: "false"
+        RECONCILIATION_SOURCE: camt053-sftp
+  # The simulator delivers camt.053 statements; the reconciliation job polls them. Both need the password.
+  - target:
+      kind: Deployment
+      name: banking-clearing-simulator
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: banking-payments-sftp
+  - target:
+      kind: CronJob
+      name: banking-payments-reconciliation
+    patch: |
+      - op: add
+        path: /spec/jobTemplate/spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: banking-payments-sftp

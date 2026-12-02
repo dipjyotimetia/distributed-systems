@@ -56,6 +56,15 @@ services:
       CLEARING_SETTLEMENT_DELAY: ${BANKING_CLEARING_SETTLEMENT_DELAY:-PT10S}
       MQ_USERNAME: app
       MQ_PASSWORD: ${BANKING_MQ_APP_PASSWORD:?Set the local queue manager application password}
+      # Optional: also deliver each closed business date to the SFTP server (docker-compose.payments.yml, profile `sftp`)
+      # as a camt.053 statement and a fixed-width settlement file, and collect the receiver's acknowledgements.
+      SFTP_ENABLED: ${BANKING_SFTP_ENABLED:-false}
+      SFTP_HOST: ${BANKING_SFTP_HOST:-sftp}
+      SFTP_PORT: ${BANKING_SFTP_PORT:-22}
+      SFTP_USERNAME: ${BANKING_SFTP_USERNAME:-bank}
+      SFTP_PASSWORD: ${BANKING_SFTP_PASSWORD:-}
+      SFTP_VERIFY_HOST_KEY: ${BANKING_SFTP_VERIFY_HOST_KEY:-false}
+      SFTP_HOST_KEY_SHA256: ${BANKING_SFTP_HOST_KEY_SHA256:-}
     depends_on:
       clearing-postgres:
         condition: service_healthy
