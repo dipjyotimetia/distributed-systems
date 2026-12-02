@@ -77,6 +77,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [ ] **Production Kubernetes Deployment**
   - [ ] Deploy to production cluster with SSL/TLS and ingress
   - [ ] Production monitoring, backup, and disaster recovery
+    - [x] Nightly Postgres (incl. Temporal databases) and MongoDB backup CronJobs with retention (`kubernetes/backup`)
+    - [x] Restore drill with ledger integrity checks (`scripts/dr/restore-drill.sh`) and RPO/RTO targets (`docs/disaster-recovery.md`)
+    - [ ] Backup storage, WAL archiving and a scheduled restore drill running in the production cluster
 - [ ] **Security Hardening**
   - [x] Separate ledger movement signing key; least-privilege Postgres roles for kyc and cards
   - [x] Gateway circuit breakers, budgeted timeouts, idempotent-only retries
@@ -88,13 +91,15 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [ ] Security headers and input validation
 - [ ] **Observability Fine-tuning**
   - [ ] Custom business metrics and Grafana dashboards
-  - [ ] Performance monitoring and alerting
+  - [x] Performance monitoring and alerting: SLOs, recording rules, multi-window burn-rate alerts and a Banking SLOs dashboard (`docs/slos.md`)
 
 ## Phase 11: Advanced Features & Documentation
 - [ ] Enhanced banking features (account types, transaction categories)
 - [ ] Performance optimizations (caching, database tuning)
 - [ ] API documentation and security audit
 - [ ] Load testing and production validation
+  - [x] k6 load tests with SLO thresholds (`make load-smoke`, `make load-test`) and chaos experiments (`make chaos-compose`, `kubernetes/chaos`)
+  - [ ] Run the load and chaos suites against the production cluster and record the results
 
 ## Phase 12: Platform depth
 

@@ -838,6 +838,7 @@ services:
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./config/money-movement-alerts.yml:/etc/prometheus/money-movement-alerts.yml:ro
+      - ./config/slo-rules.yml:/etc/prometheus/slo-rules.yml:ro
     networks:
       - banking-network
 

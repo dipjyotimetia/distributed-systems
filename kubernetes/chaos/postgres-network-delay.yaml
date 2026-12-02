@@ -1,0 +1,30 @@
+# Adds latency on the transactions-service -> Postgres path for five minutes.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: postgres-network-delay
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: chaos
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces:
+      - banking-app
+    labelSelectors:
+      app: banking-transactions
+  direction: to
+  target:
+    mode: all
+    selector:
+      namespaces:
+        - banking-app
+      labelSelectors:
+        app: banking-postgres
+  delay:
+    latency: 300ms
+    jitter: 100ms
+    correlation: '50'
+  duration: 5m
