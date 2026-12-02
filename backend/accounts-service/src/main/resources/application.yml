@@ -50,6 +50,24 @@ ledger:
   grpc:
     enabled: ${LEDGER_GRPC_ENABLED:true}
     port: ${LEDGER_GRPC_PORT:9092}
+  # End-of-day batch (docs/general-ledger.md). Disabled by default; POST /api/v1/admin/ledger/eod/close always works.
+  eod:
+    enabled: ${LEDGER_EOD_ENABLED:false}
+    cron: ${LEDGER_EOD_CRON:0 30 23 * * *}
+    zone: ${LEDGER_EOD_ZONE:UTC}
+    weekend: SATURDAY,SUNDAY
+    holidays: ${LEDGER_EOD_HOLIDAYS:}
+    lease-seconds: 300
+    # Annual rates as decimals (0.025 = 2.5%). Account types not listed earn no interest.
+    interest-rates:
+      SAVINGS: 0.0250
+      INVESTMENT: 0.0100
+    # Monthly maintenance fee per account type, charged at the last business day of the month.
+    monthly-fees:
+      CHECKING: 0.00
+  reconciliation:
+    enabled: ${LEDGER_RECONCILIATION_ENABLED:false}
+    interval: ${LEDGER_RECONCILIATION_INTERVAL:PT15M}
 
 jwt:
   secret: ${JWT_SECRET:banking-app-super-secret-key-change-this-in-production-256-bit}

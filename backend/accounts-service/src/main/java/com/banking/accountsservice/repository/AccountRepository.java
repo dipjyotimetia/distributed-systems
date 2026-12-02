@@ -40,6 +40,10 @@ public interface AccountRepository extends JpaRepository<Account, Long>, JpaSpec
     @Query("SELECT a FROM Account a WHERE a.id = :id AND a.userId = :userId")
     Optional<Account> findOwnedForUpdate(@Param("id") Long id, @Param("userId") Long userId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Account a WHERE a.id = :id")
+    Optional<Account> findByIdForUpdate(@Param("id") Long id);
+
     @Query("SELECT a FROM Account a WHERE a.userId = :userId AND a.id = :accountId")
     Optional<Account> findByUserIdAndAccountId(@Param("userId") Long userId, @Param("accountId") Long accountId);
     
