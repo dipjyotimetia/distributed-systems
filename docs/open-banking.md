@@ -81,7 +81,8 @@ accounts-service and transactions-service accept a second key, `OPENBANKING_INTE
 
 - the secret is set, is at least 32 bytes and differs from `jwt.secret` (when it is unset, nothing signed with it is accepted at all);
 - `aud` is `openbanking-internal`, `exp` and `act` are present, `userId` is positive;
-- the method is `GET` and the path is on an explicit allowlist: accounts-service allows `/api/v1/accounts` and `/api/v1/accounts/{id}`, plus the gRPC `ledger.v1.AccountLedger/GetAccount` ownership check that transactions-service makes with the forwarded token; transactions-service allows `/api/v1/transactions`.
+- the token was issued by `openbanking-service` with the `OPENBANKING_READ` role and an `iat`, and lives at most 120 seconds (checked from `iat` and from now)
+- the method is `GET` and the path is on an explicit allowlist: accounts-service allows `/api/v1/accounts`, plus the gRPC `ledger.v1.AccountLedger/GetAccount` ownership check that transactions-service makes with the forwarded token; transactions-service allows `/api/v1/transactions`.
 
 The result is that openbanking-service does not hold `JWT_SECRET` for minting: its signing key cannot produce a token that works for transfers, account changes or any other endpoint, and a leaked internal token or key is limited to those read calls. The key is given only to the three services (Compose and the `banking-openbanking-internal-secret` Kubernetes secret). The service refuses to start if the three secrets (`JWT_SECRET`, `OPENBANKING_TOKEN_SECRET`, `OPENBANKING_INTERNAL_SECRET`) are not all different.
 
@@ -121,7 +122,7 @@ curl -s localhost:8097/cds-au/v1/banking/accounts -H "Authorization: Bearer $TOK
 
 ## Tests
 
-`cd backend/openbanking-service && go test ./...` runs the handler tests (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination shape, version negotiation, token validation, mTLS pinning and certificate-bound tokens, audit, audit-failure fail-closed, relative links, interaction id, large page sizes, amount formatting) on an in-memory repository and a fake bank. The store tests and `TestPostgresEndToEnd` run only when `OPENBANKING_TEST_DATABASE_URL` is set (CI sets it to the shared Postgres service, as for KYC). The Java side is covered by `OpenBankingInternalTokensTest` in accounts-service and transactions-service (accept allowlisted GET, reject POST, reject other paths, reject when the secret is unset or unsafe). The Go store tests use the superuser or the `openbanking_service_user` role and do not delete other rows, so they can share a database.
+`cd backend/openbanking-service && go test ./...` runs the handler tests (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination shape, version negotiation, token validation, mTLS pinning and certificate-bound tokens, audit, audit-failure fail-closed, relative links, interaction id, large page sizes, amount formatting) on an in-memory repository and a fake bank. The store tests and `TestPostgresEndToEnd` run only when `OPENBANKING_TEST_DATABASE_URL` is set (CI sets it to the shared Postgres service, as for KYC). The Java side is covered by `OpenBankingInternalTokensTest` in accounts-service and transactions-service (accept allowlisted GET, reject POST, reject other paths, reject when the secret is unset or unsafe, reject a wrong issuer, missing `iat`, wrong role or a lifetime over 120 seconds; the startup check only warns). The Go store tests use the superuser or the `openbanking_service_user` role and do not delete other rows, so they can share a database.
 
 ## Differences from the real CDR
 

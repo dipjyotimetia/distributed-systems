@@ -17,7 +17,8 @@ import (
 )
 
 type Config struct {
-	// JWTSecret validates customer JWTs and signs the internal read-only tokens.
+	// JWTSecret validates customer JWTs. It is never used to sign: the internal
+	// read-only tokens use OPENBANKING_INTERNAL_SECRET.
 	JWTSecret []byte
 	// TokenSecret signs recipient access tokens. It is separate from JWTSecret so a
 	// recipient token can never be accepted as a customer or internal token.

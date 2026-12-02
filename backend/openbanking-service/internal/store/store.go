@@ -31,6 +31,9 @@ func (s *Postgres) Close() error { return s.db.Close() }
 
 func (s *Postgres) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
+		-- Serialise concurrent migrations (replicas, parallel test packages): the statements
+		-- below run in one implicit transaction, so the lock is held until they finish.
+		SELECT pg_advisory_xact_lock(7270001);
 		-- The schema is normally pre-created and owned by the service role (see
 		-- kubernetes/base/database/openbanking-bootstrap.sql). Only create it when
 		-- missing, because CREATE SCHEMA checks database-level CREATE even with IF NOT EXISTS.

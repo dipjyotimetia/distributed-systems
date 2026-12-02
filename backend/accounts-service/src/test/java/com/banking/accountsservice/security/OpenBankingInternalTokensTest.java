@@ -17,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OpenBankingInternalTokensTest {
+    private static final String PATH = "/api/v1/accounts";
     private static final String CUSTOMER_KEY = "synthetic-accounts-service-test-signing-key";
     private static final String INTERNAL_KEY = "synthetic-openbanking-internal-test-signing-key";
     private final JwtTokenUtil tokens = new JwtTokenUtil();
@@ -46,14 +47,14 @@ class OpenBankingInternalTokensTest {
     }
 
     @Test
-    void acceptsAllowlistedGetsAsTheConsentingCustomerWithAReadOnlyRole() throws Exception {
+    void acceptsTheAllowlistedGetAsTheConsentingCustomerWithAReadOnlyRole() throws Exception {
         String token = internalToken(7L, "openbanking-internal", true, Instant.now().plusSeconds(60), INTERNAL_KEY);
         assertTrue(authenticated("GET", "/api/v1/accounts", token));
         var auth = SecurityContextHolder.getContext().getAuthentication();
         assertEquals(7L, ((UserAuthenticationDetails) auth.getDetails()).getUserId());
         assertEquals("openbanking:rcp_x", auth.getName());
         assertEquals("ROLE_OPENBANKING_READ", auth.getAuthorities().iterator().next().getAuthority());
-        assertTrue(authenticated("GET", "/api/v1/accounts/42", token));
+        assertFalse(authenticated("GET", "/api/v1/accounts/42", token));
     }
 
     @Test
@@ -96,6 +97,31 @@ class OpenBankingInternalTokensTest {
     }
 
     @Test
+    void requiresIssuerIssuedAtRoleAndShortLifetime() throws Exception {
+        Instant now = Instant.now();
+        Instant ok = now.plusSeconds(60);
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, ok, INTERNAL_KEY, "someone-else", now, "OPENBANKING_READ")));
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, ok, INTERNAL_KEY, null, now, "OPENBANKING_READ")));
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, ok, INTERNAL_KEY, "openbanking-service", null, "OPENBANKING_READ")));
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, ok, INTERNAL_KEY, "openbanking-service", now, "USER")));
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, ok, INTERNAL_KEY, "openbanking-service", now, null)));
+        // Lifetime over two minutes, whether measured from iat or from now.
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, now.plusSeconds(300), INTERNAL_KEY, "openbanking-service", now, "OPENBANKING_READ")));
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, now.plusSeconds(300), INTERNAL_KEY, "openbanking-service", now.plusSeconds(200), "OPENBANKING_READ")));
+        // Issued in the future beyond the skew allowance.
+        assertFalse(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, now.plusSeconds(200), INTERNAL_KEY, "openbanking-service", now.plusSeconds(150), "OPENBANKING_READ")));
+        assertTrue(authenticated("GET", PATH, internalToken(7L, "openbanking-internal", true, now.plusSeconds(120), INTERNAL_KEY, "openbanking-service", now, "OPENBANKING_READ")));
+    }
+
+    @Test
+    void startupValidationWarnsButNeverFails() {
+        for (String secret : new String[] {null, "", "short", CUSTOMER_KEY, INTERNAL_KEY}) {
+            ReflectionTestUtils.setField(internal, "internalSecret", secret);
+            assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(internal, "validateConfiguration"));
+        }
+    }
+
+    @Test
     void customerJwtsKeepWorking() throws Exception {
         String customer = Jwts.builder().subject("customer").claim("userId", 9L).claim("roles", "USER")
                 .expiration(Date.from(Instant.now().plusSeconds(60)))
@@ -114,8 +140,19 @@ class OpenBankingInternalTokensTest {
     }
 
     private static String internalToken(long userId, String audience, boolean withActor, Instant expiration, String key) {
+        return internalToken(userId, audience, withActor, expiration, key, "openbanking-service", Instant.now(), "OPENBANKING_READ");
+    }
+
+    private static String internalToken(long userId, String audience, boolean withActor, Instant expiration, String key,
+                                        String issuer, Instant issuedAt, String roles) {
         var builder = Jwts.builder().subject("openbanking:rcp_x").audience().add(audience).and()
-                .claim("userId", userId).claim("roles", "OPENBANKING_READ").expiration(Date.from(expiration));
+                .claim("userId", userId).claim("roles", roles).expiration(Date.from(expiration));
+        if (issuer != null) {
+            builder.issuer(issuer);
+        }
+        if (issuedAt != null) {
+            builder.issuedAt(Date.from(issuedAt));
+        }
         if (withActor) {
             builder.claim("act", Map.of("sub", "rcp_x"));
         }
