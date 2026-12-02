@@ -36,12 +36,23 @@ class InterestCalculatorTest {
     }
 
     @Test
-    void moneyRoundingIsHalfEvenNotHalfUp() {
-        assertEquals(new BigDecimal("0.12"), InterestCalculator.toMoney(new BigDecimal("0.12500000")));
-        assertEquals(new BigDecimal("0.14"), InterestCalculator.toMoney(new BigDecimal("0.13500000")));
-        assertEquals(new BigDecimal("0.02"), InterestCalculator.toMoney(new BigDecimal("0.02500000")));
-        assertEquals(new BigDecimal("0.03"), InterestCalculator.toMoney(new BigDecimal("0.02500001")));
-        assertEquals(new BigDecimal("0.00"), InterestCalculator.toMoney(new BigDecimal("0.00499999")));
+    void postableAmountRoundsDownToTheCurrencyUnit() {
+        assertEquals(new BigDecimal("0.12"), InterestCalculator.toPostable(new BigDecimal("0.12999999"), 2));
+        assertEquals(new BigDecimal("0.02"), InterestCalculator.toPostable(new BigDecimal("0.02500000"), 2));
+        assertEquals(new BigDecimal("0.00"), InterestCalculator.toPostable(new BigDecimal("0.00999999"), 2));
+        // Whole-unit currencies (JPY) post whole units only.
+        assertEquals(new BigDecimal("12"), InterestCalculator.toPostable(new BigDecimal("12.99999999"), 0));
+        assertEquals(new BigDecimal("0.00999999"),
+                new BigDecimal("0.00999999").subtract(InterestCalculator.toPostable(new BigDecimal("0.00999999"), 2)),
+                "the residue is what remains after posting");
+    }
+
+    @Test
+    void currencyScaleComesFromTheJdkCurrencyData() {
+        assertEquals(2, LedgerCurrency.scale("USD"));
+        assertEquals(0, LedgerCurrency.scale("JPY"));
+        assertEquals(2, LedgerCurrency.scale("XXX"));
+        assertEquals(2, LedgerCurrency.scale("BHD")); // three decimals, limited to what the ledger stores
     }
 
     @Test
@@ -60,8 +71,8 @@ class InterestCalculatorTest {
         for (int day = 0; day < 31; day++) {
             total = total.add(InterestCalculator.accrue(new BigDecimal("2500.00"), new BigDecimal("0.025"), 1));
         }
-        // 2500 * 2.5% * 31 / 365 = 5.30821918 -> 5.31
-        assertEquals(new BigDecimal("5.31"), InterestCalculator.toMoney(total));
+        // 2500 * 2.5% * 31 / 365 = 5.30821918 -> 5.30 posted, 0.00821918 carried
+        assertEquals(new BigDecimal("5.30"), InterestCalculator.toPostable(total, 2));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.banking.accountsservice.service;
 import com.banking.accountsservice.entity.Account;
 import com.banking.accountsservice.ledger.GeneralLedger;
 import com.banking.accountsservice.ledger.GlAccount;
+import com.banking.accountsservice.ledger.LedgerCurrency;
 import com.banking.accountsservice.repository.AccountRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -182,7 +183,7 @@ public class MovementReservations {
             writePostingRow(account, operation, delta, source);
             GlAccount counter = "OPENING".equals(source) ? GlAccount.CLEARING_NOSTRO : GlAccount.SUSPENSE;
             ledger.postSingleLeg(operation, source, account.getId(), account.getCurrency(), delta, counter,
-                    ledger.today(), null);
+                    ledger.businessDate(), null);
         }
     }
 
@@ -213,6 +214,23 @@ public class MovementReservations {
                 """, Integer.class, accountId, accountId);
         if (count != null && count > 0) {
             throw conflict("Account has a pending movement");
+        }
+    }
+
+    /**
+     * Call while holding the account row lock before closing an account. Interest that would be posted at the
+     * next month end must not be stranded on a closed account; amounts below the currency's smallest unit are
+     * forfeited at closure.
+     */
+    public void assertNoPostableInterest(Account account) {
+        BigDecimal accrued = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(amount), 0) FROM accounts_service.interest_accruals
+                WHERE account_id = ? AND posted_entry_id IS NULL
+                """, BigDecimal.class, account.getId());
+        BigDecimal carried = jdbc.query("SELECT residue FROM accounts_service.interest_carry WHERE account_id = ?",
+                (rs, row) -> rs.getBigDecimal(1), account.getId()).stream().findFirst().orElse(BigDecimal.ZERO);
+        if (accrued.add(carried).setScale(LedgerCurrency.scale(account.getCurrency()), RoundingMode.DOWN).signum() > 0) {
+            throw conflict("Account has accrued interest that is not yet posted");
         }
     }
 

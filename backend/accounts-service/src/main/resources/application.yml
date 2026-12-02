@@ -55,6 +55,8 @@ ledger:
     enabled: ${LEDGER_EOD_ENABLED:false}
     cron: ${LEDGER_EOD_CRON:0 30 23 * * *}
     zone: ${LEDGER_EOD_ZONE:UTC}
+    # End of the business day in `zone`. Later postings belong to the next business day; a date cannot be closed before it.
+    cutoff-time: ${LEDGER_EOD_CUTOFF_TIME:23:00}
     weekend: SATURDAY,SUNDAY
     holidays: ${LEDGER_EOD_HOLIDAYS:}
     lease-seconds: 300
@@ -68,6 +70,8 @@ ledger:
   reconciliation:
     enabled: ${LEDGER_RECONCILIATION_ENABLED:false}
     interval: ${LEDGER_RECONCILIATION_INTERVAL:PT15M}
+    # Every Nth scheduled run re-sums the whole journal; the others start from the latest EOD snapshot.
+    full-every: ${LEDGER_RECONCILIATION_FULL_EVERY:96}
 
 jwt:
   secret: ${JWT_SECRET:banking-app-super-secret-key-change-this-in-production-256-bit}

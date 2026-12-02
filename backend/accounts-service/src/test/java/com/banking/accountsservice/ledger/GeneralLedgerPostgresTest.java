@@ -9,6 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,7 +20,12 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -42,7 +51,27 @@ import static org.junit.jupiter.api.Assertions.*;
         "ledger.eod.monthly-fees.CHECKING=5.00"
 })
 @EnabledIfEnvironmentVariable(named = "MICROSVC_ACCOUNTS_POSTGRES_URL", matches = ".+")
+@Import(GeneralLedgerPostgresTest.TestClock.class)
 class GeneralLedgerPostgresTest {
+    /** The real clock, unless a test pins the instant (the EOD test works on a date in the past). */
+    static final AtomicReference<Instant> PINNED = new AtomicReference<>();
+
+    @TestConfiguration
+    static class TestClock {
+        @Bean
+        @Primary
+        Clock pinnableClock() {
+            return new Clock() {
+                @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+                @Override public Clock withZone(ZoneId zone) { return this; }
+                @Override public Instant instant() {
+                    Instant pinned = PINNED.get();
+                    return pinned != null ? pinned : Instant.now();
+                }
+            };
+        }
+    }
+
     private static final long OWNER = 71033L;
 
     @Autowired private AccountService accounts;
@@ -50,6 +79,7 @@ class GeneralLedgerPostgresTest {
     @Autowired private GeneralLedger ledger;
     @Autowired private LedgerReconciliation reconciliation;
     @Autowired private EodService eod;
+    @Autowired private LedgerRepair repair;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
 
@@ -302,20 +332,27 @@ class GeneralLedgerPostgresTest {
 
     @Test
     void endOfDayClosesRestartsAndIsIdempotentAgainstPostgres() {
+        LocalDate date = unusedMonthEnd();
+        PINNED.set(date.atTime(10, 0).toInstant(ZoneOffset.UTC)); // business day `date` is open
         long savings = account("SAVINGS", "1000.00", "USD");
         long checking = account("CHECKING", "100.00", "USD");
         jdbc.update("UPDATE accounts_service.accounts SET created_at = TIMESTAMP '1990-01-01 00:00:00' WHERE id IN (?, ?)",
                 savings, checking);
-        LocalDate date = unusedMonthEnd();
+        // Money that moves after the cutoff belongs to the next business day: not in the closing balance.
+        PINNED.set(date.atTime(23, 30).toInstant(ZoneOffset.UTC));
+        accounts.updateBalance(checking, new BigDecimal("500.00"), OWNER);
 
         var run = eod.closeBusinessDate(date);
 
         assertEquals("COMPLETED", run.status());
         int days = new BusinessCalendar(EodProperties.defaults()).daysCovered(date);
-        BigDecimal expected = InterestCalculator.toMoney(InterestCalculator.accrue(
-                new BigDecimal("1000.00"), new BigDecimal("0.0365"), days));
+        BigDecimal expected = InterestCalculator.toPostable(InterestCalculator.accrue(
+                new BigDecimal("1000.00"), new BigDecimal("0.0365"), days), 2);
         assertEquals(0, new BigDecimal("1000.00").add(expected).compareTo(balance(savings)));
-        assertEquals(0, new BigDecimal("95.00").compareTo(balance(checking)));
+        assertEquals(0, new BigDecimal("495.00").compareTo(balance(checking))); // 500 after the cutoff, minus the 5.00 fee
+        assertEquals(0, new BigDecimal("100.00").compareTo(jdbc.queryForObject(
+                "SELECT balance FROM accounts_service.account_eod_snapshots WHERE account_id = ? AND business_date = ?",
+                BigDecimal.class, checking, date)));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM accounts_service.account_eod_snapshots WHERE account_id = ? AND business_date = ?",
                 Integer.class, savings, date));
@@ -325,16 +362,70 @@ class GeneralLedgerPostgresTest {
         assertEquals(0, new BigDecimal("1000.00").add(expected).compareTo(balance(savings)));
 
         // Simulate a crash after the run row was claimed: expire the lease and re-run.
-        jdbc.update("UPDATE accounts_service.eod_runs SET status = 'RUNNING', claimed_until = clock_timestamp() - interval '1 minute' WHERE business_date = ?", date);
+        jdbc.update("UPDATE accounts_service.eod_runs SET status = 'RUNNING', claimed_until = TIMESTAMPTZ '1970-01-01 00:00:00+00' WHERE business_date = ?", date);
         var resumed = eod.closeBusinessDate(date);
         assertEquals("COMPLETED", resumed.status());
         assertFalse(resumed.alreadyCompleted());
         assertEquals(0, new BigDecimal("1000.00").add(expected).compareTo(balance(savings)));
-        assertEquals(0, new BigDecimal("95.00").compareTo(balance(checking)));
+        assertEquals(0, new BigDecimal("495.00").compareTo(balance(checking)));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM accounts_service.account_postings WHERE account_id = ? AND source = 'INTEREST'",
                 Integer.class, savings));
         assertTrue(reconciliation.check().drifts().stream().noneMatch(d -> d.accountId() == savings || d.accountId() == checking));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void unpinClock() {
+        PINNED.set(null);
+    }
+
+    @Test
+    void linesCannotBeAddedToAnEntryFromAnotherTransaction() throws Exception {
+        long id = account("5");
+        long entryId = jdbc.queryForObject("""
+                SELECT entry_id FROM accounts_service.journal_lines WHERE customer_account_id = ? LIMIT 1
+                """, Long.class, id);
+        var failure = commitFailure(c -> line(c, entryId, 9, "SUSPENSE", null, "D", "USD", "1.00"));
+        assertNotNull(failure);
+        assertTrue(failure.getMessage().contains("transaction that created entry"), failure.getMessage());
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM accounts_service.journal_lines WHERE entry_id = ?", Integer.class, entryId));
+    }
+
+    @Test
+    void unknownGlCodeIsRejectedByTheCheckConstraint() throws Exception {
+        var failure = commitFailure(c -> {
+            long e = entry(c, "TEST_GL");
+            line(c, e, 1, "NOT_A_GL_ACCOUNT", null, "D", "USD", "1.00");
+            line(c, e, 2, "FEE_INCOME", null, "C", "USD", "1.00");
+        });
+        assertNotNull(failure);
+        assertTrue(failure.getMessage().contains("journal_line_gl_code"), failure.getMessage());
+    }
+
+    @Test
+    void repairRestoresReconciliationAfterAnUnjournaledWrite() {
+        long id = account("40");
+        jdbc.update("UPDATE accounts_service.accounts SET balance = balance + 12.34 WHERE id = ?", id); // an old pod
+        assertTrue(reconciliation.check().drifts().stream().anyMatch(d -> d.accountId() == id));
+
+        var repaired = repair.repair();
+
+        assertTrue(repaired.stream().anyMatch(r -> r.accountId() == id && r.topUp().compareTo(new BigDecimal("12.34")) == 0));
+        assertTrue(reconciliation.check().drifts().stream().noneMatch(d -> d.accountId() == id));
+        assertTrue(repair.repair().stream().noneMatch(r -> r.accountId() == id));
+    }
+
+    @Test
+    void reversalIsRefusedForInterestEntries() {
+        long id = account("SAVINGS", "100.00", "USD");
+        long entry = jdbc.queryForObject("""
+                SELECT entry_id FROM accounts_service.journal_lines WHERE customer_account_id = ? LIMIT 1
+                """, Long.class, id);
+        // OPENING entries are reversible; INTEREST / GL_CONVERSION / REVERSAL entries are not.
+        long reversal = ledger.reverse(entry, "undo opening");
+        var error = assertThrows(ResponseStatusException.class, () -> ledger.reverse(reversal, "undo the undo"));
+        assertEquals(409, error.getStatusCode().value());
     }
 
     private LocalDate unusedMonthEnd() {

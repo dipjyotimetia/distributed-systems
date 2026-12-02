@@ -1,5 +1,7 @@
 package com.banking.accountsservice.ledger;
 
+import com.banking.accountsservice.entity.Account;
+import com.banking.accountsservice.repository.AccountRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -14,6 +16,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -25,14 +28,22 @@ import java.util.UUID;
 public class GeneralLedger {
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final BusinessCalendar calendar;
+    private final AccountRepository accounts;
 
-    public GeneralLedger(JdbcTemplate jdbc, Clock ledgerClock) {
+    /** Entry kinds that are never reversed: interest is linked to accruals, the others re-state balances. */
+    private static final Set<String> NOT_REVERSIBLE = Set.of("INTEREST", "GL_CONVERSION", "REVERSAL");
+
+    public GeneralLedger(JdbcTemplate jdbc, Clock ledgerClock, BusinessCalendar calendar, AccountRepository accounts) {
         this.jdbc = jdbc;
         this.clock = ledgerClock;
+        this.calendar = calendar;
+        this.accounts = accounts;
     }
 
-    public LocalDate today() {
-        return LocalDate.now(clock);
+    /** The open business date: where an entry posted right now belongs (next business day after the cutoff). */
+    public LocalDate businessDate() {
+        return calendar.openBusinessDate(clock.instant());
     }
 
     /** Persists the entry and its lines and returns the entry id. */
@@ -95,7 +106,7 @@ public class GeneralLedger {
         } else {
             lines.add(JournalLine.gl(GlAccount.CLEARING_NOSTRO, Side.CREDIT, currency, amount));
         }
-        return post(new JournalDraft(operationId, source, null, today(), lines));
+        return post(new JournalDraft(operationId, source, null, businessDate(), lines));
     }
 
     /**
@@ -114,19 +125,18 @@ public class GeneralLedger {
 
     /**
      * Reverses a posted entry with a contra-entry and applies the opposite balance change to every customer
-     * account it touched, in this transaction. The reversal is rejected if it would overdraw a customer
-     * account. Call it in its own transaction, not after loading the affected {@code Account} entities.
-     * Reversing an entry twice returns the existing reversal.
+     * account it touched, in this transaction. Accounts are locked with {@code findByIdForUpdate} and changed
+     * through the entity, so a stale copy cannot overwrite the new balance.
+     *
+     * <p>Rejected with 409 when the entry is an INTEREST, GL_CONVERSION or REVERSAL entry, when a touched
+     * account is not ACTIVE, or when a debit would take an account below its held funds (balance minus
+     * holds must stay at or above zero). Reversing an entry twice returns the existing reversal.
      */
     @Transactional
     public long reverse(long entryId, String reason) {
-        var original = jdbc.query("""
-                SELECT gl_code, customer_account_id, side, currency, amount
-                FROM accounts_service.journal_lines WHERE entry_id = ? ORDER BY line_no
-                """, (rs, row) -> new JournalLine(GlAccount.valueOf(rs.getString("gl_code")),
-                rs.getObject("customer_account_id", Long.class), Side.fromCode(rs.getString("side")),
-                rs.getString("currency"), rs.getBigDecimal("amount")), entryId);
-        if (original.isEmpty()) {
+        var source = jdbc.queryForList("SELECT source FROM accounts_service.journal_entries WHERE id = ?",
+                String.class, entryId);
+        if (source.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Journal entry not found");
         }
         var existing = jdbc.queryForList("""
@@ -135,6 +145,15 @@ public class GeneralLedger {
         if (!existing.isEmpty()) {
             return existing.get(0);
         }
+        if (NOT_REVERSIBLE.contains(source.get(0))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, source.get(0) + " entries cannot be reversed");
+        }
+        var original = jdbc.query("""
+                SELECT gl_code, customer_account_id, side, currency, amount
+                FROM accounts_service.journal_lines WHERE entry_id = ? ORDER BY line_no
+                """, (rs, row) -> new JournalLine(GlAccount.valueOf(rs.getString("gl_code")),
+                rs.getObject("customer_account_id", Long.class), Side.fromCode(rs.getString("side")),
+                rs.getString("currency"), rs.getBigDecimal("amount")), entryId);
         var reversed = original.stream().map(line -> new JournalLine(line.gl(), line.customerAccountId(),
                 line.side().opposite(), line.currency(), line.amount())).toList();
         UUID operation = UUID.nameUUIDFromBytes(("reversal:" + entryId).getBytes(StandardCharsets.UTF_8));
@@ -148,24 +167,36 @@ public class GeneralLedger {
             }
         }
         for (var change : deltas.entrySet()) {
-            var account = jdbc.queryForMap("""
-                    SELECT balance, currency, user_id FROM accounts_service.accounts WHERE id = ? FOR UPDATE
-                    """, change.getKey());
-            BigDecimal next = ((BigDecimal) account.get("balance")).add(change.getValue());
+            Account account = accounts.findByIdForUpdate(change.getKey()).orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+            if (account.getStatus() != Account.Status.ACTIVE) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Account " + change.getKey() + " is not active");
+            }
+            BigDecimal next = account.getBalance().add(change.getValue());
+            if (change.getValue().signum() < 0) {
+                BigDecimal held = jdbc.queryForObject("""
+                        SELECT COALESCE(SUM(amount), 0) FROM accounts_service.movement_reservations
+                        WHERE state = 'RESERVED' AND from_account_id = ?
+                        """, BigDecimal.class, change.getKey());
+                if (next.subtract(held).signum() < 0) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Reversal would overdraw account " + change.getKey() + " below its held funds");
+                }
+            }
             if (next.signum() < 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Reversal would overdraw account " + change.getKey());
             }
-            jdbc.update("UPDATE accounts_service.accounts SET balance = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                    next, change.getKey());
+            account.setBalance(next);
             if (change.getValue().signum() != 0) {
                 jdbc.update("""
                         INSERT INTO accounts_service.account_postings
                             (account_id, operation_id, currency, amount, balance_after, source, user_id)
                         VALUES (?, ?, ?, ?, ?, 'REVERSAL', ?)
-                        """, change.getKey(), operation, account.get("currency"), change.getValue(), next,
-                        ((Number) account.get("user_id")).longValue());
+                        """, change.getKey(), operation, account.getCurrency(), change.getValue(), next,
+                        account.getUserId());
             }
         }
-        return post(new JournalDraft(operation, "REVERSAL", reason, today(), entryId, reversed));
+        accounts.flush();
+        return post(new JournalDraft(operation, "REVERSAL", reason, businessDate(), entryId, reversed));
     }
 }

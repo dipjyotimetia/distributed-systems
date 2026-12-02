@@ -9,6 +9,10 @@ metadata:
     app.kubernetes.io/service: accounts-service
 spec:
   replicas: 1
+  # General-ledger cutover (docs/general-ledger.md): old pods must stop writing balances
+  # before new ones start, or their un-journaled writes drift from the journal.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: banking-accounts

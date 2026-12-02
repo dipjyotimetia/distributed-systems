@@ -70,9 +70,20 @@ class LedgerAdminControllerTest {
         mvc.perform(as(post("/api/v1/admin/ledger/eod/close"), bearer("ADMIN")).param("businessDate", "2019-03-30")) // Saturday
                 .andExpect(status().isUnprocessableContent());
         mvc.perform(as(post("/api/v1/admin/ledger/eod/close"), bearer("ADMIN")).param("businessDate", "2999-01-01"))
-                .andExpect(status().isUnprocessableContent());
+                .andExpect(status().isConflict());
         mvc.perform(as(post("/api/v1/admin/ledger/eod/close"), bearer("ADMIN")).param("businessDate", "not-a-date"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void repairIsAdminOnlyAndIdempotent() throws Exception {
+        mvc.perform(as(post("/api/v1/admin/ledger/repair"), bearer("USER"))).andExpect(status().isForbidden());
+        mvc.perform(as(post("/api/v1/admin/ledger/repair"), bearer("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+        mvc.perform(as(get("/api/v1/admin/ledger/reconciliation"), bearer("ADMIN")).param("full", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.driftCount").value(0));
     }
 
     @Test

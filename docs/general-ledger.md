@@ -12,18 +12,25 @@ alongside it a double-entry journal that explains every change to that column. M
 | `CUSTOMER_DEPOSITS` | LIABILITY (control) | Every customer account. A customer leg names the account id; the account balance is credits minus debits on its lines. |
 | `CLEARING_NOSTRO` | ASSET | Counter-side of opening deposits and of one-sided (outbound / inbound) payments. |
 | `SUSPENSE` | LIABILITY | Counter-side of admin balance overwrites (`MANUAL_ADJUSTMENT`). |
-| `OPENING_BALANCE_EQUITY` | EQUITY | Offset for balances that existed when V7 ran (`GL_CONVERSION` entries). |
+| `OPENING_BALANCE_EQUITY` | EQUITY | Offset for balances that existed when V7 ran, or that were written without a journal (`GL_CONVERSION` entries). |
 | `INTEREST_EXPENSE` | EXPENSE | Interest credited to customers at month end. |
 | `FEE_INCOME` | INCOME | Monthly maintenance fees. |
 
 All account types (CHECKING, SAVINGS, CREDIT, INVESTMENT) map to the one deposits control. `CREDIT` accounts
-still carry non-negative balances in this system, so they are not modelled as receivables.
+still carry non-negative balances in this system, so they are not modelled as receivables. The set of
+`gl_code` values is a CHECK constraint on `journal_lines` (`journal_line_gl_code`), not a foreign key, so an
+unknown code is rejected without a lookup; `gl_accounts` is reference data for reporting.
 
 ## Journal model
 
-- `journal_entries`: `operation_id` + `source` (unique), `business_date`, optional `reverses_entry_id`.
+- `journal_entries`: `operation_id` + `source` (unique), `business_date`, optional `reverses_entry_id`, and the
+  `txid` of the transaction that created it.
 - `journal_lines`: `gl_code`, `customer_account_id` (only on `CUSTOMER_DEPOSITS`, enforced by a CHECK),
   `side` (`D`/`C`), `currency`, `amount NUMERIC(19,2) > 0`. Amounts are major units, like `accounts.balance`.
+  The scale is 2 in the database for every currency. The EOD batch rounds to the currency's own scale
+  (`Currency.getDefaultFractionDigits`, via `LedgerCurrency.scale`: 0 for JPY, 2 for USD), capped at 2 because of
+  the column, so 3-decimal currencies such as KWD are rounded to 2 places.
+- `business_date` is the open business date when the entry was posted (see Business date and cutoff).
 
 Which journal each path writes (all in the transaction that changes the balance):
 
@@ -35,7 +42,8 @@ Which journal each path writes (all in the transaction that changes the balance)
 | Admin balance overwrite (`MANUAL_ADJUSTMENT`) | delta > 0: Dr `SUSPENSE`, Cr customer; delta < 0: the reverse |
 | Month-end interest (`INTEREST`) | Dr `INTEREST_EXPENSE`, Cr customer |
 | Maintenance fee (`MAINT_FEE`) | Dr customer, Cr `FEE_INCOME` |
-| Reversal (`REVERSAL`) | Contra-entry of any entry, with the opposite balance change on each customer account |
+| Reversal (`REVERSAL`) | Contra-entry of a `OPENING`, `MOVEMENT`, `OUTBOUND_PAYMENT`, `MANUAL_ADJUSTMENT` or `MAINT_FEE` entry |
+| Conversion / repair (`GL_CONVERSION`) | Dr or Cr `OPENING_BALANCE_EQUITY` against the customer |
 
 Reservations (`RESERVED`) are holds, not postings, so they are not journaled. Only `COMMIT` is. A compensated
 or rejected movement leaves no journal.
@@ -47,79 +55,169 @@ Enforced twice:
 1. In the application: `JournalDraft` rejects fewer than two lines and any currency whose debits differ
    from credits. `GeneralLedger` methods use `Propagation.MANDATORY`, so a journal can only be written inside
    the caller's transaction.
-2. In Postgres: a deferred constraint trigger (`gl_assert_entry_balanced`) runs at commit and rejects an
-   entry that has fewer than two lines, is unbalanced in any currency, or carries a customer leg in a currency
-   other than the account's. Balance is checked per currency, so 10 USD debit against 10 EUR credit is refused.
+2. In Postgres:
+   - a deferred constraint trigger on `journal_entries` (`gl_assert_entry_balanced`) runs once per entry at
+     commit and rejects an entry that has fewer than two lines, is unbalanced in any currency, or carries a
+     customer leg in a currency other than the account's. Balance is checked per currency, so 10 USD debit
+     against 10 EUR credit is refused;
+   - a `BEFORE INSERT` trigger on `journal_lines` rejects a line whose entry was created by a different
+     transaction (`journal_entries.txid` against `txid_current()`), so a committed entry cannot be extended later;
+   - append-only triggers: `UPDATE`, `DELETE` and `TRUNCATE` on both journal tables raise an error
+     (`gl_forbid_mutation`).
 
-Append-only: `UPDATE`, `DELETE` and `TRUNCATE` on both journal tables raise an error (`gl_forbid_mutation`).
-Corrections are contra-entries. `GeneralLedger.reverse(entryId, reason)` posts one, applies the opposite balance
-change to the customer accounts it touched, writes `account_postings` rows with source `REVERSAL`, and is
-idempotent (a second call returns the existing reversal; `reverses_entry_id` is unique). It refuses with 409 if
-the reversal would overdraw an account. Call it in its own transaction. It is not exposed over HTTP.
+The triggers are created after the conversion backfill in V7, so the backfill is not checked row by row; the
+conversion tests below assert that it reconciles.
+
+### Who can edit history
+
+The triggers block edits by every role, including the owner, short of dropping the trigger. As defence in depth,
+V7 also runs `REVOKE UPDATE, DELETE, TRUNCATE` on both journal tables from `accounts_service_user` when that role
+is not the table owner. In the default Compose and Kubernetes setups the service connects as the same role that
+runs Flyway, which owns the tables, so the REVOKE does nothing there and the triggers are the only guard. Recommended
+production setup: run migrations as a separate owner role and give the application role only `SELECT, INSERT` on the
+journal tables (the REVOKE then applies automatically on the next migration; re-run it by hand when roles change).
+
+### Reversal
+
+`GeneralLedger.reverse(entryId, reason)` posts a contra-entry, applies the opposite balance change to the customer
+accounts it touched, writes `account_postings` rows with source `REVERSAL`, and is idempotent (a second call
+returns the existing reversal; `reverses_entry_id` is unique). It runs in its own transaction and is not exposed
+over HTTP. Rules, all answered with 409:
+
+- Accounts are locked with `findByIdForUpdate` and changed through the entity, in id order.
+- Every touched account must be `ACTIVE`.
+- A reversal that debits an account needs `balance - held funds - amount >= 0` (the check is `next - held >= 0`
+  for negative deltas), so a reversal cannot take funds that are reserved for a pending movement.
+- `INTEREST`, `GL_CONVERSION` and `REVERSAL` entries cannot be reversed. Interest is tied to accrual rows and the
+  carry (reversing it would double-count on the next posting); conversions and repairs are corrections already; a
+  reversal is not itself reversed (post the original again as a new operation).
 
 ### Migration of existing data
 
 V7 writes one `GL_CONVERSION` entry per account with a non-zero balance: Dr `OPENING_BALANCE_EQUITY`, Cr
-`CUSTOMER_DEPOSITS`, so reconciliation is clean immediately after the upgrade. Pre-V7 `account_postings` are
-not replayed into the journal.
+`CUSTOMER_DEPOSITS` (the reverse for a negative balance), so reconciliation is clean immediately after the upgrade.
+Pre-V7 `account_postings` are not replayed into the journal. `GeneralLedgerMigrationPostgresTest` migrates a
+database to V6, seeds zero, positive, negative and two-currency accounts, applies V7 and asserts a clean
+reconciliation.
+
+### Rolling deploys and repair
+
+A pod that still runs the pre-ledger code keeps writing `accounts.balance` without journal lines. During a
+rolling update that happens after V7 has run, so those writes drift from the journal. Two measures:
+
+- The accounts-service Deployment uses `strategy: Recreate` so old pods are gone before new ones start (the only
+  change to the manifest; image tags are untouched). For other platforms, drain all old instances (scale to zero
+  or stop traffic and wait for in-flight writes) before the first new instance runs V7.
+- `POST /api/v1/admin/ledger/repair` (ROLE_ADMIN) fixes drift that still happened. For each account whose balance
+  differs from its journal it locks the account, re-checks, and posts a `GL_CONVERSION` top-up against
+  `OPENING_BALANCE_EQUITY`; it returns the repaired accounts. It is idempotent and safe to run twice or
+  concurrently. It is never automatic: a drift after cutover is also what a real bug looks like, so run it only
+  after reading the reconciliation report.
+
+Demo data: `database/migrations/user-service/V2__Seed_simulation_users.sql` inserts accounts directly into
+`accounts_service.accounts`. It is an applied migration and is not edited. If it runs after V7, those accounts
+show up as drift and are fixed with the repair endpoint. `database/seeds/accounts-demo-seed.sql` includes the same
+conversion pattern (in one transaction, idempotent) for the accounts it loads.
 
 ## Reconciliation
 
 `LedgerReconciliation.check()` compares, for every account, `accounts.balance` against the sum of its customer
 journal lines (credits minus debits), and checks that debits equal credits per currency across the whole journal.
-It is a single SQL statement per check, so it sees a consistent snapshot while movements commit.
+It is a single SQL statement per check, so it reads one consistent snapshot while movements commit.
+`check(false)` is the incremental form: each account starts from its latest end-of-day snapshot (itself derived
+from the journal) and adds only journal lines of later business dates; the trial balance covers entries after the
+newest snapshot. Accounts without a snapshot are summed in full. Damage to history older than the snapshot is
+only visible to a full check, which the schedule runs every `full-every`-th time.
 
-- Admin endpoint: `GET /api/v1/admin/ledger/reconciliation` (ROLE_ADMIN) runs it and returns drifting accounts
-  (first 100), the total drift count and any trial-balance break.
+- Admin endpoint: `GET /api/v1/admin/ledger/reconciliation?full=true|false` (ROLE_ADMIN, default full) returns
+  drifting accounts (first 100), the total drift count and any trial-balance break.
 - Metrics (Micrometer, exported with the rest of the service metrics):
   `ledger.reconciliation.drift.accounts`, `ledger.reconciliation.trial_balance.breaks`,
-  `ledger.reconciliation.last.run.epoch.seconds`. Alert on the first two being above zero.
-- Scheduled check: set `ledger.reconciliation.enabled=true` (env `LEDGER_RECONCILIATION_ENABLED`), interval
-  `ledger.reconciliation.interval` (default `PT15M`). Drift is logged at ERROR with the first ten accounts.
-  The gauges only move when a check runs.
+  `ledger.reconciliation.last.run.epoch.seconds`. Alert on the first two being above zero. The gauges only
+  move when a check runs.
+- Scheduled check: `ledger.reconciliation.enabled=true` (env `LEDGER_RECONCILIATION_ENABLED`), every
+  `ledger.reconciliation.interval` (default `PT15M`), with a full run every `ledger.reconciliation.full-every`
+  runs (default 96, about daily). A single-row lease (`reconciliation_lease`) lets one replica run per interval;
+  the others skip. Drift is logged at ERROR with the first ten accounts.
+
+## Business date and cutoff
+
+The business day ends at `ledger.eod.cutoff-time` (default 23:00) in `ledger.eod.zone`. An entry posted at or
+after the cutoff, or on a weekend or holiday, belongs to the next business day: `journal_entries.business_date` is
+stamped with that open business date when it is written. The balance of an account at the close of date D is the
+sum of its journal lines with `business_date <= D`, not the current `accounts.balance`.
+
+Consequences for the batch:
+
+- Closing D is refused with 409 before `cutoff(D)` has passed (the cutoff is compared with
+  `created_at < cutoff(D)` in the EOD zone for account eligibility).
+- Interest accrues on the journal balance as of the cutoff, so a catch-up run for an old date uses that date's
+  balance, not today's. Month-end interest and the fee are posted with the next business day as their date, so they
+  are not part of D's own closing balance.
+- The snapshot stores that same derived balance.
 
 ## End-of-day batch
 
 Closes one business date. Trigger it with:
 
 - `POST /api/v1/admin/ledger/eod/close?businessDate=2026-01-30` (ROLE_ADMIN). Without `businessDate` it closes
-  every open business day up to today (catch-up). Returns the runs; `alreadyCompleted: true` marks a no-op.
-  `GET /api/v1/admin/ledger/eod/runs/{date}` reads a run. Responses: 409 if another worker holds the date,
-  422 for a weekend, holiday or future date.
+  every open business day up to the latest closable one (catch-up), oldest first. Returns the runs;
+  `alreadyCompleted: true` marks a no-op. `GET /api/v1/admin/ledger/eod/runs/{date}` reads a run. Responses: 409
+  if another worker holds the date or the date is before its cutoff, 422 for a weekend or holiday, 400 for an unparseable date.
 - The cron job: `ledger.eod.enabled=true` (env `LEDGER_EOD_ENABLED`, default **false**; always off in tests),
   `ledger.eod.cron` (default `0 30 23 * * *`) in `ledger.eod.zone` (default UTC). It calls the same catch-up.
   Replicas may all run it: the per-date claim lets exactly one work.
 
+Close dates in order. Closing an earlier date after a later one posts interest dated between existing snapshots,
+which the incremental reconciliation cannot see; a full check still can.
+
 ### What a close does, per account
 
-1. **Accrue** (ACTIVE accounts with a positive balance and a configured rate): one row in `interest_accruals`
-   with `principal * annual_rate * days / 365` (ACT/365), rounded HALF_EVEN to 8 decimal places. `days` is the
-   number of calendar days the close covers: from the business date up to the next business day, so a Friday
-   close covers three days and a holiday Monday adds one.
-2. **Post interest at month end.** On the last business day of the month, the unposted accruals are summed,
-   rounded HALF_EVEN to cents and credited as one `INTEREST` journal (compounding monthly). Accruals are marked
-   with the entry id. If the rounded total is zero, the accruals stay unposted and roll into the next month.
-   Up to half a cent of rounding per posting is dropped. Accruals for the days after the last business day of
-   a month (a weekend spanning two months) belong to the month-end close that covers them.
+1. **Accrue**: any non-closed account with a positive balance at the cutoff and a configured rate gets one row in
+   `interest_accruals` with `principal * annual_rate * days / 365`, the **ACT/365 Fixed** day count (actual days,
+   365-day year, also in leap years), rounded HALF_EVEN to 8 decimal places. `days` is the number of calendar
+   days the close covers: from the business date up to the next business day, so a Friday close covers three days
+   and a holiday Monday adds one. Frozen and inactive accounts still accrue, so interest is not silently lost; a
+   closed account does not.
+2. **Post interest at month end.** On the last business day of the month the unposted accruals plus the carried
+   residue are summed, rounded **DOWN** to the currency's smallest unit (`Currency.getDefaultFractionDigits`) and
+   credited as one `INTEREST` journal (compounding monthly). The remainder is stored in `interest_carry` and
+   added to the next posting, so nothing is rounded away. Accruals are marked with the entry id. Below one unit
+   the accruals stay unposted and roll over. Accruals for the days after the last business day of a month (a
+   weekend spanning two months) belong to the month-end close that covers them. Interest already accrued is paid
+   to a frozen account too.
 3. **Monthly maintenance fee** (ACTIVE accounts, same day): the configured fee per account type, charged once per
-   calendar month, never more than `balance - held funds`.
-4. **Snapshot**: `account_eod_snapshots(account_id, business_date)` with type, status, currency, balance and held
-   funds, taken after steps 2 and 3. All accounts opened on or before the date are snapshotted, whatever their status.
+   calendar month, never more than `balance - held funds`. Any shortfall is recorded in `fee_arrears` (account,
+   period, fee, charged, shortfall). It is not collected later; an operator decides whether to waive or charge it.
+4. **Snapshot**: `account_eod_snapshots(account_id, business_date)` with type, status, currency, the balance at
+   the cutoff and held funds. All accounts created before the cutoff are snapshotted, whatever their status.
 
-Frozen, inactive and closed accounts earn and pay nothing.
+Closed accounts earn and pay nothing. Closing an account is blocked (409) while it holds postable accrued
+interest (at least one currency unit including the carry), so it cannot be stranded; a sub-unit remainder is
+forfeited at closure.
 
-### Idempotency and restart
+**Accrual payable.** The batch does not post accruals to an `ACCRUED_INTEREST_PAYABLE` account. The journal is
+two decimals and the accrual rows eight, so a daily journal would need rounding rules that differ from the monthly
+posting and would put fractions of a cent into the trial balance. Accruals are therefore a sub-ledger
+(`interest_accruals`) until month end; the expense is recognised when paid. Revisit if accrual-basis reporting is
+needed.
 
-- `eod_runs(business_date)` holds `RUNNING | COMPLETED | FAILED`, a claim token and a lease
-  (`ledger.eod.lease-seconds`, default 300, renewed after each batch of 200 accounts).
+### Failures, idempotency and restart
+
+- `eod_runs(business_date)` holds `RUNNING | COMPLETED | COMPLETED_WITH_EXCEPTIONS | FAILED`, a claim token and
+  a lease (`ledger.eod.lease-seconds`, default 300, renewed after each batch of 200 accounts).
+- Each account is processed in its own transaction. An account that fails is recorded in `eod_exceptions`
+  (account, step, message) and the run carries on. A run with any exception ends `COMPLETED_WITH_EXCEPTIONS`; it
+  counts as closed, so catch-up moves on to the next date. Retrying the date resumes only what is missing.
+  An infrastructure failure outside the per-account work leaves the run `FAILED`.
 - A `COMPLETED` date is a no-op. A `FAILED` run, or a `RUNNING` run whose lease expired (the worker died), is
   claimed by the next caller and resumed. A live lease gives 409.
-- Each account is processed in its own transaction. Resuming walks all accounts again; every step is guarded by
-  a natural key: accrual and snapshot primary keys, deterministic posting operation ids (interest per account and
-  date, fee per account and month) over the unique `(account_id, operation_id)` on `account_postings` and unique
-  `(operation_id, source)` on `journal_entries`. Repeating an account never double-posts.
+- Resuming walks all accounts again; every step is guarded by a natural key: accrual and snapshot primary keys,
+  deterministic posting operation ids (interest per account and date, fee per account and month) over the unique
+  `(account_id, operation_id)` on `account_postings` and unique `(operation_id, source)` on `journal_entries`.
+  Repeating an account never double-posts.
 
-### Business calendar and configuration
+### Configuration
 
 `ledger.eod.*` (see `application.yml`; interest and fee maps are keyed by account type):
 
@@ -127,6 +225,7 @@ Frozen, inactive and closed accounts earn and pay nothing.
 |---|---|---|
 | `enabled` | `false` | Run the cron. The admin endpoint always works. |
 | `cron`, `zone` | `0 30 23 * * *`, `UTC` | Schedule and the time zone that defines "today". |
+| `cutoff-time` | `23:00` | End of the business day in `zone` (env `LEDGER_EOD_CUTOFF_TIME`). Keep the cron after it. |
 | `weekend` | `SATURDAY,SUNDAY` | Non-business weekdays. |
 | `holidays` | none | Extra non-business dates (`2026-12-25,2026-12-28`; env `LEDGER_EOD_HOLIDAYS`). |
 | `interest-rates` | `SAVINGS: 0.0250`, `INVESTMENT: 0.0100` | Annual rate as a decimal. Missing types earn nothing. |
@@ -135,12 +234,17 @@ Frozen, inactive and closed accounts earn and pay nothing.
 
 ## Tests
 
-- Unit: `InterestCalculatorTest` (ACT/365, HALF_EVEN ties), `BusinessCalendarTest`, `JournalDraftTest`.
-- H2 (always run): `GeneralLedgerIntegrationTest` (every path's journal, drift detection, metrics),
-  `EodServiceTest` (accrual, month end, fee cap, idempotent rerun, crash and resume, lease), `EodCatchUpTest`.
-  H2 has no triggers, so the schema mirror is `src/test/resources/general-ledger-h2.sql`. Keep it in step with V7.
-- Postgres (set `MICROSVC_ACCOUNTS_POSTGRES_URL`): `GeneralLedgerPostgresTest` covers the balance and append-only
-  triggers, reversal, and the EOD SQL.
+- Unit: `InterestCalculatorTest` (ACT/365F, HALF_EVEN and DOWN, scale), `BusinessCalendarTest` (cutoff, open
+  business date, latest closable), `JournalDraftTest`.
+- H2 (always run): `GeneralLedgerIntegrationTest` (every path's journal, drift detection, reversal rules, repair,
+  lease, incremental reconciliation, close blocked by accruals), `EodServiceTest` (accrual, month end, carry, fee cap
+  and arrears, exceptions, idempotent rerun, crash and resume, lease), `EodCatchUpTest` (catch-up with movements
+  between days), `LedgerAdminControllerTest` (roles, errors). H2 has no triggers, so the schema mirror
+  `src/test/resources/general-ledger-h2.sql` carries the same tables and CHECKs but not the trigger functions;
+  keep it in step with V7. Trigger behaviour is covered by the Postgres tests below.
+- Postgres (set `MICROSVC_ACCOUNTS_POSTGRES_URL`; CI runs these in the env-gated Postgres step):
+  `GeneralLedgerPostgresTest` (balance, same-transaction and append-only triggers, the gl_code CHECK, reversal,
+  repair, EOD SQL with a pinned clock) and `GeneralLedgerMigrationPostgresTest` (V6 to V7 upgrade).
 
 ## Known limits
 
@@ -148,3 +252,4 @@ Frozen, inactive and closed accounts earn and pay nothing.
   accounts-service directly (admin JWT) or add routes and contract entries when they are needed externally.
 - Multi-currency journals are balanced per currency, and the GL has no revaluation or FX accounts.
 - `account_postings.balance_after` before V7 is not backfilled into journals.
+- Closing dates out of order is not supported by the incremental reconciliation (see above).

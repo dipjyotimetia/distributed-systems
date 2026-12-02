@@ -15,6 +15,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,6 +33,7 @@ class GeneralLedgerIntegrationTest {
     @Autowired private MovementReservations reservations;
     @Autowired private GeneralLedger ledger;
     @Autowired private LedgerReconciliation reconciliation;
+    @Autowired private LedgerRepair repair;
     @Autowired private MeterRegistry meters;
     @Autowired private JdbcTemplate jdbc;
 
@@ -184,6 +186,166 @@ class GeneralLedgerIntegrationTest {
         } finally {
             jdbc.update("UPDATE accounts_service.accounts SET balance = 0.00 WHERE id = ?", id);
         }
+    }
+
+    private long movementEntry(UUID operation) {
+        return jdbc.queryForObject("SELECT id FROM accounts_service.journal_entries WHERE operation_id = ? AND source = 'MOVEMENT'",
+                Long.class, operation);
+    }
+
+    private BigDecimal balanceOf(long id) {
+        return jdbc.queryForObject("SELECT balance FROM accounts_service.accounts WHERE id = ?", BigDecimal.class, id);
+    }
+
+    private UUID commitTransfer(long from, long to, String amount) {
+        var movement = new Movement(owner, from, to, new BigDecimal(amount));
+        UUID operation = UUID.randomUUID();
+        reservations.apply(operation, Action.RESERVE, movement);
+        reservations.apply(operation, Action.COMMIT, movement);
+        return operation;
+    }
+
+    @Test
+    void reversalPostsAContraEntryRestoresBalancesAndIsIdempotent() {
+        long from = account("100.00", "USD"), to = account("0.00", "USD");
+        long original = movementEntry(commitTransfer(from, to, "30.00"));
+
+        long reversal = ledger.reverse(original, "customer dispute");
+
+        assertEquals(reversal, ledger.reverse(original, "customer dispute"));
+        assertEquals(0, new BigDecimal("100.00").compareTo(balanceOf(from)));
+        assertEquals(0, new BigDecimal("0.00").compareTo(balanceOf(to)));
+        assertEquals(original, jdbc.queryForObject(
+                "SELECT reverses_entry_id FROM accounts_service.journal_entries WHERE id = ?", Long.class, reversal));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM accounts_service.account_postings WHERE account_id = ? AND source = 'REVERSAL'",
+                Integer.class, from));
+        assertTrue(reconciliation.check().drifts().stream().noneMatch(d -> d.accountId() == from || d.accountId() == to));
+        assertEveryEntryBalances();
+    }
+
+    @Test
+    void reversalIsRejectedForAccountsThatAreNotActive() {
+        long from = account("100.00", "USD"), to = account("0.00", "USD");
+        long original = movementEntry(commitTransfer(from, to, "30.00"));
+        jdbc.update("UPDATE accounts_service.accounts SET status = 'FROZEN' WHERE id = ?", to);
+
+        var error = assertThrows(ResponseStatusException.class, () -> ledger.reverse(original, "late"));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals(0, new BigDecimal("30.00").compareTo(balanceOf(to)));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM accounts_service.journal_entries WHERE reverses_entry_id = ?", Integer.class, original));
+    }
+
+    @Test
+    void reversalCannotTakeAnAccountBelowItsHeldFunds() {
+        long from = account("100.00", "USD"), middle = account("0.00", "USD"), last = account("0.00", "USD");
+        long original = movementEntry(commitTransfer(from, middle, "30.00"));
+        var spend = new Movement(owner, middle, last, new BigDecimal("25.00"));
+        reservations.apply(UUID.randomUUID(), Action.RESERVE, spend); // 25 of the 30 is held
+
+        var error = assertThrows(ResponseStatusException.class, () -> ledger.reverse(original, "dispute"));
+
+        assertEquals(409, error.getStatusCode().value());
+        assertEquals(0, new BigDecimal("30.00").compareTo(balanceOf(middle)));
+        assertEquals(0, new BigDecimal("70.00").compareTo(balanceOf(from)));
+    }
+
+    @Test
+    void interestConversionAndReversalEntriesCannotBeReversed() {
+        for (String source : List.of("INTEREST", "GL_CONVERSION", "REVERSAL")) {
+            jdbc.update("INSERT INTO accounts_service.journal_entries (operation_id, source) VALUES (?, ?)", UUID.randomUUID(), source);
+            long entry = jdbc.queryForObject("SELECT MAX(id) FROM accounts_service.journal_entries", Long.class);
+            jdbc.update("INSERT INTO accounts_service.journal_lines (entry_id, line_no, gl_code, side, currency, amount) VALUES (?, 1, 'SUSPENSE', 'D', 'USD', 1.00)", entry);
+            jdbc.update("INSERT INTO accounts_service.journal_lines (entry_id, line_no, gl_code, side, currency, amount) VALUES (?, 2, 'FEE_INCOME', 'C', 'USD', 1.00)", entry);
+            var error = assertThrows(ResponseStatusException.class, () -> ledger.reverse(entry, "no"), source);
+            assertEquals(409, error.getStatusCode().value(), source);
+        }
+    }
+
+    @Test
+    void repairTopsUpOnlyDriftingAccountsAndIsIdempotent() {
+        long up = account("100.00", "USD"), down = account("50.00", "USD"), fine = account("10.00", "USD");
+        jdbc.update("UPDATE accounts_service.accounts SET balance = 107.50 WHERE id = ?", up);
+        jdbc.update("UPDATE accounts_service.accounts SET balance = 20.00 WHERE id = ?", down);
+
+        var repaired = repair.repair();
+
+        var byId = repaired.stream().collect(java.util.stream.Collectors.toMap(LedgerRepair.Repaired::accountId, r -> r));
+        assertEquals(0, new BigDecimal("7.50").compareTo(byId.get(up).topUp()));
+        assertEquals(0, new BigDecimal("-30.00").compareTo(byId.get(down).topUp()));
+        assertFalse(byId.containsKey(fine));
+        assertEquals(List.of(
+                new Leg("CUSTOMER_DEPOSITS", up, "C", "USD", new BigDecimal("7.50")),
+                new Leg("OPENING_BALANCE_EQUITY", null, "D", "USD", new BigDecimal("7.50"))), legs(up, "GL_CONVERSION"));
+        assertEquals(List.of(
+                new Leg("CUSTOMER_DEPOSITS", down, "D", "USD", new BigDecimal("30.00")),
+                new Leg("OPENING_BALANCE_EQUITY", null, "C", "USD", new BigDecimal("30.00"))), legs(down, "GL_CONVERSION"));
+        assertTrue(reconciliation.check().drifts().stream().noneMatch(d -> d.accountId() == up || d.accountId() == down));
+        assertTrue(repair.repair().stream().noneMatch(r -> r.accountId() == up || r.accountId() == down));
+        assertEveryEntryBalances();
+    }
+
+    @Test
+    void reconciliationLeaseIsExclusiveUntilItLapses() {
+        jdbc.update("UPDATE accounts_service.reconciliation_lease SET claimed_until = NULL");
+        assertTrue(reconciliation.tryAcquireLease(java.time.Duration.ofMinutes(10)));
+        assertFalse(reconciliation.tryAcquireLease(java.time.Duration.ofMinutes(10)));
+        jdbc.update("UPDATE accounts_service.reconciliation_lease SET claimed_until = TIMESTAMP WITH TIME ZONE '2000-01-01 00:00:00+00:00'");
+        assertTrue(reconciliation.tryAcquireLease(java.time.Duration.ofMinutes(10)));
+    }
+
+    @Test
+    void incrementalReconciliationStartsFromTheLatestSnapshot() {
+        long id = account("100.00", "USD");
+        LocalDate opened = jdbc.queryForObject("""
+                SELECT business_date FROM accounts_service.journal_entries
+                WHERE id IN (SELECT entry_id FROM accounts_service.journal_lines WHERE customer_account_id = ?)
+                """, LocalDate.class, id);
+        jdbc.update("""
+                INSERT INTO accounts_service.account_eod_snapshots (account_id, business_date, account_type, status, currency, balance, held)
+                VALUES (?, ?, 'CHECKING', 'ACTIVE', 'USD', 100.00, 0.00)
+                """, id, opened);
+        accounts.updateBalance(id, new BigDecimal("130.00"), owner);
+        jdbc.update("""
+                UPDATE accounts_service.journal_entries SET business_date = ? WHERE source = 'MANUAL_ADJUSTMENT'
+                AND id IN (SELECT entry_id FROM accounts_service.journal_lines WHERE customer_account_id = ?)
+                """, opened.plusDays(1), id);
+        assertTrue(reconciliation.check(false).consistent());
+        assertTrue(reconciliation.check(true).consistent());
+
+        // Damage to an entry older than the snapshot is trusted away by the incremental check, found by the full one.
+        jdbc.update("""
+                UPDATE accounts_service.journal_lines SET amount = amount + 1.00 WHERE side = 'C' AND customer_account_id = ?
+                AND entry_id IN (SELECT id FROM accounts_service.journal_entries WHERE source = 'OPENING')
+                """, id);
+        try {
+            assertTrue(reconciliation.check(false).drifts().stream().noneMatch(d -> d.accountId() == id));
+            assertTrue(reconciliation.check(true).drifts().stream().anyMatch(d -> d.accountId() == id));
+        } finally {
+            jdbc.update("""
+                    UPDATE accounts_service.journal_lines SET amount = amount - 1.00 WHERE side = 'C' AND customer_account_id = ?
+                    AND entry_id IN (SELECT id FROM accounts_service.journal_entries WHERE source = 'OPENING')
+                    """, id);
+        }
+    }
+
+    @Test
+    void accountCannotBeClosedWhileItHoldsPostableAccruedInterest() {
+        long id = account("0.00", "USD");
+        jdbc.update("""
+                INSERT INTO accounts_service.interest_accruals (account_id, business_date, days, principal, annual_rate, amount)
+                VALUES (?, DATE '2026-01-05', 1, 10.00, 0.0365, 0.05000000)
+                """, id);
+        var error = assertThrows(ResponseStatusException.class,
+                () -> accounts.updateAccount(id, owner, null, com.banking.accountsservice.entity.Account.Status.CLOSED));
+        assertEquals(409, error.getStatusCode().value());
+
+        // Less than one cent would never be posted, so it does not hold the account open.
+        jdbc.update("UPDATE accounts_service.interest_accruals SET amount = 0.00400000 WHERE account_id = ?", id);
+        assertEquals(com.banking.accountsservice.entity.Account.Status.CLOSED,
+                accounts.updateAccount(id, owner, null, com.banking.accountsservice.entity.Account.Status.CLOSED).getStatus());
     }
 
     @Test

@@ -3,7 +3,7 @@ package com.banking.accountsservice.ledger;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
-/** Interest arithmetic: ACT/365 day count, HALF_EVEN rounding. */
+/** Interest arithmetic: ACT/365F (actual days over a fixed 365-day year, also in leap years), HALF_EVEN accrual rounding. */
 public final class InterestCalculator {
     /** Accruals are kept at 8 decimal places so that sub-cent daily amounts are not lost before posting. */
     public static final int ACCRUAL_SCALE = 8;
@@ -20,8 +20,11 @@ public final class InterestCalculator {
                 .divide(DAYS_IN_YEAR, ACCRUAL_SCALE, RoundingMode.HALF_EVEN);
     }
 
-    /** Rounds an accrued total to money precision (HALF_EVEN). */
-    public static BigDecimal toMoney(BigDecimal accrued) {
-        return accrued.setScale(2, RoundingMode.HALF_EVEN);
+    /**
+     * The part of an accrued total that can be posted: rounded DOWN to the currency's smallest unit. The
+     * remainder (the residue) is not lost: the caller carries it into the next posting.
+     */
+    public static BigDecimal toPostable(BigDecimal accrued, int currencyScale) {
+        return accrued.setScale(currencyScale, RoundingMode.DOWN);
     }
 }

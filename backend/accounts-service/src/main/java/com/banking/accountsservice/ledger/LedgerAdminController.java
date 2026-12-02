@@ -25,10 +25,12 @@ import java.util.List;
 public class LedgerAdminController {
     private final EodService eod;
     private final LedgerReconciliation reconciliation;
+    private final LedgerRepair repair;
 
-    public LedgerAdminController(EodService eod, LedgerReconciliation reconciliation) {
+    public LedgerAdminController(EodService eod, LedgerReconciliation reconciliation, LedgerRepair repair) {
         this.eod = eod;
         this.reconciliation = reconciliation;
+        this.repair = repair;
     }
 
     /**
@@ -50,8 +52,17 @@ public class LedgerAdminController {
     }
 
     @GetMapping("/reconciliation")
-    public ResponseEntity<LedgerReconciliation.Result> reconcile() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reconciliation.check());
+    public ResponseEntity<LedgerReconciliation.Result> reconcile(@RequestParam(defaultValue = "true") boolean full) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reconciliation.check(full));
+    }
+
+    /**
+     * Posts GL_CONVERSION top-ups for accounts whose balance differs from their journal. Explicit admin
+     * action only; idempotent.
+     */
+    @PostMapping("/repair")
+    public ResponseEntity<List<LedgerRepair.Repaired>> repairDrift() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(repair.repair());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -66,8 +77,8 @@ public class LedgerAdminController {
                 HttpStatus.BAD_REQUEST, "businessDate must be an ISO date (yyyy-MM-dd)"));
     }
 
-    @ExceptionHandler(EodService.RunInProgressException.class)
-    ResponseEntity<ProblemDetail> inProgress(EodService.RunInProgressException error) {
+    @ExceptionHandler({EodService.RunInProgressException.class, EodService.TooEarlyException.class})
+    ResponseEntity<ProblemDetail> inProgress(RuntimeException error) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT, error.getMessage()));
     }
