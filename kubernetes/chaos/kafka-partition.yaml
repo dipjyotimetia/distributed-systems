@@ -1,0 +1,27 @@
+# Cuts transactions-service off from the Kafka broker in both directions for three
+# minutes, then lets it heal. The transactional outbox must absorb the outage.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: kafka-partition
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: chaos
+spec:
+  action: partition
+  mode: all
+  selector:
+    namespaces:
+      - banking-app
+    labelSelectors:
+      app: banking-transactions
+  direction: both
+  target:
+    mode: all
+    selector:
+      namespaces:
+        - banking-app
+      labelSelectors:
+        app: banking-kafka
+  duration: 3m

@@ -1,0 +1,19 @@
+# Kills one transactions-service pod while transfers are in flight.
+# Hypothesis: see README.md ("pod-kill during transfers").
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: transactions-pod-kill
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: chaos
+spec:
+  action: pod-kill
+  mode: one
+  gracePeriod: 0
+  selector:
+    namespaces:
+      - banking-app
+    labelSelectors:
+      app: banking-transactions

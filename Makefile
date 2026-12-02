@@ -267,6 +267,13 @@ help:
 	@echo "  k8s-cleanup        - Clean up all Kubernetes resources"
 	@echo "  k8s-status         - Check deployment status"
 	@echo ""
+	@echo "Reliability:"
+	@echo "  load-smoke         - 30 s k6 smoke test against BASE_URL (default http://localhost:8080)"
+	@echo "  load-test          - k6 ramp/hold load test with SLO thresholds (PROFILE=load)"
+	@echo "  chaos-compose      - Toxiproxy fault injection on a Compose stack, asserts ledger/outbox invariants"
+	@echo "  check-reliability  - Static checks for SLO rules, chaos, backup and load assets"
+	@echo "  dr-restore-drill   - Restore the latest Postgres backup into a scratch DB and check integrity"
+	@echo ""
 	@echo "Testing & Debugging:"
 	@echo "  generate-openapi-temporal - Regenerate Temporal OpenAPI clients"
 	@echo "  logs               - Fetch logs from all services"
@@ -320,3 +327,21 @@ test-integration-payments:
 .PHONY: test-integration-payments-kind
 test-integration-payments-kind:
 	bash tests/integration/temporal/run-payments-kind.sh
+
+# Reliability evidence: load tests, chaos, SLO/DR asset checks. See docs/load-testing.md,
+# docs/chaos-testing.md, docs/slos.md and docs/disaster-recovery.md.
+.PHONY: load-smoke load-test chaos-compose check-reliability dr-restore-drill
+load-smoke:
+	bash tests/load/run.sh smoke
+
+load-test:
+	bash tests/load/run.sh load
+
+chaos-compose:
+	bash tests/chaos/run.sh
+
+check-reliability:
+	bash scripts/ci/check-reliability-assets.sh
+
+dr-restore-drill:
+	bash scripts/dr/restore-drill.sh

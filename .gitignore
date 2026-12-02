@@ -114,6 +114,8 @@ thoughts/
 
 # Local Temporal integration reports
 /tests/integration/temporal/results/
+/tests/load/results/
+/tests/chaos/results/
 
 # Local development certificates
 /certs/dev/

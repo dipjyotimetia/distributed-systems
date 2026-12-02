@@ -1,0 +1,10 @@
+# Apply one experiment at a time, for example:
+#   kubectl apply -f kubernetes/chaos/transactions-pod-kill.yaml
+# Applying this whole kustomization starts all three at once, which is rarely wanted.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - transactions-pod-kill.yaml
+  - postgres-network-delay.yaml
+  - kafka-partition.yaml

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Brings up the Compose stack with the Toxiproxy overlay, runs the fault-injection
+# test and tears the stack down. Usage: tests/chaos/run.sh [scenario-substring...]
+#
+# FRAUD_FAIL_OPEN=false runs the fail-closed variant of the fraud scenario.
+# KEEP_STACK=1 leaves the stack running afterwards.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+export COMPOSE_FILES="docker-compose.yml docker-compose.chaos.yml"
+export FRAUD_FAIL_OPEN="${FRAUD_FAIL_OPEN:-true}"
+compose=(docker compose -p "${COMPOSE_PROJECT_NAME:-banking-chaos}" -f docker-compose.yml -f docker-compose.chaos.yml)
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-banking-chaos}"
+
+cleanup() {
+  if [[ "${KEEP_STACK:-0}" != 1 ]]; then
+    "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+services=(postgres redpanda toxiproxy accounts-service transactions-service fraud-service user-service api-gateway)
+"${compose[@]}" up -d --build "${services[@]}"
+
+echo "waiting for the gateway..."
+for _ in $(seq 1 90); do
+  if curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1; then
+    break
+  fi
+  sleep 3
+done
+curl -fsS http://localhost:8080/actuator/health >/dev/null
+
+mkdir -p tests/chaos/results
+python3 tests/chaos/chaos_test.py "$@" 2>&1 | tee tests/chaos/results/last-run.txt
+exit "${PIPESTATUS[0]}"

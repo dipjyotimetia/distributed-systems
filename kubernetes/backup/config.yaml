@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-backup-config
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: backup
+data:
+  # Any S3-compatible endpoint (RustFS, MinIO, AWS S3). The base deployment ships no object
+  # store, so this placeholder must be changed to the endpoint of the one you run.
+  S3_ENDPOINT: http://banking-backup-s3:9000
+  S3_BUCKET: banking-backups
+  AWS_DEFAULT_REGION: us-east-1
+  # Prune dumps older than this, always keeping the newest MIN_KEEP of each kind.
+  RETENTION_DAYS: '14'
+  MIN_KEEP: '3'
+---
+# Development placeholder credentials, matching docker-compose.yml's RustFS. Replace
+# them out-of-band (kubectl create secret ... --dry-run=client -o yaml | kubectl apply -f -,
+# or your secret manager) before using a real bucket. Do not commit real keys here.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: banking-backup-s3
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: backup
+type: Opaque
+stringData:
+  AWS_ACCESS_KEY_ID: rustfsadmin
+  AWS_SECRET_ACCESS_KEY: rustfsadmin
