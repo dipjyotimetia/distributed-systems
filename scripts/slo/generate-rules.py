@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generates the SLO recording rules and burn-rate alerts (docs/slos.md).
+"""Generates the SLO recording rules, burn-rate alerts and dashboard (docs/slos.md).
 
-The same rule set is needed by Compose (config/) and Kubernetes
+The same assets are needed by Compose (config/) and Kubernetes
 (kubernetes/observability/), and a multi-window burn-rate set is far too repetitive to
-keep in sync by hand, so both files come from this script:
+keep in sync by hand, so everything comes from the definitions in this script:
 
     python3 scripts/slo/generate-rules.py           # rewrite the files
     python3 scripts/slo/generate-rules.py --check   # fail if they are out of date (CI)
@@ -12,6 +12,7 @@ Kubernetes keeps one day of Prometheus data (--storage.tsdb.retention.time=24h),
 rule set omits the 3d window and its alert; Compose keeps the Prometheus default (15d).
 """
 import argparse
+import json
 import pathlib
 import sys
 
@@ -41,15 +42,24 @@ def spring_selector(job, method, uri, regex=False):
     return SPRING.format(job=job, method=method, uri=uri, uri_op="=~" if regex else "=")
 
 
+ACCOUNT_URI = "/api/v1/accounts/\\\\{[^}/]+\\\\}(/balance)?"
+
 # Availability SLIs: an event is bad when the server answered 5xx. Client errors (4xx,
-# including insufficient funds and failed logins) are the caller's outcome, not an outage.
-# Each entry: name -> (objective, human title, bad-and-total selector pieces).
+# including insufficient funds, failed logins and gateway rate limiting) are the caller's
+# outcome, not an outage.
 AVAILABILITY = {
     "transfer": {
         "objective": 0.999,
         "title": "Transfer availability",
         "metric": "http_server_requests_seconds_count",
         "selector": spring_selector("transactions-service", "POST", "/api/v1/transactions/transfer"),
+        "bad": 'status=~"5.."',
+    },
+    "movement": {
+        "objective": 0.999,
+        "title": "Movement acceptance availability",
+        "metric": "http_server_requests_seconds_count",
+        "selector": spring_selector("transactions-service", "POST", "/api/v1/movements"),
         "bad": 'status=~"5.."',
     },
     "login": {
@@ -64,8 +74,7 @@ AVAILABILITY = {
         "objective": 0.9995,
         "title": "Account read availability",
         "metric": "http_server_requests_seconds_count",
-        "selector": spring_selector(
-            "accounts-service", "GET", "/api/v1/accounts/\\\\{[^}/]+\\\\}(/balance)?", regex=True),
+        "selector": spring_selector("accounts-service", "GET", ACCOUNT_URI, regex=True),
         "bad": 'status=~"5.."',
     },
     "gateway": {
@@ -80,6 +89,8 @@ AVAILABILITY = {
 # Latency SLIs: p95 of the request duration histogram. The objectives are the p95 the
 # service must stay under. Spring and prometheus-net export different bucket boundaries,
 # so latency is alerted on the quantile itself rather than on a "good events" ratio.
+# Spring services need management.metrics.distribution.percentiles-histogram
+# .http.server.requests=true, which accounts-service and transactions-service set.
 LATENCY = {
     "transfer": {
         "objective_seconds": 1.0,
@@ -97,17 +108,33 @@ LATENCY = {
         "objective_seconds": 0.4,
         "title": "Account read latency",
         "bucket": "http_server_requests_seconds_bucket",
-        "selector": spring_selector(
-            "accounts-service", "GET", "/api/v1/accounts/\\\\{[^}/]+\\\\}(/balance)?", regex=True),
+        "selector": spring_selector("accounts-service", "GET", ACCOUNT_URI, regex=True),
     },
 }
 LATENCY_WINDOWS = ["5m", "30m", "1h", "6h"]
 
-OUTBOX = {
-    "objective": 0.999,
-    "title": "Outbox freshness",
-    "max_age_seconds": 30,
+# Time-based freshness SLOs: the SLI is the share of evaluations in which a gauge (an age
+# in seconds) was above its limit.
+FRESHNESS = {
+    "outbox_freshness": {
+        "objective": 0.999,
+        "title": "Outbox freshness",
+        "gauge": "transactions_outbox_oldest_seconds",
+        "max_age_seconds": 30,
+    },
+    "movement_freshness": {
+        "objective": 0.999,
+        "title": "Movement settlement freshness",
+        "gauge": "transactions_movements_oldest_pending_seconds",
+        "max_age_seconds": 120,
+    },
 }
+
+# Burn-rate alerts on request-based SLOs additionally require at least this request rate
+# (requests per second, about 1.2 per minute) over the long window, so a handful of
+# failures on an almost idle service cannot page.
+MIN_REQUEST_RATE = 0.02
+SCRAPE_JOBS = "transactions-service|accounts-service|user-service|api-gateway"
 
 RUNBOOK = "https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/slos.md"
 
@@ -121,35 +148,44 @@ def windows_for(burns):
     return seen
 
 
+def total_expr(spec, window):
+    return f'sum(rate({spec["metric"]}{{{spec["selector"]}}}[{window}]))'
+
+
 def error_ratio_expr(spec, window):
     selector = spec["selector"]
     errors = f'sum(rate({spec["metric"]}{{{selector}, {spec["bad"]}}}[{window}])) or vector(0)'
-    total = f'sum(rate({spec["metric"]}{{{selector}}}[{window}]))'
-    return f"({errors}) / {total}"
+    return f"({errors}) / {total_expr(spec, window)}"
 
 
 def build(burns):
+    windows = windows_for(burns)
     sli_rules = []
     for name, spec in AVAILABILITY.items():
-        for window in windows_for(burns):
+        for window in windows:
             sli_rules.append({
                 "record": f"slo:sli_error:ratio_rate{window}",
                 "expr": error_ratio_expr(spec, window),
                 "labels": {"slo": name},
             })
-    # Outbox freshness is a time-based SLI: the fraction of evaluations in which the oldest
-    # unpublished event was older than the limit. It reuses the same recording rule name so
-    # the burn-rate alerts below treat it like any other SLO.
-    sli_rules.append({
-        "record": "slo:outbox_stale:bool",
-        "expr": f'max(transactions_outbox_oldest_seconds > bool {OUTBOX["max_age_seconds"]})',
-    })
-    for window in windows_for(burns):
+            sli_rules.append({
+                "record": f"slo:sli_requests:rate{window}",
+                "expr": total_expr(spec, window),
+                "labels": {"slo": name},
+            })
+    # Freshness SLIs reuse the error-ratio recording rule name so the burn-rate alerts
+    # below treat them like any other SLO.
+    for name, spec in FRESHNESS.items():
         sli_rules.append({
-            "record": f"slo:sli_error:ratio_rate{window}",
-            "expr": f"avg_over_time(slo:outbox_stale:bool[{window}])",
-            "labels": {"slo": "outbox_freshness"},
+            "record": f"slo:{name}_stale:bool",
+            "expr": f'max({spec["gauge"]} > bool {spec["max_age_seconds"]})',
         })
+        for window in windows:
+            sli_rules.append({
+                "record": f"slo:sli_error:ratio_rate{window}",
+                "expr": f"avg_over_time(slo:{name}_stale:bool[{window}])",
+                "labels": {"slo": name},
+            })
 
     latency_rules = []
     for name, spec in LATENCY.items():
@@ -163,17 +199,21 @@ def build(burns):
 
     alerts = []
     objectives = {name: spec["objective"] for name, spec in AVAILABILITY.items()}
-    objectives["outbox_freshness"] = OUTBOX["objective"]
     titles = {name: spec["title"] for name, spec in AVAILABILITY.items()}
-    titles["outbox_freshness"] = OUTBOX["title"]
+    for name, spec in FRESHNESS.items():
+        objectives[name] = spec["objective"]
+        titles[name] = spec["title"]
     for name, objective in objectives.items():
         budget = round(1 - objective, 6)
         for factor, long_w, short_w, severity in burns:
             threshold = f"({factor:g} * {budget:g})"
+            expr = (f'slo:sli_error:ratio_rate{long_w}{{slo="{name}"}} > {threshold}\n'
+                    f'and\nslo:sli_error:ratio_rate{short_w}{{slo="{name}"}} > {threshold}')
+            if name in AVAILABILITY:
+                expr += f'\nand\nslo:sli_requests:rate{long_w}{{slo="{name}"}} > {MIN_REQUEST_RATE}'
             alerts.append({
                 "alert": "SLOErrorBudgetBurn",
-                "expr": (f'slo:sli_error:ratio_rate{long_w}{{slo="{name}"}} > {threshold}\n'
-                         f'and\nslo:sli_error:ratio_rate{short_w}{{slo="{name}"}} > {threshold}'),
+                "expr": expr,
                 "for": "2m" if severity == "page" else "15m",
                 "labels": {
                     "severity": severity,
@@ -209,6 +249,30 @@ def build(burns):
                     "runbook_url": RUNBOOK,
                 },
             })
+    # A series that is not exported cannot burn budget, so make its absence loud.
+    for name, spec in FRESHNESS.items():
+        alerts.append({
+            "alert": "SLOFreshnessMetricAbsent",
+            "expr": f'absent({spec["gauge"]})',
+            "for": "10m",
+            "labels": {"severity": "page", "slo": name},
+            "annotations": {
+                "summary": f"{spec['title']}: {spec['gauge']} is not being exported",
+                "description": "The freshness SLI has no data, so its burn-rate alerts cannot fire.",
+                "runbook_url": RUNBOOK,
+            },
+        })
+    alerts.append({
+        "alert": "SLOTargetDown",
+        "expr": f'up{{job=~"{SCRAPE_JOBS}"}} == 0',
+        "for": "5m",
+        "labels": {"severity": "page", "slo": "scrape"},
+        "annotations": {
+            "summary": "{{ $labels.job }} cannot be scraped",
+            "description": "An SLO input service is down or unreachable; its SLIs have no data and cannot alert.",
+            "runbook_url": RUNBOOK,
+        },
+    })
 
     return {"groups": [
         {"name": "slo-sli-recording", "rules": sli_rules},
@@ -233,10 +297,118 @@ def render(burns):
     return HEADER + yaml.dump(build(burns), Dumper=Dumper, sort_keys=False, width=1000)
 
 
+# ------------------------------------------------------------------------------ dashboard
+
+DS = {"type": "prometheus", "uid": "${DS_PROMETHEUS}"}
+
+
+class Panels:
+    def __init__(self):
+        self.next_id = 0
+        self.items = []
+
+    def add(self, panel):
+        self.next_id += 1
+        panel["id"] = self.next_id
+        self.items.append(panel)
+
+    def row(self, title, y):
+        self.add({"type": "row", "title": title, "collapsed": False,
+                  "gridPos": {"h": 1, "w": 24, "x": 0, "y": y}, "panels": []})
+
+    def stat(self, title, expr, x, w):
+        steps = [{"color": "red", "value": None}, {"color": "orange", "value": 0.99},
+                 {"color": "green", "value": 0.999}]
+        self.add({"type": "stat", "title": title, "datasource": DS,
+                  "gridPos": {"h": 4, "w": w, "x": x, "y": 1},
+                  "targets": [{"expr": expr, "refId": "A", "instant": True}],
+                  "fieldConfig": {"defaults": {"unit": "percentunit", "decimals": 3, "min": 0,
+                                               "thresholds": {"mode": "absolute", "steps": steps},
+                                               "noValue": "no data"}, "overrides": []},
+                  "options": {"colorMode": "background", "graphMode": "none", "textMode": "value",
+                              "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False}}})
+
+    def series(self, title, targets, x, y, w=12, unit="short", threshold=None):
+        defaults = {"unit": unit, "custom": {"lineWidth": 1, "fillOpacity": 8}}
+        if threshold is not None:
+            defaults["thresholds"] = {"mode": "absolute", "steps": [
+                {"color": "green", "value": None}, {"color": "red", "value": threshold}]}
+            defaults["custom"]["thresholdsStyle"] = {"mode": "line"}
+        self.add({"type": "timeseries", "title": title, "datasource": DS,
+                  "gridPos": {"h": 8, "w": w, "x": x, "y": y},
+                  "targets": [dict(t, refId=chr(65 + i)) for i, t in enumerate(targets)],
+                  "fieldConfig": {"defaults": defaults, "overrides": []},
+                  "options": {"legend": {"displayMode": "list", "placement": "bottom"},
+                              "tooltip": {"mode": "multi", "sort": "desc"}}})
+
+
+def build_dashboard():
+    # Budgets come from the same definitions as the alerts, so they cannot drift.
+    slos = [(n, 1 - s["objective"], s["title"]) for n, s in AVAILABILITY.items()]
+    slos += [(n, 1 - s["objective"], s["title"]) for n, s in FRESHNESS.items()]
+    panels = Panels()
+    panels.row("Availability over the last hour (1 - error ratio)", 0)
+    width = 24 // len(slos)
+    for i, (name, _, title) in enumerate(slos):
+        panels.stat(title, f'1 - slo:sli_error:ratio_rate1h{{slo="{name}"}}', i * width, width)
+    panels.row("Error budget burn rate (1 = spending the budget exactly on schedule)", 5)
+    for x, window, title in ((0, "1h", "Burn rate, 1h"),
+                             (12, "5m", "Burn rate, 5m (page when 1h and 5m both exceed 14.4)")):
+        panels.series(title, [{"expr": f'slo:sli_error:ratio_rate{window}{{slo="{n}"}} / {round(b, 6):g}',
+                               "legendFormat": n} for n, b, _ in slos], x, 6, unit="none", threshold=14.4)
+    panels.row("Latency (p95)", 14)
+    for i, (name, spec) in enumerate(LATENCY.items()):
+        objective = spec["objective_seconds"]
+        panels.series(f"{spec['title']} p95 (objective {objective:g}s)",
+                      [{"expr": f'slo:latency_p95_seconds:5m{{slo="{name}"}}', "legendFormat": "5m"},
+                       {"expr": f'slo:latency_p95_seconds:1h{{slo="{name}"}}', "legendFormat": "1h"}],
+                      i * 8, 15, 8, unit="s", threshold=objective)
+    panels.row("Freshness and edge failures", 23)
+    for i, (name, spec) in enumerate(FRESHNESS.items()):
+        panels.series(f"{spec['title']}: oldest pending item (objective: under {spec['max_age_seconds']} s)",
+                      [{"expr": spec["gauge"], "legendFormat": spec["gauge"]}],
+                      i * 8, 24, 8, unit="s", threshold=spec["max_age_seconds"])
+    panels.series("Gateway 5xx by status",
+                  [{"expr": 'sum by (status) (rate(http_server_requests_seconds_count{job="api-gateway", '
+                            'status=~"5..", uri!~"/actuator.*"}[5m]))', "legendFormat": "{{status}}"}],
+                  16, 24, 8, unit="reqps")
+    panels.row("Alerts", 32)
+    panels.add({"type": "table", "title": "Firing SLO alerts", "datasource": DS,
+                "gridPos": {"h": 8, "w": 24, "x": 0, "y": 33},
+                "targets": [{"expr": 'ALERTS{alertname=~"SLO.*", alertstate="firing"}', "format": "table",
+                             "instant": True, "refId": "A"}],
+                "fieldConfig": {"defaults": {"noValue": "No SLO alert is firing"}, "overrides": []},
+                "options": {"showHeader": True},
+                "transformations": [{"id": "organize", "options": {
+                    "excludeByName": {"Time": True, "Value": True, "__name__": True, "alertstate": True},
+                    "indexByName": {"alertname": 0, "severity": 1, "slo": 2, "long_window": 3,
+                                    "short_window": 4}}}]})
+    return {
+        "annotations": {"list": []},
+        "title": "Banking SLOs",
+        "uid": "banking-slos",
+        "tags": ["banking-app", "slo"],
+        "editable": True,
+        "schemaVersion": 39,
+        "version": 1,
+        "time": {"from": "now-3h", "to": "now"},
+        "refresh": "30s",
+        "templating": {"list": [{"name": "DS_PROMETHEUS", "label": "Prometheus", "type": "datasource",
+                                 "query": "prometheus", "current": {}, "hide": 0, "refresh": 1}]},
+        "panels": panels.items,
+    }
+
+
+def render_dashboard():
+    return json.dumps(build_dashboard(), indent=2) + "\n"
+
+
 TARGETS = {
-    ROOT / "config/slo-rules.yml": BURN_RATES,
+    ROOT / "config/slo-rules.yml": render(BURN_RATES),
     # No 3d window: Prometheus retains 24h on Kubernetes.
-    ROOT / "kubernetes/observability/slo-rules.yml": [b for b in BURN_RATES if b[1] != "3d"],
+    ROOT / "kubernetes/observability/slo-rules.yml": render([b for b in BURN_RATES if b[1] != "3d"]),
+    ROOT / "config/grafana/provisioning/dashboards/banking-slos.json": render_dashboard(),
+    ROOT / "kubernetes/observability/dashboards/banking-slos.json": render_dashboard(),
 }
 
 
@@ -245,8 +417,7 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     stale = []
-    for path, burns in TARGETS.items():
-        content = render(burns)
+    for path, content in TARGETS.items():
         if args.check:
             if not path.exists() or path.read_text() != content:
                 stale.append(path.relative_to(ROOT))

@@ -3,7 +3,9 @@
 Fault-injection experiments for the Kubernetes deployment. They need
 [Chaos Mesh](https://chaos-mesh.org/) installed in the cluster (2.6 or newer) and the
 banking stack running in `banking-app`. They are test assets, not part of the base
-deployment: nothing here is referenced from `kubernetes/base`.
+deployment: nothing here is referenced from `kubernetes/base`. `kustomization.yaml` lists
+only the least destructive experiment (Postgres delay); apply pod kill and the Kafka
+partition deliberately with `kubectl apply -f`.
 
 The Compose equivalent, using Toxiproxy, is `make chaos-compose`
 (see [docs/chaos-testing.md](../../docs/chaos-testing.md)).

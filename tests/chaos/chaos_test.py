@@ -40,6 +40,8 @@ FAIL_OPEN = os.environ.get("FRAUD_FAIL_OPEN", "true").lower() != "false"
 COMPOSE_FILES = os.environ.get("COMPOSE_FILES", "docker-compose.yml docker-compose.chaos.yml").split()
 PASSWORD = "ChaosTest123!"
 INITIAL_BALANCE = 500
+# Access tokens last 15 minutes behind the gateway; refresh well before that.
+TOKEN_REFRESH_SECONDS = 540
 OUTBOX_DRAIN_SECONDS = int(os.environ.get("OUTBOX_DRAIN_SECONDS", "120"))
 PROBLEM_CODES = {"UPSTREAM_TIMEOUT", "UPSTREAM_UNAVAILABLE"}
 
@@ -121,15 +123,13 @@ def sql_int(query):
 
 class Customer:
     def __init__(self):
-        name = "chaos" + uuid.uuid4().hex[:10]
+        self.name = "chaos" + uuid.uuid4().hex[:10]
         status, _, body = http("POST", GATEWAY + "/api/v1/users/register",
-                               {"username": name, "email": f"{name}@chaos.example.test", "password": PASSWORD})
+                               {"username": self.name, "email": f"{self.name}@chaos.example.test",
+                                "password": PASSWORD})
         assert status == 201, f"register returned {status}: {body!r}"
         self.user_id = parse(body)["id"]
-        status, _, body = http("POST", GATEWAY + "/api/v1/users/login",
-                               {"usernameOrEmail": name, "password": PASSWORD})
-        assert status == 200, f"login returned {status}: {body!r}"
-        self.headers = {"Authorization": "Bearer " + parse(body)["token"]}
+        self.login()
         self.accounts = []
         for kind in ("CHECKING", "SAVINGS"):
             status, _, body = http("POST", GATEWAY + "/api/v1/accounts",
@@ -139,6 +139,19 @@ class Customer:
         self.sent = {}       # key -> (from, to)
         self.accepted = set()  # keys that got a 201 at some point
 
+    def login(self):
+        """(Re)authenticate: access tokens are short lived and a run can outlast one."""
+        status, body = 0, b""
+        for attempt in range(10):
+            status, _, body = http("POST", GATEWAY + "/api/v1/users/login",
+                                   {"usernameOrEmail": self.name, "password": PASSWORD})
+            if status == 200:
+                self.headers = {"Authorization": "Bearer " + parse(body)["token"]}
+                self.token_at = time.time()
+                return
+            time.sleep(1 + attempt)  # 429 from the gateway's auth rate limit, or a restart
+        raise AssertionError(f"login returned {status}: {body!r}")
+
     @property
     def account_list(self):
         return ",".join(str(a) for a in self.accounts)
@@ -147,10 +160,17 @@ class Customer:
         source, target = (self.accounts[0], self.accounts[1]) if direction % 2 == 0 else (self.accounts[1], self.accounts[0])
         self.sent.setdefault(key, (source, target))
         source, target = self.sent[key]
-        status, ctype, body = http(
-            "POST", GATEWAY + "/api/v1/transactions/transfer",
-            {"fromAccountId": source, "toAccountId": target, "amount": 1, "description": "chaos"},
-            dict(self.headers, **{"Idempotency-Key": key}), timeout)
+        for attempt in range(2):
+            if time.time() - self.token_at > TOKEN_REFRESH_SECONDS:
+                self.login()
+            status, ctype, body = http(
+                "POST", GATEWAY + "/api/v1/transactions/transfer",
+                {"fromAccountId": source, "toAccountId": target, "amount": 1, "description": "chaos"},
+                dict(self.headers, **{"Idempotency-Key": key}), timeout)
+            if status == 401 and attempt == 0:
+                self.login()
+                continue
+            break
         if status == 201:
             self.accepted.add(key)
         return status, ctype, body
@@ -193,8 +213,12 @@ class Customer:
         check(duplicate_postings == 0, "no duplicate ledger posting per (account, operation)")
         unbalanced = sql_int(
             "SELECT count(*) FROM (SELECT operation_id FROM accounts_service.account_postings "
-            f"WHERE account_id IN ({a}) GROUP BY operation_id HAVING count(*) <> 2 OR sum(amount) <> 0) d")
-        check(unbalanced == 0, "every posted operation has two legs that sum to zero")
+            f"WHERE account_id IN ({a}) AND source NOT IN ('OPENING', 'MANUAL_ADJUSTMENT') "
+            "GROUP BY operation_id HAVING count(*) <> 2 OR sum(amount) <> 0) d")
+        # OPENING and MANUAL_ADJUSTMENT postings are single-leg by design (AccountService
+        # via MovementReservations.recordPosting); every other operation for this customer
+        # is a transfer with a debit and a credit leg.
+        check(unbalanced == 0, "every transfer operation has two legs that sum to zero")
         total = sql(f"SELECT sum(balance) FROM accounts_service.accounts WHERE id IN ({a})")
         check(float(total) == float(INITIAL_BALANCE * 2), f"customer total balance conserved ({total})")
         stale = sql_int(
@@ -209,17 +233,20 @@ class Customer:
                 f"WHERE user_id={self.user_id} AND idempotency_key='{key}' AND status='COMPLETED'")
             check(applied == 0, f"rejected key {key[:18]} left no completed transaction")
 
-    def outbox_open(self):
+    def _outbox_count(self, condition):
+        # Transaction events reference transaction_id; movement lifecycle events have a NULL
+        # transaction_id and reference movement_id (customer_movements) instead.
         return sql_int(
             "SELECT count(*) FROM transactions_service.event_outbox o "
-            "JOIN transactions_service.transactions t ON t.id = o.transaction_id "
-            f"WHERE t.user_id={self.user_id} AND o.published_at IS NULL AND o.failed_at IS NULL")
+            "LEFT JOIN transactions_service.transactions t ON t.id = o.transaction_id "
+            "LEFT JOIN transactions_service.customer_movements m ON m.id = o.movement_id "
+            f"WHERE COALESCE(t.user_id, m.user_id) = {self.user_id} AND {condition}")
+
+    def outbox_open(self):
+        return self._outbox_count("o.published_at IS NULL AND o.failed_at IS NULL")
 
     def outbox_quarantined(self):
-        return sql_int(
-            "SELECT count(*) FROM transactions_service.event_outbox o "
-            "JOIN transactions_service.transactions t ON t.id = o.transaction_id "
-            f"WHERE t.user_id={self.user_id} AND o.failed_at IS NOT NULL")
+        return self._outbox_count("o.failed_at IS NOT NULL")
 
 
 def is_problem(status, ctype, body):

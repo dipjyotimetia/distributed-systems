@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - '.github/workflows/reliability.yml'
+      - 'docker-compose.yml'
+      - 'config/prometheus.yml'
+      - 'Makefile'
       - 'tests/load/**'
       - 'tests/chaos/**'
       - 'config/slo-rules.yml'
@@ -35,14 +38,15 @@ permissions:
 
 jobs:
   static-checks:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Install PyYAML
-        run: python3 -m pip install --user pyyaml promql-parser
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
       - name: Check SLO rules, dashboards, manifests and scripts
-        run: make check-reliability
+        run: uv run --no-project --with pyyaml==6.0.2 --with promql-parser==0.12.0 make check-reliability
       - name: promtool check rules
         run: |
           docker run --rm -v "$PWD:/work:ro" --entrypoint promtool prom/prometheus:v3.16.0 \
@@ -55,7 +59,7 @@ jobs:
   # Starts the whole Compose stack: manual only, because it builds every image.
   live-suite:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1

@@ -2,6 +2,9 @@
 # MongoDB database to S3-compatible storage (RustFS locally; MinIO or any S3 in a real
 # cluster). Apply with: kubectl apply -k kubernetes/backup
 #
+# The S3 credentials come from the Secret banking-backup-s3, which is deliberately not in
+# this kustomization (see docs/disaster-recovery.md for how to create it).
+#
 # Each pod has an init container that dumps to an emptyDir and a main container that
 # uploads and prunes (kubernetes/backup/backup.sh). The pods opt out of Istio sidecar
 # injection: a sidecar keeps a Job pod running forever and the Job would never complete.
@@ -33,9 +36,19 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
           initContainers:
             - name: dump
               image: postgres:19.0-alpine
+              securityContext:
+                runAsUser: 70
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               command: ['/scripts/backup.sh', 'dump-postgres']
               env:
                 - name: PGHOST
@@ -58,7 +71,14 @@ spec:
           containers:
             - name: upload
               image: amazon/aws-cli:2.27.50
+              securityContext:
+                runAsUser: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               command: ['/scripts/backup.sh', 'upload', 'postgres']
+              env:
+                - {name: HOME, value: /tmp}
               envFrom:
                 - configMapRef: {name: banking-backup-config}
                 - secretRef: {name: banking-backup-s3}
@@ -104,9 +124,19 @@ spec:
         spec:
           restartPolicy: Never
           automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
           initContainers:
             - name: dump
               image: mongo:9.0.8
+              securityContext:
+                runAsUser: 999
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               command: ['/scripts/backup.sh', 'dump-mongodb']
               env:
                 - name: MONGO_URI
@@ -120,7 +150,14 @@ spec:
           containers:
             - name: upload
               image: amazon/aws-cli:2.27.50
+              securityContext:
+                runAsUser: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               command: ['/scripts/backup.sh', 'upload', 'mongodb']
+              env:
+                - {name: HOME, value: /tmp}
               envFrom:
                 - configMapRef: {name: banking-backup-config}
                 - secretRef: {name: banking-backup-s3}

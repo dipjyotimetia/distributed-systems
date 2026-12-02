@@ -78,6 +78,9 @@ case "${1:-}" in
         --query 'sort_by(Contents,&LastModified)[?ends_with(Key, `.dump`) || ends_with(Key, `.archive.gz`)].[Key,LastModified]' \
         --output text | grep -v '^None$' || true)"
       total="$(printf '%s\n' "$dumps" | grep -c . || true)"
+      # Never prune when MIN_KEEP or fewer dumps exist (a negative `head -n` count would
+      # otherwise be read as "all but the last N").
+      [ "$total" -gt "$min_keep" ] || continue
       printf '%s\n' "$dumps" | head -n "$((total - min_keep))" | while read -r key modified; do
         [ -n "$key" ] || continue
         [ "$(date -u -d "$modified" +%s)" -lt "$cutoff" ] || continue

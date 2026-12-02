@@ -31,7 +31,6 @@
   },
   "panels": [
     {
-      "id": 1,
       "type": "row",
       "title": "Availability over the last hour (1 - error ratio)",
       "collapsed": false,
@@ -41,19 +40,19 @@
         "x": 0,
         "y": 0
       },
-      "panels": []
+      "panels": [],
+      "id": 1
     },
     {
-      "id": 2,
       "type": "stat",
-      "title": "Transfer",
+      "title": "Transfer availability",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
+        "w": 3,
         "x": 0,
         "y": 1
       },
@@ -101,20 +100,80 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "id": 2
     },
     {
-      "id": 3,
       "type": "stat",
-      "title": "Login",
+      "title": "Movement acceptance availability",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 5,
+        "w": 3,
+        "x": 3,
+        "y": 1
+      },
+      "targets": [
+        {
+          "expr": "1 - slo:sli_error:ratio_rate1h{slo=\"movement\"}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.99
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Login availability",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 6,
         "y": 1
       },
       "targets": [
@@ -161,20 +220,20 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "id": 4
     },
     {
-      "id": 4,
       "type": "stat",
-      "title": "Account read",
+      "title": "Account read availability",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 10,
+        "w": 3,
+        "x": 9,
         "y": 1
       },
       "targets": [
@@ -221,20 +280,20 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "id": 5
     },
     {
-      "id": 5,
       "type": "stat",
-      "title": "Gateway",
+      "title": "Gateway availability",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 15,
+        "w": 3,
+        "x": 12,
         "y": 1
       },
       "targets": [
@@ -281,10 +340,10 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "id": 6
     },
     {
-      "id": 6,
       "type": "stat",
       "title": "Outbox freshness",
       "datasource": {
@@ -293,8 +352,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 4,
-        "x": 20,
+        "w": 3,
+        "x": 15,
         "y": 1
       },
       "targets": [
@@ -341,12 +400,72 @@
           "fields": "",
           "values": false
         }
-      }
+      },
+      "id": 7
     },
     {
-      "id": 7,
+      "type": "stat",
+      "title": "Movement settlement freshness",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 18,
+        "y": 1
+      },
+      "targets": [
+        {
+          "expr": "1 - slo:sli_error:ratio_rate1h{slo=\"movement_freshness\"}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.99
+              },
+              {
+                "color": "green",
+                "value": 0.999
+              }
+            ]
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 8
+    },
+    {
       "type": "row",
-      "title": "Error budget burn rate (1h window; 1 = spending the budget exactly on schedule)",
+      "title": "Error budget burn rate (1 = spending the budget exactly on schedule)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -354,10 +473,10 @@
         "x": 0,
         "y": 5
       },
-      "panels": []
+      "panels": [],
+      "id": 9
     },
     {
-      "id": 8,
       "type": "timeseries",
       "title": "Burn rate, 1h",
       "datasource": {
@@ -377,24 +496,34 @@
           "refId": "A"
         },
         {
+          "expr": "slo:sli_error:ratio_rate1h{slo=\"movement\"} / 0.001",
+          "legendFormat": "movement",
+          "refId": "B"
+        },
+        {
           "expr": "slo:sli_error:ratio_rate1h{slo=\"login\"} / 0.001",
           "legendFormat": "login",
-          "refId": "B"
+          "refId": "C"
         },
         {
           "expr": "slo:sli_error:ratio_rate1h{slo=\"account_read\"} / 0.0005",
           "legendFormat": "account_read",
-          "refId": "C"
+          "refId": "D"
         },
         {
           "expr": "slo:sli_error:ratio_rate1h{slo=\"gateway\"} / 0.001",
           "legendFormat": "gateway",
-          "refId": "D"
+          "refId": "E"
         },
         {
           "expr": "slo:sli_error:ratio_rate1h{slo=\"outbox_freshness\"} / 0.001",
           "legendFormat": "outbox_freshness",
-          "refId": "E"
+          "refId": "F"
+        },
+        {
+          "expr": "slo:sli_error:ratio_rate1h{slo=\"movement_freshness\"} / 0.001",
+          "legendFormat": "movement_freshness",
+          "refId": "G"
         }
       ],
       "fieldConfig": {
@@ -432,10 +561,10 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 10
     },
     {
-      "id": 9,
       "type": "timeseries",
       "title": "Burn rate, 5m (page when 1h and 5m both exceed 14.4)",
       "datasource": {
@@ -455,24 +584,34 @@
           "refId": "A"
         },
         {
+          "expr": "slo:sli_error:ratio_rate5m{slo=\"movement\"} / 0.001",
+          "legendFormat": "movement",
+          "refId": "B"
+        },
+        {
           "expr": "slo:sli_error:ratio_rate5m{slo=\"login\"} / 0.001",
           "legendFormat": "login",
-          "refId": "B"
+          "refId": "C"
         },
         {
           "expr": "slo:sli_error:ratio_rate5m{slo=\"account_read\"} / 0.0005",
           "legendFormat": "account_read",
-          "refId": "C"
+          "refId": "D"
         },
         {
           "expr": "slo:sli_error:ratio_rate5m{slo=\"gateway\"} / 0.001",
           "legendFormat": "gateway",
-          "refId": "D"
+          "refId": "E"
         },
         {
           "expr": "slo:sli_error:ratio_rate5m{slo=\"outbox_freshness\"} / 0.001",
           "legendFormat": "outbox_freshness",
-          "refId": "E"
+          "refId": "F"
+        },
+        {
+          "expr": "slo:sli_error:ratio_rate5m{slo=\"movement_freshness\"} / 0.001",
+          "legendFormat": "movement_freshness",
+          "refId": "G"
         }
       ],
       "fieldConfig": {
@@ -510,10 +649,10 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 11
     },
     {
-      "id": 10,
       "type": "row",
       "title": "Latency (p95)",
       "collapsed": false,
@@ -523,12 +662,12 @@
         "x": 0,
         "y": 14
       },
-      "panels": []
+      "panels": [],
+      "id": 12
     },
     {
-      "id": 11,
       "type": "timeseries",
-      "title": "Transfer p95 (objective 1.0s)",
+      "title": "Transfer latency p95 (objective 1s)",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -586,12 +725,12 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 13
     },
     {
-      "id": 12,
       "type": "timeseries",
-      "title": "Login p95 (objective 1.0s)",
+      "title": "Login latency p95 (objective 1s)",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -649,12 +788,12 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 14
     },
     {
-      "id": 13,
       "type": "timeseries",
-      "title": "Account read p95 (objective 0.4s)",
+      "title": "Account read latency p95 (objective 0.4s)",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -712,10 +851,10 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 15
     },
     {
-      "id": 14,
       "type": "row",
       "title": "Freshness and edge failures",
       "collapsed": false,
@@ -725,26 +864,26 @@
         "x": 0,
         "y": 23
       },
-      "panels": []
+      "panels": [],
+      "id": 16
     },
     {
-      "id": 15,
       "type": "timeseries",
-      "title": "Oldest unpublished outbox event (objective: under 30 s)",
+      "title": "Outbox freshness: oldest pending item (objective: under 30 s)",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 8,
         "x": 0,
         "y": 24
       },
       "targets": [
         {
           "expr": "transactions_outbox_oldest_seconds",
-          "legendFormat": "transactions outbox",
+          "legendFormat": "transactions_outbox_oldest_seconds",
           "refId": "A"
         }
       ],
@@ -783,10 +922,68 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 17
     },
     {
-      "id": 16,
+      "type": "timeseries",
+      "title": "Movement settlement freshness: oldest pending item (objective: under 120 s)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 24
+      },
+      "targets": [
+        {
+          "expr": "transactions_movements_oldest_pending_seconds",
+          "legendFormat": "transactions_movements_oldest_pending_seconds",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 18
+    },
+    {
       "type": "timeseries",
       "title": "Gateway 5xx by status",
       "datasource": {
@@ -795,8 +992,8 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
+        "w": 8,
+        "x": 16,
         "y": 24
       },
       "targets": [
@@ -825,10 +1022,10 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "id": 19
     },
     {
-      "id": 17,
       "type": "row",
       "title": "Alerts",
       "collapsed": false,
@@ -838,10 +1035,10 @@
         "x": 0,
         "y": 32
       },
-      "panels": []
+      "panels": [],
+      "id": 20
     },
     {
-      "id": 18,
       "type": "table",
       "title": "Firing SLO alerts",
       "datasource": {
@@ -890,7 +1087,8 @@
             }
           }
         }
-      ]
+      ],
+      "id": 21
     }
   ]
 }

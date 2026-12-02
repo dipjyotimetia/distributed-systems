@@ -124,9 +124,18 @@ expect_zero "no operation posted twice to the same account" "
   SELECT count(*) FROM (SELECT 1 FROM accounts_service.account_postings
                         GROUP BY account_id, operation_id HAVING count(*) > 1) d"
 
+# Posting sources (MovementReservations.recordPosting callers): OPENING and
+# MANUAL_ADJUSTMENT write one leg; MOVEMENT writes one leg (deposit, withdrawal) or two
+# (transfer); OUTBOUND_PAYMENT writes one. Only a two-account operation can be checked
+# for balance, and nothing may have more than two legs.
 expect_zero "every two-leg operation sums to zero" "
   SELECT count(*) FROM (SELECT 1 FROM accounts_service.account_postings
+                        WHERE source NOT IN ('OPENING', 'MANUAL_ADJUSTMENT', 'OUTBOUND_PAYMENT')
                         GROUP BY operation_id HAVING count(*) = 2 AND sum(amount) <> 0) d"
+
+expect_zero "no operation has more than two legs" "
+  SELECT count(*) FROM (SELECT 1 FROM accounts_service.account_postings
+                        GROUP BY operation_id HAVING count(*) > 2) d"
 
 expect_zero "no negative balance on a non-credit account" "
   SELECT count(*) FROM accounts_service.accounts WHERE balance < 0 AND account_type <> 'CREDIT'"
@@ -141,9 +150,21 @@ expect_zero "no transaction key applied twice for a customer" "
                         WHERE idempotency_key IS NOT NULL
                         GROUP BY user_id, idempotency_key HAVING count(*) > 1) d"
 
-expect_zero "every outbox row belongs to a transaction" "
+# Transaction events reference transaction_id; movement lifecycle events have a NULL
+# transaction_id and reference movement_id instead (exactly one of the two is set).
+expect_zero "every transaction outbox row belongs to a transaction" "
   SELECT count(*) FROM transactions_service.event_outbox o
-  LEFT JOIN transactions_service.transactions t ON t.id = o.transaction_id WHERE t.id IS NULL"
+  LEFT JOIN transactions_service.transactions t ON t.id = o.transaction_id
+  WHERE o.transaction_id IS NOT NULL AND t.id IS NULL"
+
+expect_zero "every movement outbox row belongs to a movement" "
+  SELECT count(*) FROM transactions_service.event_outbox o
+  LEFT JOIN transactions_service.customer_movements m ON m.id = o.movement_id
+  WHERE o.movement_id IS NOT NULL AND m.id IS NULL"
+
+expect_zero "every outbox row references a transaction or a movement" "
+  SELECT count(*) FROM transactions_service.event_outbox
+  WHERE transaction_id IS NULL AND movement_id IS NULL"
 
 expect_zero "no completed transfer references a missing account" "
   SELECT count(*) FROM transactions_service.transactions t

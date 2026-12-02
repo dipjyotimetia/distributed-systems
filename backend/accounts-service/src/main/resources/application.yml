@@ -82,6 +82,10 @@ management:
     export:
       prometheus:
         enabled: true
+    distribution:
+      # Histogram buckets back the latency SLOs (docs/slos.md).
+      percentiles-histogram:
+        http.server.requests: true
   tracing:
     enabled: false  # Disable Spring Boot's built-in tracing, use OpenTelemetry instead
 # OpenTelemetry Configuration

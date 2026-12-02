@@ -17,6 +17,7 @@ if python3 scripts/slo/validate-rules.py config/slo-rules.yml kubernetes/observa
 else
   fail "SLO rules invalid"
 fi
+# (the generator --check above also covers both dashboard copies)
 if cmp -s config/grafana/provisioning/dashboards/banking-slos.json kubernetes/observability/dashboards/banking-slos.json; then
   ok "Compose and Kubernetes SLO dashboards are identical"
 else
@@ -47,6 +48,8 @@ if command -v kubectl >/dev/null 2>&1; then
 else
   skip "kubectl not installed"
 fi
+
+if bash scripts/dr/test-backup-retention.sh; then ok "backup retention logic"; else fail "backup retention logic"; fi
 
 for script in tests/load/run.sh tests/chaos/run.sh kubernetes/chaos/verify-steady-state.sh scripts/dr/restore-drill.sh kubernetes/backup/backup.sh; do
   bash -n "$script" && ok "bash -n $script" || fail "bash -n $script"

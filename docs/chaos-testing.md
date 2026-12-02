@@ -24,8 +24,13 @@ outbox drains, and the gateway fails in a defined way.
 | `transactions-upstream` | api-gateway to transactions-service |
 
 accounts-service keeps its direct database connection, so the ledger stays readable and
-the test can always read the truth from Postgres. The overlay also sets the gateway
-response timeout to 3 s so a latency toxic yields a 504 within seconds.
+the test can always read the truth from Postgres. The overlay also sets the response timeout of the gateway's transactions-service route to
+3 s (through `SPRING_APPLICATION_JSON`, so other routes keep their normal budgets) and a
+latency toxic yields a 504 within seconds.
+
+The chaos stack publishes the same host ports as the default stack (gateway 8080,
+Postgres 5432, ...), so stop the default one first (`docker compose down`); `run.sh`
+refuses to start if something already answers on port 8080.
 
 `tests/chaos/run.sh` starts the stack under the project name `banking-chaos`, runs
 `tests/chaos/chaos_test.py`, and tears everything down (`KEEP_STACK=1` to keep it).
@@ -51,7 +56,8 @@ checks cover the accumulated history.
    gateway-generated failures are problem+json; retries apply every key once.
 4. **Postgres outage.** No transfer may be acknowledged (no 2xx) without a database.
 5. **Fraud outage.** Follows `FRAUD_FAIL_OPEN`: when true (the default) transfers are
-   accepted; when false they are rejected with 400 and leave no completed transaction.
+   accepted; when false they are rejected with 400 (the documented contract: fraud
+   rejections are HTTP 400 with an empty body, so this scenario depends on it) and leave no completed transaction.
    Run the second variant with `FRAUD_FAIL_OPEN=false make chaos-compose`.
 6. **Redpanda outage.** Transfers still succeed; events accumulate unpublished in
    `transactions_service.event_outbox`; after the broker returns the outbox drains within
@@ -80,6 +86,10 @@ test bug.
 - Scenario 3 and 4 allow `500` because the gateway only converts 502/503/504 and
   timeouts into problem+json; a database failure inside transactions-service reaches the
   client as the service's own 5xx.
+- Single-leg `OPENING` and `MANUAL_ADJUSTMENT` postings are excluded from the two-leg
+  check; only transfers are driven, no movements ([slos.md](slos.md#known-gaps)).
+- The test re-logs-in on 401 and refreshes its token every 9 minutes, so a run may outlast
+  a short-lived access token.
 - The Redpanda proxy exercises the producer path only. Consumers (notification-service)
   connect directly.
 - The overlay has not been run in this repository's CI: the `Reliability` workflow runs

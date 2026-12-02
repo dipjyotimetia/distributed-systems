@@ -9,6 +9,19 @@ export const PASSWORD = __ENV.LOAD_USER_PASSWORD || 'LoadTest123!';
 export const USER_POOL = parseInt(__ENV.LOAD_USERS || (PROFILE === 'smoke' ? '3' : '20'), 10);
 export const INITIAL_BALANCE = parseInt(__ENV.LOAD_INITIAL_BALANCE || '1000', 10);
 export const TRANSFER_AMOUNT = 1;
+export const MOVEMENT_CURRENCY = __ENV.LOAD_MOVEMENT_CURRENCY || 'USD';
+
+// The gateway rate-limits per client IP, with a tighter bucket on the authentication
+// endpoints (register and login). The load generator is one client IP, so it paces
+// itself: setup sleeps between calls, the login scenario defaults to at most 2 requests
+// per second, and 429 responses are retried after Retry-After and counted separately
+// (the rate_limited metric), never as an error. To measure beyond these limits raise the
+// gateway's rate-limit settings for the run (see docs/load-testing.md).
+export const SETUP_PAUSE_SECONDS = parseFloat(__ENV.LOAD_SETUP_PAUSE || '0.6');
+export const MAX_RATE_LIMIT_RETRIES = parseInt(__ENV.LOAD_RATE_LIMIT_RETRIES || '10', 10);
+// Access tokens are short lived (15 minutes); refresh well before that.
+export const TOKEN_TTL_MS = parseInt(__ENV.LOAD_TOKEN_TTL_MS || '600000', 10);
+const LOGIN_RPS = parseFloat(__ENV.LOAD_LOGIN_RPS || '2');
 
 // Service level objectives the run must satisfy. They mirror docs/slos.md; the
 // thresholds are deliberately a little looser than the production SLOs because a
@@ -39,16 +52,18 @@ const PROFILES = {
   // Short sanity check for CI or a laptop: proves every journey works and the
   // thresholds are wired, at a trickle of traffic.
   smoke: {
-    login: { rate: 1, duration: '30s', preAllocatedVUs: 2, maxVUs: 5 },
+    login: { rate: Math.min(1, LOGIN_RPS), duration: '30s', preAllocatedVUs: 2, maxVUs: 5 },
     account_read: { rate: 3, duration: '30s', preAllocatedVUs: 2, maxVUs: 5 },
     transfer: { rate: 2, duration: '30s', preAllocatedVUs: 2, maxVUs: 5 },
+    movement: { rate: 1, duration: '30s', preAllocatedVUs: 2, maxVUs: 5 },
     statement_export: { rate: 1, duration: '30s', preAllocatedVUs: 1, maxVUs: 3 },
   },
   // Ramp to a sustained plateau, then ramp down.
   load: {
-    login: ramp(5, 20),
+    login: ramp(Math.min(1, LOGIN_RPS), LOGIN_RPS),
     account_read: ramp(20, 80),
     transfer: ramp(5, 25),
+    movement: ramp(2, 10),
     statement_export: ramp(1, 3),
   },
 };

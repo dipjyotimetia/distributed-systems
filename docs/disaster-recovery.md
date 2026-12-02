@@ -45,11 +45,22 @@ default 14) deletes older dumps with their sibling files, but `MIN_KEEP` (defaul
 each family is always kept so a long outage of the job cannot delete the last good dump.
 
 Configuration is in `kubernetes/backup/config.yaml`: `S3_ENDPOINT` and `S3_BUCKET` in a
-ConfigMap, the credentials in the Secret `banking-backup-s3`. The committed Secret holds
-the development RustFS credentials (`rustfsadmin`), like the other development secrets in
-the base. Replace both the endpoint and the credentials out-of-band for any real bucket.
-The base deployment has no object store, so the endpoint is a placeholder until you point
-it at RustFS, MinIO or S3. The pods opt out of Istio injection, otherwise the sidecar
+ConfigMap. The base deployment has no object store, so the endpoint is a placeholder until
+you point it at RustFS, MinIO or S3. The credentials are **not** in the kustomization:
+create the Secret before applying it, from a file or your secret manager, never from a
+committed manifest:
+
+```bash
+kubectl -n banking-app create secret generic banking-backup-s3 \
+  --from-literal=AWS_ACCESS_KEY_ID=... --from-literal=AWS_SECRET_ACCESS_KEY=...
+```
+
+(For the local RustFS from `docker-compose.yml` the development keys are `rustfsadmin`.)
+The pods run as non-root with all capabilities dropped. The Postgres step currently uses
+the `postgres` superuser from `banking-postgres-secret`; a dedicated role with
+`pg_read_all_data` (and `CONNECT` on each database) is enough for `pg_dump` and is the
+recommended production setup, but `pg_dumpall --globals-only` still needs a role that can
+read `pg_authid`, so keep roles in your infrastructure code if you drop superuser. The pods opt out of Istio injection, otherwise the sidecar
 keeps the Job pod alive forever.
 
 In Docker Compose there is no scheduled job; take a dump by hand with

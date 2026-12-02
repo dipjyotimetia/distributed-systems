@@ -56,4 +56,6 @@ services:
     environment:
       - TRANSACTIONS_SERVICE_URL=http://toxiproxy:18083
       # Short enough that a latency toxic produces a 504 in seconds, not tens of seconds.
-      - GATEWAY_RESPONSE_TIMEOUT=3s
+      # Only the transactions-service route is shortened; every other route keeps its
+      # normal budget (gateway.resilience.routes.<route-id>.response-timeout).
+      - 'SPRING_APPLICATION_JSON={"gateway":{"resilience":{"routes":{"transactions-service":{"response-timeout":"3s"}}}}}'

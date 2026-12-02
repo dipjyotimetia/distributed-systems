@@ -19,6 +19,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The chaos stack publishes the same host ports as the default one (gateway 8080,
+# Postgres 5432, ...). Stop the default stack first: `docker compose down`.
+if curl -fsS --max-time 2 http://localhost:8080/actuator/health >/dev/null 2>&1; then
+  echo "Something already answers on localhost:8080. Stop the default stack (docker compose down) before make chaos-compose." >&2
+  exit 1
+fi
+
 services=(postgres redpanda toxiproxy accounts-service transactions-service fraud-service user-service api-gateway)
 "${compose[@]}" up -d --build "${services[@]}"
 

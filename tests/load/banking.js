@@ -10,13 +10,14 @@ import { check } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import exec from 'k6/execution';
 import {
-  BASE_URL, PROFILE, USER_POOL, INITIAL_BALANCE, TRANSFER_AMOUNT, SLO, scenarios,
+  BASE_URL, PROFILE, USER_POOL, INITIAL_BALANCE, TRANSFER_AMOUNT, MOVEMENT_CURRENCY, SLO, scenarios,
 } from './lib/config.js';
 import {
-  authHeaders, newKey, apiLogin, tokenOf, createSyntheticUser, balanceOf,
+  authHeaders, newKey, apiLogin, tokenOf, createSyntheticUser, balanceOf, authed,
+  rateLimited,
 } from './lib/api.js';
 
-const journeys = ['login', 'account_read', 'transfer', 'statement_export'];
+const journeys = ['login', 'account_read', 'transfer', 'movement', 'statement_export'];
 const errors = {};
 const duration = {};
 for (const name of journeys) {
@@ -39,6 +40,7 @@ const p95 = {
   login: SLO.loginP95,
   account_read: SLO.readP95,
   transfer: SLO.transferP95,
+  movement: SLO.transferP95,
   statement_export: SLO.statementP95,
 };
 for (const name of journeys) {
@@ -69,6 +71,16 @@ function pick(data) {
   return data.users[(exec.vu.idInTest - 1) % data.users.length];
 }
 
+// A request the gateway throttled (429, after the retries in lib/api.js) says nothing about
+// the system under test: count it separately and keep it out of errors and latency.
+function throttled(res) {
+  if (res.status === 429) {
+    rateLimited.add(1);
+    return true;
+  }
+  return false;
+}
+
 function jsonField(res, field) {
   try {
     return res.json(field);
@@ -80,6 +92,7 @@ function jsonField(res, field) {
 // Fresh login for a pool user: exercises credential verification and token issue.
 export function login(data) {
   const res = apiLogin(pick(data).username);
+  if (throttled(res)) return;
   duration.login.add(res.timings.duration);
   errors.login.add(!check(res, {
     'login 200': (r) => r.status === 200,
@@ -90,10 +103,11 @@ export function login(data) {
 export function account_read(data) {
   const user = pick(data);
   const accountId = user.accounts[exec.scenario.iterationInTest % user.accounts.length];
-  const res = http.get(`${BASE_URL}/api/v1/accounts/${accountId}`, {
-    headers: authHeaders(user.token),
+  const res = authed(user, (token) => http.get(`${BASE_URL}/api/v1/accounts/${accountId}`, {
+    headers: authHeaders(token),
     tags: { journey: 'account_read' },
-  });
+  }));
+  if (throttled(res)) return;
   duration.account_read.add(res.timings.duration);
   errors.account_read.add(!check(res, {
     'account read 200': (r) => r.status === 200,
@@ -110,11 +124,13 @@ export function transfer(data) {
   const body = JSON.stringify({
     fromAccountId: from, toAccountId: to, amount: TRANSFER_AMOUNT, description: 'k6 load transfer',
   });
-  const params = {
-    headers: authHeaders(user.token, { 'Idempotency-Key': newKey('k6') }),
+  const key = newKey('k6');
+  const send = (token) => http.post(`${BASE_URL}/api/v1/transactions/transfer`, body, {
+    headers: authHeaders(token, { 'Idempotency-Key': key }),
     tags: { journey: 'transfer' },
-  };
-  const res = http.post(`${BASE_URL}/api/v1/transactions/transfer`, body, params);
+  });
+  const res = authed(user, send);
+  if (throttled(res)) return;
   duration.transfer.add(res.timings.duration);
 
   if (res.status === 400) {
@@ -133,20 +149,53 @@ export function transfer(data) {
   // transaction. A second posting would break ledger_conserved in teardown.
   if (iteration % 5 === 0) {
     const firstId = jsonField(res, 'id');
-    const replay = http.post(`${BASE_URL}/api/v1/transactions/transfer`, body, params);
+    const replay = authed(user, send);
     replayMatches.add(
       firstId !== undefined && [200, 201].includes(replay.status) && jsonField(replay, 'id') === firstId,
     );
   }
 }
 
+// Durable acceptance of a movement (POST /api/v1/movements answers 202 once the intent
+// is stored; posting happens asynchronously). Replays of the key must return the same
+// movement. The ledger effect is covered by ledger_conserved in teardown.
+export function movement(data) {
+  const user = pick(data);
+  const [from, to] = exec.scenario.iterationInTest % 2 === 0
+    ? [user.accounts[0], user.accounts[1]]
+    : [user.accounts[1], user.accounts[0]];
+  const body = JSON.stringify({
+    type: 'TRANSFER', fromAccountId: from, toAccountId: to,
+    money: { currency: MOVEMENT_CURRENCY, amount: '1.00' }, description: 'k6 load movement',
+  });
+  const key = newKey('k6m');
+  const send = (token) => http.post(`${BASE_URL}/api/v1/movements`, body, {
+    headers: authHeaders(token, { 'Idempotency-Key': key }),
+    tags: { journey: 'movement' },
+  });
+  const res = authed(user, send);
+  if (throttled(res)) return;
+  duration.movement.add(res.timings.duration);
+  const id = jsonField(res, 'id');
+  const accepted = check(res, {
+    'movement accepted (202)': (r) => r.status === 202,
+    'movement has an id': () => id !== undefined,
+  });
+  errors.movement.add(!accepted);
+  if (accepted && exec.scenario.iterationInTest % 5 === 0) {
+    const replay = authed(user, send);
+    replayMatches.add(replay.status !== 429 && [200, 202].includes(replay.status) && jsonField(replay, 'id') === id);
+  }
+}
+
 export function statement_export(data) {
   const user = pick(data);
-  const res = http.post(`${BASE_URL}/api/v1/accounts/${user.accounts[0]}/export-statement`, null, {
-    headers: authHeaders(user.token),
+  const res = authed(user, (token) => http.post(`${BASE_URL}/api/v1/accounts/${user.accounts[0]}/export-statement`, null, {
+    headers: authHeaders(token),
     tags: { journey: 'statement_export' },
     timeout: '30s',
-  });
+  }));
+  if (throttled(res)) return;
   duration.statement_export.add(res.timings.duration);
   errors.statement_export.add(!check(res, {
     'statement export 200': (r) => r.status === 200,

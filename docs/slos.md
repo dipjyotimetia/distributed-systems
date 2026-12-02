@@ -13,6 +13,7 @@ traffic exists.
 
 | SLO | Objective | SLI (what counts as bad) | Source metric |
 |---|---|---|---|
+| `movement` availability | 99.9% | `POST /api/v1/movements` answered 5xx (durable acceptance of a deposit, withdrawal or transfer intent) | `http_server_requests_seconds_count{job="transactions-service"}` |
 | `transfer` availability | 99.9% | `POST /api/v1/transactions/transfer` answered 5xx | `http_server_requests_seconds_count{job="transactions-service"}` |
 | `login` availability | 99.9% | `POST /api/v1/users/login` answered 5xx | `http_requests_received_total{job="user-service", action="Login"}` (prometheus-net) |
 | `account_read` availability | 99.95% | `GET /api/v1/accounts/{id}` or `/balance` answered 5xx | `http_server_requests_seconds_count{job="accounts-service"}` |
@@ -21,6 +22,7 @@ traffic exists.
 | `login` latency | p95 under 1 s | request duration | `http_request_duration_seconds_bucket` |
 | `account_read` latency | p95 under 400 ms | request duration | `http_server_requests_seconds_bucket` |
 | `outbox_freshness` | 99.9% of the time the oldest unpublished transaction event is under 30 s old | `transactions_outbox_oldest_seconds > 30` | gauge from `TransactionEventOutbox` |
+| `movement_freshness` | 99.9% of the time the oldest accepted-but-unposted movement is under 120 s old | `transactions_movements_oldest_pending_seconds > 120` | gauge from `CustomerMovements` |
 | Temporal workflow completion | 99% of started statement-export and dispute-escalation workflows complete within 5 minutes | not alertable yet, see below | Temporal visibility |
 
 Client errors (4xx) are never counted as bad: an insufficient-funds rejection or a wrong
@@ -52,6 +54,13 @@ All use the alert name `SLOErrorBudgetBurn` with labels `slo`, `severity`,
 and its average over a window is that window's error ratio. A stalled outbox therefore
 burns budget at 1/(1-0.999) = 1000x, which pages within minutes.
 
+Request-based burn-rate alerts also require a minimum traffic level
+(`slo:sli_requests:rate<long window> > 0.02`, about 1.2 requests per minute), so a few
+failures on an idle service cannot page. Freshness SLOs have no request rate and are
+not guarded; instead `SLOFreshnessMetricAbsent` pages when the gauge disappears for 10
+minutes and `SLOTargetDown` pages when an input service cannot be scraped, because a
+missing series would otherwise silence the burn-rate alerts.
+
 The Kubernetes Prometheus keeps 24 hours of data, so its rule set omits the 3-day window
 and the slow ticket alert that needs it. Raise `--storage.tsdb.retention.time` and
 regenerate if you want it.
@@ -61,7 +70,10 @@ histogram bucket boundaries, so there is no common bucket that equals the object
 "good events" ratio would silently read zero. Latency therefore alerts on the p95 itself:
 `SLOLatencyHigh` pages when p95 exceeds twice the objective over both 1 h and 5 m, and
 opens a ticket when it exceeds the objective over 6 h and 30 m. The recording rules are
-`slo:latency_p95_seconds:<window>{slo="..."}`.
+`slo:latency_p95_seconds:<window>{slo="..."}`. The Spring services only export histogram
+buckets when `management.metrics.distribution.percentiles-histogram.http.server.requests`
+is true; accounts-service and transactions-service set it (api-gateway already did), and
+without it these rules return nothing.
 
 Existing operational alerts in `config/money-movement-alerts.yml` (stalled movement,
 outbox older than 2 minutes, stale holds, screening outage, notification exhaustion)
@@ -77,8 +89,13 @@ remain; they are cause-oriented, the SLO alerts are symptom-oriented.
   minutes), or run `make test-integration-temporal`. When the workers
   expose `temporal_workflow_completed` / `temporal_workflow_failed`, add the SLO to
   `AVAILABILITY` in `scripts/slo/generate-rules.py`.
-- **No data means no alert.** If a service is down and receiving no traffic the ratio has
-  no denominator. Pair these rules with the `up` series for the scrape jobs.
+- **No data means no burn-rate alert.** A request-based ratio has no denominator when a
+  service is down or idle; `SLOTargetDown` and the minimum-traffic guard cover the two
+  cases separately. Latency has no absence alert.
+- **No movements latency SLO or chaos scenario.** Movement acceptance availability and
+  settlement freshness are covered; accepted-movement durability under outage is covered
+  by the recovery gates in [money-movement-recovery.md](money-movement-recovery.md), not by
+  `make chaos-compose`.
 - **Selectors are label-dependent.** The login SLO relies on prometheus-net's `action`
   label being `Login`; the account read SLO on the URI templates `/api/v1/accounts/{...}`
   and `/api/v1/accounts/{...}/balance`. If a route or controller is renamed, the rule
@@ -108,7 +125,8 @@ slo:outbox_stale:bool
 
 Edit the definitions at the top of `scripts/slo/generate-rules.py`, run
 `python3 scripts/slo/generate-rules.py`, update the table above, and keep
-`tests/load/lib/config.js` consistent. The dashboard JSON exists twice
+`tests/load/lib/config.js` consistent. The dashboard JSON
 (`config/grafana/provisioning/dashboards/banking-slos.json` for Compose and
-`kubernetes/observability/dashboards/banking-slos.json`); `make check-reliability` fails
-if they differ.
+`kubernetes/observability/dashboards/banking-slos.json`) is generated by the same script
+from the same objectives, so its error budgets cannot drift from the alerts;
+`make check-reliability` fails if either copy is stale.

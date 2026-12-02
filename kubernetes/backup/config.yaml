@@ -15,19 +15,3 @@ data:
   # Prune dumps older than this, always keeping the newest MIN_KEEP of each kind.
   RETENTION_DAYS: '14'
   MIN_KEEP: '3'
----
-# Development placeholder credentials, matching docker-compose.yml's RustFS. Replace
-# them out-of-band (kubectl create secret ... --dry-run=client -o yaml | kubectl apply -f -,
-# or your secret manager) before using a real bucket. Do not commit real keys here.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: banking-backup-s3
-  namespace: banking-app
-  labels:
-    app.kubernetes.io/name: banking-app
-    app.kubernetes.io/component: backup
-type: Opaque
-stringData:
-  AWS_ACCESS_KEY_ID: rustfsadmin
-  AWS_SECRET_ACCESS_KEY: rustfsadmin
