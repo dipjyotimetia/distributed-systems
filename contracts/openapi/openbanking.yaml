@@ -1,0 +1,702 @@
+openapi: 3.0.3
+info:
+  title: Open Banking API (CDR-style, simplified profile)
+  version: 1.0.0
+  description: |
+    Consent-based, read-only third-party data sharing modelled on the Australian
+    Consumer Data Right. Customers grant a registered data recipient access to
+    chosen accounts and scopes for at most 12 months and can revoke at any time.
+    Recipients read accounts and transactions with a short-lived token bound to
+    one consent.
+
+    This is a simplified profile for the playground. A real CDR deployment uses
+    FAPI 1.0 Advanced (PAR, authorisation code with PKCE, private_key_jwt or
+    mTLS-bound tokens), Dynamic Client Registration against the CDR Register, and
+    an authorisation UI at the data holder. See docs/open-banking.md.
+servers:
+- url: http://localhost:8097
+tags:
+- name: consents
+  description: Customer-facing consent management (customer JWT)
+- name: recipients
+  description: Data recipient registration (administrators)
+- name: token
+  description: Recipient token endpoint
+- name: banking
+  description: CDR-shaped data endpoints (recipient access token)
+paths:
+  /api/v1/health:
+    get:
+      summary: Liveness
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service is up
+  /api/v1/openbanking/recipients:
+    post:
+      tags: [recipients]
+      summary: Register a data recipient
+      description: |
+        Restricted to the user ids in OPENBANKING_ADMIN_IDS. The response carries
+        the client secret once; only its SHA-256 is stored. Supplying mtlsSubject
+        registers an mTLS-only recipient with no secret.
+      operationId: registerRecipient
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRecipientRequest'
+      responses:
+        '201':
+          description: Recipient registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterRecipientResponse'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: mtlsSubject is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/openbanking/consents:
+    post:
+      tags: [consents]
+      summary: Grant a consent to a data recipient
+      description: |
+        Account ids are verified as the customer's own by calling the accounts API
+        as the customer. transactions:read requires accounts.basic:read.
+      operationId: createConsent
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConsentRequest'
+      responses:
+        '201':
+          description: Consent created and ACTIVE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: Unknown recipient, scope or account, or a sharing duration outside 1 second to 365 days
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: The accounts API is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [consents]
+      summary: List the customer's consents
+      operationId: listConsents
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Consents, newest first. Status reports EXPIRED once the sharing period has ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [consents]
+                properties:
+                  consents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/openbanking/consents/{id}/revoke:
+    post:
+      tags: [consents]
+      summary: Revoke a consent
+      description: Takes effect immediately and is idempotent. An expired consent stays EXPIRED.
+      operationId: revokeConsent
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ConsentId'
+      responses:
+        '200':
+          description: The consent after revocation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Unknown consent, or one owned by another customer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/openbanking/consents/{id}/data-access:
+    get:
+      tags: [consents]
+      summary: Audit of recipient reads under a consent
+      description: Newest first, at most 200 rows. Another customer's consent returns an empty list.
+      operationId: listDataAccess
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/ConsentId'
+      responses:
+        '200':
+          description: Data access audit
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accesses]
+                properties:
+                  accesses:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DataAccess'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /cds-au/v1/token:
+    post:
+      tags: [token]
+      summary: Obtain a recipient access token for one consent
+      description: |
+        Simplified client_credentials grant. The recipient authenticates with
+        client_id and client_secret (HTTP Basic or form fields), or with a verified
+        mTLS client certificate whose subject common name matches its registration,
+        and names the consent it wants a token for. The token lasts 5 minutes by
+        default and is bound to that consent id. Status, scope and expiry are
+        re-checked on every data request, not trusted from the token.
+      operationId: issueToken
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, consent_id]
+              properties:
+                grant_type:
+                  type: string
+                  enum: [client_credentials]
+                consent_id:
+                  type: string
+                  format: uuid
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+      responses:
+        '200':
+          description: Access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '400':
+          description: invalid_request, unsupported_grant_type or invalid_grant (unknown, foreign, revoked or expired consent)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+        '401':
+          description: invalid_client
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+  /cds-au/v1/banking/accounts:
+    get:
+      tags: [banking]
+      summary: Get accounts
+      description: |
+        The accounts the customer selected in the consent. Requires scope
+        bank:accounts.basic:read.
+      operationId: listBankingAccounts
+      security:
+      - recipientToken: []
+      parameters:
+      - $ref: '#/components/parameters/XV'
+      - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Accounts page
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseBankingAccountList'
+        '400':
+          $ref: '#/components/responses/CdsError'
+        '401':
+          $ref: '#/components/responses/CdsError'
+        '403':
+          $ref: '#/components/responses/CdsError'
+        '406':
+          $ref: '#/components/responses/CdsError'
+        '422':
+          $ref: '#/components/responses/CdsError'
+        '503':
+          $ref: '#/components/responses/CdsError'
+  /cds-au/v1/banking/accounts/{accountId}/transactions:
+    get:
+      tags: [banking]
+      summary: Get transactions for account
+      description: |
+        Completed transactions of one account in the consent, newest first.
+        Requires scope bank:transactions:read. Amounts are from the account's
+        point of view: debits are negative. oldest-time defaults to 90 days before
+        newest-time, and newest-time to now.
+      operationId: listBankingTransactions
+      security:
+      - recipientToken: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: oldest-time
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: newest-time
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - $ref: '#/components/parameters/XV'
+      - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Transactions page
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseBankingTransactionList'
+        '400':
+          $ref: '#/components/responses/CdsError'
+        '401':
+          $ref: '#/components/responses/CdsError'
+        '403':
+          $ref: '#/components/responses/CdsError'
+        '404':
+          description: The account is not part of the consent arrangement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorListResponse'
+        '406':
+          $ref: '#/components/responses/CdsError'
+        '422':
+          $ref: '#/components/responses/CdsError'
+        '503':
+          $ref: '#/components/responses/CdsError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Customer JWT signed with JWT_SECRET. Tokens minted by this service for recipient calls are refused.
+    recipientToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from /cds-au/v1/token, bound to one consent.
+  headers:
+    XV:
+      description: Version of the endpoint that served the response
+      schema:
+        type: integer
+    XFapiInteractionId:
+      description: The request's x-fapi-interaction-id when it is a UUID, otherwise a generated one. Present on every CDS response.
+      schema:
+        type: string
+        format: uuid
+  parameters:
+    ConsentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    XV:
+      name: x-v
+      in: header
+      description: Endpoint version. Defaults to 1; a higher value gets 406.
+      schema:
+        type: integer
+        minimum: 1
+    XFapiInteractionId:
+      name: x-fapi-interaction-id
+      in: header
+      schema:
+        type: string
+        format: uuid
+    XMinV:
+      name: x-min-v
+      in: header
+      description: Minimum acceptable endpoint version; above 1 gets 406.
+      schema:
+        type: integer
+        minimum: 1
+    Page:
+      name: page
+      in: query
+      description: 1-based page number. Beyond the last page, or an offset too large for the upstream, gets 422.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page-size
+      in: query
+      description: Items per page. Sizes above the upstream cap of 100 are served from several upstream pages.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+        default: 25
+  responses:
+    InvalidInput:
+      description: Malformed request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthenticated:
+      description: Missing or invalid customer credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Not permitted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    CdsError:
+      description: CDR error list
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorListResponse'
+  schemas:
+    Error:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          example: INVALID_INPUT
+        message:
+          type: string
+    OAuthError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        error_description:
+          type: string
+    Scope:
+      type: string
+      enum:
+      - bank:accounts.basic:read
+      - bank:transactions:read
+    RegisterRecipientRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        mtlsSubject:
+          type: string
+          description: Subject common name of the recipient's client certificate. Omit to be issued a client secret. Requires mtlsCertificateSha256.
+        mtlsCertificateSha256:
+          type: string
+          pattern: '^[0-9a-fA-F]{64}$'
+          description: Hex SHA-256 of the client certificate's DER encoding. The certificate is pinned, and access tokens are bound to it (cnf x5t#S256).
+    RegisterRecipientResponse:
+      type: object
+      required: [id, clientId, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clientId:
+          type: string
+        name:
+          type: string
+        clientSecret:
+          type: string
+          description: Returned once. Absent for an mTLS-only recipient.
+        mtlsSubject:
+          type: string
+    CreateConsentRequest:
+      type: object
+      additionalProperties: false
+      required: [recipientClientId, scopes, accountIds, sharingDuration]
+      properties:
+        recipientClientId:
+          type: string
+        scopes:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Scope'
+        accountIds:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            format: int64
+        sharingDuration:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 31536000
+          description: Seconds, at most 365 days.
+    Consent:
+      type: object
+      required: [id, recipient, scopes, accountIds, status, createdAt, expiresAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        recipient:
+          type: object
+          required: [clientId, name]
+          properties:
+            clientId:
+              type: string
+            name:
+              type: string
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+        accountIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED, EXPIRED]
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+    DataAccess:
+      type: object
+      required: [endpoint, outcome, statusCode, accessedAt]
+      properties:
+        endpoint:
+          type: string
+        accountId:
+          type: integer
+          format: int64
+        outcome:
+          type: string
+          enum: [GRANTED, DENIED]
+        reason:
+          type: string
+        statusCode:
+          type: integer
+        accessedAt:
+          type: string
+          format: date-time
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in, scope, cdr_arrangement_id]
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+        scope:
+          type: string
+          description: Space-separated scopes of the consent
+        cdr_arrangement_id:
+          type: string
+          format: uuid
+          description: The consent id the token is bound to
+    Links:
+      type: object
+      required: [self]
+      properties:
+        self:
+          type: string
+          format: uri
+        first:
+          type: string
+          format: uri
+        prev:
+          type: string
+          format: uri
+        next:
+          type: string
+          format: uri
+        last:
+          type: string
+          format: uri
+    Meta:
+      type: object
+      required: [totalRecords, totalPages]
+      properties:
+        totalRecords:
+          type: integer
+        totalPages:
+          type: integer
+    BankingAccount:
+      type: object
+      required: [accountId, displayName, maskedNumber, productCategory, productName, openStatus, isOwned]
+      properties:
+        accountId:
+          type: string
+        displayName:
+          type: string
+        maskedNumber:
+          type: string
+          example: xxxx1234
+        productCategory:
+          type: string
+          enum: [TRANS_AND_SAVINGS_ACCOUNTS, CRED_AND_CHRG_CARDS]
+        productName:
+          type: string
+        openStatus:
+          type: string
+          enum: [OPEN, CLOSED]
+        isOwned:
+          type: boolean
+    BankingTransaction:
+      type: object
+      required: [accountId, transactionId, isDetailAvailable, type, status, description, postingDateTime, valueDateTime, amount, reference]
+      properties:
+        accountId:
+          type: string
+        transactionId:
+          type: string
+        isDetailAvailable:
+          type: boolean
+        type:
+          type: string
+          enum: [TRANSFER_INCOMING, TRANSFER_OUTGOING, PAYMENT, OTHER]
+        status:
+          type: string
+          enum: [POSTED]
+        description:
+          type: string
+        postingDateTime:
+          type: string
+          format: date-time
+        valueDateTime:
+          type: string
+          format: date-time
+        amount:
+          type: string
+          description: Exact decimal with two places. Negative for a debit.
+          example: '-12.50'
+        reference:
+          type: string
+    ResponseBankingAccountList:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          type: object
+          required: [accounts]
+          properties:
+            accounts:
+              type: array
+              items:
+                $ref: '#/components/schemas/BankingAccount'
+        links:
+          $ref: '#/components/schemas/Links'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ResponseBankingTransactionList:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          type: object
+          required: [transactions]
+          properties:
+            transactions:
+              type: array
+              items:
+                $ref: '#/components/schemas/BankingTransaction'
+        links:
+          $ref: '#/components/schemas/Links'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ErrorListResponse:
+      type: object
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          items:
+            type: object
+            required: [code, title, detail]
+            properties:
+              code:
+                type: string
+                example: urn:au-cds:error:cds-all:Authorisation/RevokedConsentArrangement
+              title:
+                type: string
+              detail:
+                type: string

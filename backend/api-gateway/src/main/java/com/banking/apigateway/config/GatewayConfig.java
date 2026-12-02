@@ -53,6 +53,11 @@ public class GatewayConfig {
     @Value("${services.payments-service.url:}")
     private String paymentsServiceUrl;
 
+    // Customer consent endpoints of openbanking-service. The recipient-facing
+    // /cds-au/** endpoints are deliberately not routed: recipients bring their own tokens.
+    @Value("${services.openbanking-service.url:}")
+    private String openbankingServiceUrl;
+
     @Bean
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
             name = "gateway.rate-limiter.enabled", havingValue = "true", matchIfMissing = true)
@@ -114,6 +119,11 @@ public class GatewayConfig {
             routes.route("payments-service", r -> r.path("/api/v1/payments", "/api/v1/payments/**", "/api/v1/operations/payments/**")
                     .filters(f -> protectedRoute("payments-service", f))
                     .uri(paymentsServiceUrl));
+        }
+        if (openbankingServiceUrl != null && !openbankingServiceUrl.isBlank()) {
+            routes.route("openbanking-service", r -> r.path("/api/v1/openbanking/**")
+                    .filters(f -> protectedRoute("openbanking-service", f))
+                    .uri(openbankingServiceUrl));
         }
         return routes.build();
     }

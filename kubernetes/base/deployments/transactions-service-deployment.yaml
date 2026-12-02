@@ -50,6 +50,12 @@ spec:
             secretKeyRef:
               name: banking-jwt-secret
               key: secret
+        # Accept openbanking-service's read-only tokens (allowlisted GETs only).
+        - name: OPENBANKING_INTERNAL_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-openbanking-internal-secret
+              key: secret
         - name: MOVEMENT_SECRET
           valueFrom:
             secretKeyRef:

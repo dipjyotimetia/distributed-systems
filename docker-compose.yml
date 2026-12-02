@@ -179,6 +179,8 @@ services:
     depends_on:
       - postgres
     environment:
+      # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
+      - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       - SPRING_PROFILES_ACTIVE=docker
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -284,6 +286,8 @@ services:
       - MTLS_CA=/certs/ca.crt
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key
+      # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
+      - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -392,6 +396,7 @@ services:
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
+      - OPENBANKING_SERVICE_URL=http://openbanking-service:8097
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - FAULT_INJECTION_RATE=${FAULT_INJECTION_RATE:-0}
@@ -481,6 +486,56 @@ services:
         condition: service_started
       disputes-temporal:
         condition: service_healthy
+    networks: [banking-network]
+
+  openbanking-schema:
+    image: postgres:19.0-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: password
+    # Creates the dev-only openbanking_service_user role, which owns only the openbanking schema.
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "banking_app", "-v", "openbanking_password=openbanking_service_pass", "-f", "/migrations/openbanking-bootstrap.sql"]
+    volumes:
+      - ./kubernetes/base/database:/migrations:ro
+    networks:
+      - banking-network
+
+  # Consent-based third-party read API (CDR-style). See docs/open-banking.md.
+  openbanking-service:
+    build: ./backend/openbanking-service
+    environment:
+      DATABASE_URL: postgres://openbanking_service_user:openbanking_service_pass@postgres:5432/banking_app?sslmode=disable
+      JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
+      # Signs recipient access tokens; must differ from JWT_SECRET. Dev-only value.
+      OPENBANKING_TOKEN_SECRET: dev-only-openbanking-recipient-token-key-not-for-production
+      # Signs the read-only tokens sent to accounts/transactions; distinct from JWT_SECRET.
+      OPENBANKING_INTERNAL_SECRET: dev-only-openbanking-internal-token-key-not-for-production
+      OPENBANKING_ADMIN_IDS: ${OPENBANKING_ADMIN_IDS:-}
+      OPENBANKING_PUBLIC_URL: ${OPENBANKING_PUBLIC_URL:-http://localhost:8097}
+      ACCOUNTS_SERVICE_URL: http://accounts-service:8080
+      TRANSACTIONS_SERVICE_URL: http://transactions-service:8080
+      HTTP_PORT: "8097"
+      METRICS_PORT: "9097"
+      OTEL_SERVICE_NAME: openbanking-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_PROPAGATORS: tracecontext
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
+    depends_on:
+      openbanking-schema:
+        condition: service_completed_successfully
+      accounts-service:
+        condition: service_started
+      transactions-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8097/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    ports: ["8097:8097"]
     networks: [banking-network]
 
   cards-schema:

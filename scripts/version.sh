@@ -21,6 +21,7 @@ SERVICES=(
   "disputes-service"
   "payments-service"
   "kyc-service"
+  "openbanking-service"
   "cards-service"
 )
 # Java services that track serviceVersion in gradle.properties (not .NET/Go/Python).

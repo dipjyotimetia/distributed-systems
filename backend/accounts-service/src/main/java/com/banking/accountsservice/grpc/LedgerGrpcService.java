@@ -1,6 +1,7 @@
 package com.banking.accountsservice.grpc;
 
 import com.banking.accountsservice.security.JwtTokenUtil;
+import com.banking.accountsservice.security.OpenBankingInternalTokens;
 import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.MovementReservations;
 import com.banking.accountsservice.service.MovementReservations.Action;
@@ -17,6 +18,7 @@ import ledger.v1.GetAccountRequest;
 import ledger.v1.GetAccountResponse;
 import ledger.v1.MovementRequest;
 import ledger.v1.MovementResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatusCode;
@@ -42,6 +44,9 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     private final AccountService accounts;
     private final JwtTokenUtil jwt;
     private final String secret;
+
+    @Autowired(required = false)
+    private OpenBankingInternalTokens internalTokens;
 
     // Movement signing keys are deliberately separate from the JWT key: a service
     // that can verify customer tokens must not be able to sign ledger movements.
@@ -75,15 +80,26 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     @Override
     public void getAccount(GetAccountRequest request, StreamObserver<GetAccountResponse> response) {
         String authorization = header("authorization");
-        if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7) || !jwt.validateToken(authorization.substring(7))) {
+        Long userId = null;
+        if (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = authorization.substring(7);
+            if (jwt.validateToken(token)) {
+                userId = jwt.getUserIdFromToken(token);
+            } else if (internalTokens != null) {
+                // openbanking-service ownership check: read-only token, GetAccount only.
+                userId = internalTokens.verify(OpenBankingInternalTokens.GRPC, "/ledger.v1.AccountLedger/GetAccount", token)
+                        .map(OpenBankingInternalTokens.Identity::userId).orElse(null);
+            }
+        }
+        if (userId == null) {
             response.onError(Status.UNAUTHENTICATED.withDescription("Sign in to continue").asRuntimeException());
             return;
         }
         try {
-            var account = accounts.getAccountById(request.getAccountId(), jwt.getUserIdFromToken(authorization.substring(7)));
+            var account = accounts.getAccountById(request.getAccountId(), userId);
             response.onNext(GetAccountResponse.newBuilder()
                     .setAccountId(account.getId())
-                    .setUserId(jwt.getUserIdFromToken(authorization.substring(7)))
+                    .setUserId(userId)
                     .setAccountNumber(account.getAccountNumber())
                     .build());
             response.onCompleted();
