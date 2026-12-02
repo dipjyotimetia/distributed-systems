@@ -35,7 +35,9 @@ of Postgres, at which point move to physical backups with PITR.
   `banking_app` (and `temporal` / `temporal_visibility` if present) and
   `pg_dumpall --globals-only` for the roles, validates each archive with
   `pg_restore --list`, and writes SHA-256 sums. The main container uploads to S3 and
-  applies retention.
+  applies retention. The globals file contains role password hashes, so the backup
+  bucket must be private, encrypted at rest, and readable only by the backup and
+  restore identities.
 - `banking-mongodb-backup`: `mongodump --gzip --archive` of the `notifications`
   database, same upload step.
 
