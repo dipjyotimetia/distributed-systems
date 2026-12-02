@@ -1,15 +1,16 @@
 services:
   # One-shot dev CA + per-service leaf certificates for service-to-service mTLS
-  # (fraud :8080, kyc :8091, cards :8092 and their callers). Writes into the
-  # mtls_certs volume; idempotent, so reruns keep the CA and only top up missing or
-  # expiring leaves. Opt out for a run with `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off`.
-  # See docs/security-architecture.md. DEV ONLY: the CA key sits in the same volume.
+  # (fraud :8080, kyc :8091, cards :8092 and their callers). Writes one directory per service
+  # (ca.crt, tls.crt, tls.key) into mtls_certs; each service mounts only its own directory
+  # (volume subpath). The CA key lives in mtls_ca, which only this service mounts.
+  # Idempotent: the CA and leaves are kept until they near expiry. Opt out for a run with
+  # `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off`. See docs/security-architecture.md. DEV ONLY.
   certs-init:
-    image: alpine:3.24
-    command: ["sh", "-ec", "apk add --no-cache openssl >/dev/null && sh /scripts/dev-ca.sh /certs"]
+    build:
+      context: ./scripts/certs
     volumes:
       - mtls_certs:/certs
-      - ./scripts/certs/dev-ca.sh:/scripts/dev-ca.sh:ro
+      - mtls_ca:/ca-private
     networks:
       - banking-network
 
@@ -281,8 +282,8 @@ services:
       # (application-mtls.yml); MTLS_SPRING_PROFILE=off is the opt-out.
       - SPRING_PROFILES_ACTIVE=docker,${MTLS_SPRING_PROFILE:-mtls}
       - MTLS_CA=/certs/ca.crt
-      - MTLS_CERT=/certs/transactions-service.crt
-      - MTLS_KEY=/certs/transactions-service.key
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -318,7 +319,12 @@ services:
       - "8083:8080"
       - "5005:5005"
     volumes:
-      - mtls_certs:/certs:ro
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: transactions-service
     networks:
       - banking-network
 
@@ -337,8 +343,8 @@ services:
       # and be one of the allowed identities. Opt out with MTLS_ENABLED=false.
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
       - MTLS_CA=/certs/ca.crt
-      - MTLS_CERT=/certs/fraud-service.crt
-      - MTLS_KEY=/certs/fraud-service.key
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
       - MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker
       - GRPC_PORT=8080
       - METRICS_PORT=9091
@@ -351,7 +357,12 @@ services:
     ports:
       - "8086:8080"
     volumes:
-      - mtls_certs:/certs:ro
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: fraud-service
     networks:
       - banking-network
 
@@ -427,8 +438,8 @@ services:
       KYC_OPERATOR_IDS: ${KYC_OPERATOR_IDS:-}
       MTLS_ENABLED: ${MTLS_ENABLED:-true}
       MTLS_CA: /certs/ca.crt
-      MTLS_CERT: /certs/kyc-service.crt
-      MTLS_KEY: /certs/kyc-service.key
+      MTLS_CERT: /certs/tls.crt
+      MTLS_KEY: /certs/tls.key
       MTLS_ALLOWED_CLIENTS: frontend,cards-service
       GRPC_PORT: "8091"
       METRICS_PORT: "9092"
@@ -445,7 +456,12 @@ services:
         condition: service_healthy
     ports: ["8091:8091"]
     volumes:
-      - mtls_certs:/certs:ro
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: kyc-service
     networks: [banking-network]
 
   kyc-worker:
@@ -495,8 +511,8 @@ services:
       FRAUD_GRPC_ADDR: fraud-service:8080
       MTLS_ENABLED: ${MTLS_ENABLED:-true}
       MTLS_CA: /certs/ca.crt
-      MTLS_CERT: /certs/cards-service.crt
-      MTLS_KEY: /certs/cards-service.key
+      MTLS_CERT: /certs/tls.crt
+      MTLS_KEY: /certs/tls.key
       MTLS_ALLOWED_CLIENTS: frontend
       GRPC_PORT: "8092"
       METRICS_PORT: "9093"
@@ -517,7 +533,12 @@ services:
         condition: service_started
     ports: ["8092:8092"]
     volumes:
-      - mtls_certs:/certs:ro
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: cards-service
     networks: [banking-network]
 
   # S3-compatible object store for knowledge-service blobs (MinIO Docker Hub pulls are blocked).
@@ -695,8 +716,8 @@ services:
       - CARDS_GRPC_ADDR=cards-service:8092
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
       - MTLS_CA=/certs/ca.crt
-      - MTLS_CERT=/certs/frontend.crt
-      - MTLS_KEY=/certs/frontend.key
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
       - NODE_ENV=development
       # OpenTelemetry Configuration
       - OTEL_SERVICE_NAME=frontend
@@ -718,7 +739,12 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - mtls_certs:/certs:ro
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: frontend
     networks:
       - banking-network
 
@@ -780,6 +806,7 @@ volumes:
   mongodb_data:
   rustfs_data:
   mtls_certs:
+  mtls_ca:
 
 networks:
   banking-network:

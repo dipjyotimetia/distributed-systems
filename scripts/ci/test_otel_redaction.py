@@ -6,8 +6,11 @@
 * the regexes mask emails, card PANs, phone numbers, JWTs and bearer tokens, SQL literals
   and secret URL parameters, and leave ordinary identifiers (epoch millis, UUIDs) alone.
 
-The collector uses RE2; the patterns here only use syntax that Python's `re` shares, so
-they are exercised with `re`. Run: python3 scripts/ci/test_otel_redaction.py
+This is NOT a collector config validation: it does not start the collector or check that
+the processor options are accepted. The collector uses RE2; the patterns here only use syntax
+that Python's `re` shares, so their semantics are exercised with `re`. Validating the config
+itself needs `otelcol-contrib validate --config ...`, which is not run in CI here.
+Run: python3 scripts/ci/test_otel_redaction.py
 """
 import re
 import sys

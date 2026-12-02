@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -134,4 +135,38 @@ func token(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return signed
+}
+
+type failingLedger struct{ err error }
+
+func (failingLedger) Owns(context.Context, string, int64) error { return nil }
+func (f failingLedger) Withdraw(context.Context, int64, int64, string, string) error {
+	return fmt.Errorf("movement RESERVE: %w", f.err)
+}
+
+func TestAuthorizeDistinguishesLedgerOutageFromInsufficientFunds(t *testing.T) {
+	repo := &memory{cards: map[string]Card{}, auths: map[string]Authorization{}, owner: map[string]int64{}}
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Fraud: fakeFraud{approved: true}, Ledger: fakeLedger{}}
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token(t)))
+	card, err := server.IssueCard(ctx, &cardsv1.IssueCardRequest{AccountId: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k1", Amount: "5.00", Merchant: "Cafe"}
+
+	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.Internal} {
+		server.Ledger = failingLedger{err: status.Error(code, "down")}
+		if _, err := server.Authorize(ctx, request); status.Code(err) != codes.Unavailable {
+			t.Fatalf("ledger %v: got %v, want Unavailable", code, err)
+		}
+		if len(repo.auths) != 0 {
+			t.Fatalf("ledger %v: an authorization was recorded", code)
+		}
+	}
+
+	server.Ledger = failingLedger{err: status.Error(codes.FailedPrecondition, "insufficient")}
+	declined, err := server.Authorize(ctx, request)
+	if err != nil || declined.Approved || declined.Reason != "insufficient funds" {
+		t.Fatal(err, declined)
+	}
 }

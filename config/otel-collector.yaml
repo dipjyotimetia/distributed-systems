@@ -1,7 +1,7 @@
 # Compose OpenTelemetry Collector — traces pipeline mirrors the Kubernetes
 # filter rules in kubernetes/observability/otel-collector.yaml (actuator + Spring
 # Security noise dropped before Jaeger). Metrics/logs pipelines beyond traces are
-# omitted here; Compose keeps Prometheus/Grafana separate. PII and card data are
+# not exported here; Compose keeps Prometheus/Grafana separate. PII and card data are
 # scrubbed from span attributes before export (see the PII / PCI block below).
 
 receivers:
@@ -111,6 +111,12 @@ extensions:
 service:
   extensions: [health_check]
   pipelines:
+    # Log records are only counted here (debug exporter, basic verbosity); the scrubbing
+    # runs first so adding a real log exporter later cannot leak PII.
+    logs:
+      receivers: [otlp]
+      processors: [attributes/pii, redaction/pii, transform/pii, batch]
+      exporters: [debug]
     traces:
       receivers: [otlp]
       processors: [filter, attributes/pii, redaction/pii, transform/pii, batch]

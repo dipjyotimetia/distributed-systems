@@ -6,6 +6,7 @@ namespace: banking-app
 resources:
   - ../../base
   - temporal.yaml
+  - linkerd-viz-network-policy.yaml
   - disputes.yaml
   - statement-worker.yaml
   - kyc-worker.yaml

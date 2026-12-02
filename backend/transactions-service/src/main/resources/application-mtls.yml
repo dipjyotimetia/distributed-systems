@@ -8,7 +8,6 @@ spring:
     client:
       channel:
         fraud-service:
-          negotiation-type: tls
           ssl:
             enabled: true
             bundle: fraud-mtls
@@ -17,7 +16,7 @@ spring:
       pem:
         fraud-mtls:
           keystore:
-            certificate: "file:${MTLS_CERT:/certs/transactions-service.crt}"
-            private-key: "file:${MTLS_KEY:/certs/transactions-service.key}"
+            certificate: "file:${MTLS_CERT:/certs/tls.crt}"
+            private-key: "file:${MTLS_KEY:/certs/tls.key}"
           truststore:
             certificate: "file:${MTLS_CA:/certs/ca.crt}"

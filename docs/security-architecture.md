@@ -35,18 +35,28 @@ identifies the customer. Both are required for kyc and cards.
 
 ### Compose (default on)
 
-`docker compose up -d` now starts a one-shot **`certs-init`** service first. It runs
-[`scripts/certs/dev-ca.sh`](../scripts/certs/dev-ca.sh) into the named volume `mtls_certs`, which the
-services mount read-only at `/certs`.
+`docker compose up -d` now starts a one-shot **`certs-init`** service first. It is built from
+[`scripts/certs/Dockerfile`](../scripts/certs/Dockerfile) (Alpine with openssl baked in, so no network at
+run time; the base tag `alpine:3.24.4` matches the other images and is not digest-pinned) and runs
+[`scripts/certs/dev-ca.sh`](../scripts/certs/dev-ca.sh).
 
-- Idempotent: an existing CA is reused. A leaf certificate is only (re)issued when it is missing, no longer
-  verifies against the CA, or expires within 30 days (leaves last 90 days, the CA 365). Rerunning is a no-op.
-- Leaf identities (CN and SAN DNS name equal the service name): `fraud-service`, `kyc-service`,
-  `cards-service`, `frontend`, `transactions-service`, `payments-worker`. Override with `DEV_CA_SERVICES`.
-- Keys are mode 644 so non-root containers with different uids can read them. The CA key is root-only.
-  This is a dev convenience, not a pattern for production.
-- Rotate everything: `docker compose down && docker volume rm <project>_mtls_certs && docker compose up -d`.
-- You can still generate files on the host with `sh scripts/certs/dev-ca.sh certs/dev` (git-ignored).
+- **Per-identity directories.** The public volume `mtls_certs` holds one directory per service containing
+  `ca.crt`, `tls.crt` and `tls.key`. Each service mounts only its own directory at `/certs` through a
+  Compose `volume.subpath`, so no service can read another's key. Every service uses the same paths:
+  `MTLS_CA=/certs/ca.crt`, `MTLS_CERT=/certs/tls.crt`, `MTLS_KEY=/certs/tls.key`.
+- **CA key isolation.** The CA key and serial file live in a separate volume, `mtls_ca`, mounted only by
+  `certs-init`.
+- **Ownership.** When run as root the script chowns each directory and key to the container's runtime uid
+  and sets the key to 0600: fraud 10001, kyc/cards/payments-worker 65532, frontend/transactions 1001
+  (from the Dockerfiles; change them in `DEV_CA_SERVICES` if an image changes its user). Run as non-root
+  on a host (`sh scripts/certs/dev-ca.sh certs/dev`, git-ignored) it cannot chown and leaves keys 0644.
+- **Idempotent and self-rotating.** A leaf is only (re)issued when missing, no longer verifying against the
+  CA, or expiring within 30 days (leaves last 90 days). The CA (365 days) is kept until it expires within
+  30 days, then the CA and every leaf are replaced in one run; services pick up new files on restart.
+- Leaf identities (CN and SAN DNS name equal the service name; the SAN also lists the Kubernetes Service
+  name such as `banking-fraud`): `fraud-service`, `kyc-service`, `cards-service`, `frontend`,
+  `transactions-service`, `payments-worker`.
+- Rotate on demand: `docker compose down && docker volume rm <project>_mtls_certs <project>_mtls_ca && docker compose up -d`.
 
 | Server | Port | `MTLS_ALLOWED_CLIENTS` |
 |---|---|---|
@@ -65,11 +75,27 @@ Callers: the frontend (`frontend/src/lib/grpc/banking.ts`, Node `https` options)
 (`mtls.DialOption`), transactions-service to fraud (Spring profile `mtls`,
 `application-mtls.yml`, an SSL bundle with the service's certificate), payments-worker to fraud
 (`FraudChannel`, gRPC `TlsChannelCredentials`). The server name used for verification is the service name,
-which is a SAN on every leaf.
+which is a SAN on every leaf. The accounts ledger hop (cards and transactions to accounts-service
+`:9092`) is **not** mTLS: the ledger server is plaintext and has no certificate, so cards-service dials it
+without TLS and relies on the HMAC movement signature.
 
 **Opt-out** (tests or debugging only): `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off docker compose up -d`.
 The first variable switches the Go, Node and payments clients and servers to plaintext, the second drops the
 Spring `mtls` profile from transactions-service. Servers log a warning at startup when mTLS is off.
+
+`docker-compose.prebuilt.yml` defaults mTLS **off** for transactions-service and fraud-service, because
+published images predate the mTLS default (transactions-service has no `mtls` profile, so it could not speak
+TLS to an mTLS fraud-service). Turn it on with `MTLS_ENABLED=true MTLS_SPRING_PROFILE=mtls` for images
+built from this change or later. Mixing a locally built cards/kyc/frontend with prebuilt old fraud images
+needs `MTLS_ENABLED=false`.
+
+**Fraud screening never fails open on a TLS problem.** `FRAUD_FAIL_OPEN=true` (the default) approves when
+fraud-service is unreachable. A TLS misconfiguration (for example the `mtls` profile not active, or a bad
+certificate) would otherwise silently disable screening, so `FraudServiceClient` treats an UNAVAILABLE whose
+cause chain contains an SSL/TLS/handshake failure as fail-closed regardless of the flag and logs it at
+ERROR. A plaintext client talking to a TLS server may surface only as a connection reset, which cannot be told
+from an outage, so `FraudMtlsProfileTest` also asserts the `mtls` profile binds the fraud channel to the
+`fraud-mtls` SSL bundle.
 
 `docker-compose.mtls.yml` no longer exists: its job is now the default.
 
@@ -103,9 +129,12 @@ The base manifests keep gRPC plaintext inside the pod network and rely on two la
    The base also stamps `sidecar.istio.io/inject: "true"` on every Deployment (an Istio option that predates this
    work). Run one mesh per cluster, not both.
 
-3. **Application mTLS on Kubernetes** is still available through `kubernetes/overlays/mtls` (kyc only today),
-   which mounts the Secret `banking-dev-certs` and sets the same `MTLS_*` variables. Use it without a mesh;
-   extending it to cards and fraud is a straightforward copy of the kyc patch.
+3. **Application mTLS on Kubernetes** through `kubernetes/overlays/mtls`, for clusters without a mesh. It covers
+   every internal gRPC hop that Compose does (frontend to kyc and cards, cards to kyc and fraud, transactions to
+   fraud) and mounts one Secret per workload (`banking-mtls-<service>` with `ca.crt`, `tls.crt`, `tls.key`),
+   created from the per-service directories `dev-ca.sh` writes (commands are in the overlay header). The
+   ledger hop stays plaintext plus HMAC. Use it instead of Linkerd, not with it. The full-overlay NetworkPolicy
+   also admits the Linkerd proxy admin port 4191 from the `linkerd-viz` namespace so dashboards keep working.
 
 ## Secrets
 
@@ -176,6 +205,13 @@ Not covered: exception stack traces (messages inside a `Throwable` are not rewri
 do not log request bodies or tokens today; add a masking `slog` handler if that changes), and values that never
 pass through a logger or span attribute. Do not log request or response bodies.
 
+**OTLP log export limitation.** The converter masks what the Java services write to their own console and file
+appenders. If an OTel Java agent or logback OTLP appender ships log records, it reads the raw event message and
+bypasses the converter. Those records are only protected by the collector's log pipeline (`transform/pii`
+masks emails, card numbers, JWTs and bearer tokens in the body; `redaction/pii` scrubs attributes), which does
+**not** mask `password=`/`secret=` style pairs in a log body. The Compose collector now has a logs pipeline with
+the same scrubbing in front of a `debug` exporter (counts only); Kubernetes forwards logs to Loki after it.
+
 ## PCI scope
 
 `cards-service` **does not store, process or return a primary account number (PAN), CVV, expiry or PIN**, so no
@@ -220,10 +256,14 @@ values, and fraud-service and transactions-service only handle amounts, merchant
 
 - The ledger gRPC hop (transactions/cards to accounts, `:9092`) is plaintext in Compose and protected only by the
   HMAC movement signature. Extend `MTLS_*` to accounts-service the same way as fraud.
-- The dev CA key lives in the same Compose volume as the leaves, and leaf keys are world-readable inside it.
-  Production needs a real CA or the mesh, short-lived certificates and certificate reload without restart.
+- The dev CA is a single local CA with long-lived-enough leaves; certificates are read at start, so rotation
+  needs a restart. Production needs a real CA or the mesh, short-lived certificates and live reload. The `certs-init`
+  base image is tag-pinned, not digest-pinned.
+- Per-identity directories keep services from reading each other's keys, but Docker's `subpath` volume mount
+  needs a recent Docker Engine and Compose (v2.27+ / Engine 26+).
 - NetworkPolicy covers ingress to fraud, kyc and cards only; there is no default-deny egress and no policy for the
   other services.
 - Vault is a placeholder `SecretStore`; the ExternalSecret component was rendered with kustomize but not applied
   against a live ESO and Vault.
-- Collector processors were validated structurally and with the regex test, not by running the collector image.
+- Collector processors are covered by a regex-semantics test (`scripts/ci/test_otel_redaction.py`, Python `re`),
+  not by `otelcol-contrib validate` or a running collector.
