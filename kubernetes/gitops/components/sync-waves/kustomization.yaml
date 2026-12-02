@@ -1,0 +1,158 @@
+# Argo CD sync-wave annotations, added on top of any overlay without touching it.
+# Lower waves sync first and must be healthy before the next wave starts.
+#
+#   -10  Namespace, ServiceAccount, Role, RoleBinding (bootstrap)
+#    -8  ConfigMaps and Secrets
+#    -7  NetworkPolicies
+#    -6  Services, datastores (Postgres, Redis, MongoDB, Redpanda, payments DBs, MQ)
+#    -4  database/role bootstrap Jobs (wait for Postgres themselves)
+#    -3  Temporal (needs the Postgres roles created by the bootstrap Jobs)
+#    -1  AnalysisTemplates (before the Rollouts that use them)
+#     0  everything else: application services, workers, Rollouts (default wave)
+#     5  HPAs and CronJobs
+#
+# PersistentVolumeClaims are annotated only for the datastores in wave -6: on
+# WaitForFirstConsumer storage classes a PVC stays Pending until its pod exists,
+# so it must share a wave with its consumer or the wave never turns healthy.
+# seed-user-pool is already an Argo PostSync hook and is left alone.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target: {kind: Namespace}
+    patch: |-
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-10"
+  - target: {kind: ServiceAccount}
+    patch: |-
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-10"
+  - target: {kind: Role}
+    patch: |-
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: Role
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-10"
+  - target: {kind: RoleBinding}
+    patch: |-
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: RoleBinding
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-10"
+  - target: {kind: ConfigMap}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-8"
+  - target: {kind: Secret}
+    patch: |-
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-8"
+  - target: {kind: NetworkPolicy}
+    patch: |-
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-7"
+  - target: {kind: Service}
+    patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-6"
+  - target:
+      kind: PersistentVolumeClaim
+      name: banking-(postgres-19-pvc|payment-kafka-data)
+    patch: |-
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-6"
+  - target:
+      kind: Deployment
+      name: (banking-postgres|redis|mongodb|banking-kafka)
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-6"
+  - target:
+      kind: StatefulSet
+    patch: |-
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-6"
+  - target:
+      kind: Job
+      name: .*-bootstrap-.*
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-4"
+  - target:
+      kind: Deployment
+      name: banking-temporal
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-3"
+  - target: {kind: AnalysisTemplate}
+    patch: |-
+      apiVersion: argoproj.io/v1alpha1
+      kind: AnalysisTemplate
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "-1"
+  - target: {kind: HorizontalPodAutoscaler}
+    patch: |-
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "5"
+  - target: {kind: CronJob}
+    patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-wave: "5"

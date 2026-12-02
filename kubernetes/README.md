@@ -9,6 +9,9 @@ Run these commands from the repository root with the target cluster selected.
 | `kubernetes/observability` | Collector, Jaeger, Prometheus, Grafana and Loki |
 | `kubernetes/overlays/provider-isolation` | Base and observability with `provider-fixtures` third-party mocks |
 | `kubernetes/overlays/kafka-sasl` | [Redpanda SASL testing](overlays/kafka-sasl/README.md) |
+| `kubernetes/overlays/canary` | Full overlay plus Argo Rollouts canaries for api-gateway and transactions-service ([GitOps README](gitops/README.md)) |
+| `kubernetes/overlays/analytics` | Add-on: ClickHouse fed from the Avro Kafka topics (`kubectl apply -k kubernetes/overlays/analytics`; DDL in `config/clickhouse/init`; assumes plaintext Kafka, so not compatible with `kafka-sasl`) |
+| `kubernetes/gitops` | Argo CD AppProjects, Applications and sync waves ([README](gitops/README.md)) |
 
 The local and provider-isolation overlays omit the disputes service and both
 Temporal workers. Use Compose or the [integration stack](../tests/integration/README.md)

@@ -226,7 +226,7 @@ services:
     image: docker.redpanda.com/redpandadata/redpanda:v26.2.2
     networks: [banking-network]
     ports:
-      - "8081:8081"
+      - "18082:8081"
     command:
       - redpanda
       - start

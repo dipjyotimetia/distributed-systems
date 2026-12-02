@@ -1,0 +1,12 @@
+# Argo CD source for the payments variant (full + payments service, Artemis,
+# clearing simulator) with sync-wave annotations.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - ../../../overlays/payments-local
+
+components:
+  - ../../components/sync-waves

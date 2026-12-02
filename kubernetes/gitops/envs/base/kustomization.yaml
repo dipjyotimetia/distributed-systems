@@ -1,0 +1,12 @@
+# Argo CD source for the base variant (local overlay: base plus frontend NodePort)
+# with sync-wave annotations.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - ../../../overlays/local
+
+components:
+  - ../../components/sync-waves

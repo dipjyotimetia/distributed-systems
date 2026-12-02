@@ -1,0 +1,12 @@
+# Argo CD source for the full variant (base + Temporal, disputes, KYC, statements,
+# AI workers) with sync-wave annotations.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - ../../../overlays/full
+
+components:
+  - ../../components/sync-waves

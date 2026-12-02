@@ -19,6 +19,7 @@ Register a user, sign in, and create an account. Demo scripts:
 | [`scripts/demo/walkthrough.sh`](scripts/demo/walkthrough.sh) | Transfer, dispute, statement, KYC, card, fixture AI chat |
 | [`scripts/demo/failure-scenarios.sh`](scripts/demo/failure-scenarios.sh) | Kafka pause, fraud stop, Grafana outbox panel |
 | [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `docker-compose.mtls.yml` | Optional mTLS for KYC / cards / fraud |
+| `docker-compose.analytics.yml` | Optional ClickHouse analytics fed from the Avro Kafka topics (`-f docker-compose.yml -f docker-compose.analytics.yml`; DDL in `config/clickhouse/init`) |
 
 If the gateway exits on an OpenTelemetry `ContainerAttributes` error, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#gateway-exits-during-opentelemetry-startup).
 
@@ -102,7 +103,7 @@ curl -fsS http://localhost:8082/actuator/health   # accounts
 curl -fsS http://localhost:8083/actuator/health   # transactions
 ```
 
-Host port `8081` is shared by user-service and Schema Registry — prefer in-network checks (`redpanda:8081`, or `docker compose exec user-service …`). Fraud gRPC is on host `8086`; KYC `8091`; cards `8092`.
+Host port `8081` is user-service; the Schema Registry is published on host port `18082` (`curl http://localhost:18082/subjects`) and stays `redpanda:8081` inside the network. Fraud gRPC is on host `8086`; KYC `8091`; cards `8092`.
 
 ## Testing
 
