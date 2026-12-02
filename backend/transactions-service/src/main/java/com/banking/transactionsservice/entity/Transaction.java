@@ -64,6 +64,13 @@ public class Transaction {
     @Column(name = "movement_id", unique = true)
     private UUID movementId;
 
+    /** Currency of the source account; null means the limit currency. */
+    @Column(name = "source_currency", length = 3)
+    private String sourceCurrency;
+
+    @Column(name = "resolved_by")
+    private Long resolvedBy;
+
     @Column(name = "fx_quote_id")
     private UUID fxQuoteId;
 
@@ -212,6 +219,23 @@ public class Transaction {
         this.idempotencyHash = idempotencyHash;
     }
     
+    public String getSourceCurrency() {
+        return sourceCurrency;
+    }
+
+    public void setSourceCurrency(String sourceCurrency) {
+        this.sourceCurrency = sourceCurrency;
+    }
+
+    public Long getResolvedBy() {
+        return resolvedBy;
+    }
+
+    /** Currency in which this movement is charged against limits, or null for the limit currency. */
+    public String limitCurrency() {
+        return fxSourceCurrency != null ? fxSourceCurrency : sourceCurrency;
+    }
+
     public UUID getFxQuoteId() {
         return fxQuoteId;
     }

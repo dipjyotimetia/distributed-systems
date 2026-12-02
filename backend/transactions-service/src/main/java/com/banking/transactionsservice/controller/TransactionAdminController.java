@@ -25,13 +25,23 @@ public class TransactionAdminController implements TransactionAdminApi {
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<TransactionResponse> releaseHeldTransfer(Long id) {
-        return ResponseEntity.ok(convert(holds.release(id)));
+        return ResponseEntity.ok(convert(holds.release(id, adminId())));
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<TransactionResponse> rejectHeldTransfer(Long id) {
-        return ResponseEntity.ok(convert(holds.reject(id)));
+        return ResponseEntity.ok(convert(holds.reject(id, adminId())));
+    }
+
+    private static long adminId() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getDetails() instanceof
+                com.banking.transactionsservice.security.UserAuthenticationDetails user) {
+            return user.getUserId();
+        }
+        throw new com.banking.transactionsservice.service.CodedProblemException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Sign in to continue");
     }
 
     private TransactionResponse convert(com.banking.transactionsservice.entity.Transaction transaction) {

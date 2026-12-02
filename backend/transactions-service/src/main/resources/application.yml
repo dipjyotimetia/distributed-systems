@@ -19,7 +19,12 @@ spring:
     username: transactions_service_user
     password: transactions_service_pass
     driver-class-name: io.opentelemetry.instrumentation.jdbc.OpenTelemetryDriver
-  
+    # Outbound movements hold a connection while they wait for the customer's limit row and call the
+    # ledger, so the pool is sized explicitly and callers fail fast instead of queueing indefinitely.
+    hikari:
+      maximum-pool-size: ${TRANSACTIONS_DB_POOL_SIZE:20}
+      connection-timeout: ${TRANSACTIONS_DB_CONNECTION_TIMEOUT_MS:5000}
+
   jpa:
     hibernate:
       ddl-auto: validate
@@ -91,7 +96,10 @@ transactions:
   limits:
     enabled: ${TRANSACTIONS_LIMITS_ENABLED:true}
     currency: AUD
-    zone: UTC
+    # The daily window runs from local midnight here (limits are in AUD).
+    zone: Australia/Sydney
+    # Longest wait for a customer's limit row before the movement fails as retryable (PostgreSQL).
+    lock-timeout: 1500ms
     default-tier: standard
     tiers:
       standard:

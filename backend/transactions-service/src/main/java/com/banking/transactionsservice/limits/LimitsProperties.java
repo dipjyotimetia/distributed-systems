@@ -15,8 +15,9 @@ import java.util.Map;
 public record LimitsProperties(
         @DefaultValue("true") boolean enabled,
         @DefaultValue("AUD") String currency,
-        @DefaultValue("UTC") String zone,
+        @DefaultValue("Australia/Sydney") String zone,
         @DefaultValue("standard") String defaultTier,
+        @DefaultValue("1500ms") Duration lockTimeout,
         Map<String, Tier> tiers) {
 
     public LimitsProperties {

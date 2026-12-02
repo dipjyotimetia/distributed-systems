@@ -12,7 +12,11 @@ Payment operators can inspect reviews under `/operations/payments` and record a 
 
 ## Limits and held transfers
 
-Outbound limits are checked and recorded inside the durable reserve transaction (see `limits-and-fx.md`), so a rejected or rolled-back movement leaves no usage and recovery needs no extra step. A `HELD` transfer has no decision row and no ledger hold; it is a plain `transactions` row until an operator releases it, at which point the normal `STARTED` / `READY_TO_POST` flow above applies. A release that fails with `503` stays `PENDING` and is finished by the reconciler like any other movement.
+Legacy endpoints: outbound limits are checked and recorded inside the durable reserve transaction (see `limits-and-fx.md`), so a rolled-back movement leaves no usage. A limit refusal (or busy lock, or bad FX quote) is caught inside that transaction, which marks the decision `ABORTED` and finalized in the same commit, so no `COMPENSATE` is sent for a reservation that never existed.
+
+Typed `/api/v1/movements`: the limit is charged once, durably, before the first `RESERVE` (a `limit_events` row keyed by the movement id). Later `RESERVE` retries see the charge and never re-evaluate limits, so a retry after a lost ledger acknowledgement cannot reject a movement the ledger already reserved. A definite ledger refusal deletes the charge in the same transaction as the `REJECTED` transition. If the customer's limit row is locked past `transactions.limits.lock-timeout`, the pass is deferred (`LIMIT_BUSY`) and retried later.
+
+A `HELD` transfer or withdrawal has no decision row and no ledger hold; it is a plain `transactions` row until an operator releases it. Release claims it atomically (`HELD` to `PENDING` with `movement_posting = true`, which also blocks a customer cancel), then runs the normal `STARTED` / `READY_TO_POST` flow above. If that run fails, the row returns to `HELD` if and only if no `movement_decisions` row references it, which is decided from row state and not from the exception type. Once a decision row exists the reconciler owns the movement and the row stays `PENDING` until it finishes. The typed movements path cannot hold: it refuses a hold-sized outbound movement with `REVIEW_REQUIRED_UNSUPPORTED`.
 
 ## Disposable recovery gates
 

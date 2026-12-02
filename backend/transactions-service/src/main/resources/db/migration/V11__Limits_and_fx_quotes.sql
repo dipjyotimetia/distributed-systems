@@ -8,7 +8,8 @@ CREATE TABLE transactions_service.customer_limit_overrides (
     daily_limit NUMERIC(19,2) CHECK (daily_limit IS NULL OR daily_limit > 0),
     per_transaction_max NUMERIC(19,2) CHECK (per_transaction_max IS NULL OR per_transaction_max > 0),
     velocity_count INTEGER CHECK (velocity_count IS NULL OR velocity_count > 0),
-    velocity_window_seconds INTEGER CHECK (velocity_window_seconds IS NULL OR velocity_window_seconds > 0),
+    -- Capped at the 7-day usage retention so the window never outlives the rows it counts.
+    velocity_window_seconds INTEGER CHECK (velocity_window_seconds IS NULL OR (velocity_window_seconds > 0 AND velocity_window_seconds <= 604800)),
     hold_threshold NUMERIC(19,2) CHECK (hold_threshold IS NULL OR hold_threshold > 0),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

@@ -4,11 +4,16 @@ import com.banking.transactionsservice.fx.CurrencyMath;
 import com.banking.transactionsservice.fx.FxRateProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
+import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -153,14 +158,68 @@ public class LimitService {
                 VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT DO NOTHING
                 """, userId, reference, code, amount, base, utc(now));
+        // Keep at least a week, and never less than this customer's velocity window.
+        Duration window = limitsFor(userId).velocityWindow();
+        Duration retention = window != null && window.compareTo(RETENTION) > 0 ? window : RETENTION;
         jdbc.update("DELETE FROM transactions_service.limit_events WHERE user_id = ? AND occurred_at < ?",
-                userId, utc(now.minus(RETENTION)));
+                userId, utc(now.minus(retention)));
     }
 
+    /**
+     * Takes the customer's limit row. On PostgreSQL the wait is bounded by a transaction-local
+     * lock_timeout, and the statements run under a savepoint so a timeout does not abort the caller's
+     * transaction (the movements worker keeps using it to defer the retry).
+     */
     private void lock(long userId) {
-        jdbc.update("INSERT INTO transactions_service.customer_limit_locks (user_id) VALUES (?) ON CONFLICT DO NOTHING", userId);
-        jdbc.queryForObject("SELECT user_id FROM transactions_service.customer_limit_locks WHERE user_id = ? FOR UPDATE",
-                Long.class, userId);
+        try {
+            jdbc.execute((ConnectionCallback<Void>) connection -> {
+                if ("PostgreSQL".equals(connection.getMetaData().getDatabaseProductName())) {
+                    try (var set = connection.prepareStatement("SELECT set_config('lock_timeout', ?, true)")) {
+                        set.setString(1, properties.lockTimeout().toMillis() + "ms");
+                        set.execute();
+                    }
+                }
+                Savepoint savepoint = connection.setSavepoint();
+                try {
+                    try (var insert = connection.prepareStatement(
+                            "INSERT INTO transactions_service.customer_limit_locks (user_id) VALUES (?) ON CONFLICT DO NOTHING")) {
+                        insert.setLong(1, userId);
+                        insert.executeUpdate();
+                    }
+                    try (var select = connection.prepareStatement(
+                            "SELECT user_id FROM transactions_service.customer_limit_locks WHERE user_id = ? FOR UPDATE")) {
+                        select.setLong(1, userId);
+                        select.executeQuery().close();
+                    }
+                    connection.releaseSavepoint(savepoint);
+                } catch (SQLException failure) {
+                    connection.rollback(savepoint);
+                    throw failure;
+                }
+                return null;
+            });
+        } catch (PessimisticLockingFailureException | QueryTimeoutException busy) {
+            throw new LimitBusyException(busy);
+        }
+    }
+
+    /** True when a movement with this reference has already been charged against the customer's limits. */
+    public boolean isCharged(String reference) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM transactions_service.limit_events WHERE reference = ?", Integer.class, reference);
+        return count != null && count > 0;
+    }
+
+    /** Authorizes and records in one step, once per reference: later calls for a charged reference do nothing. */
+    public void charge(long userId, BigDecimal amount, String currency, String reference) {
+        if (!enabled() || isCharged(reference)) return;
+        authorize(userId, amount, currency);
+        record(userId, amount, currency, reference);
+    }
+
+    /** Removes a movement's charge after the ledger definitively refused it. */
+    public void release(String reference) {
+        jdbc.update("DELETE FROM transactions_service.limit_events WHERE reference = ?", reference);
     }
 
     private LimitsProperties.Tier tier(String name) {

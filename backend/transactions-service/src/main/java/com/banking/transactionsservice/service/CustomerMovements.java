@@ -6,6 +6,7 @@ import com.banking.transactionsservice.contract.model.MovementIntent;
 import com.banking.transactionsservice.contract.model.MovementOutcome;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.event.TransactionEventOutbox;
+import com.banking.transactionsservice.limits.LimitBusyException;
 import com.banking.transactionsservice.limits.LimitExceededException;
 import com.banking.transactionsservice.limits.LimitService;
 import com.banking.transactionsservice.service.MovementCoordinator.Action;
@@ -115,7 +116,20 @@ public class CustomerMovements {
         if (!intent.equals(entry.intent())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "IDEMPOTENCY_KEY_REUSED");
         }
-        if (inserted == 1) enqueueLifecycle(entry, "PENDING", entry.created());
+        if (inserted == 1) {
+            if (intent.from() != null && limits.enabled()) {
+                // Refuse up front, rolling back the insert above, so a hopeless movement is not accepted
+                // only to be rejected later. Retries of an existing key skip this and see their outcome.
+                limits.checkPerTransaction(userId, intent.amount(), intent.currency());
+                if (limits.requiresHold(userId, intent.amount(), intent.currency())) {
+                    // This path has no operator step, so it cannot hold. The legacy transfer and
+                    // withdraw endpoints do.
+                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "REVIEW_REQUIRED_UNSUPPORTED",
+                            "Movements at this size need operator review, which this endpoint does not support yet");
+                }
+            }
+            enqueueLifecycle(entry, "PENDING", entry.created());
+        }
         return entry.outcome();
     }
 
@@ -187,16 +201,24 @@ public class CustomerMovements {
 
     private void reserve(Entry entry) {
         Intent intent = entry.intent();
-        boolean outbound = intent.from() != null;
+        String reference = entry.id().toString();
+        if (intent.from() != null && limits.enabled() && !limits.isCharged(reference)) {
+            // The limit is charged in a worker transaction of its own, and committed, before the first
+            // ledger call. A retry therefore never re-evaluates the limits for a movement whose
+            // reservation may already exist (which could reject it without releasing that hold): once
+            // charged, every later pass goes straight to the ledger. Rejecting here is safe because
+            // nothing has been reserved yet.
+            try {
+                limits.charge(entry.userId(), intent.amount(), intent.currency(), reference);
+            } catch (LimitExceededException limit) {
+                transition(entry, Stage.REJECTED, limit.reasonCode(), null, 0);
+            } catch (LimitBusyException busy) {
+                transition(entry, Stage.RESERVE, "LIMIT_BUSY", null, 2);
+            }
+            return; // still RESERVE and due: the next worker pass reserves
+        }
         try {
-            // Same contract as MovementCoordinator: check under the customer's row lock, record usage
-            // only once the ledger accepted the hold, all in this worker transaction.
-            if (outbound) limits.authorize(entry.userId(), intent.amount(), intent.currency());
             apply(entry, Action.RESERVE);
-            if (outbound) limits.record(entry.userId(), intent.amount(), intent.currency(), entry.id().toString());
-        } catch (LimitExceededException limit) {
-            transition(entry, Stage.REJECTED, limit.reasonCode(), null, 0);
-            return;
         } catch (StatusRuntimeException failure) {
             String rejection = switch (failure.getStatus().getCode()) {
                 case NOT_FOUND -> "ACCOUNT_NOT_FOUND";
@@ -206,8 +228,13 @@ public class CustomerMovements {
                         ? "CURRENCY_MISMATCH" : "INSUFFICIENT_AVAILABLE_FUNDS";
                 default -> null;
             };
-            if (rejection != null) transition(entry, Stage.REJECTED, rejection, null, 0);
-            else transition(entry, Stage.RESERVE, "LEDGER_UNRESOLVED", null, 15);
+            if (rejection != null) {
+                // Definite refusal: nothing is held, so give the limit charge back.
+                limits.release(reference);
+                transition(entry, Stage.REJECTED, rejection, null, 0);
+            } else {
+                transition(entry, Stage.RESERVE, "LEDGER_UNRESOLVED", null, 15);
+            }
             return;
         }
         transition(entry, Stage.POST, null, null, 0);

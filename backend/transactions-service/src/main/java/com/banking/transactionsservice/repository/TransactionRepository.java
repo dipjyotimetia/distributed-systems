@@ -51,15 +51,41 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
                       @Param("cancelled") Transaction.TransactionStatus cancelled,
                       @Param("processedAt") LocalDateTime processedAt);
     
-    /** Atomic status change used to claim or reject a HELD transfer; returns 1 only for the winner. */
+    /**
+     * Claims a HELD transaction for release. It also sets movement_posting, the flag that
+     * {@link #cancelPending} refuses to cancel through, so a customer cancel cannot race the release.
+     * Returns 1 only for the single winner.
+     */
     @org.springframework.transaction.annotation.Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            UPDATE Transaction t SET t.status = :to, t.processedAt = :processedAt
-            WHERE t.id = :id AND t.status = :from AND t.movementPosting = false
+            UPDATE Transaction t SET t.status = :pending, t.movementPosting = true, t.resolvedBy = :admin
+            WHERE t.id = :id AND t.status = :held AND t.movementPosting = false
             """)
-    int transition(@Param("id") Long id, @Param("from") Transaction.TransactionStatus from,
-                   @Param("to") Transaction.TransactionStatus to, @Param("processedAt") LocalDateTime processedAt);
+    int claimHeld(@Param("id") Long id, @Param("admin") Long admin,
+                  @Param("held") Transaction.TransactionStatus held,
+                  @Param("pending") Transaction.TransactionStatus pending);
+
+    /** Undoes {@link #claimHeld} when the release never reached the ledger tables. */
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Transaction t SET t.status = :held, t.movementPosting = false, t.resolvedBy = NULL
+            WHERE t.id = :id AND t.status = :pending AND t.movementPosting = true
+            """)
+    int revertClaim(@Param("id") Long id, @Param("held") Transaction.TransactionStatus held,
+                    @Param("pending") Transaction.TransactionStatus pending);
+
+    @org.springframework.transaction.annotation.Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Transaction t SET t.status = :cancelled, t.processedAt = :processedAt, t.resolvedBy = :admin
+            WHERE t.id = :id AND t.status = :held AND t.movementPosting = false
+            """)
+    int rejectHeld(@Param("id") Long id, @Param("admin") Long admin,
+                   @Param("held") Transaction.TransactionStatus held,
+                   @Param("cancelled") Transaction.TransactionStatus cancelled,
+                   @Param("processedAt") LocalDateTime processedAt);
 
     @Query("SELECT t FROM Transaction t WHERE t.userId = :userId AND t.status = :status ORDER BY t.createdAt DESC")
     List<Transaction> findByUserIdAndStatus(@Param("userId") Long userId, @Param("status") Transaction.TransactionStatus status);

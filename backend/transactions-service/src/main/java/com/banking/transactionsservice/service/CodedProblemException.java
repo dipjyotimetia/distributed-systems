@@ -11,7 +11,11 @@ public class CodedProblemException extends ResponseStatusException {
     private final String code;
 
     public CodedProblemException(HttpStatusCode status, String code, String detail) {
-        super(status, detail);
+        this(status, code, detail, null);
+    }
+
+    public CodedProblemException(HttpStatusCode status, String code, String detail, Throwable cause) {
+        super(status, detail, cause);
         this.code = code;
         getBody().setProperty("code", code);
     }

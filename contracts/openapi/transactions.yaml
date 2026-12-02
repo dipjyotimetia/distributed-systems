@@ -93,7 +93,11 @@ paths:
                 $ref: '#/components/schemas/MovementError'
               example: {code: IDEMPOTENCY_KEY_REUSED}
         '422':
-          description: Business validation failed before the intent was accepted
+          description: >
+            Business validation failed before the intent was accepted. Codes include INVALID_INPUT,
+            CURRENCY_MISMATCH, LIMIT_EXCEEDED (per-transaction maximum, with no movement created),
+            LIMIT_CURRENCY_UNSUPPORTED and REVIEW_REQUIRED_UNSUPPORTED (the amount would need operator
+            review, which this endpoint cannot do; use the transfer or withdraw endpoint).
           content:
             application/json:
               schema:
@@ -322,6 +326,10 @@ paths:
           $ref: '#/components/responses/TransactionRecord'
         '400':
           description: Insufficient funds return an INSUFFICIENT_FUNDS body. Validation failures return a field map or an empty body.
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
       tags:
       - transactions
       operationId: createTransaction
@@ -365,7 +373,9 @@ paths:
               $ref: '#/components/schemas/WithdrawRequest'
       responses:
         '201':
-          description: Withdrawal successful
+          description: >
+            Withdrawal recorded. status is COMPLETED, or HELD when the amount reaches the customer's
+            hold threshold: nothing has moved and an operator must release or reject it.
           content:
             application/json:
               schema:
@@ -376,6 +386,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rejection'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
       tags:
       - transactions
       operationId: withdraw
@@ -392,7 +406,9 @@ paths:
               $ref: '#/components/schemas/TransferRequest'
       responses:
         '201':
-          description: Transfer successful
+          description: >
+            Transfer recorded. status is COMPLETED, or HELD when the amount reaches the customer's hold
+            threshold: nothing has moved and an operator must release or reject it.
           content:
             application/json:
               schema:
@@ -404,6 +420,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Rejection'
         '422':
+          $ref: '#/components/responses/Problem'
+        '503':
           $ref: '#/components/responses/Problem'
       tags:
       - transactions
@@ -553,7 +571,10 @@ components:
         problem+json with a stable machine-readable code. Limit rejections use code LIMIT_EXCEEDED and
         name the limit in "limit" (PER_TRANSACTION, DAILY or VELOCITY). Other codes: LIMIT_CURRENCY_UNSUPPORTED,
         FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED, FX_RATE_UNAVAILABLE, FX_SAME_CURRENCY,
-        FX_INVALID_CURRENCY, FX_AMOUNT_PRECISION, CROSS_CURRENCY_UNSUPPORTED, NOT_HELD, NOT_FOUND.
+        FX_INVALID_CURRENCY, FX_AMOUNT_PRECISION, FX_QUOTE_CURRENCY_MISMATCH, CROSS_CURRENCY_UNSUPPORTED
+        (also returned instead of INSUFFICIENT_FUNDS when the ledger reports CURRENCY_MISMATCH, which the legacy
+        endpoints used to report as a 400 insufficient-funds rejection), NOT_HELD, NOT_FOUND. Retryable 503 codes:
+        LIMIT_CHECK_BUSY (another movement for the customer holds the limit lock) and ACCOUNT_CURRENCY_UNAVAILABLE.
       content:
         application/problem+json:
           schema:
@@ -656,7 +677,12 @@ components:
             confirmation that no posting occurred and any hold was released.
         reasonCode:
           type: string
-          description: Machine-readable reason for a pending or rejected outcome.
+          description: >
+            Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE,
+            LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected:
+            FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS,
+            LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and
+            LIMIT_CURRENCY_UNSUPPORTED.
         createdAt:
           type: string
           format: date-time
@@ -778,6 +804,10 @@ components:
           type: string
         status:
           type: string
+          description: >
+            PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is
+            waiting for an operator; no money has moved.
+          example: HELD
         processedAt:
           type: string
         timestamp:

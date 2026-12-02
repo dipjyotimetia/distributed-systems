@@ -61,6 +61,9 @@ class TransactionServiceTest {
     private com.banking.transactionsservice.client.AccountsServiceClient accountsServiceClient;
 
     @Mock
+    private com.banking.transactionsservice.client.AccountCurrencyClient accountCurrencyClient;
+
+    @Mock
     private DoubleHistogram depositAmountHistogram;
 
     @Mock

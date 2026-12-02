@@ -3,6 +3,7 @@ package com.banking.transactionsservice.integration;
 import com.banking.transactionsservice.client.AccountsServiceClient;
 import com.banking.transactionsservice.client.FraudServiceClient;
 import com.banking.transactionsservice.dto.TransferRequest;
+import com.banking.transactionsservice.dto.WithdrawRequest;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
 import com.banking.transactionsservice.fx.FxQuoteService;
@@ -45,6 +46,7 @@ import static org.mockito.Mockito.*;
 @ActiveProfiles("test")
 class LimitsAndHoldsIntegrationTest {
     private static final BigDecimal THOUSAND = new BigDecimal("1000.00");
+    private static final long ADMIN = 9001L;
 
     @Autowired private MovementCoordinator coordinator;
     @Autowired private TransactionService transactions;
@@ -53,11 +55,18 @@ class LimitsAndHoldsIntegrationTest {
     @Autowired private FxQuoteService quotes;
     @Autowired private JdbcTemplate jdbc;
     @MockitoBean private AccountsServiceClient accounts;
+    @MockitoBean private com.banking.transactionsservice.client.AccountCurrencyClient currencies;
     @MockitoBean private FraudServiceClient fraud;
     @MockitoBean private PaymentComplianceService compliance;
 
     @BeforeEach
     void setUp() {
+        when(currencies.currencyOf(anyLong(), any())).thenReturn("AUD");
+        // Accounts used by the FX tests below: 62 and 72 hold JPY, 81 holds JPY.
+        when(currencies.currencyOf(eq(62L), any())).thenReturn("JPY");
+        when(currencies.currencyOf(eq(72L), any())).thenReturn("JPY");
+        when(currencies.currencyOf(eq(81L), any())).thenReturn("JPY");
+        when(currencies.currencyOf(eq(91L), any())).thenReturn("USD");
         when(fraud.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))
                 .thenReturn(FraudCheckResponse.newBuilder().setApproved(true).setRiskScore(0.0).setReason("OK").build());
     }
@@ -170,7 +179,7 @@ class LimitsAndHoldsIntegrationTest {
             results.add(pool.submit(() -> {
                 start.await();
                 try {
-                    holds.release(held.getId());
+                    holds.release(held.getId(), ADMIN);
                     released.incrementAndGet();
                 } catch (CodedProblemException notHeld) {
                     assertEquals("NOT_HELD", notHeld.code());
@@ -197,9 +206,9 @@ class LimitsAndHoldsIntegrationTest {
         override(user, "hold_threshold", new BigDecimal("100.00"));
         var held = transactions.transfer(transfer(31, 32, "150.00"), user, null);
 
-        assertEquals(TransactionStatus.CANCELLED, holds.reject(held.getId()).getStatus());
-        assertEquals("NOT_HELD", assertThrows(CodedProblemException.class, () -> holds.release(held.getId())).code());
-        assertEquals("NOT_HELD", assertThrows(CodedProblemException.class, () -> holds.reject(held.getId())).code());
+        assertEquals(TransactionStatus.CANCELLED, holds.reject(held.getId(), ADMIN).getStatus());
+        assertEquals("NOT_HELD", assertThrows(CodedProblemException.class, () -> holds.release(held.getId(), ADMIN)).code());
+        assertEquals("NOT_HELD", assertThrows(CodedProblemException.class, () -> holds.reject(held.getId(), ADMIN)).code());
         verify(accounts, never()).applyMovement(any(), any(), any());
     }
 
@@ -213,11 +222,11 @@ class LimitsAndHoldsIntegrationTest {
         var held = transactions.transfer(transfer(41, 42, "150.00"), user, null);
         assertEquals(TransactionStatus.HELD, held.getStatus());
 
-        var failure = assertThrows(LimitExceededException.class, () -> holds.release(held.getId()));
+        var failure = assertThrows(LimitExceededException.class, () -> holds.release(held.getId(), ADMIN));
         assertEquals(LimitType.DAILY, failure.type());
         assertEquals(TransactionStatus.HELD, repository.findById(held.getId()).orElseThrow().getStatus());
         // The operator can still reject it.
-        assertEquals(TransactionStatus.CANCELLED, holds.reject(held.getId()).getStatus());
+        assertEquals(TransactionStatus.CANCELLED, holds.reject(held.getId(), ADMIN).getStatus());
     }
 
     @Test
@@ -280,5 +289,115 @@ class LimitsAndHoldsIntegrationTest {
         request.setQuoteId(quote.id());
         assertEquals("FX_AMOUNT_PRECISION",
                 assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null)).code());
+    }
+
+    @Test
+    void aQuoteForCurrenciesTheAccountsDoNotHoldIsRejected() {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var request = transfer(101, 102, "100.00"); // both accounts hold AUD
+        request.setQuoteId(quote.id());
+        assertEquals("FX_QUOTE_CURRENCY_MISMATCH",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null)).code());
+        verify(accounts, never()).requireCrossCurrencySettlement();
+    }
+
+    @Test
+    void legacyLimitsUseTheSourceAccountCurrencyNotAlwaysAud() {
+        // Account 91 holds USD: 1,000 USD is about 1,538 AUD at the configured 0.65 AUD/USD mid rate.
+        long user = newUser();
+        override(user, "daily_limit", new BigDecimal("1500.00"));
+        var failure = assertThrows(LimitExceededException.class,
+                () -> transactions.withdraw(new WithdrawRequest(91L, 1000.00, "usd"), user, null));
+        assertEquals(LimitType.DAILY, failure.type());
+        // The same number in AUD is within the limit.
+        transactions.withdraw(new WithdrawRequest(92L, 1000.00, "aud"), user, null);
+        var saved = repository.findByUserIdOrderByCreatedAtDesc(user).getFirst();
+        assertEquals("AUD", saved.getSourceCurrency());
+        assertEquals(1, usageRows(user));
+    }
+
+    @Test
+    void largeWithdrawalsAreHeldAndReleasedLikeTransfers() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+        var held = transactions.withdraw(new WithdrawRequest(111L, 150.00, "big"), user, null);
+        assertEquals(TransactionStatus.HELD, held.getStatus());
+        verify(accounts, never()).applyMovement(any(), any(), any());
+        assertEquals(TransactionStatus.COMPLETED, holds.release(held.getId(), ADMIN).getStatus());
+        var row = repository.findById(held.getId()).orElseThrow();
+        assertEquals(ADMIN, row.getResolvedBy());
+        assertEquals(1, usageRows(user));
+    }
+
+    @Test
+    void holdAndRejectEmitOutboxEventsAndRecordTheOperator() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+        var held = transactions.transfer(transfer(121, 122, "150.00"), user, null);
+        assertEquals(1, outboxRows(held.getId()));
+        holds.reject(held.getId(), ADMIN);
+        assertEquals(2, outboxRows(held.getId()));
+        assertEquals(ADMIN, repository.findById(held.getId()).orElseThrow().getResolvedBy());
+    }
+
+    private int outboxRows(long transactionId) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transactions_service.event_outbox WHERE transaction_id = ?",
+                Integer.class, transactionId);
+    }
+
+    @Test
+    void aCustomerCannotCancelATransferWhileItIsBeingReleased() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+        var held = transactions.transfer(transfer(131, 132, "150.00"), user, null);
+        // A customer cancel before release is not possible either: only PENDING rows cancel.
+        assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> transactions.cancelTransaction(held.getId(), user)).getStatusCode().value());
+
+        // Mid-release: claimed, movement not finished.
+        assertEquals(1, repository.claimHeld(held.getId(), ADMIN, TransactionStatus.HELD, TransactionStatus.PENDING));
+        assertEquals(409, assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> transactions.cancelTransaction(held.getId(), user)).getStatusCode().value());
+        assertEquals(TransactionStatus.PENDING, repository.findById(held.getId()).orElseThrow().getStatus());
+        // A second claim loses, and the claim can be undone.
+        assertEquals(0, repository.claimHeld(held.getId(), ADMIN, TransactionStatus.HELD, TransactionStatus.PENDING));
+        assertEquals(1, repository.revertClaim(held.getId(), TransactionStatus.HELD, TransactionStatus.PENDING));
+        assertEquals(TransactionStatus.HELD, repository.findById(held.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void aFailedReleaseGoesBackToHeldEvenWhenTheErrorIsA503() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("100.00"));
+        var held = transactions.transfer(transfer(141, 142, "150.00"), user, null);
+        // The reservation and the compensation both fail: the coordinator reports "requires reconciliation" (503),
+        // although its reservation transaction rolled back and nothing references the row.
+        doAnswer(call -> {
+            throw io.grpc.Status.UNAVAILABLE.asRuntimeException();
+        }).when(accounts).applyMovement(any(), any(), any());
+        var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> holds.release(held.getId(), ADMIN));
+        assertEquals(503, failure.getStatusCode().value());
+        var row = repository.findById(held.getId()).orElseThrow();
+        assertEquals(TransactionStatus.HELD, row.getStatus());
+        assertNull(row.getResolvedBy());
+
+        // It can be released once the ledger is back.
+        doNothing().when(accounts).applyMovement(any(), any(), any());
+        assertEquals(TransactionStatus.COMPLETED, holds.release(held.getId(), ADMIN).getStatus());
+    }
+
+    @Test
+    void aLimitRefusalFinalizesTheDecisionWithoutCallingTheLedger() {
+        long user = newUser();
+        override(user, "daily_limit", new BigDecimal("500.00"));
+        assertThrows(LimitExceededException.class, () -> coordinator.execute(
+                new Transaction(user, 151L, null, THOUSAND, Transaction.TransactionType.WITHDRAWAL, "over")));
+        verifyNoInteractions(accounts); // in particular, no COMPENSATE for a reservation never made
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT COUNT(*) FROM transactions_service.movement_decisions
+                WHERE user_id = ? AND state = 'ABORTED' AND finalized
+                """, Integer.class, user));
     }
 }

@@ -18,9 +18,13 @@ public final class LimitsTestSupport {
     private LimitsTestSupport() {}
 
     public static DataSource database() {
+        return database(10000);
+    }
+
+    public static DataSource database(int lockTimeoutMillis) {
         var config = new HikariConfig();
         config.setJdbcUrl("jdbc:h2:mem:" + UUID.randomUUID()
-                + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000;INIT=CREATE SCHEMA IF NOT EXISTS transactions_service");
+                + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=" + lockTimeoutMillis + ";INIT=CREATE SCHEMA IF NOT EXISTS transactions_service");
         config.setUsername("sa");
         config.setPassword("");
         config.setMaximumPoolSize(24);

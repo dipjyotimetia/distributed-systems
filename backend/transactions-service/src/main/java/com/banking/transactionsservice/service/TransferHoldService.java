@@ -2,21 +2,27 @@ package com.banking.transactionsservice.service;
 
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
+import com.banking.transactionsservice.event.TransactionEventOutbox;
 import com.banking.transactionsservice.repository.TransactionRepository;
 import io.opentelemetry.api.metrics.DoubleHistogram;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
 /**
- * HELD transfers: large transfers recorded without touching the ledger until an operator releases
- * them. Nothing is reserved while held, so a HELD row has no ledger or recovery state. Release
- * claims the row atomically (HELD to PENDING) and then runs the ordinary movement, which re-checks
- * the customer's limits at that moment.
+ * HELD transactions: large transfers and withdrawals recorded without touching the ledger until an
+ * operator releases them. Nothing is reserved while held, so a HELD row has no ledger or recovery
+ * state.
+ *
+ * <p>Release claims the row atomically (HELD to PENDING with {@code movement_posting} set, which the
+ * customer cancel query refuses to touch) and then runs the ordinary movement, which re-checks the
+ * customer's limits at that moment. After a failed release the row is put back to HELD if and only
+ * if no movement decision references it; otherwise the decision's own recovery owns the row.
  */
 @Service
 public class TransferHoldService {
@@ -25,54 +31,69 @@ public class TransferHoldService {
     private final TransactionRepository transactions;
     private final MovementCoordinator coordinator;
     private final PaymentComplianceService compliance;
+    private final TransactionEventOutbox outbox;
+    private final JdbcTemplate jdbc;
     private final DoubleHistogram transferAmountHistogram;
 
     public TransferHoldService(TransactionRepository transactions, MovementCoordinator coordinator,
-                               PaymentComplianceService compliance, DoubleHistogram transferAmountHistogram) {
+                               PaymentComplianceService compliance, TransactionEventOutbox outbox,
+                               JdbcTemplate jdbc, DoubleHistogram transferAmountHistogram) {
         this.transactions = transactions;
         this.coordinator = coordinator;
         this.compliance = compliance;
+        this.outbox = outbox;
+        this.jdbc = jdbc;
         this.transferAmountHistogram = transferAmountHistogram;
     }
 
+    @Transactional
     public Transaction hold(Transaction draft) {
         draft.setStatus(TransactionStatus.HELD);
-        return transactions.saveAndFlush(draft);
+        Transaction saved = transactions.saveAndFlush(draft);
+        outbox.enqueue(saved);
+        return saved;
     }
 
-    public Transaction release(long id) {
+    /** Not transactional: the movement runs its own durable transactions. */
+    public Transaction release(long id, long adminId) {
         Transaction held = require(id);
         if (held.getStatus() != TransactionStatus.HELD
-                || transactions.transition(id, TransactionStatus.HELD, TransactionStatus.PENDING, null) != 1) {
+                || transactions.claimHeld(id, adminId, TransactionStatus.HELD, TransactionStatus.PENDING) != 1) {
             throw notHeld();
         }
-        Transaction claimed = require(id);
         Transaction settled;
         try {
-            settled = coordinator.execute(claimed);
+            settled = coordinator.execute(require(id));
         } catch (RuntimeException failure) {
-            // A definite rejection (limit, funds, ledger) leaves the transfer HELD so the operator can
-            // retry or reject it. A 503 means the outcome needs reconciliation: leave it for recovery.
-            boolean unresolved = failure instanceof ResponseStatusException status
-                    && status.getStatusCode().value() == HttpStatus.SERVICE_UNAVAILABLE.value();
-            if (!unresolved) {
-                transactions.transition(id, TransactionStatus.PENDING, TransactionStatus.HELD, null);
+            if (!referencedByDecision(id)) {
+                transactions.revertClaim(id, TransactionStatus.HELD, TransactionStatus.PENDING);
             }
             throw failure;
         }
         transferAmountHistogram.record(settled.getAmount().doubleValue());
-        compliance.fanOutPaymentAndCompliance(settled.getId(), "TRANSFER", settled.getAmount().doubleValue());
-        logger.info("Released held transfer {}", id);
+        compliance.fanOutPaymentAndCompliance(settled.getId(), settled.getType().name(), settled.getAmount().doubleValue());
+        logger.info("Held transaction {} released by {}", id, adminId);
         return settled;
     }
 
-    public Transaction reject(long id) {
+    @Transactional
+    public Transaction reject(long id, long adminId) {
         require(id);
-        if (transactions.transition(id, TransactionStatus.HELD, TransactionStatus.CANCELLED, LocalDateTime.now()) != 1) {
+        if (transactions.rejectHeld(id, adminId, TransactionStatus.HELD, TransactionStatus.CANCELLED,
+                LocalDateTime.now()) != 1) {
             throw notHeld();
         }
-        logger.info("Rejected held transfer {}", id);
-        return require(id);
+        Transaction rejected = require(id);
+        outbox.enqueue(rejected);
+        logger.info("Held transaction {} rejected by {}", id, adminId);
+        return rejected;
+    }
+
+    /** A decision row with this ledger id exists only once the reservation transaction committed. */
+    private boolean referencedByDecision(long id) {
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM transactions_service.movement_decisions WHERE ledger_id = ?", Integer.class, id);
+        return count != null && count > 0;
     }
 
     private Transaction require(long id) {

@@ -4,6 +4,7 @@ import com.banking.transactionsservice.service.CodedProblemException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -18,6 +19,8 @@ import java.util.UUID;
 @Service
 public class FxQuoteService {
     private static final BigDecimal TEN_THOUSAND = BigDecimal.valueOf(10_000);
+    private static final int PRUNE_BATCH = 500;
+    private static final java.time.Duration PRUNE_RETENTION = java.time.Duration.ofDays(1);
 
     private final JdbcTemplate jdbc;
     private final FxRateProvider rates;
@@ -90,6 +93,26 @@ public class FxQuoteService {
         validate(quoteId, userId);
         // Expiry and use were both fine a moment ago, so a concurrent caller consumed it in between.
         throw new CodedProblemException(HttpStatus.CONFLICT, "FX_QUOTE_ALREADY_USED", "Quote was already used");
+    }
+
+    /** Deletes quotes that expired before {@code cutoff}, in batches. Returns how many were removed. */
+    public int prune(Instant cutoff) {
+        int total = 0;
+        int deleted;
+        do {
+            deleted = jdbc.update("""
+                    DELETE FROM transactions_service.fx_quotes WHERE id IN (
+                        SELECT id FROM transactions_service.fx_quotes WHERE expires_at < ? LIMIT ?)
+                    """, utc(cutoff), PRUNE_BATCH);
+            total += deleted;
+        } while (deleted == PRUNE_BATCH);
+        return total;
+    }
+
+    /** Expired quotes are useless; they are kept for a day for support and audit, then dropped. */
+    @Scheduled(initialDelay = 60_000, fixedDelayString = "${transactions.fx.prune-delay-ms:600000}")
+    public void pruneExpired() {
+        prune(clock.instant().minus(PRUNE_RETENTION));
     }
 
     private RateLock find(UUID quoteId, long userId) {

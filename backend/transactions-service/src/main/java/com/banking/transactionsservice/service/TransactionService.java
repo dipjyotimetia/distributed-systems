@@ -89,6 +89,9 @@ public class TransactionService {
     private PaymentComplianceService paymentComplianceService;
 
     @Autowired
+    private com.banking.transactionsservice.client.AccountCurrencyClient accountCurrencyClient;
+
+    @Autowired
     private LimitService limitService;
 
     @Autowired
@@ -277,7 +280,8 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.WITHDRAWAL, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
-        limitService.checkPerTransaction(userId, draft.getAmount(), null);
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
+        limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -287,6 +291,9 @@ public class TransactionService {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
 
+        if (limitService.requiresHold(userId, draft.getAmount(), draft.limitCurrency())) {
+            return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
+        }
         return complete(draft, httpRequest,
                 () -> withdrawAmountHistogram.record(request.getAmount().doubleValue()),
                 saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "WITHDRAWAL", request.getAmount()));
@@ -305,10 +312,11 @@ public class TransactionService {
         }
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getFromAccountId(), httpRequest));
         if (request.getQuoteId() != null) {
-            priceFxTransfer(draft, userId);
+            priceFxTransfer(draft, userId, httpRequest);
         }
-        limitService.checkPerTransaction(userId, draft.getAmount(), draft.getFxSourceCurrency());
+        limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -319,7 +327,7 @@ public class TransactionService {
         }
 
         paymentComplianceService.verifyTransferCompliance(request.getFromAccountId(), request.getToAccountId());
-        if (limitService.requiresHold(userId, draft.getAmount(), draft.getFxSourceCurrency())) {
+        if (limitService.requiresHold(userId, draft.getAmount(), draft.limitCurrency())) {
             // Recorded as HELD with no ledger effect; an operator releases it later. Limits are
             // charged when it is released, not now.
             return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
@@ -340,8 +348,15 @@ public class TransactionService {
      * Validates the rate lock and records the FX legs on the draft, then stops at the ledger boundary:
      * the ledger cannot settle distinct source and target legs yet (see docs/limits-and-fx.md).
      */
-    private void priceFxTransfer(Transaction draft, Long userId) {
+    private void priceFxTransfer(Transaction draft, Long userId, HttpServletRequest httpRequest) {
         RateLock lock = fxQuoteService.validate(draft.getFxQuoteId(), userId);
+        String sourceActual = draft.getSourceCurrency();
+        String targetActual = accountCurrencyClient.currencyOf(draft.getToAccountId(), httpRequest);
+        if ((sourceActual != null && !sourceActual.equals(lock.sourceCurrency()))
+                || (targetActual != null && !targetActual.equals(lock.targetCurrency()))) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_QUOTE_CURRENCY_MISMATCH",
+                    "The quote's currencies do not match the accounts' currencies");
+        }
         if (draft.getAmount().stripTrailingZeros().scale() > CurrencyMath.exponent(lock.sourceCurrency())) {
             throw new CodedProblemException(HttpStatus.BAD_REQUEST, "FX_AMOUNT_PRECISION",
                     "Amount has more decimals than " + lock.sourceCurrency() + " allows");

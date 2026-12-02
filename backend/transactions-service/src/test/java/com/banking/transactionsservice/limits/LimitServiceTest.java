@@ -42,7 +42,7 @@ class LimitServiceTest {
                 "standard", new LimitsProperties.Tier(new BigDecimal("5000.00"), new BigDecimal("2000.00"), 3,
                         Duration.ofMinutes(10), new BigDecimal("1500.00")),
                 "premium", new LimitsProperties.Tier(new BigDecimal("50000.00"), null, null, null, null));
-        var properties = new LimitsProperties(true, "AUD", "UTC", "standard", tiers);
+        var properties = new LimitsProperties(true, "AUD", "UTC", "standard", Duration.ofMillis(300), tiers);
         var rates = new ConfiguredFxRateProvider(new FxProperties(Duration.ofSeconds(30), BigDecimal.ZERO,
                 Map.of("AUD", Map.of("USD", new BigDecimal("0.5"), "JPY", new BigDecimal("100")))));
         limits = new LimitService(jdbc, properties, rates, clock);
@@ -170,7 +170,7 @@ class LimitServiceTest {
 
     @Test
     void disabledLimitsNeverReject() {
-        var off = new LimitService(jdbc, new LimitsProperties(false, "AUD", "UTC", "standard", Map.of()),
+        var off = new LimitService(jdbc, new LimitsProperties(false, "AUD", "UTC", "standard", Duration.ofMillis(300), Map.of()),
                 new ConfiguredFxRateProvider(new FxProperties(Duration.ofSeconds(30), BigDecimal.ZERO, Map.of())), clock);
         off.authorize(80, new BigDecimal("999999999.00"), null); // no transaction needed either
         assertFalse(off.requiresHold(80, new BigDecimal("999999999.00"), null));
@@ -221,5 +221,109 @@ class LimitServiceTest {
         assertEquals(threads - 5, rejections.get());
         assertEquals(new BigDecimal("5000.00"), jdbc.queryForObject(
                 "SELECT SUM(amount_base) FROM transactions_service.limit_events WHERE user_id = 90", BigDecimal.class));
+    }
+
+    @Test
+    void chargeIsOncePerReferenceAndReleaseGivesItBack() {
+        tx.executeWithoutResult(status -> limits.charge(100, THOUSAND, null, "m1"));
+        tx.executeWithoutResult(status -> limits.charge(100, THOUSAND, null, "m1")); // a retry
+        assertTrue(limits.isCharged("m1"));
+        assertEquals(1, usageRows(100));
+        limits.release("m1");
+        assertFalse(limits.isCharged("m1"));
+        assertEquals(0, usageRows(100));
+        tx.executeWithoutResult(status -> limits.charge(100, THOUSAND, null, "m1"));
+        assertEquals(1, usageRows(100));
+    }
+
+    private int usageRows(long user) {
+        return jdbc.queryForObject("SELECT COUNT(*) FROM transactions_service.limit_events WHERE user_id = ?", Integer.class, user);
+    }
+
+    @Test
+    void aLockTimeoutBecomesARetryableBusyErrorAndLeavesTheTransactionUsable() throws Exception {
+        var busyDb = LimitsTestSupport.database(300);
+        var busyJdbc = new JdbcTemplate(busyDb);
+        var busyTx = new TransactionTemplate(new DataSourceTransactionManager(busyDb));
+        var busyLimits = new LimitService(busyJdbc, new LimitsProperties(true, "AUD", "UTC", "standard",
+                Duration.ofMillis(300), Map.of("standard", new LimitsProperties.Tier(null, null, null, null, null))),
+                new ConfiguredFxRateProvider(new FxProperties(Duration.ofSeconds(30), BigDecimal.ZERO, Map.of())), clock);
+        var holding = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        var pool = Executors.newSingleThreadExecutor();
+        Future<?> holder = pool.submit(() -> busyTx.executeWithoutResult(status -> {
+            busyLimits.authorize(110, THOUSAND, null);
+            holding.countDown();
+            try {
+                finish.await();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }));
+        holding.await();
+        try {
+            busyTx.executeWithoutResult(status -> {
+                var busy = assertThrows(LimitBusyException.class, () -> busyLimits.authorize(110, THOUSAND, null));
+                assertEquals("LIMIT_CHECK_BUSY", busy.code());
+                assertEquals(503, busy.getStatusCode().value());
+                // The savepoint kept the caller's transaction alive, so it can record a deferral.
+                assertEquals(1, busyJdbc.queryForObject("SELECT 1", Integer.class));
+            });
+        } finally {
+            finish.countDown();
+            holder.get();
+            pool.shutdown();
+        }
+    }
+
+    @Test
+    void dailyWindowStartsAtLocalMidnightNotUtcMidnight() {
+        var sydney = sydneyLimits();
+        // 2026-03-10T12:59Z is 23:59 in Sydney (UTC+11); two minutes later it is already the next local day.
+        clock.advance(Duration.between(clock.instant(), Instant.parse("2026-03-10T12:59:00Z")));
+        tx.executeWithoutResult(status -> {
+            sydney.authorize(120, new BigDecimal("1000.00"), null);
+            sydney.record(120, new BigDecimal("1000.00"), null, "d1");
+        });
+        clock.advance(Duration.ofMinutes(2));
+        var tight = new LimitService(jdbc, new LimitsProperties(true, "AUD", "Australia/Sydney", "standard",
+                Duration.ofMillis(300), Map.of("standard", new LimitsProperties.Tier(new BigDecimal("1000.00"), null, null, null, null))),
+                new ConfiguredFxRateProvider(new FxProperties(Duration.ofSeconds(30), BigDecimal.ZERO, Map.of())), clock);
+        // Same UTC day, new Sydney day: yesterday's 1,000 no longer counts against a 1,000 limit.
+        tx.executeWithoutResult(status -> tight.authorize(120, new BigDecimal("1000.00"), null));
+    }
+
+    @Test
+    void aDaylightSavingEndDayIsTwentyFiveHoursLong() {
+        // Sydney DST ends 2026-04-05 03:00 local: Apr 5 starts 2026-04-04T13:00Z and Apr 6 at 2026-04-05T14:00Z.
+        var tight = new LimitService(jdbc, new LimitsProperties(true, "AUD", "Australia/Sydney", "standard",
+                Duration.ofMillis(300), Map.of("standard", new LimitsProperties.Tier(new BigDecimal("1000.00"), null, null, null, null))),
+                new ConfiguredFxRateProvider(new FxProperties(Duration.ofSeconds(30), BigDecimal.ZERO, Map.of())), clock);
+        clock.advance(Duration.between(clock.instant(), Instant.parse("2026-04-04T13:30:00Z"))); // Apr 5 00:30 AEDT
+        tx.executeWithoutResult(status -> {
+            tight.authorize(130, new BigDecimal("1000.00"), null);
+            tight.record(130, new BigDecimal("1000.00"), null, "dst1");
+        });
+        clock.advance(Duration.ofHours(24)); // 2026-04-05T13:30Z = Apr 5 23:30 AEST: still the same, 25-hour, day
+        assertEquals(LimitType.DAILY, assertThrows(LimitExceededException.class,
+                () -> tx.executeWithoutResult(status -> tight.authorize(130, new BigDecimal("1.00"), null))).type());
+        clock.advance(Duration.ofHours(1)); // 14:30Z = Apr 6 00:30 AEST: the next day
+        tx.executeWithoutResult(status -> tight.authorize(130, new BigDecimal("1000.00"), null));
+    }
+
+    private LimitService sydneyLimits() {
+        return new LimitService(jdbc, new LimitsProperties(true, "AUD", "Australia/Sydney", "standard",
+                Duration.ofMillis(300), Map.of("standard", new LimitsProperties.Tier(new BigDecimal("5000.00"), null, null, null, null))),
+                new ConfiguredFxRateProvider(new FxProperties(Duration.ofSeconds(30), BigDecimal.ZERO, Map.of())), clock);
+    }
+
+    @Test
+    void usageOlderThanTheRetentionIsPrunedWhenNewUsageIsRecorded() {
+        spend(140, "10.00", "old");
+        clock.advance(Duration.ofDays(8));
+        spend(140, "10.00", "new");
+        assertEquals(1, usageRows(140));
+        assertTrue(limits.isCharged("new"));
+        assertFalse(limits.isCharged("old"));
     }
 }

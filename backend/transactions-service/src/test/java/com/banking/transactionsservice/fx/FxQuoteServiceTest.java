@@ -131,6 +131,18 @@ class FxQuoteServiceTest {
     }
 
     @Test
+    void pruneDeletesOnlyQuotesExpiredBeforeTheCutoffInBatches() {
+        for (int i = 0; i < 1200; i++) quotes.quote(1L, "AUD", "USD");
+        clock.advance(Duration.ofHours(2));
+        RateLock fresh = quotes.quote(1L, "AUD", "USD");
+        Instant cutoff = clock.instant().minus(Duration.ofHours(1));
+        assertEquals(1200, quotes.prune(cutoff));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM transactions_service.fx_quotes", Integer.class));
+        quotes.validate(fresh.id(), 1L);
+        assertEquals(0, quotes.prune(cutoff));
+    }
+
+    @Test
     void rejectsSameUnknownAndUnpricedCurrencies() {
         assertEquals("FX_SAME_CURRENCY", code(assertThrows(CodedProblemException.class, () -> quotes.quote(1L, "AUD", "AUD"))));
         assertEquals("FX_INVALID_CURRENCY", code(assertThrows(CodedProblemException.class, () -> quotes.quote(1L, "AUD", "ZZZ"))));

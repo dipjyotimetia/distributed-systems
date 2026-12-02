@@ -53,7 +53,7 @@ const summary = {
   completedTransactions: 0,
   failedTransactions: 0,
   transactionsByType: { DEPOSIT: 0, WITHDRAWAL: 0, TRANSFER: 1 },
-  transactionsByStatus: { PENDING: 1, COMPLETED: 0, FAILED: 0, CANCELLED: 0 },
+  transactionsByStatus: { PENDING: 1, HELD: 0, COMPLETED: 0, FAILED: 0, CANCELLED: 0 },
 };
 
 beforeEach(() => {

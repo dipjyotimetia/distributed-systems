@@ -67,6 +67,7 @@ public class MovementCoordinator {
                 VALUES (?, ?, ?, ?, ?, 'STARTED')
                 """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount));
         Transaction saved;
+        CodedProblemException[] refusal = new CodedProblemException[1];
         try {
             saved = durable.execute(status -> {
                 Decision decision = lock(operation);
@@ -77,9 +78,20 @@ public class MovementCoordinator {
                 // transaction ends, and usage is recorded in the same transaction as the ledger row.
                 // A rejection or rollback therefore leaves no usage behind.
                 boolean outbound = movement.fromAccountId() != null;
-                String currency = transaction.getFxSourceCurrency();
-                if (outbound) limits.authorize(movement.userId(), amount, currency);
-                if (transaction.getFxQuoteId() != null) fxQuotes.consume(transaction.getFxQuoteId(), movement.userId());
+                String currency = transaction.limitCurrency();
+                try {
+                    if (outbound) limits.authorize(movement.userId(), amount, currency);
+                    if (transaction.getFxQuoteId() != null) fxQuotes.consume(transaction.getFxQuoteId(), movement.userId());
+                } catch (CodedProblemException rejected) {
+                    // Refused before the ledger was asked to hold anything: finalize the decision as
+                    // ABORTED in this commit so there is no reservation to compensate.
+                    jdbc.update("""
+                            UPDATE transactions_service.movement_decisions SET state = 'ABORTED', finalized = TRUE
+                            WHERE operation_id = ?
+                            """, operation);
+                    refusal[0] = rejected;
+                    return null;
+                }
                 accounts.applyMovement(operation, Action.RESERVE, movement);
                 transaction.setStatus(Transaction.TransactionStatus.PENDING);
                 transaction.setMovementPosting(true);
@@ -106,6 +118,7 @@ public class MovementCoordinator {
             }
             throw failure;
         }
+        if (refusal[0] != null) throw refusal[0];
 
         try {
             resolve(operation);
