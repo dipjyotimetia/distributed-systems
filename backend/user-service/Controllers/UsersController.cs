@@ -53,6 +53,12 @@ public class UsersController : UsersApiController
 
             return Ok(ContractSession(session));
         }
+        catch (TooManyLoginAttemptsException ex)
+        {
+            _logger.LogWarning("Login throttled for {UsernameOrEmail}", request.UsernameOrEmail);
+            Response.Headers["Retry-After"] = Math.Max(1, (int)Math.Ceiling(ex.RetryAfter.TotalSeconds)).ToString();
+            return StatusCode(429, ContractError("Too many failed login attempts, try again later"));
+        }
         catch (InvalidOperationException ex) when (ex.Message.Contains("Invalid credentials"))
         {
             _logger.LogError("Authentication failed: {Message}", ex.Message);
@@ -79,8 +85,11 @@ public class UsersController : UsersApiController
         }
         catch (Exception ex)
         {
+            // Not the caller's fault and not proof the token is bad (database down, timeout):
+            // answer 503 so clients keep their session and retry instead of signing the user out.
             _logger.LogError("Token refresh failed: {Message}", ex.Message);
-            return BadRequest(ContractError("Token refresh failed"));
+            Response.Headers["Retry-After"] = "5";
+            return StatusCode(503, ContractError("Token refresh is temporarily unavailable"));
         }
     }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
+import { apiFetch } from '@/lib/api/fetch';
 
 type Job = {
   id: string;
@@ -34,7 +35,7 @@ export default function StatementJobs({ accountId }: { accountId: number }) {
     let next: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const response = await fetch(`${path}?page=${page}`, { cache: 'no-store', signal: controller.signal });
+        const response = await apiFetch(`${path}?page=${page}`, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('Could not load statement exports.');
         const result: { items: Job[]; hasMore: boolean } = await response.json();
         if (controller.signal.aborted) return;
@@ -60,7 +61,7 @@ export default function StatementJobs({ accountId }: { accountId: number }) {
     setCreateError('');
     key.current ??= crypto.randomUUID();
     try {
-      const response = await fetch(path, { method: 'POST', headers: { 'Idempotency-Key': key.current } });
+      const response = await apiFetch(path, { method: 'POST', headers: { 'Idempotency-Key': key.current } });
       if (!response.ok) throw new Error('Could not request a statement.');
       const job: Job = await response.json();
       if (page === 1) setJobs(previous => [job, ...previous.filter(item => item.id !== job.id)].slice(0, 20));

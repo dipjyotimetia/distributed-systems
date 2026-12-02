@@ -30,6 +30,8 @@ namespace UserServiceDotnet.Generated.Models
         /// Gets or Sets Username
         /// </summary>
         [Required]
+        [StringLength(50, MinimumLength=3)]
+        [RegularExpression(@"^[A-Za-z0-9][A-Za-z0-9._-]*$")]
         [DataMember(Name="username", EmitDefaultValue=false)]
         public string Username { get; set; }
 
@@ -37,13 +39,16 @@ namespace UserServiceDotnet.Generated.Models
         /// Gets or Sets Email
         /// </summary>
         [Required]
+        [StringLength(100)]
         [DataMember(Name="email", EmitDefaultValue=false)]
         public string Email { get; set; }
 
         /// <summary>
-        /// Gets or Sets Password
+        /// At most 72 UTF-8 bytes, with a lowercase letter, an uppercase letter and a digit.
         /// </summary>
+        /// <value>At most 72 UTF-8 bytes, with a lowercase letter, an uppercase letter and a digit.</value>
         [Required]
+        [StringLength(72, MinimumLength=8)]
         [DataMember(Name="password", EmitDefaultValue=false)]
         public string Password { get; set; }
 

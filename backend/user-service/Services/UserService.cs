@@ -20,19 +20,22 @@ public class UserService
     private readonly ILogger<UserService> _logger;
     private readonly JwtTokenService _tokens;
     private readonly RefreshTokenService _refreshTokens;
+    private readonly LoginThrottle _throttle;
 
     public UserService(
         AppDbContext db,
         IdentityVerificationService idVerification,
         ILogger<UserService> logger,
         JwtTokenService tokens,
-        RefreshTokenService refreshTokens)
+        RefreshTokenService refreshTokens,
+        LoginThrottle throttle)
     {
         _db = db;
         _idVerification = idVerification;
         _logger = logger;
         _tokens = tokens;
         _refreshTokens = refreshTokens;
+        _throttle = throttle;
     }
 
     public async Task<User> RegisterUser(string username, string email, string password)
@@ -74,14 +77,20 @@ public class UserService
     {
         _logger.LogInformation("Authenticating user: {UsernameOrEmail}", usernameOrEmail);
 
+        // Throws TooManyLoginAttemptsException once the per-account failure limit is reached.
+        await _throttle.EnsureAllowedAsync(usernameOrEmail);
+
         var user = await _db.Users
             .FirstOrDefaultAsync(u => u.Username == usernameOrEmail || u.Email == usernameOrEmail);
 
         if (user == null || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
         {
             _logger.LogError("Invalid credentials for: {UsernameOrEmail}", usernameOrEmail);
+            await _throttle.RecordFailureAsync(usernameOrEmail);
             throw new InvalidOperationException("Invalid credentials");
         }
+
+        await _throttle.ClearAsync(usernameOrEmail);
 
         var refresh = await _refreshTokens.IssueAsync(user.Id);
         _logger.LogInformation("User authenticated successfully: {Username}", user.Username);

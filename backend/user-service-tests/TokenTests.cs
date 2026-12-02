@@ -32,8 +32,18 @@ public class TokenTests
     [Fact]
     public void KeyIdMatchesTheGatewayDerivation()
     {
-        // "k" + first 8 hex characters of SHA-256("secret"); the gateway's JwtUtilTest pins the same value.
-        Assert.Equal("k2bb80d53", JwtTokenService.KeyId("secret"));
+        // "k" + first 8 hex characters of HMAC-SHA256(key = "secret", message = "jwt-kid");
+        // the gateway's JwtUtilTest pins the same value.
+        Assert.Equal("k0bbe6423", JwtTokenService.KeyId("secret"));
+    }
+
+    [Fact]
+    public void ConfiguredKeyIdsOverrideTheDerivedOnes()
+    {
+        var service = new JwtTokenService(new AuthOptions { Secret = Current, Kid = "2026-12" });
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(service.GenerateToken("alice", 7, "USER").Token);
+        Assert.Equal("2026-12", jwt.Header.Kid);
+        Assert.NotNull(service.ValidateToken(service.GenerateToken("alice", 7, "USER").Token));
     }
 
     [Fact]

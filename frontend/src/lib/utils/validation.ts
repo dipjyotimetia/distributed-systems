@@ -30,7 +30,11 @@ export const registerSchema = z.object({
     .string()
     .min(1, 'Password is required')
     .min(8, 'Password must be at least 8 characters')
-    .max(72, 'Password must be at most 72 characters')
+    // bcrypt reads at most 72 bytes, and user-service counts UTF-8 bytes, not characters.
+    .refine(
+      (value) => new TextEncoder().encode(value).length <= 72,
+      'Password must be at most 72 bytes (some characters take more than one)',
+    )
     .regex(
       /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
       'Password must contain a lowercase letter, an uppercase letter and a digit',

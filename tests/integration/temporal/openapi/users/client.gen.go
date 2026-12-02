@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Availability defines model for Availability.
@@ -36,12 +37,23 @@ type LoginRequest struct {
 
 // LoginResponse defines model for LoginResponse.
 type LoginResponse struct {
-	Email    *string   `json:"email,omitempty"`
-	Id       *int64    `json:"id,omitempty"`
-	Roles    *[]string `json:"roles,omitempty"`
-	Token    *string   `json:"token,omitempty"`
-	Type     *string   `json:"type,omitempty"`
-	Username *string   `json:"username,omitempty"`
+	Email *string `json:"email,omitempty"`
+
+	// ExpiresIn Access token lifetime in seconds.
+	ExpiresIn *int64 `json:"expiresIn,omitempty"`
+	Id        *int64 `json:"id,omitempty"`
+
+	// RefreshExpiresIn Refresh token lifetime in seconds.
+	RefreshExpiresIn *int64 `json:"refreshExpiresIn,omitempty"`
+
+	// RefreshToken Opaque single-use refresh token; replaced by every refresh.
+	RefreshToken *string   `json:"refreshToken,omitempty"`
+	Roles        *[]string `json:"roles,omitempty"`
+
+	// Token Short-lived access token (JWT, HS256, carries a kid header).
+	Token    *string `json:"token,omitempty"`
+	Type     *string `json:"type,omitempty"`
+	Username *string `json:"username,omitempty"`
 }
 
 // ProfileResponse defines model for ProfileResponse.
@@ -51,9 +63,16 @@ type ProfileResponse struct {
 	Success *bool   `json:"success,omitempty"`
 }
 
+// RefreshRequest defines model for RefreshRequest.
+type RefreshRequest struct {
+	RefreshToken string `json:"refreshToken"`
+}
+
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
-	Email           string `json:"email"`
+	Email openapi_types.Email `json:"email"`
+
+	// Password At most 72 UTF-8 bytes, with a lowercase letter, an uppercase letter and a digit.
 	Password        string `json:"password"`
 	SeedAccountData *bool  `json:"seedAccountData,omitempty"`
 	Username        string `json:"username"`
@@ -81,6 +100,12 @@ type CheckUsernameParams struct {
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
+
+// LogoutJSONRequestBody defines body for Logout for application/json ContentType.
+type LogoutJSONRequestBody = RefreshRequest
+
+// RefreshJSONRequestBody defines body for Refresh for application/json ContentType.
+type RefreshJSONRequestBody = RefreshRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
@@ -183,10 +208,46 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/users/login (the `Login` operationId).
 	Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// LogoutWithBody Revoke a refresh token family
+	//
+	// Idempotent; an unknown token is ignored so the caller can always clear its session.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+	LogoutWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Logout Revoke a refresh token family
+	//
+	// Idempotent; an unknown token is ignored so the caller can always clear its session.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+	Logout(ctx context.Context, body LogoutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetProfile Read the authenticated profile
 	//
 	// Corresponds with GET /api/v1/users/profile (the `GetProfile` operationId).
 	GetProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RefreshWithBody Exchange a refresh token for a new access token and a rotated refresh token
+	//
+	// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+	RefreshWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Refresh Exchange a refresh token for a new access token and a rotated refresh token
+	//
+	// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+	Refresh(ctx context.Context, body RefreshJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RegisterWithBody Register a user
 	//
@@ -267,11 +328,87 @@ func (c *Client) Login(ctx context.Context, body LoginJSONRequestBody, reqEditor
 	return c.Client.Do(req)
 }
 
+// LogoutWithBody Revoke a refresh token family
+//
+// Idempotent; an unknown token is ignored so the caller can always clear its session.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+func (c *Client) LogoutWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLogoutRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Logout Revoke a refresh token family
+//
+// Idempotent; an unknown token is ignored so the caller can always clear its session.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+func (c *Client) Logout(ctx context.Context, body LogoutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLogoutRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetProfile Read the authenticated profile
 //
 // Corresponds with GET /api/v1/users/profile (the `GetProfile` operationId).
 func (c *Client) GetProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProfileRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RefreshWithBody Exchange a refresh token for a new access token and a rotated refresh token
+//
+// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+func (c *Client) RefreshWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Refresh Exchange a refresh token for a new access token and a rotated refresh token
+//
+// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+func (c *Client) Refresh(ctx context.Context, body RefreshJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRefreshRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -456,6 +593,46 @@ func NewLoginRequestWithBody(server string, contentType string, body io.Reader) 
 	return req, nil
 }
 
+// NewLogoutRequest calls the generic Logout builder with application/json body
+func NewLogoutRequest(server string, body LogoutJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLogoutRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewLogoutRequestWithBody constructs an http.Request for the Logout method, with any body, and a specified content type
+func NewLogoutRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/users/logout"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetProfileRequest constructs an http.Request for the GetProfile method
 func NewGetProfileRequest(server string) (*http.Request, error) {
 	var err error
@@ -479,6 +656,46 @@ func NewGetProfileRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewRefreshRequest calls the generic Refresh builder with application/json body
+func NewRefreshRequest(server string, body RefreshJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRefreshRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRefreshRequestWithBody constructs an http.Request for the Refresh method, with any body, and a specified content type
+func NewRefreshRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/users/refresh"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -595,12 +812,48 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/users/login (the `Login` operationId).
 	LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginHTTP, error)
 
+	// LogoutWithBodyWithResponse Revoke a refresh token family
+	//
+	// Idempotent; an unknown token is ignored so the caller can always clear its session.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+	LogoutWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LogoutHTTP, error)
+
+	// LogoutWithResponse Revoke a refresh token family
+	//
+	// Idempotent; an unknown token is ignored so the caller can always clear its session.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+	LogoutWithResponse(ctx context.Context, body LogoutJSONRequestBody, reqEditors ...RequestEditorFn) (*LogoutHTTP, error)
+
 	// GetProfileWithResponse Read the authenticated profile
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/users/profile (the `GetProfile` operationId).
 	GetProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetProfileHTTP, error)
+
+	// RefreshWithBodyWithResponse Exchange a refresh token for a new access token and a rotated refresh token
+	//
+	// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+	RefreshWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefreshHTTP, error)
+
+	// RefreshWithResponse Exchange a refresh token for a new access token and a rotated refresh token
+	//
+	// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+	RefreshWithResponse(ctx context.Context, body RefreshJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshHTTP, error)
 
 	// RegisterWithBodyWithResponse Register a user
 	//
@@ -699,6 +952,11 @@ func (r CheckUsernameHTTP) ContentType() string {
 	return ""
 }
 
+// LoginHTTP429Headers the declared response headers of an HTTP 429 response for Login
+type LoginHTTP429Headers struct {
+	RetryAfter *int
+}
+
 type LoginHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -708,6 +966,10 @@ type LoginHTTP struct {
 	JSON400 *ErrorResponse
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ErrorResponse
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *ErrorResponse
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *LoginHTTP429Headers
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -723,6 +985,11 @@ func (r LoginHTTP) GetJSON400() *ErrorResponse {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r LoginHTTP) GetJSON401() *ErrorResponse {
 	return r.JSON401
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r LoginHTTP) GetJSON429() *ErrorResponse {
+	return r.JSON429
 }
 
 // GetBody returns the raw response body bytes
@@ -748,6 +1015,40 @@ func (r LoginHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r LoginHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LogoutHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r LogoutHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LogoutHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LogoutHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LogoutHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -803,6 +1104,68 @@ func (r GetProfileHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetProfileHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RefreshHTTP503Headers the declared response headers of an HTTP 503 response for Refresh
+type RefreshHTTP503Headers struct {
+	RetryAfter *int
+}
+
+type RefreshHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LoginResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ErrorResponse
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ErrorResponse
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RefreshHTTP503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RefreshHTTP) GetJSON200() *LoginResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RefreshHTTP) GetJSON401() *ErrorResponse {
+	return r.JSON401
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r RefreshHTTP) GetJSON503() *ErrorResponse {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RefreshHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RefreshHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RefreshHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RefreshHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -916,6 +1279,36 @@ func (c *ClientWithResponses) LoginWithResponse(ctx context.Context, body LoginJ
 	return ParseLoginHTTP(rsp)
 }
 
+// LogoutWithBodyWithResponse Revoke a refresh token family
+//
+// Idempotent; an unknown token is ignored so the caller can always clear its session.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+func (c *ClientWithResponses) LogoutWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LogoutHTTP, error) {
+	rsp, err := c.LogoutWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLogoutHTTP(rsp)
+}
+
+// LogoutWithResponse Revoke a refresh token family
+//
+// Idempotent; an unknown token is ignored so the caller can always clear its session.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/users/logout (the `Logout` operationId).
+func (c *ClientWithResponses) LogoutWithResponse(ctx context.Context, body LogoutJSONRequestBody, reqEditors ...RequestEditorFn) (*LogoutHTTP, error) {
+	rsp, err := c.Logout(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLogoutHTTP(rsp)
+}
+
 // GetProfileWithResponse Read the authenticated profile
 //
 // Returns a wrapper object for the known response body format(s).
@@ -927,6 +1320,36 @@ func (c *ClientWithResponses) GetProfileWithResponse(ctx context.Context, reqEdi
 		return nil, err
 	}
 	return ParseGetProfileHTTP(rsp)
+}
+
+// RefreshWithBodyWithResponse Exchange a refresh token for a new access token and a rotated refresh token
+//
+// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+func (c *ClientWithResponses) RefreshWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RefreshHTTP, error) {
+	rsp, err := c.RefreshWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshHTTP(rsp)
+}
+
+// RefreshWithResponse Exchange a refresh token for a new access token and a rotated refresh token
+//
+// The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/users/refresh (the `Refresh` operationId).
+func (c *ClientWithResponses) RefreshWithResponse(ctx context.Context, body RefreshJSONRequestBody, reqEditors ...RequestEditorFn) (*RefreshHTTP, error) {
+	rsp, err := c.Refresh(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRefreshHTTP(rsp)
 }
 
 // RegisterWithBodyWithResponse Register a user
@@ -1042,6 +1465,42 @@ func ParseLoginHTTP(rsp *http.Response) (*LoginHTTP, error) {
 		}
 		response.JSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers LoginHTTP429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers429 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseLogoutHTTP parses an HTTP response from a LogoutWithResponse call
+func ParseLogoutHTTP(rsp *http.Response) (*LogoutHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LogoutHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil
@@ -1082,6 +1541,59 @@ func ParseGetProfileHTTP(rsp *http.Response) (*GetProfileHTTP, error) {
 		}
 		response.JSON401 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseRefreshHTTP parses an HTTP response from a RefreshWithResponse call
+func ParseRefreshHTTP(rsp *http.Response) (*RefreshHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RefreshHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LoginResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 503:
+		var headers RefreshHTTP503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
 	}
 
 	return response, nil

@@ -20,23 +20,25 @@ public class JwtTokenService
     public JwtTokenService(AuthOptions options)
     {
         _accessTtl = options.AccessTokenTtl;
-        _signingKey = BuildKey(options.Secret);
+        _signingKey = BuildKey(options.Secret, options.Kid);
 
         var keys = new List<SymmetricSecurityKey> { _signingKey };
         if (!string.IsNullOrEmpty(options.PreviousSecret) && options.PreviousSecret != options.Secret)
-            keys.Add(BuildKey(options.PreviousSecret));
+            keys.Add(BuildKey(options.PreviousSecret, options.PreviousKid));
         _validationKeys = keys.ToArray();
     }
 
     public TimeSpan AccessTokenTtl => _accessTtl;
 
     /// <summary>
-    /// Key id for a secret: "k" plus the first 8 hex characters of its SHA-256. The gateway
-    /// derives the same value, so no extra configuration has to be kept in sync.
+    /// Default key id for a secret: "k" plus the first 8 hex characters of
+    /// HMAC-SHA256(key = secret, message = "jwt-kid"). It is a keyed hash, so the id does not
+    /// leak a plain hash of the secret. The gateway derives the same value; set JWT_KID (and
+    /// JWT_KID_PREVIOUS) on both sides to use fixed ids instead.
     /// </summary>
     public static string KeyId(string secret)
     {
-        var digest = SHA256.HashData(Encoding.UTF8.GetBytes(secret));
+        var digest = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes("jwt-kid"));
         return "k" + Convert.ToHexString(digest)[..8].ToLowerInvariant();
     }
 
@@ -82,6 +84,6 @@ public class JwtTokenService
         }
     }
 
-    private static SymmetricSecurityKey BuildKey(string secret) =>
-        new(Encoding.UTF8.GetBytes(secret)) { KeyId = KeyId(secret) };
+    private static SymmetricSecurityKey BuildKey(string secret, string? kid) =>
+        new(Encoding.UTF8.GetBytes(secret)) { KeyId = kid ?? KeyId(secret) };
 }

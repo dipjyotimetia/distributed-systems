@@ -9,6 +9,7 @@ public class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<LoginFailure> LoginFailures => Set<LoginFailure>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -24,6 +25,11 @@ public class AppDbContext : DbContext
             entity.HasIndex(t => t.TokenHash).IsUnique();
             entity.HasIndex(t => t.FamilyId);
             entity.HasIndex(t => t.UserId);
+        });
+
+        modelBuilder.Entity<LoginFailure>(entity =>
+        {
+            entity.HasIndex(f => new { f.LoginKey, f.AttemptedAt });
         });
     }
 }

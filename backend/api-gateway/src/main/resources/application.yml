@@ -44,6 +44,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Rate limiting fails open, so a slow Redis must cost little: bound every call.
+      timeout: ${REDIS_COMMAND_TIMEOUT:250ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:250ms}
 
 server:
   port: 8080
@@ -96,6 +99,9 @@ gateway:
     auth:
       replenish-rate: ${GATEWAY_RATE_LIMIT_AUTH_RATE:2}
       burst-capacity: ${GATEWAY_RATE_LIMIT_AUTH_BURST:20}
+    refresh:
+      replenish-rate: ${GATEWAY_RATE_LIMIT_REFRESH_RATE:5}
+      burst-capacity: ${GATEWAY_RATE_LIMIT_REFRESH_BURST:60}
     lookup:
       replenish-rate: ${GATEWAY_RATE_LIMIT_LOOKUP_RATE:5}
       burst-capacity: ${GATEWAY_RATE_LIMIT_LOOKUP_BURST:30}
@@ -139,6 +145,11 @@ fault:
 jwt:
   secret: ${JWT_SECRET:banking-app-super-secret-key-change-this-in-production-256-bit}
   previous-secret: ${JWT_SECRET_PREVIOUS:}
+  # Optional explicit key ids. Blank derives "k" + HMAC-SHA256(secret, "jwt-kid")[0..8], as user-service does.
+  kid: ${JWT_KID:}
+  previous-kid: ${JWT_KID_PREVIOUS:}
+  # Fail startup when a secret is the published demo value. Off by default so the demo stack starts.
+  require-non-default-secret: ${JWT_REQUIRE_NON_DEFAULT_SECRET:false}
   expiration: ${JWT_EXPIRATION:86400000}
 
 # Logging Configuration

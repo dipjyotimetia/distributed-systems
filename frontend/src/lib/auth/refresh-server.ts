@@ -11,12 +11,13 @@ export type RefreshOutcome =
   /** The gateway or user-service could not answer; the session may still be good. */
   | { kind: 'unavailable'; status: number; retryAfter?: string };
 
-// Refresh tokens are single use, so two concurrent exchanges of the same token would look
-// like a replay and revoke the whole session. Callers that present the same token while an
-// exchange is running share its result. A successful result is kept for a few seconds more,
-// for a request that was already on its way with the old cookie when the new one was set.
+// Concurrent requests carrying the same refresh token (several tabs, or a page and its prefetch)
+// share one upstream exchange while it is running, which avoids needless rotations. This is
+// only an optimisation within one Next.js process. The guarantee that a duplicate or late
+// request does not look like theft lives in user-service: a token presented again within its
+// reuse grace period (REFRESH_REUSE_GRACE_SECONDS) is answered with a sibling token in the same
+// family. Nothing is cached after the exchange settles, so no token outlives its response here.
 const inFlight = new Map<string, Promise<RefreshOutcome>>();
-const GRACE_MS = 10_000;
 
 export function refreshSingleFlight(
   refreshToken: string,
@@ -28,18 +29,7 @@ export function refreshSingleFlight(
   const promise = exchange(refreshToken);
   inFlight.set(refreshToken, promise);
   const forget = () => inFlight.delete(refreshToken);
-  promise.then(
-    (outcome) => {
-      if (outcome.kind === 'ok') {
-        const timer = setTimeout(forget, GRACE_MS);
-        // Do not keep the process (or a Jest run) alive for the grace period.
-        if (typeof timer === 'object' && 'unref' in timer) timer.unref();
-      } else {
-        forget();
-      }
-    },
-    forget,
-  );
+  promise.then(forget, forget);
   return promise;
 }
 

@@ -141,7 +141,9 @@ describe('Validation Schemas', () => {
       ['alllowercase1', 'Password must contain a lowercase letter, an uppercase letter and a digit'],
       ['ALLUPPERCASE1', 'Password must contain a lowercase letter, an uppercase letter and a digit'],
       ['NoDigitsHere', 'Password must contain a lowercase letter, an uppercase letter and a digit'],
-      [`Aa1${'x'.repeat(70)}`, 'Password must be at most 72 characters'],
+      [`Aa1${'x'.repeat(70)}`, 'Password must be at most 72 bytes (some characters take more than one)'],
+      // 38 characters but 73 UTF-8 bytes: the server counts bytes.
+      [`Aa1${'é'.repeat(35)}`, 'Password must be at most 72 bytes (some characters take more than one)'],
     ])('rejects weak password %#', (password, message) => {
       const result = registerSchema.safeParse({
         username: 'testuser',
@@ -154,6 +156,18 @@ describe('Validation Schemas', () => {
       if (!result.success) {
         expect(result.error.issues[0].message).toBe(message);
       }
+    });
+
+    it('accepts a multibyte password that is exactly 72 bytes', () => {
+      const password = `Aa1${'é'.repeat(34)}b`; // 3 + 68 + 1 = 72 bytes
+      expect(new TextEncoder().encode(password).length).toBe(72);
+      expect(registerSchema.safeParse({
+        username: 'testuser',
+        email: 'test@example.com',
+        password,
+        confirmPassword: password,
+        seedAccountData: false,
+      }).success).toBe(true);
     });
 
     it('rejects an email longer than the 100 character column', () => {

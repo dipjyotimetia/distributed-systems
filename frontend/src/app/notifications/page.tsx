@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import PageHeader from '@/components/ui/PageHeader';
+import { apiFetch } from '@/lib/api/fetch';
 
 type Notice = {
   transaction_id?: string;
@@ -32,7 +33,7 @@ function Inbox() {
     let active = true;
     async function load() {
       try {
-        const response = await fetch('/api/v1/notifications', { cache: 'no-store' });
+        const response = await apiFetch('/api/v1/notifications', { cache: 'no-store' });
         const body = await response.json();
         if (!active) return;
         if (!response.ok || !Array.isArray(body)) {

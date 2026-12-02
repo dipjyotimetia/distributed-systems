@@ -7,7 +7,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <ul>
  *   <li>{@code user}: authenticated routes, keyed by the user id of the validated JWT.</li>
- *   <li>{@code auth}: login, register, refresh and logout, keyed by client IP. Stricter.</li>
+ *   <li>{@code auth}: login and register, keyed by client IP. Stricter.</li>
+ *   <li>{@code refresh}: token refresh and logout, keyed by client IP. A separate, larger bucket,
+ *       because a signed-in session refreshes every few minutes (per tab) and users behind one
+ *       NAT must not exhaust each other's login budget or the reverse.</li>
  *   <li>{@code lookup}: username and email availability checks, keyed by client IP.</li>
  * </ul>
  *
@@ -29,7 +32,9 @@ public class RateLimitProperties {
     private final Limit user = new Limit(10, 20, 1);
     private final Limit auth = new Limit(2, 20, 1);
     private final Limit lookup = new Limit(5, 30, 1);
+    private final Limit refresh = new Limit(5, 60, 1);
 
+    public Limit getRefresh() { return refresh; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public int getTrustedProxies() { return trustedProxies; }

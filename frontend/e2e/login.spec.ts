@@ -51,7 +51,7 @@ test.describe('Login Page', () => {
     });
 
     await page.getByPlaceholder('Enter your username or email').fill('testuser');
-    await page.getByPlaceholder('Enter your password').fill('password123');
+    await page.getByPlaceholder('Enter your password').fill('Password123');
     await page.getByRole('button', { name: 'Sign in' }).click();
     
     await expect(page.getByText('Signing in...')).toBeVisible();
@@ -101,7 +101,7 @@ test.describe('Login Page', () => {
     });
 
     await page.getByPlaceholder('Enter your username or email').fill('testuser');
-    await page.getByPlaceholder('Enter your password').fill('password123');
+    await page.getByPlaceholder('Enter your password').fill('Password123');
     await page.getByRole('button', { name: 'Sign in' }).click();
     
     await expect(page).toHaveURL('/dashboard');

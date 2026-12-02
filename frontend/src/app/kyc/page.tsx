@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusPill from '@/components/ui/StatusPill';
+import { apiFetch } from '@/lib/api/fetch';
 
 type LatestCase = {
   fullName?: string;
@@ -36,7 +37,7 @@ function Form() {
 
     async function load() {
       try {
-        const response = await fetch('/api/v1/kyc');
+        const response = await apiFetch('/api/v1/kyc');
         const body = await response.json().catch(() => ({}));
         if (!active) return;
         if (!response.ok) setError(body.message || 'Could not read KYC status');
@@ -61,7 +62,7 @@ function Form() {
     setError('');
     setLoading(true);
     try {
-      const response = await fetch('/api/v1/kyc');
+      const response = await apiFetch('/api/v1/kyc');
       const body = await response.json().catch(() => ({}));
       if (!response.ok) setError(body.message || 'Could not read KYC status');
       else {
@@ -81,7 +82,7 @@ function Form() {
     setError('');
     setSubmitting(true);
     try {
-      const response = await fetch('/api/v1/kyc', {
+      const response = await apiFetch('/api/v1/kyc', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

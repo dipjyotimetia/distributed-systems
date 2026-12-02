@@ -49,7 +49,9 @@ export async function POST(request: NextRequest) {
           signal: AbortSignal.timeout(10000),
         });
         proxy.end(response.status);
-        if (response.status === 401 || response.status === 400) {
+        // Only a 401 says the token is definitely dead. Anything else (400, 429, 5xx) leaves
+        // the cookies alone: the session may still be good and the next attempt can succeed.
+        if (response.status === 401) {
           return { kind: 'rejected' };
         }
         if (!response.ok) {

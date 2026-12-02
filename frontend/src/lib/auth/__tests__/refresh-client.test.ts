@@ -52,8 +52,8 @@ beforeEach(() => {
 
 describe('refreshSession', () => {
   it('posts to the refresh route with cookies and reports success', async () => {
-    fetchMock.mockResolvedValue({ ok: true });
-    await expect(refreshSession()).resolves.toBe(true);
+    fetchMock.mockResolvedValue({ ok: true, status: 200 });
+    await expect(refreshSession()).resolves.toBe('renewed');
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/users/refresh',
       expect.objectContaining({ method: 'POST', credentials: 'same-origin' }),
@@ -61,24 +61,33 @@ describe('refreshSession', () => {
   });
 
   it('is single flight: concurrent callers share one request', async () => {
-    let finish: (value: { ok: boolean }) => void = () => undefined;
+    let finish: (value: { ok: boolean; status: number }) => void = () => undefined;
     fetchMock.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
 
     const results = [refreshSession(), refreshSession(), refreshSession()];
-    finish({ ok: true });
+    finish({ ok: true, status: 200 });
 
-    await expect(Promise.all(results)).resolves.toEqual([true, true, true]);
+    await expect(Promise.all(results)).resolves.toEqual(['renewed', 'renewed', 'renewed']);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     // The next refresh, after the first settled, is a new request.
-    fetchMock.mockResolvedValue({ ok: false });
-    await expect(refreshSession()).resolves.toBe(false);
+    fetchMock.mockResolvedValue({ ok: false, status: 401 });
+    await expect(refreshSession()).resolves.toBe('rejected');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('treats a network failure as a failed refresh', async () => {
+  it('tells a rejected token (401) apart from an unavailable service', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 401 });
+    await expect(refreshSession()).resolves.toBe('rejected');
+    for (const status of [429, 500, 502, 503]) {
+      fetchMock.mockResolvedValueOnce({ ok: false, status });
+      await expect(refreshSession()).resolves.toBe('unavailable');
+    }
+  });
+
+  it('treats a network failure as unavailable, not as a lost session', async () => {
     fetchMock.mockRejectedValue(new Error('offline'));
-    await expect(refreshSession()).resolves.toBe(false);
+    await expect(refreshSession()).resolves.toBe('unavailable');
   });
 });
 
@@ -88,7 +97,7 @@ describe('installRefreshInterceptor', () => {
     installRefreshInterceptor(api.instance);
     fetchMock.mockImplementation(async () => {
       api.allow();
-      return { ok: true };
+      return { ok: true, status: 200 };
     });
 
     const response = await api.instance.get('/api/v1/accounts');
@@ -104,7 +113,7 @@ describe('installRefreshInterceptor', () => {
     fetchMock.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
       api.allow();
-      return { ok: true };
+      return { ok: true, status: 200 };
     });
 
     const responses = await Promise.all([
@@ -117,11 +126,11 @@ describe('installRefreshInterceptor', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('gives up and reports the lost session when the refresh fails', async () => {
+  it('gives up and reports the lost session when the refresh token is rejected', async () => {
     const api = fakeApi();
     const lost = jest.fn();
     installRefreshInterceptor(api.instance, lost);
-    fetchMock.mockResolvedValue({ ok: false });
+    fetchMock.mockResolvedValue({ ok: false, status: 401 });
 
     await expect(api.instance.get('/api/v1/accounts')).rejects.toMatchObject({
       response: { status: 401 },
@@ -130,10 +139,26 @@ describe('installRefreshInterceptor', () => {
     expect(api.calls).toEqual(['/api/v1/accounts']);
   });
 
+  it('does not report a lost session when the refresh is merely unavailable', async () => {
+    const api = fakeApi();
+    const lost = jest.fn();
+    installRefreshInterceptor(api.instance, lost);
+    fetchMock.mockResolvedValue({ ok: false, status: 503 });
+
+    await expect(api.instance.get('/api/v1/accounts')).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(lost).not.toHaveBeenCalled();
+
+    fetchMock.mockRejectedValue(new Error('offline'));
+    await expect(api.instance.get('/api/v1/transactions')).rejects.toBeDefined();
+    expect(lost).not.toHaveBeenCalled();
+  });
+
   it('does not loop when the replayed request is rejected again', async () => {
     const api = fakeApi();
     installRefreshInterceptor(api.instance);
-    fetchMock.mockResolvedValue({ ok: true }); // refresh "succeeds" but the API still says 401
+    fetchMock.mockResolvedValue({ ok: true, status: 200 }); // refresh "succeeds" but the API still says 401
 
     await expect(api.instance.get('/api/v1/accounts')).rejects.toMatchObject({
       response: { status: 401 },

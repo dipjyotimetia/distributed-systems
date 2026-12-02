@@ -39,9 +39,40 @@ class JwtUtilTest {
     }
 
     @Test
-    void keyIdIsThePrefixedSha256PrefixUserServiceAlsoComputes() {
+    void keyIdIsThePrefixedHmacPrefixUserServiceAlsoComputes() {
         // Pinned in user-service-tests as well (TokenTests.KeyIdMatchesTheGatewayDerivation).
-        assertEquals("k2bb80d53", JwtUtil.keyId("secret"));
+        assertEquals("k0bbe6423", JwtUtil.keyId("secret"));
+    }
+
+    @Test
+    void configuredKidsOverrideTheDerivedOnes() {
+        JwtUtil util = new JwtUtil();
+        ReflectionTestUtils.setField(util, "secret", CURRENT);
+        ReflectionTestUtils.setField(util, "previousSecret", PREVIOUS);
+        ReflectionTestUtils.setField(util, "configuredKid", "2026-12");
+        ReflectionTestUtils.setField(util, "configuredPreviousKid", "2026-06");
+        util.init();
+        assertFalse(util.isInvalid(token(CURRENT, "2026-12", 60_000)));
+        assertFalse(util.isInvalid(token(PREVIOUS, "2026-06", 60_000)));
+        assertTrue(util.isInvalid(token(CURRENT, JwtUtil.keyId(CURRENT), 60_000)));
+    }
+
+    @Test
+    void secretsUnder32BytesFailFast() {
+        assertThrows(IllegalStateException.class, () -> util("too-short", ""));
+        assertThrows(IllegalStateException.class, () -> util(CURRENT, "too-short"));
+    }
+
+    @Test
+    void theDemoSecretIsAcceptedUnlessNonDefaultIsRequired() {
+        String demo = "banking-app-super-secret-key-change-this-in-production-256-bit";
+        assertFalse(util(demo, "").isInvalid(token(demo, JwtUtil.keyId(demo), 60_000)));
+
+        JwtUtil strict = new JwtUtil();
+        ReflectionTestUtils.setField(strict, "secret", demo);
+        ReflectionTestUtils.setField(strict, "previousSecret", "");
+        ReflectionTestUtils.setField(strict, "requireNonDefaultSecret", true);
+        assertThrows(IllegalStateException.class, strict::init);
     }
 
     @Test

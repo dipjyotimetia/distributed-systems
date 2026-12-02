@@ -10,22 +10,32 @@ const NO_REFRESH_PATHS = [
   '/api/v1/users/logout',
 ];
 
-let inFlight: Promise<boolean> | null = null;
+/**
+ * What a refresh attempt came to.
+ * - renewed: new cookies were set; replay the request.
+ * - rejected: the server said the refresh token is dead (401); the session is over.
+ * - unavailable: the server or network failed (429, 5xx, offline); the session may still be
+ *   good, so do not sign the user out.
+ */
+export type RefreshResult = 'renewed' | 'rejected' | 'unavailable';
+
+let inFlight: Promise<RefreshResult> | null = null;
 
 /**
  * Asks the server to renew the session from the refresh cookie. Calls made while a refresh
- * is already running share it, because a refresh token can be used only once. Resolves true
- * when new cookies were set and false when the session is over or could not be renewed.
+ * is already running share it, because a refresh token can be used only once.
  */
-export function refreshSession(): Promise<boolean> {
+export function refreshSession(): Promise<RefreshResult> {
   if (!inFlight) {
     inFlight = fetch(REFRESH_PATH, {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
     })
-      .then((response) => response.ok)
-      .catch(() => false)
+      .then((response): RefreshResult =>
+        response.ok ? 'renewed' : response.status === 401 ? 'rejected' : 'unavailable',
+      )
+      .catch((): RefreshResult => 'unavailable')
       .finally(() => {
         inFlight = null;
       });
@@ -33,16 +43,28 @@ export function refreshSession(): Promise<boolean> {
   return inFlight;
 }
 
+/** True for the auth endpoints whose 401 is not an expired access token. */
+export function skipsRefresh(url: string): boolean {
+  return NO_REFRESH_PATHS.includes(url.split('?')[0]);
+}
+
+/** Sends the browser to the sign-in page, remembering where it was. Safe to call repeatedly. */
+export function redirectToLogin(): void {
+  if (typeof window !== 'undefined') {
+    window.location.href = '/login';
+  }
+}
+
 function pathOf(config: InternalAxiosRequestConfig): string {
-  const url = config.url ?? '';
-  return url.split('?')[0];
+  return config.url ?? '';
 }
 
 type RetriableConfig = InternalAxiosRequestConfig & { _refreshed?: boolean };
 
 /**
  * On a 401 from an API call, renews the session once and replays the request. When the
- * refresh fails, `onSessionLost` runs and the original 401 is returned to the caller.
+ * refresh token is rejected, `onSessionLost` runs. Either way, when the request cannot be
+ * replayed the original 401 is returned to the caller.
  */
 export function installRefreshInterceptor(
   instance: AxiosInstance,
@@ -56,15 +78,20 @@ export function installRefreshInterceptor(
         error.response?.status !== 401 ||
         !config ||
         config._refreshed ||
-        NO_REFRESH_PATHS.includes(pathOf(config))
+        skipsRefresh(pathOf(config))
       ) {
         return Promise.reject(error);
       }
       config._refreshed = true;
-      if (await refreshSession()) {
+      const result = await refreshSession();
+      if (result === 'renewed') {
         return instance.request(config);
       }
-      onSessionLost?.();
+      // Only a rejected refresh token ends the session. If the refresh merely could not be
+      // attempted, the caller sees the original 401 and the user stays where they are.
+      if (result === 'rejected') {
+        onSessionLost?.();
+      }
       return Promise.reject(error);
     },
   );

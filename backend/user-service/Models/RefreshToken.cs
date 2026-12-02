@@ -22,6 +22,10 @@ public class RefreshToken
     [Column("family_id")]
     public Guid FamilyId { get; set; }
 
+    /// <summary>Login time of the family. The family stops renewing MaxSessionAge after this.</summary>
+    [Column("family_created_at")]
+    public DateTime FamilyCreatedAt { get; set; }
+
     [Required]
     [MaxLength(64)]
     [Column("token_hash")]
@@ -36,6 +40,10 @@ public class RefreshToken
     /// <summary>Set when the token was exchanged for a successor.</summary>
     [Column("used_at")]
     public DateTime? UsedAt { get; set; }
+
+    /// <summary>Id of the successor issued when this token was first exchanged.</summary>
+    [Column("replaced_by_id")]
+    public long? ReplacedById { get; set; }
 
     /// <summary>Set on logout or when reuse of a rotated token revoked the family.</summary>
     [Column("revoked_at")]

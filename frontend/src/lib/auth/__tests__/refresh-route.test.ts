@@ -78,15 +78,41 @@ describe('login', () => {
     expect(refreshCookie).not.toMatch(/Secure/i);
   });
 
-  it('forwards the client address so the gateway can rate limit per IP', async () => {
-    const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(sessionBody('1')));
-    await login(
-      request('/api/v1/users/login', {
-        headers: { 'x-forwarded-for': '203.0.113.9' },
-        body: '{}',
-      }),
-    );
-    expect(new Headers(upstream.mock.calls[0][1]?.headers).get('x-forwarded-for')).toBe('203.0.113.9');
+  describe('client address for the gateway rate limit', () => {
+    const original = process.env.TRUSTED_INGRESS_HOPS;
+    afterEach(() => {
+      if (original === undefined) delete process.env.TRUSTED_INGRESS_HOPS;
+      else process.env.TRUSTED_INGRESS_HOPS = original;
+    });
+
+    async function forwardedFor(header: string | undefined) {
+      const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(sessionBody('1')));
+      await login(
+        request('/api/v1/users/login', {
+          headers: header ? { 'x-forwarded-for': header } : {},
+          body: '{}',
+        }),
+      );
+      return new Headers(upstream.mock.calls[0][1]?.headers).get('x-forwarded-for');
+    }
+
+    it('ignores a client-supplied X-Forwarded-For by default', async () => {
+      delete process.env.TRUSTED_INGRESS_HOPS;
+      expect(await forwardedFor('6.6.6.6')).toBeNull();
+    });
+
+    it('sends only the entry the trusted ingress appended, never what the client prepended', async () => {
+      process.env.TRUSTED_INGRESS_HOPS = '1';
+      expect(await forwardedFor('6.6.6.6, 203.0.113.9')).toBe('203.0.113.9');
+    });
+
+    it('counts hops from the right and drops values that are not IP addresses', async () => {
+      process.env.TRUSTED_INGRESS_HOPS = '2';
+      expect(await forwardedFor('6.6.6.6, 203.0.113.9, 10.0.0.1')).toBe('203.0.113.9');
+      jest.restoreAllMocks();
+      process.env.TRUSTED_INGRESS_HOPS = '1';
+      expect(await forwardedFor('203.0.113.9, not-an-ip')).toBeNull();
+    });
   });
 
   it('marks the refresh cookie Secure behind HTTPS', async () => {
@@ -154,12 +180,22 @@ describe('refresh', () => {
     expect(setCookies(b)[refreshCookieName]).toMatch(/refresh-2/);
   });
 
-  it('serves a duplicate that raced the cookie update from the first result', async () => {
-    const upstream = jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(sessionBody('2')));
+  it('does not cache a finished exchange: a late duplicate goes upstream, where the grace window lives', async () => {
+    const upstream = jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(sessionBody('2')))
+      .mockResolvedValueOnce(jsonResponse(sessionBody('3')));
     await refresh(request(refreshCookiePath, { cookie }));
     const late = await refresh(request(refreshCookiePath, { cookie }));
     expect(late.status).toBe(200);
-    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(setCookies(late)[refreshCookieName]).toMatch(/refresh-3/);
+  });
+
+  it.each([400, 403, 500])('keeps the cookies when the gateway answers %i', async (status) => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({}, status));
+    const response = await refresh(request(refreshCookiePath, { cookie }));
+    expect(response.status).toBe(502);
+    expect(response.headers.getSetCookie()).toEqual([]);
   });
 
   it('clears both cookies when the token is rejected (expired, revoked or replayed)', async () => {

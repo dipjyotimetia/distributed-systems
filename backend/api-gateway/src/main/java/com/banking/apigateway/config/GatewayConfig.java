@@ -85,6 +85,13 @@ public class GatewayConfig {
         return limiter(rateLimit.getLookup());
     }
 
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "gateway.rate-limiter.enabled", havingValue = "true", matchIfMissing = true)
+    public RedisRateLimiter refreshRateLimiter() {
+        return limiter(rateLimit.getRefresh());
+    }
+
     private static RedisRateLimiter limiter(RateLimitProperties.Limit limit) {
         return new RedisRateLimiter(limit.getReplenishRate(), limit.getBurstCapacity(), limit.getRequestedTokens());
     }
@@ -106,6 +113,11 @@ public class GatewayConfig {
     @Bean
     public KeyResolver authKeyResolver() {
         return ipKeyResolver("auth");
+    }
+
+    @Bean
+    public KeyResolver refreshKeyResolver() {
+        return ipKeyResolver("refresh");
     }
 
     @Bean
@@ -148,13 +160,17 @@ public class GatewayConfig {
                 // Public identity routes are limited per client IP; login and token routes
                 // are stricter than the availability lookups.
                 .route("user-service-auth", r -> r.order(-1)
-                        .path("/api/v1/users/login", "/api/v1/users/register",
-                                "/api/v1/users/refresh", "/api/v1/users/logout")
-                        .filters(f -> publicRoute("user-service-auth", f, true))
+                        .path("/api/v1/users/login", "/api/v1/users/register")
+                        .filters(f -> publicRoute("user-service-auth", f, Bucket.AUTH))
+                        .uri(userServiceUrl))
+                // Refresh and logout have their own, larger bucket (see RateLimitProperties).
+                .route("user-service-refresh", r -> r.order(-1)
+                        .path("/api/v1/users/refresh", "/api/v1/users/logout")
+                        .filters(f -> publicRoute("user-service-refresh", f, Bucket.REFRESH))
                         .uri(userServiceUrl))
                 .route("user-service-lookup", r -> r.order(-1)
                         .path("/api/v1/users/check-username", "/api/v1/users/check-email")
-                        .filters(f -> publicRoute("user-service-lookup", f, false))
+                        .filters(f -> publicRoute("user-service-lookup", f, Bucket.LOOKUP))
                         .uri(userServiceUrl))
                 .route("user-service", r -> r.path("/api/v1/users/**")
                         .filters(f -> protectedRoute("user-service", f))
@@ -198,12 +214,18 @@ public class GatewayConfig {
     }
 
     // AuthenticationFilter lets the public paths through; the per-IP limit stands in for the user limit.
-    private UriSpec publicRoute(String routeId, GatewayFilterSpec f, boolean credentials) {
+    private enum Bucket { AUTH, REFRESH, LOOKUP }
+
+    private UriSpec publicRoute(String routeId, GatewayFilterSpec f, Bucket bucket) {
         f.filter(authFilter);
         if (rateLimiterEnabled) {
-            f.requestRateLimiter(c -> c
-                    .setRateLimiter(credentials ? authRateLimiter() : lookupRateLimiter())
-                    .setKeyResolver(credentials ? authKeyResolver() : lookupKeyResolver()));
+            f.requestRateLimiter(c -> {
+                switch (bucket) {
+                    case AUTH -> c.setRateLimiter(authRateLimiter()).setKeyResolver(authKeyResolver());
+                    case REFRESH -> c.setRateLimiter(refreshRateLimiter()).setKeyResolver(refreshKeyResolver());
+                    case LOOKUP -> c.setRateLimiter(lookupRateLimiter()).setKeyResolver(lookupKeyResolver());
+                }
+            });
         }
         return resilient(routeId, f);
     }

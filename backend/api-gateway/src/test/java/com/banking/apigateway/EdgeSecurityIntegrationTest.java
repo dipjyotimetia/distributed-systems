@@ -73,6 +73,8 @@ class EdgeSecurityIntegrationTest {
             .route(routes -> routes
                     .post("/api/v1/users/login", (req, res) -> req.receive().then(
                             Mono.from(res.header("Content-Type", "application/json").sendString(Mono.just("{\"ok\":true}")))))
+                    .post("/api/v1/users/refresh", (req, res) -> req.receive().then(
+                            Mono.from(res.header("Content-Type", "application/json").sendString(Mono.just("{\"ok\":true}")))))
                     .get("/api/v1/users/check-username", (req, res) ->
                             res.header("Content-Type", "application/json").sendString(Mono.just("{\"available\":true}")))
                     .get("/api/v1/accounts/ok", (req, res) ->
@@ -232,6 +234,20 @@ class EdgeSecurityIntegrationTest {
                 .header("X-Forwarded-For", "203.0.113.9"));
         assertEquals(200, lookup.status());
         assertTrue(KEYS.stream().anyMatch(k -> k.contains("lookup:203.0.113.9")), KEYS.toString());
+    }
+
+    @Test
+    void refreshHasItsOwnBucketSeparateFromLogin() {
+        for (int i = 0; i < AUTH_ALLOWED; i++) {
+            login("203.0.113.9");
+        }
+        assertEquals(429, login("203.0.113.9").status(), "the login bucket for this IP is spent");
+        for (int i = 0; i < AUTH_ALLOWED + 2; i++) {
+            var refresh = send(client.post().uri("/api/v1/users/refresh")
+                    .header("X-Forwarded-For", "203.0.113.9").contentType(MediaType.APPLICATION_JSON).bodyValue("{}"));
+            assertEquals(200, refresh.status(), "refresh " + (i + 1));
+        }
+        assertTrue(KEYS.stream().anyMatch(k -> k.contains("refresh:203.0.113.9")), KEYS.toString());
     }
 
     @Test

@@ -6,6 +6,7 @@ import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import { useAuth } from '@/lib/auth/context';
 import { AccountsAPI, type Account } from '@/lib/api/accounts';
+import { apiFetch } from '@/lib/api/fetch';
 
 type Payment = {
   id: string;
@@ -75,7 +76,7 @@ function Form() {
     let active = true;
     async function loadPayments() {
       try {
-        const response = await fetch('/api/v1/payments', { cache: 'no-store' });
+        const response = await apiFetch('/api/v1/payments', { cache: 'no-store' });
         if (!active) return;
         if (!response.ok) {
           setPaymentsError(true);
@@ -95,7 +96,7 @@ function Form() {
     setPending(true);
     setError('');
     try {
-      const response = await fetch(id ? '/api/v1/payments/' + id : '/api/v1/payments', {
+      const response = await apiFetch(id ? '/api/v1/payments/' + id : '/api/v1/payments', {
         cache: 'no-store',
         ...(submission && {
           method: 'POST', body: submission.body,

@@ -67,6 +67,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: >-
+            Too many failed logins for this username or email, or the gateway's per-IP limit was
+            reached. Retry after the number of seconds in Retry-After.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/users/refresh:
     post:
       tags: [users]
@@ -75,6 +87,8 @@ paths:
       description: >-
         The refresh token is single use. Presenting a token that was already exchanged revokes
         its whole token family, so every session descended from that login must sign in again.
+        A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as
+        a duplicate request instead and receives a sibling token in the same family.
       requestBody:
         required: true
         content:
@@ -90,6 +104,16 @@ paths:
                 $ref: '#/components/schemas/LoginResponse'
         '401':
           description: Unknown, expired, revoked or already used refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Unexpected failure; the session may still be valid, so retry after Retry-After.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
           content:
             application/json:
               schema:
