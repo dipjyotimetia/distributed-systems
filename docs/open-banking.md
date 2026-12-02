@@ -2,7 +2,9 @@
 
 `openbanking-service` (Go, `backend/openbanking-service`) lets a customer share read-only account data with a registered third party, the way the Australian Consumer Data Right does. The customer grants a consent for chosen accounts and scopes for at most 12 months and can revoke it at any time. The third party (the data recipient) then reads accounts and transactions from CDR-shaped endpoints.
 
-The HTTP contract is `contracts/openapi/openbanking.yaml`. The service listens on `:8097` (metrics on `:9097`) and is not behind the gateway: recipients authenticate with their own tokens, not a customer JWT, so the gateway's JWT filter does not apply to them.
+The HTTP contract is `contracts/openapi/openbanking.yaml`. The service listens on `:8097` (metrics on `:9097`). The gateway routes only the customer consent endpoints (`/api/v1/openbanking/**`, with its JWT filter, rate limit and circuit breaker, once `OPENBANKING_SERVICE_URL` is set). The recipient-facing `/cds-au/**` endpoints are not routed through the gateway, because recipients authenticate with their own tokens, not a customer JWT; expose them through a separate ingress that terminates or passes through TLS as described under [mTLS recipients](#mtls-recipients).
+
+The server is hand-written on `net/http` rather than generated with `oapi-codegen`. That is a deliberate exception to the "Go services check in generated OpenAPI servers" guidance in `docs/add-a-service.md`: the CDR envelope, error model and header negotiation are not a good fit for the generator. `TestRoutesAreInTheContract` keeps the served paths and the contract in step.
 
 This is a simplified profile for the playground, not a CDR implementation. See [Differences from the real CDR](#differences-from-the-real-cdr).
 
@@ -10,7 +12,7 @@ This is a simplified profile for the playground, not a CDR implementation. See [
 
 | Thing | Notes |
 |---|---|
-| Data recipient | Registered by an administrator (`OPENBANKING_ADMIN_IDS`). Has a `client_id` and either a client secret (only its SHA-256 is stored, the secret is shown once) or an mTLS client identity (certificate subject common name). |
+| Data recipient | Registered by an administrator (`OPENBANKING_ADMIN_IDS`). Has a `client_id` and either a client secret (only its SHA-256 is stored, the secret is shown once) or an mTLS client identity: the certificate subject common name plus the pinned SHA-256 thumbprint of the certificate. |
 | Consent | Customer id, recipient, scopes, selected account ids, status `ACTIVE` / `REVOKED` / `EXPIRED`, `created_at`, `expires_at`, `revoked_at`. The sharing period is at most 365 days, enforced in the handler, in `domain.NewConsent` and by a database check constraint. |
 | Scopes | `bank:accounts.basic:read` and `bank:transactions:read`. As in the CDR, transactions require the basic account scope as well. |
 | Data access audit | One row in `openbanking.data_access_log` per recipient data request that reaches the consent check: consent, recipient, customer, path, account id, `GRANTED` / `DENIED`, reason, HTTP status, time. |
@@ -40,23 +42,29 @@ The customer JWT is validated like the other Go services validate `JWT_SECRET`: 
 
 ### Recipient token endpoint
 
-`POST /cds-au/v1/token` (form body): `grant_type=client_credentials`, `consent_id`, and the recipient's credentials. Credentials are `client_id` + `client_secret` (HTTP Basic or form fields), or a verified mTLS client certificate whose subject common name matches the registration (the server asks for a client certificate and verifies it against `OPENBANKING_TLS_CLIENT_CA_FILE` when one is presented). The recipient must own the consent and the consent must be `ACTIVE` and unexpired. The response is a bearer token (default 5 minutes, `scope` and `cdr_arrangement_id` set) signed with `OPENBANKING_TOKEN_SECRET`, which must differ from `JWT_SECRET`.
+`POST /cds-au/v1/token` (form body): `grant_type=client_credentials`, `consent_id`, and the recipient's credentials. Credentials are `client_id` + `client_secret` (HTTP Basic or form fields), or a verified mTLS client certificate (see [mTLS recipients](#mtls-recipients)). The recipient must own the consent and the consent must be `ACTIVE` and unexpired. The response is a bearer token (default 5 minutes, `scope` and `cdr_arrangement_id` set) signed with `OPENBANKING_TOKEN_SECRET`, which must differ from `JWT_SECRET`.
 
 ### CDR endpoints (`/cds-au/v1/banking`)
 
 - `GET /accounts` needs `bank:accounts.basic:read`. It returns only the accounts selected in the consent.
-- `GET /accounts/{accountId}/transactions` needs `bank:transactions:read` and an account in the consent (anything else is 404 `InvalidBankingAccount`). Query: `oldest-time`, `newest-time` (RFC 3339; the defaults follow the CDR, 90 days back from now). Only completed transactions are shared. Amounts are signed strings from the account's point of view, so debits are negative.
+- `GET /accounts/{accountId}/transactions` needs `bank:transactions:read` and an account in the consent (anything else is 404 `InvalidBankingAccount`). Query: `oldest-time`, `newest-time` (RFC 3339; the defaults follow the CDR, 90 days back from now). Only completed transactions are shared. Amounts are exact decimal strings with two places, signed from the account's point of view, so debits are negative (the upstream Java `Double`, which can be written as `1.0E7`, is parsed exactly). `postingDateTime` is the upstream `processedAt` and `valueDateTime` its `createdAt`.
 
-Both follow the CDR envelope: `data`, `links` (`self`, `first`, `prev`, `next`, `last`) and `meta` (`totalRecords`, `totalPages`). Pagination uses `page` (1-based, default 1) and `page-size` (default 25, at most 1000); a page beyond the last is 422. Versioning uses `x-v` (default and only value 1; a higher value gets 406) and `x-min-v`; every response echoes `x-v`. Errors use the CDR `{"errors":[{code,title,detail}]}` body with `urn:au-cds:error:...` codes modelled on the register but not guaranteed to match it one for one.
+Both follow the CDR envelope: `data`, `links` (`self`, `first`, `prev`, `next`, `last`) and `meta` (`totalRecords`, `totalPages`). Pagination uses `page` (1-based, default 1) and `page-size` (default 25, at most 1000); a page beyond the last, or one whose offset would not fit an upstream int, is 422. accounts-service and transactions-service reject a page size above 100, so a larger CDR page (up to 1000) is assembled from consecutive upstream pages of 100 (at most 11 calls). Versioning uses `x-v` (default and only value 1; a higher value gets 406) and `x-min-v`; every response echoes `x-v` and an `x-fapi-interaction-id` (the request's, if it is a UUID, otherwise a generated one). Errors use the CDR `{"errors":[{code,title,detail}]}` body with `urn:au-cds:error:...` codes modelled on the register but not guaranteed to match it one for one.
 
-Set `OPENBANKING_PUBLIC_URL` to the externally visible base URL so the `links` are correct behind a proxy. Otherwise the request `Host` is used.
+Set `OPENBANKING_PUBLIC_URL` to the externally visible base URL; the `links` are built from it. When it is unset the links are relative (`/cds-au/...?page=2`): the client-controlled `Host` header is never echoed. Compose and Kubernetes set it.
+
+### mTLS recipients
+
+Register with `mtlsSubject` and `mtlsCertificateSha256` (the hex SHA-256 of the certificate's DER encoding); such a recipient gets no client secret. At the token endpoint the verified client certificate must have the registered subject **and** that exact thumbprint, so another certificate from the same CA with the same common name is refused. The access token then carries `cnf.x5t#S256` (RFC 8705), and every CDS call must present the same certificate; a stolen token is useless without it, and a recipient with a pinned certificate cannot use an unbound token.
+
+This only works when the service terminates TLS itself (`OPENBANKING_TLS_CERT_FILE`, `OPENBANKING_TLS_KEY_FILE`, `OPENBANKING_TLS_CLIENT_CA_FILE`), because the check reads the connection's verified client certificate. Behind a TLS-terminating ingress the service sees no client certificate, so mTLS recipients cannot authenticate and their certificate-bound tokens are refused. Use TLS passthrough for the CDS ingress, or secret-based recipients, until forwarded-certificate support (trusting a header from a known proxy) is added.
 
 ## What is checked on every data request
 
 Nothing about the consent is trusted from the token except its id. For each request the service loads the consent and the recipient from the database and checks, in order:
 
 1. The token verifies (signature, expiry, audience, issuer) and names a consent.
-2. The token's recipient is the consent's recipient, and that recipient is active.
+2. The token's recipient is the consent's recipient, that recipient is active, and a certificate-bound token is presented with its certificate.
 3. The consent's stored status is not `REVOKED` and it is not past `expires_at`.
 4. The consent holds the endpoint's scope.
 5. The requested account is one of the consent's selected accounts (the accounts list is filtered to them).
@@ -65,30 +73,35 @@ Because there is no cache, a revocation applies to the very next call, even for 
 
 ## How data is fetched
 
-There is no gRPC method that lists a customer's accounts or transactions: the ledger's `GetAccount` and the transactions `GetTransaction` return identity fields only, and the services' schemas are private. The service therefore calls the existing HTTP APIs of `accounts-service` (`GET /api/v1/accounts`) and `transactions-service` (`GET /api/v1/transactions?accountId=...&status=COMPLETED`) directly (`ACCOUNTS_SERVICE_URL`, `TRANSACTIONS_SERVICE_URL`), not through the gateway, which stays customer-facing.
+There is no gRPC method that lists a customer's accounts or transactions: the ledger's `GetAccount` and the transactions `GetTransaction` return identity fields only, and the services' schemas are private. The service therefore calls the existing HTTP APIs of `accounts-service` (`GET /api/v1/accounts`) and `transactions-service` (`GET /api/v1/transactions?accountId=...&status=COMPLETED`) directly (`ACCOUNTS_SERVICE_URL`, `TRANSACTIONS_SERVICE_URL`), not through the gateway, which stays customer-facing. Each CDS request's upstream calls share a 25 second deadline.
 
-Those services authenticate a customer JWT and scope everything to its `userId`. So for each request the service mints a one-minute JWT for the consenting customer, signed with `JWT_SECRET`, with:
+Those services scope everything to the `userId` of the JWT they are given, so for each request this service mints a one-minute token for the consenting customer. It is signed with `OPENBANKING_INTERNAL_SECRET`, a key that is **not** `JWT_SECRET`, and carries `userId`, `act.sub` (the recipient's client id), `sub` = `openbanking:<client id>`, `aud` = `openbanking-internal`, `roles` = `OPENBANKING_READ`, and a `jti`.
 
-- `userId` = the consenting customer (this is what the downstream services scope on),
-- `act.sub` = the recipient's client id, `sub` = `openbanking:<client id>`,
-- `aud` = `openbanking-internal`, `roles` = `OPENBANKING_READ`, `scope` = `read-only`, and a `jti`.
+accounts-service and transactions-service accept a second key, `OPENBANKING_INTERNAL_SECRET`, in their `JwtRequestFilter` (`OpenBankingInternalTokens`). A token signed with it is honoured only when all of these hold; otherwise the request falls through to the normal customer-JWT check and is refused (401):
 
-Trade-off: the accounts and transactions services verify the signature and `userId` but do not read `aud`, `act` or the role, so the token is not technically limited to reads. A holder of `JWT_SECRET` can already mint any customer token, so this widens nothing for them; what it adds is a token that is short-lived, never leaves the pod-to-pod hop, and is attributable to a recipient in traces. The read-only guarantee is enforced here: the client only issues `GET`, only after the consent checks, and returns a fixed projection (no `userId`, no balance). A hardened design would give the downstream services a dedicated read-only service identity that checks `aud` / `act` (or use a token-exchange endpoint), so a stolen internal token could not be used for writes. The service also never forwards the customer's own token, because it does not have one at recipient-call time.
+- the secret is set, is at least 32 bytes and differs from `jwt.secret` (when it is unset, nothing signed with it is accepted at all);
+- `aud` is `openbanking-internal`, `exp` and `act` are present, `userId` is positive;
+- the method is `GET` and the path is on an explicit allowlist: accounts-service allows `/api/v1/accounts` and `/api/v1/accounts/{id}`, plus the gRPC `ledger.v1.AccountLedger/GetAccount` ownership check that transactions-service makes with the forwarded token; transactions-service allows `/api/v1/transactions`.
+
+The result is that openbanking-service does not hold `JWT_SECRET` for minting: its signing key cannot produce a token that works for transfers, account changes or any other endpoint, and a leaked internal token or key is limited to those read calls. The key is given only to the three services (Compose and the `banking-openbanking-internal-secret` Kubernetes secret). The service refuses to start if the three secrets (`JWT_SECRET`, `OPENBANKING_TOKEN_SECRET`, `OPENBANKING_INTERNAL_SECRET`) are not all different.
+
+Residual risk: openbanking-service still has `JWT_SECRET` to verify customer JWTs on its consent endpoints, and HS256 verification keys can also sign. A compromise of this service could therefore still forge customer tokens. The fix is asymmetric customer-token signing so verifiers hold only a public key; the key-id work in WP4 prepares for that and this service should switch to verification-only keys when it lands.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATABASE_URL` | Compose Postgres | Own schema and role (`openbanking_service_user`). |
-| `JWT_SECRET` | required | Validates customer JWTs and signs internal tokens. |
+| `DATABASE_URL` | required | Own schema and role (`openbanking_service_user`); there is no superuser default. |
+| `JWT_SECRET` | required | Validates customer JWTs on the consent endpoints (verification only; it is not used to mint). |
+| `OPENBANKING_INTERNAL_SECRET` | required | Signs the read-only tokens sent to accounts and transactions. Must differ from `JWT_SECRET`; also set on those two services. |
 | `OPENBANKING_TOKEN_SECRET` | required | Signs recipient tokens. Must differ from `JWT_SECRET`; no fallback. |
 | `OPENBANKING_ADMIN_IDS` | empty | Comma-separated user ids that may register recipients. Empty means nobody can. |
-| `OPENBANKING_PUBLIC_URL` | request host | Base of the pagination `links`. |
+| `OPENBANKING_PUBLIC_URL` | unset | Base of the pagination `links`; relative links when unset. |
 | `ACCOUNTS_SERVICE_URL`, `TRANSACTIONS_SERVICE_URL` | `http://accounts-service:8080`, `http://transactions-service:8080` | Upstream bank APIs. |
 | `HTTP_PORT`, `METRICS_PORT` | `8097`, `9097` | |
 | `OPENBANKING_TLS_CERT_FILE`, `OPENBANKING_TLS_KEY_FILE`, `OPENBANKING_TLS_CLIENT_CA_FILE` | off | Serve HTTPS and accept mTLS recipients. |
 
-The Compose and Kubernetes dev secrets are placeholders, like the other dev secrets in this repo: replace them for any real cluster. The Kubernetes secret `banking-openbanking-token-secret` is separate from `banking-jwt-secret`.
+The Compose and Kubernetes dev secrets are placeholders, like the other dev secrets in this repo: replace them for any real cluster. The Kubernetes secrets `banking-openbanking-token-secret` and `banking-openbanking-internal-secret` are separate from `banking-jwt-secret` and from each other.
 
 ## Trying it locally
 
@@ -108,7 +121,7 @@ curl -s localhost:8097/cds-au/v1/banking/accounts -H "Authorization: Bearer $TOK
 
 ## Tests
 
-`cd backend/openbanking-service && go test ./...` runs the handler tests (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination shape, version negotiation, token validation, mTLS identity, audit, audit-failure fail-closed) on an in-memory repository and a fake bank. The store tests and `TestPostgresEndToEnd` run only when `OPENBANKING_TEST_DATABASE_URL` is set (CI sets it to the shared Postgres service, as for KYC). They use the superuser or the `openbanking_service_user` role and do not delete other rows, so they can share a database.
+`cd backend/openbanking-service && go test ./...` runs the handler tests (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination shape, version negotiation, token validation, mTLS pinning and certificate-bound tokens, audit, audit-failure fail-closed, relative links, interaction id, large page sizes, amount formatting) on an in-memory repository and a fake bank. The store tests and `TestPostgresEndToEnd` run only when `OPENBANKING_TEST_DATABASE_URL` is set (CI sets it to the shared Postgres service, as for KYC). The Java side is covered by `OpenBankingInternalTokensTest` in accounts-service and transactions-service (accept allowlisted GET, reject POST, reject other paths, reject when the secret is unset or unsafe). The Go store tests use the superuser or the `openbanking_service_user` role and do not delete other rows, so they can share a database.
 
 ## Differences from the real CDR
 

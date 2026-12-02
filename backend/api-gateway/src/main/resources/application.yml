@@ -68,6 +68,8 @@ services:
     url: ${KNOWLEDGE_SERVICE_URL:http://localhost:8093}
   transactions-service:
     url: ${TRANSACTIONS_SERVICE_URL:http://localhost:8083}
+  openbanking-service:
+    url: ${OPENBANKING_SERVICE_URL:}
 
 # Timeouts, retries and circuit breakers for proxied routes (ResilienceProperties).
 # Budgeted from the edge inward: the frontend gives up after 30 s, so no route here

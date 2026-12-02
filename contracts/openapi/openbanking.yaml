@@ -240,6 +240,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/XV'
       - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -248,6 +249,8 @@ paths:
           headers:
             x-v:
               $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
           content:
             application/json:
               schema:
@@ -294,6 +297,7 @@ paths:
           format: date-time
       - $ref: '#/components/parameters/XV'
       - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       responses:
@@ -302,6 +306,8 @@ paths:
           headers:
             x-v:
               $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
           content:
             application/json:
               schema:
@@ -341,6 +347,11 @@ components:
       description: Version of the endpoint that served the response
       schema:
         type: integer
+    XFapiInteractionId:
+      description: The request's x-fapi-interaction-id when it is a UUID, otherwise a generated one. Present on every CDS response.
+      schema:
+        type: string
+        format: uuid
   parameters:
     ConsentId:
       name: id
@@ -356,6 +367,12 @@ components:
       schema:
         type: integer
         minimum: 1
+    XFapiInteractionId:
+      name: x-fapi-interaction-id
+      in: header
+      schema:
+        type: string
+        format: uuid
     XMinV:
       name: x-min-v
       in: header
@@ -366,7 +383,7 @@ components:
     Page:
       name: page
       in: query
-      description: 1-based page number. Beyond the last page gets 422.
+      description: 1-based page number. Beyond the last page, or an offset too large for the upstream, gets 422.
       schema:
         type: integer
         minimum: 1
@@ -374,6 +391,7 @@ components:
     PageSize:
       name: page-size
       in: query
+      description: Items per page. Sizes above the upstream cap of 100 are served from several upstream pages.
       schema:
         type: integer
         minimum: 1
@@ -437,7 +455,11 @@ components:
           maxLength: 120
         mtlsSubject:
           type: string
-          description: Subject common name of the recipient's client certificate. Omit to be issued a client secret.
+          description: Subject common name of the recipient's client certificate. Omit to be issued a client secret. Requires mtlsCertificateSha256.
+        mtlsCertificateSha256:
+          type: string
+          pattern: '^[0-9a-fA-F]{64}$'
+          description: Hex SHA-256 of the client certificate's DER encoding. The certificate is pinned, and access tokens are bound to it (cnf x5t#S256).
     RegisterRecipientResponse:
       type: object
       required: [id, clientId, name]
@@ -625,7 +647,7 @@ components:
           format: date-time
         amount:
           type: string
-          description: Signed decimal. Negative for a debit.
+          description: Exact decimal with two places. Negative for a debit.
           example: '-12.50'
         reference:
           type: string

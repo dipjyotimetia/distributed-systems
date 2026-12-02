@@ -1,6 +1,10 @@
 package httpapi
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net/http"
@@ -26,6 +30,9 @@ func (s *Server) customer(w http.ResponseWriter, r *http.Request) (int64, bool) 
 type registerRecipientRequest struct {
 	Name        string `json:"name"`
 	MTLSSubject string `json:"mtlsSubject"`
+	// MTLSCertificateSHA256 pins the client certificate: the hex SHA-256 of its DER
+	// encoding. Required with mtlsSubject.
+	MTLSCertificateSHA256 string `json:"mtlsCertificateSha256"`
 }
 
 type registerRecipientResponse struct {
@@ -56,13 +63,27 @@ func (s *Server) registerRecipient(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_INPUT", "name is required (max 120 characters)")
 		return
 	}
+	subject := strings.TrimSpace(req.MTLSSubject)
+	var thumbprint string
+	if (subject == "") != (strings.TrimSpace(req.MTLSCertificateSHA256) == "") {
+		writeError(w, http.StatusBadRequest, "INVALID_INPUT", "mtlsSubject and mtlsCertificateSha256 go together")
+		return
+	}
+	if subject != "" {
+		sum, err := hex.DecodeString(strings.TrimSpace(req.MTLSCertificateSHA256))
+		if err != nil || len(sum) != sha256.Size {
+			writeError(w, http.StatusBadRequest, "INVALID_INPUT", "mtlsCertificateSha256 must be 64 hex characters")
+			return
+		}
+		thumbprint = base64.RawURLEncoding.EncodeToString(sum)
+	}
 	rec := domain.Recipient{
 		ID:          uuid.NewString(),
 		ClientID:    "rcp_" + strings.ReplaceAll(uuid.NewString(), "-", ""),
 		Name:        name,
-		MTLSSubject: strings.TrimSpace(req.MTLSSubject),
-		Active:      true,
-		CreatedAt:   s.now(),
+		MTLSSubject: subject, MTLSThumbprint: thumbprint,
+		Active:    true,
+		CreatedAt: s.now(),
 	}
 	resp := registerRecipientResponse{ID: rec.ID, ClientID: rec.ClientID, Name: rec.Name, MTLSSubject: rec.MTLSSubject}
 	if rec.MTLSSubject == "" {
@@ -148,7 +169,9 @@ func (s *Server) createConsent(w http.ResponseWriter, r *http.Request) {
 	}
 	// Ownership is checked by asking the accounts API as this customer, never by
 	// reading the accounts schema.
-	owned, err := s.Bank.Accounts(r.Context(), userID, rec.ClientID)
+	bankCtx, cancel := context.WithTimeout(r.Context(), upstreamTimeout)
+	defer cancel()
+	owned, err := s.Bank.Accounts(bankCtx, userID, rec.ClientID)
 	if err != nil {
 		log.Println("openbanking: list accounts:", err)
 		writeError(w, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "accounts are temporarily unavailable")

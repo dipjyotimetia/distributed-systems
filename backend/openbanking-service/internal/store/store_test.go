@@ -46,7 +46,7 @@ func recipient(t *testing.T, db *Postgres, mtls string) domain.Recipient {
 	if mtls == "" {
 		r.SecretHash = "hash"
 	} else {
-		r.MTLSSubject = mtls
+		r.MTLSSubject, r.MTLSThumbprint = mtls, "thumb"
 	}
 	if _, err := db.CreateRecipient(context.Background(), r); err != nil {
 		t.Fatal(err)
@@ -60,6 +60,9 @@ func TestRecipients(t *testing.T) {
 	secretRec := recipient(t, db, "")
 	subject := "cert-" + uuid.NewString()
 	certRec := recipient(t, db, subject)
+	if got, err := db.RecipientByMTLSSubject(context.Background(), subject); err != nil || got.MTLSThumbprint != "thumb" {
+		t.Fatalf("thumbprint not stored: %+v %v", got, err)
+	}
 
 	got, err := db.RecipientByClientID(ctx, secretRec.ClientID)
 	if err != nil || !reflect.DeepEqual(got.ID, secretRec.ID) || got.SecretHash != "hash" || got.MTLSSubject != "" || !got.Active {
@@ -73,6 +76,19 @@ func TestRecipients(t *testing.T) {
 	}
 	if _, err = db.RecipientByClientID(ctx, "nope"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("%v", err)
+	}
+	// Ids that are not UUIDs are not found rather than a database error.
+	if _, err = db.RecipientByID(ctx, "x' OR 1=1 --"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("%v", err)
+	}
+	if _, err = db.Consent(ctx, "nope"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("%v", err)
+	}
+	if _, err = db.RevokeConsent(ctx, cust, "nope", time.Now()); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("%v", err)
+	}
+	if log, err := db.AccessLog(ctx, cust, "nope", 10); err != nil || len(log) != 0 {
+		t.Fatalf("%v %v", log, err)
 	}
 	dup := domain.Recipient{ID: uuid.NewString(), ClientID: "rcp_" + uuid.NewString(), Name: "Dup", MTLSSubject: subject, Active: true, CreatedAt: time.Now()}
 	if _, err = db.CreateRecipient(ctx, dup); !errors.Is(err, domain.ErrDuplicate) {

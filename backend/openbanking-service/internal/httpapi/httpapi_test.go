@@ -3,9 +3,11 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -151,10 +153,12 @@ func (m *memRepo) entries() []domain.AccessEntry {
 
 // fakeBank serves fixed data per customer and records the calls it receives.
 type fakeBank struct {
-	accounts map[int64][]bank.Account
-	txs      map[int64][]bank.Transaction // by account id, newest first
-	calls    []string
-	err      error
+	accounts    map[int64][]bank.Account
+	txs         map[int64][]bank.Transaction // by account id, newest first
+	calls       []string
+	err         error
+	lastQuery   bank.TxQuery
+	hadDeadline bool
 }
 
 func (f *fakeBank) Accounts(_ context.Context, customer int64, actor string) ([]bank.Account, error) {
@@ -162,15 +166,17 @@ func (f *fakeBank) Accounts(_ context.Context, customer int64, actor string) ([]
 	return f.accounts[customer], f.err
 }
 
-func (f *fakeBank) Transactions(_ context.Context, _ int64, actor string, q bank.TxQuery) (bank.TxPage, error) {
+func (f *fakeBank) Transactions(ctx context.Context, _ int64, actor string, q bank.TxQuery) (bank.TxPage, error) {
+	_, f.hadDeadline = ctx.Deadline()
 	f.calls = append(f.calls, "transactions:"+actor)
 	if f.err != nil {
 		return bank.TxPage{}, f.err
 	}
+	f.lastQuery = q
 	all := f.txs[q.AccountID]
-	start := min(q.Page*q.Size, len(all))
-	end := min(start+q.Size, len(all))
-	return bank.TxPage{Items: all[start:end], TotalElements: len(all), TotalPages: (len(all) + q.Size - 1) / q.Size}, nil
+	start := min(q.Offset, len(all))
+	end := min(start+q.Limit, len(all))
+	return bank.TxPage{Items: all[start:end], TotalElements: len(all), TotalPages: (len(all) + 99) / 100}, nil
 }
 
 type fixture struct {
@@ -204,10 +210,10 @@ func newFixture(t *testing.T) *fixture {
 		from := int64(1)
 		f.bank.txs[1] = append(f.bank.txs[1], bank.Transaction{
 			ID: int64(100 - i), FromAccountID: &from, Amount: json.Number("12.50"), Type: "TRANSFER", Status: "COMPLETED",
-			Timestamp: t0.Add(-time.Duration(i) * time.Hour).Format("2006-01-02T15:04:05"),
+			CreatedAt: t0.Add(-time.Duration(i) * time.Hour).Format("2006-01-02T15:04:05"), Description: "Rent",
 		})
 	}
-	f.bank.txs[2] = []bank.Transaction{{ID: 7, ToAccountID: ptr(int64(2)), Amount: json.Number("300"), Type: "DEPOSIT", Status: "COMPLETED", Timestamp: "2026-05-30T08:00:00.123456"}}
+	f.bank.txs[2] = []bank.Transaction{{ID: 7, ToAccountID: ptr(int64(2)), Amount: json.Number("300"), Type: "DEPOSIT", Status: "COMPLETED", CreatedAt: "2026-05-30T08:00:00.123456"}}
 	f.server = &Server{
 		Repo: f.repo, Bank: f.bank, Now: func() time.Time { return f.now },
 		Config: Config{JWTSecret: jwtSecret, TokenSecret: tokenSecret, AdminIDs: map[int64]bool{1: true}, PublicURL: "https://bank.test"},
@@ -410,11 +416,19 @@ func TestRecipientRegistrationIsAdminOnly(t *testing.T) {
 	f := newFixture(t)
 	f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(customerID), map[string]any{"name": "x"}, http.StatusForbidden)
 	f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": " "}, http.StatusBadRequest)
-	out := f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Cert App", "mtlsSubject": "cert-app"}, http.StatusCreated)
+	out := f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Cert App", "mtlsSubject": "cert-app", "mtlsCertificateSha256": certHex}, http.StatusCreated)
 	if _, has := out["clientSecret"]; has {
 		t.Fatal("mTLS-only recipient was issued a secret")
 	}
-	f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Dup", "mtlsSubject": "cert-app"}, http.StatusConflict)
+	f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Dup", "mtlsSubject": "cert-app", "mtlsCertificateSha256": certHex}, http.StatusConflict)
+	for _, bad := range []map[string]any{
+		{"name": "x", "mtlsSubject": "s"},
+		{"name": "x", "mtlsCertificateSha256": certHex},
+		{"name": "x", "mtlsSubject": "s", "mtlsCertificateSha256": "zz"},
+		{"name": "x", "mtlsSubject": "s", "mtlsCertificateSha256": certHex[:60]},
+	} {
+		f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), bad, http.StatusBadRequest)
+	}
 	for _, r := range f.repo.recipients {
 		if r.SecretHash != "" && strings.Contains(r.SecretHash, f.secret) {
 			t.Fatal("secret stored in clear")
@@ -468,33 +482,76 @@ func TestTokenEndpoint(t *testing.T) {
 	}
 }
 
-func TestMTLSRecipientAuthentication(t *testing.T) {
+var (
+	certDER = []byte("synthetic-client-certificate-der")
+	certHex = func() string { sum := sha256.Sum256(certDER); return hex.EncodeToString(sum[:]) }()
+)
+
+func clientCert(cn string, der []byte) *x509.Certificate {
+	return &x509.Certificate{Subject: pkix.Name{CommonName: cn}, Raw: der}
+}
+
+func TestMTLSRecipientIsPinnedAndTokensAreCertBound(t *testing.T) {
 	f := newFixture(t)
-	out := f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Cert App", "mtlsSubject": "cert-app"}, http.StatusCreated)
+	out := f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Cert App", "mtlsSubject": "cert-app", "mtlsCertificateSha256": certHex}, http.StatusCreated)
 	rcpt := out["clientId"].(string)
 	consentID := f.do("POST", "/api/v1/openbanking/consents", f.customerJWT(customerID), map[string]any{
 		"recipientClientId": rcpt, "scopes": bothScopes, "accountIds": []int64{1}, "sharingDuration": 3600}, http.StatusCreated)["id"].(string)
 
-	post := func(cn string, verified bool) int {
-		req := httptest.NewRequest("POST", "/cds-au/v1/token", strings.NewReader(url.Values{"grant_type": {"client_credentials"}, "consent_id": {consentID}}.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		cert := &x509.Certificate{Subject: pkix.Name{CommonName: cn}}
+	withCert := func(req *http.Request, cert *x509.Certificate, verified bool) {
 		req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}}
 		if verified {
 			req.TLS.VerifiedChains = [][]*x509.Certificate{{cert}}
 		}
+	}
+	post := func(cert *x509.Certificate, verified bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/cds-au/v1/token", strings.NewReader(url.Values{"grant_type": {"client_credentials"}, "consent_id": {consentID}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		withCert(req, cert, verified)
 		rr := httptest.NewRecorder()
 		f.h.ServeHTTP(rr, req)
-		return rr.Code
+		return rr
 	}
-	if got := post("cert-app", true); got != http.StatusOK {
-		t.Errorf("verified mTLS client: %d", got)
+	if got := post(clientCert("cert-app", []byte("another-certificate-same-subject")), true); got.Code != http.StatusUnauthorized {
+		t.Errorf("right subject, unpinned certificate: %d", got.Code)
 	}
-	if got := post("cert-app", false); got != http.StatusUnauthorized {
-		t.Errorf("unverified certificate accepted: %d", got)
+	if got := post(clientCert("cert-app", certDER), false); got.Code != http.StatusUnauthorized {
+		t.Errorf("unverified certificate accepted: %d", got.Code)
 	}
-	if got := post("someone-else", true); got != http.StatusUnauthorized {
-		t.Errorf("unregistered certificate accepted: %d", got)
+	if got := post(clientCert("someone-else", certDER), true); got.Code != http.StatusUnauthorized {
+		t.Errorf("unregistered certificate accepted: %d", got.Code)
+	}
+	rr := post(clientCert("cert-app", certDER), true)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pinned certificate: %d %s", rr.Code, rr.Body)
+	}
+	var tok tokenResponse
+	_ = json.Unmarshal(rr.Body.Bytes(), &tok)
+
+	// The token carries cnf and works only with the same certificate on the connection.
+	get := func(cert *x509.Certificate, verified bool) int {
+		req := httptest.NewRequest("GET", "/cds-au/v1/banking/accounts", nil)
+		req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
+		if cert != nil {
+			withCert(req, cert, verified)
+		}
+		rec := httptest.NewRecorder()
+		f.h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if got := get(clientCert("cert-app", certDER), true); got != http.StatusOK {
+		t.Errorf("token with its certificate: %d", got)
+	}
+	if got := get(nil, false); got != http.StatusUnauthorized {
+		t.Errorf("stolen token without a certificate: %d", got)
+	}
+	if got := get(clientCert("cert-app", []byte("other")), true); got != http.StatusUnauthorized {
+		t.Errorf("stolen token with another certificate: %d", got)
+	}
+	// A token without cnf for a pinned recipient is refused as well.
+	unbound, _ := auth.IssueRecipient(tokenSecret, rcpt, consentID, "", time.Minute, f.now)
+	if rr := f.cds("/cds-au/v1/banking/accounts", unbound); rr.Code != http.StatusForbidden {
+		t.Errorf("unbound token for a pinned recipient: %d", rr.Code)
 	}
 }
 
@@ -548,7 +605,7 @@ func TestExpiredConsentDenied(t *testing.T) {
 	f.now = t0.Add(600 * time.Second)
 	// The recipient token (5 minute TTL) has itself expired by now, so refresh the
 	// token clock only for the consent check: re-sign with the same claims shape.
-	token, _ = auth.IssueRecipient(tokenSecret, f.clientID, id, 5*time.Minute, f.now)
+	token, _ = auth.IssueRecipient(tokenSecret, f.clientID, id, "", 5*time.Minute, f.now)
 	rr := f.cds("/cds-au/v1/banking/accounts", token)
 	if rr.Code != http.StatusForbidden || errCode(t, rr) != errExpiredConsent {
 		t.Fatalf("expired consent served: %d %s", rr.Code, rr.Body)
@@ -570,10 +627,10 @@ func TestRecipientTokenValidation(t *testing.T) {
 	good := f.accessToken(id)
 
 	other := f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), map[string]any{"name": "Other"}, http.StatusCreated)["clientId"].(string)
-	stolen, _ := auth.IssueRecipient(tokenSecret, other, id, time.Minute, f.now)
-	expired, _ := auth.IssueRecipient(tokenSecret, f.clientID, id, time.Minute, f.now.Add(-time.Hour))
-	forged, _ := auth.IssueRecipient([]byte("another-secret-another-secret-123456"), f.clientID, id, time.Minute, f.now)
-	unknownConsent, _ := auth.IssueRecipient(tokenSecret, f.clientID, "00000000-0000-0000-0000-000000000000", time.Minute, f.now)
+	stolen, _ := auth.IssueRecipient(tokenSecret, other, id, "", time.Minute, f.now)
+	expired, _ := auth.IssueRecipient(tokenSecret, f.clientID, id, "", time.Minute, f.now.Add(-time.Hour))
+	forged, _ := auth.IssueRecipient([]byte("another-secret-another-secret-123456"), f.clientID, id, "", time.Minute, f.now)
+	unknownConsent, _ := auth.IssueRecipient(tokenSecret, f.clientID, "00000000-0000-0000-0000-000000000000", "", time.Minute, f.now)
 	asCustomer := f.customerJWT(customerID)
 	internal, _ := auth.MintInternal(jwtSecret, customerID, f.clientID, f.now)
 	for name, tc := range map[string]struct {
@@ -720,7 +777,7 @@ func TestTransactionsEnvelopeAndPagination(t *testing.T) {
 	tx := txs[0].(map[string]any)
 	for k, v := range map[string]any{
 		"accountId": "1", "transactionId": "100", "type": "TRANSFER_OUTGOING", "status": "POSTED", "amount": "-12.50",
-		"postingDateTime": "2026-06-01T10:00:00Z", "isDetailAvailable": false,
+		"postingDateTime": "2026-06-01T10:00:00Z", "valueDateTime": "2026-06-01T10:00:00Z", "description": "Rent", "isDetailAvailable": false,
 	} {
 		if tx[k] != v {
 			t.Errorf("transaction %s = %v, want %v", k, tx[k], v)
@@ -746,7 +803,7 @@ func TestTransactionsEnvelopeAndPagination(t *testing.T) {
 
 	// A credit is positive and an empty result is a valid first page.
 	dep := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/2/transactions", token))["data"].(map[string]any)["transactions"].([]any)[0].(map[string]any)
-	if dep["amount"] != "300" || dep["type"] != "OTHER" {
+	if dep["amount"] != "300.00" || dep["type"] != "OTHER" {
 		t.Errorf("deposit %v", dep)
 	}
 
@@ -842,5 +899,113 @@ func TestRecipientIsActorOnBankCalls(t *testing.T) {
 	f.cds("/cds-au/v1/banking/accounts/1/transactions", token)
 	if len(f.bank.calls) != 1 || f.bank.calls[0] != "transactions:"+f.clientID {
 		t.Fatalf("calls %v", f.bank.calls)
+	}
+}
+
+func TestLinksAreRelativeWithoutPublicURL(t *testing.T) {
+	f := newFixture(t)
+	f.server.Config.PublicURL = ""
+	token := f.accessToken(f.consent([]string{domain.ScopeAccountsBasicRead}, []int64{1, 2, 3}, 3600))
+	req := httptest.NewRequest("GET", "/cds-au/v1/banking/accounts?page-size=2", nil)
+	req.Host = "evil.example"
+	req.Header.Set("Authorization", "Bearer "+token)
+	rr := httptest.NewRecorder()
+	f.h.ServeHTTP(rr, req)
+	links := decodeEnvelope(t, rr)["links"].(map[string]any)
+	if links["self"] != "/cds-au/v1/banking/accounts?page=1&page-size=2" || links["next"] != "/cds-au/v1/banking/accounts?page=2&page-size=2" {
+		t.Errorf("links %v", links)
+	}
+	if strings.Contains(rr.Body.String(), "evil.example") {
+		t.Error("Host header echoed")
+	}
+}
+
+func TestInteractionIDIsEchoedOrGenerated(t *testing.T) {
+	f := newFixture(t)
+	token := f.accessToken(f.consent(bothScopes, []int64{1}, 3600))
+	const id = "6f1d5c8e-1c0b-4f64-9d1e-0a7b7f0a1b2c"
+	for name, tc := range map[string]struct {
+		path, token string
+		headers     []string
+	}{
+		"success":         {"/cds-au/v1/banking/accounts", token, []string{"x-fapi-interaction-id", id}},
+		"denied":          {"/cds-au/v1/banking/accounts/2/transactions", token, []string{"x-fapi-interaction-id", id}},
+		"unauthenticated": {"/cds-au/v1/banking/accounts", "", []string{"x-fapi-interaction-id", id}},
+		"bad version":     {"/cds-au/v1/banking/accounts", token, []string{"x-fapi-interaction-id", id, "x-v", "9"}},
+	} {
+		if got := f.cds(tc.path, tc.token, tc.headers...).Header().Get("x-fapi-interaction-id"); got != id {
+			t.Errorf("%s: echoed %q", name, got)
+		}
+	}
+	generated := f.cds("/cds-au/v1/banking/accounts", token).Header().Get("x-fapi-interaction-id")
+	if !domain.ValidID(generated) || generated == id {
+		t.Errorf("generated %q", generated)
+	}
+	if bad := f.cds("/cds-au/v1/banking/accounts", token, "x-fapi-interaction-id", "not-a-uuid").Header().Get("x-fapi-interaction-id"); bad == "not-a-uuid" || !domain.ValidID(bad) {
+		t.Errorf("invalid id echoed: %q", bad)
+	}
+}
+
+func TestLargePageSizeAndPageBounds(t *testing.T) {
+	f := newFixture(t)
+	token := f.accessToken(f.consent(bothScopes, []int64{1}, 3600))
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions?page-size=1000", token); rr.Code != http.StatusOK {
+		t.Fatalf("page-size 1000: %d %s", rr.Code, rr.Body)
+	}
+	if !f.bank.hadDeadline {
+		t.Error("bank call has no deadline")
+	}
+	if f.bank.lastQuery.Offset != 0 || f.bank.lastQuery.Limit != 1000 {
+		t.Errorf("query %+v", f.bank.lastQuery)
+	}
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions?page=3&page-size=2", token); rr.Code != http.StatusOK || f.bank.lastQuery.Offset != 4 || f.bank.lastQuery.Limit != 2 {
+		t.Errorf("page 3: %d %+v", rr.Code, f.bank.lastQuery)
+	}
+	for _, path := range []string{"?page=2147483647&page-size=1000", "?page=2147483647&page-size=2", "?page=9223372036854775807&page-size=1000"} {
+		before := len(f.bank.calls)
+		if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions"+path, token); rr.Code != http.StatusUnprocessableEntity || errCode(t, rr) != errInvalidPage {
+			t.Errorf("%s: %d %s", path, rr.Code, rr.Body)
+		}
+		if len(f.bank.calls) != before {
+			t.Errorf("%s reached the bank", path)
+		}
+	}
+}
+
+func TestAmountFormatting(t *testing.T) {
+	from := int64(1)
+	for _, tc := range []struct {
+		amount string
+		debit  bool
+		want   string
+	}{
+		{"1.0E7", true, "-10000000.00"}, {"1.0E7", false, "10000000.00"}, {"12.5", true, "-12.50"}, {"0.1", false, "0.10"},
+		{"300", false, "300.00"}, {"-7.256", true, "-7.26"}, {"0", true, "0.00"}, {"1E-2", true, "-0.01"},
+	} {
+		tx := bank.Transaction{ID: 1, Amount: json.Number(tc.amount), Type: "TRANSFER", CreatedAt: "2026-06-01T10:00:00"}
+		if tc.debit {
+			tx.FromAccountID = &from
+		}
+		got, err := toCDSTransaction(1, tx)
+		if err != nil || got.Amount != tc.want {
+			t.Errorf("%s debit=%v: %q %v, want %s", tc.amount, tc.debit, got.Amount, err, tc.want)
+		}
+	}
+	if _, err := toCDSTransaction(1, bank.Transaction{Amount: "NaN"}); err == nil {
+		t.Error("invalid amount accepted")
+	}
+}
+
+func TestNonUUIDIdentifiersAreNotFound(t *testing.T) {
+	f := newFixture(t)
+	jwtC := f.customerJWT(customerID)
+	f.do("POST", "/api/v1/openbanking/consents/not-a-uuid/revoke", jwtC, nil, http.StatusNotFound)
+	if accesses := f.do("GET", "/api/v1/openbanking/consents/not-a-uuid/data-access", jwtC, nil, http.StatusOK)["accesses"].([]any); len(accesses) != 0 {
+		t.Error("audit rows for a non-uuid")
+	}
+	f.do("POST", "/cds-au/v1/token", "", url.Values{"grant_type": {"client_credentials"}, "client_id": {f.clientID}, "client_secret": {f.secret}, "consent_id": {"x' OR '1'='1"}}, http.StatusBadRequest)
+	forged, _ := auth.IssueRecipient(tokenSecret, f.clientID, "not-a-uuid", "", time.Minute, f.now)
+	if rr := f.cds("/cds-au/v1/banking/accounts", forged); rr.Code != http.StatusForbidden {
+		t.Errorf("%d", rr.Code)
 	}
 }

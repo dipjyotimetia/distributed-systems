@@ -41,7 +41,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "unsupported_grant_type"})
 		return
 	}
-	rec, ok := s.authenticateRecipient(w, r)
+	rec, certThumbprint, ok := s.authenticateRecipient(w, r)
 	if !ok {
 		return
 	}
@@ -60,7 +60,7 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, oauthError{Error: "invalid_grant", Description: "consent is " + status})
 		return
 	}
-	token, err := auth.IssueRecipient(s.Config.TokenSecret, rec.ClientID, consent.ID, s.ttl(), s.now())
+	token, err := auth.IssueRecipient(s.Config.TokenSecret, rec.ClientID, consent.ID, certThumbprint, s.ttl(), s.now())
 	if err != nil {
 		log.Println("openbanking: issue token:", err)
 		writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
@@ -85,27 +85,36 @@ func joinScopes(scopes []string) string {
 }
 
 // authenticateRecipient identifies the recipient by a verified mTLS client
-// certificate subject, or by client_id and client_secret (HTTP Basic or form).
-func (s *Server) authenticateRecipient(w http.ResponseWriter, r *http.Request) (domain.Recipient, bool) {
-	fail := func() (domain.Recipient, bool) {
+// certificate, or by client_id and client_secret (HTTP Basic or form). For a
+// certificate it requires both the registered subject and the pinned SHA-256
+// thumbprint, and returns that thumbprint so the token can be bound to it.
+func (s *Server) authenticateRecipient(w http.ResponseWriter, r *http.Request) (domain.Recipient, string, bool) {
+	fail := func() (domain.Recipient, string, bool) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="openbanking"`)
 		writeJSON(w, http.StatusUnauthorized, oauthError{Error: "invalid_client"})
-		return domain.Recipient{}, false
+		return domain.Recipient{}, "", false
+	}
+	serverError := func(err error) (domain.Recipient, string, bool) {
+		log.Println("openbanking: recipient lookup:", err)
+		writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
+		return domain.Recipient{}, "", false
 	}
 	clientID, secret, hasBasic := r.BasicAuth()
 	if !hasBasic {
 		clientID, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 	}
 	if r.TLS != nil && len(r.TLS.VerifiedChains) > 0 && len(r.TLS.PeerCertificates) > 0 {
-		subject := r.TLS.PeerCertificates[0].Subject.CommonName
-		rec, err := s.Repo.RecipientByMTLSSubject(r.Context(), subject)
-		if err == nil && rec.Active && (clientID == "" || clientID == rec.ClientID) {
-			return rec, true
+		cert := r.TLS.PeerCertificates[0]
+		rec, err := s.Repo.RecipientByMTLSSubject(r.Context(), cert.Subject.CommonName)
+		if err == nil {
+			thumbprint := auth.Thumbprint(cert.Raw)
+			if rec.Active && rec.MTLSThumbprint != "" && rec.MTLSThumbprint == thumbprint && (clientID == "" || clientID == rec.ClientID) {
+				return rec, thumbprint, true
+			}
+			return fail()
 		}
-		if err != nil && !errors.Is(err, domain.ErrNotFound) {
-			log.Println("openbanking: recipient lookup:", err)
-			writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
-			return domain.Recipient{}, false
+		if !errors.Is(err, domain.ErrNotFound) {
+			return serverError(err)
 		}
 	}
 	if clientID == "" || secret == "" {
@@ -113,9 +122,7 @@ func (s *Server) authenticateRecipient(w http.ResponseWriter, r *http.Request) (
 	}
 	rec, err := s.Repo.RecipientByClientID(r.Context(), clientID)
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		log.Println("openbanking: recipient lookup:", err)
-		writeJSON(w, http.StatusInternalServerError, oauthError{Error: "server_error"})
-		return domain.Recipient{}, false
+		return serverError(err)
 	}
 	stored := rec.SecretHash
 	if err != nil || stored == "" {
@@ -125,5 +132,5 @@ func (s *Server) authenticateRecipient(w http.ResponseWriter, r *http.Request) (
 	if err != nil || !matched || !rec.Active || rec.SecretHash == "" {
 		return fail()
 	}
-	return rec, true
+	return rec, "", true
 }

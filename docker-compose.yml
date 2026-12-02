@@ -164,6 +164,8 @@ services:
     depends_on:
       - postgres
     environment:
+      # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
+      - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       - SPRING_PROFILES_ACTIVE=docker
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -261,6 +263,8 @@ services:
       redpanda:
         condition: service_healthy
     environment:
+      # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
+      - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       - SPRING_PROFILES_ACTIVE=docker
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -346,6 +350,7 @@ services:
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
+      - OPENBANKING_SERVICE_URL=http://openbanking-service:8097
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - FAULT_INJECTION_RATE=${FAULT_INJECTION_RATE:-0}
@@ -445,6 +450,8 @@ services:
       JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       # Signs recipient access tokens; must differ from JWT_SECRET. Dev-only value.
       OPENBANKING_TOKEN_SECRET: dev-only-openbanking-recipient-token-key-not-for-production
+      # Signs the read-only tokens sent to accounts/transactions; distinct from JWT_SECRET.
+      OPENBANKING_INTERNAL_SECRET: dev-only-openbanking-internal-token-key-not-for-production
       OPENBANKING_ADMIN_IDS: ${OPENBANKING_ADMIN_IDS:-}
       OPENBANKING_PUBLIC_URL: ${OPENBANKING_PUBLIC_URL:-http://localhost:8097}
       ACCOUNTS_SERVICE_URL: http://accounts-service:8080
@@ -462,6 +469,12 @@ services:
         condition: service_started
       transactions-service:
         condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8097/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
     ports: ["8097:8097"]
     networks: [banking-network]
 

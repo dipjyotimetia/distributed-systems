@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Scopes follow the Australian CDR naming for the two data clusters this
@@ -31,6 +33,13 @@ var (
 	ErrValidation = errors.New("validation failed")
 )
 
+// ValidID reports whether id is a UUID. Lookups by an id that is not one are
+// "not found" without reaching the database.
+func ValidID(id string) bool {
+	_, err := uuid.Parse(id)
+	return err == nil
+}
+
 var knownScopes = []string{ScopeAccountsBasicRead, ScopeTransactionsRead}
 
 // Recipient is a registered accredited data recipient. Authentication is by
@@ -42,8 +51,11 @@ type Recipient struct {
 	Name        string
 	SecretHash  string
 	MTLSSubject string
-	Active      bool
-	CreatedAt   time.Time
+	// MTLSThumbprint pins the client certificate: base64url SHA-256 of its DER
+	// encoding (RFC 8705 x5t#S256). Set whenever MTLSSubject is.
+	MTLSThumbprint string
+	Active         bool
+	CreatedAt      time.Time
 }
 
 // Consent is the customer's authorisation for one recipient to read the listed

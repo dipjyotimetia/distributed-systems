@@ -23,6 +23,9 @@ spec:
           name: http
         - containerPort: 9097
           name: metrics
+        envFrom:
+        - configMapRef:
+            name: app-config
         readinessProbe:
           httpGet:
             path: /api/v1/health
@@ -56,6 +59,19 @@ spec:
             secretKeyRef:
               name: banking-openbanking-token-secret
               key: secret
+        - name: OPENBANKING_INTERNAL_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-openbanking-internal-secret
+              key: secret
+        # User ids allowed to register data recipients. Empty: nobody. Set per cluster.
+        - name: OPENBANKING_ADMIN_IDS
+          value: ""
+        # Base of the CDR pagination links; set to the externally visible URL.
+        - name: OPENBANKING_PUBLIC_URL
+          value: http://banking-openbanking:8097
+        - name: OTEL_SERVICE_NAME
+          value: openbanking-service
         - name: ACCOUNTS_SERVICE_URL
           value: http://banking-accounts:80
         - name: TRANSACTIONS_SERVICE_URL

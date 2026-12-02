@@ -34,11 +34,12 @@ func main() {
 
 	jwtSecret := required("JWT_SECRET")
 	tokenSecret := required("OPENBANKING_TOKEN_SECRET")
-	if jwtSecret == tokenSecret {
-		log.Fatal("OPENBANKING_TOKEN_SECRET must differ from JWT_SECRET")
+	internalSecret := required("OPENBANKING_INTERNAL_SECRET")
+	if jwtSecret == tokenSecret || jwtSecret == internalSecret || tokenSecret == internalSecret {
+		log.Fatal("JWT_SECRET, OPENBANKING_TOKEN_SECRET and OPENBANKING_INTERNAL_SECRET must all differ")
 	}
 
-	repo, err := store.Open(env("DATABASE_URL", "postgres://postgres:password@postgres:5432/banking_app?sslmode=disable"))
+	repo, err := store.Open(required("DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -53,8 +54,10 @@ func main() {
 		Bank: &bank.HTTP{
 			AccountsURL:     strings.TrimRight(env("ACCOUNTS_SERVICE_URL", "http://accounts-service:8080"), "/"),
 			TransactionsURL: strings.TrimRight(env("TRANSACTIONS_SERVICE_URL", "http://transactions-service:8080"), "/"),
-			Secret:          []byte(jwtSecret),
-			Client:          &http.Client{Timeout: 10 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)},
+			// The internal key, not the customer JWT key: tokens minted with it are only
+			// accepted by accounts and transactions for allowlisted reads.
+			Secret: []byte(internalSecret),
+			Client: &http.Client{Timeout: 10 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)},
 		},
 		Config: httpapi.Config{
 			JWTSecret:   []byte(jwtSecret),

@@ -7,6 +7,7 @@ cards rows are Next.js HTTP adapters over the Buf clients generated from
 
 | Method and frontend route | Expected outcome | Test layer | Evidence |
 | --- | --- | --- | --- |
+| GET `/api/v1/openbanking/consents`, POST `/api/v1/openbanking/consents`, POST `/api/v1/openbanking/consents/[id]/revoke` | Customer creates, lists and revokes a data-sharing consent through the gateway route | Service-level only (no frontend route, Temporal or real-stack journey yet) | `internal/httpapi` tests in `backend/openbanking-service` (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination) and `TestPostgresEndToEnd` against Postgres; Java `OpenBankingInternalTokensTest` for the accounts and transactions allowlists. Recipient endpoints under `/cds-au/**` are not browser routes |
 | GET `/api/v1/accounts` | Owned accounts, an array by default and a page on request | Temporal, service integration | `LedgerJourney.VerifyAccounts` verifies the owned array and page metadata |
 | POST `/api/v1/accounts` | Create an account with the requested balance and currency | Temporal, service integration | `Journey.CreateAccount` and `AccountServiceIntegrationTest` |
 | GET `/api/v1/accounts/[id]` | Return an owned account | Temporal | `LedgerJourney.VerifyAccounts` compares the detail and checks an empty cross-user 404 |

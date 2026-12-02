@@ -1,8 +1,11 @@
 package httpapi
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -13,6 +16,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/openbanking-service/internal/auth"
 	"github.com/dipjyotimetia/distributed-systems/backend/openbanking-service/internal/bank"
 	"github.com/dipjyotimetia/distributed-systems/backend/openbanking-service/internal/domain"
+	"github.com/google/uuid"
 )
 
 // supportedVersion is the only endpoint version served (x-v: 1).
@@ -21,6 +25,8 @@ const supportedVersion = 1
 const (
 	defaultPageSize = 25
 	maxPageSize     = 1000
+	// upstreamTimeout bounds one CDS request's calls to accounts and transactions.
+	upstreamTimeout = 25 * time.Second
 )
 
 // CDR-style error codes. They follow the urn:au-cds:error naming but are not
@@ -95,6 +101,17 @@ func failure(status int, code, title, detail string) result {
 // its audit row cannot be stored.
 func (s *Server) cds(scope, endpoint string, h func(*http.Request, grant) result) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		// x-fapi-interaction-id is echoed (or generated) on every response, errors included.
+		interaction := r.Header.Get("x-fapi-interaction-id")
+		if !domain.ValidID(interaction) {
+			interaction = uuid.NewString()
+		}
+		w.Header().Set("x-fapi-interaction-id", interaction)
+		parent := r.Context()
+		// Bound the upstream calls; the audit write below still uses the parent context.
+		ctx, cancel := context.WithTimeout(parent, upstreamTimeout)
+		defer cancel()
+		r = r.WithContext(ctx)
 		version, bad := negotiateVersion(r)
 		if bad != nil {
 			s.write(w, version, *bad)
@@ -122,7 +139,7 @@ func (s *Server) cds(scope, endpoint string, h func(*http.Request, grant) result
 				Endpoint: r.URL.Path, AccountID: res.accountID, Outcome: outcome, Reason: res.reason,
 				StatusCode: res.status, AccessedAt: s.now(),
 			}
-			if err := s.Repo.RecordAccess(r.Context(), entry); err != nil {
+			if err := s.Repo.RecordAccess(parent, entry); err != nil {
 				log.Println("openbanking: audit write failed, withholding response:", err)
 				s.write(w, version, failure(http.StatusInternalServerError, errUnexpected, "Unexpected Error", "the request could not be completed"))
 				return
@@ -176,7 +193,7 @@ func (s *Server) authorize(r *http.Request, claims auth.RecipientClaims, scope s
 		return g, &res
 	}
 	consent, err := s.Repo.Consent(r.Context(), claims.ConsentID)
-	if errors.Is(err, domain.ErrNotFound) {
+	if !domain.ValidID(claims.ConsentID) || errors.Is(err, domain.ErrNotFound) {
 		return deny(grant{}, http.StatusForbidden, errInvalidConsent, "Invalid Consent Arrangement", "the consent arrangement does not exist")
 	}
 	if err != nil {
@@ -192,6 +209,11 @@ func (s *Server) authorize(r *http.Request, claims auth.RecipientClaims, scope s
 	switch {
 	case rec.ClientID != claims.ClientID || !rec.Active:
 		return deny(g, http.StatusForbidden, errInvalidConsent, "Invalid Consent Arrangement", "the token does not belong to this consent arrangement")
+	case rec.MTLSThumbprint != "" && claims.CertThumbprint != rec.MTLSThumbprint:
+		return deny(g, http.StatusForbidden, errInvalidConsent, "Invalid Consent Arrangement", "the token is not bound to the recipient's certificate")
+	case claims.CertThumbprint != "" && presentedThumbprint(r) != claims.CertThumbprint:
+		// A certificate-bound token is useless without the same client certificate.
+		return deny(g, http.StatusUnauthorized, errInvalidToken, "Invalid Access Token", "the token is bound to a client certificate that was not presented")
 	case consent.EffectiveStatus(s.now()) == domain.StatusRevoked:
 		return deny(g, http.StatusForbidden, errRevokedConsent, "Revoked Consent Arrangement", "the customer has revoked this consent arrangement")
 	case consent.EffectiveStatus(s.now()) == domain.StatusExpired:
@@ -200,6 +222,16 @@ func (s *Server) authorize(r *http.Request, claims auth.RecipientClaims, scope s
 		return deny(g, http.StatusForbidden, errInsufficient, "Insufficient Scope", "the consent does not include scope "+scope)
 	}
 	return g, nil
+}
+
+// presentedThumbprint is the x5t#S256 of the verified client certificate on the
+// connection, or "". It is empty behind a TLS-terminating proxy, so certificate-bound
+// tokens only work when this service terminates TLS itself.
+func presentedThumbprint(r *http.Request) string {
+	if r.TLS == nil || len(r.TLS.VerifiedChains) == 0 || len(r.TLS.PeerCertificates) == 0 {
+		return ""
+	}
+	return auth.Thumbprint(r.TLS.PeerCertificates[0].Raw)
 }
 
 // pageParams parses the CDR page and page-size query parameters (page is 1-based).
@@ -222,6 +254,11 @@ func pageParams(r *http.Request) (page, size int, bad *result) {
 		}
 		size = v
 	}
+	// The offset must stay representable upstream (a Java int).
+	if page-1 > math.MaxInt32/size { // division form: the product could overflow
+		res := failure(http.StatusUnprocessableEntity, errInvalidPage, "Invalid Page", "page is out of range")
+		return 0, 0, &res
+	}
 	return page, size, nil
 }
 
@@ -243,7 +280,7 @@ func (s *Server) buildEnvelope(r *http.Request, data any, page, size, records in
 		q := cloneQuery(r.URL.Query())
 		q.Set("page", strconv.Itoa(p))
 		q.Set("page-size", strconv.Itoa(size))
-		return s.baseURL(r) + r.URL.Path + "?" + q.Encode()
+		return s.baseURL() + r.URL.Path + "?" + q.Encode()
 	}
 	ptr := func(p int) *string { v := link(p); return &v }
 	l := links{Self: link(page)}
@@ -267,15 +304,10 @@ func cloneQuery(q url.Values) url.Values {
 	return out
 }
 
-func (s *Server) baseURL(r *http.Request) string {
-	if s.Config.PublicURL != "" {
-		return strings.TrimRight(s.Config.PublicURL, "/")
-	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+// baseURL prefixes pagination links with OPENBANKING_PUBLIC_URL. When it is unset
+// the links are relative: the Host header is client-controlled and is never echoed.
+func (s *Server) baseURL() string {
+	return strings.TrimRight(s.Config.PublicURL, "/")
 }
 
 type cdsAccount struct {
@@ -325,7 +357,7 @@ func (s *Server) listAccounts(r *http.Request, g grant) result {
 			shared = append(shared, a)
 		}
 	}
-	slices.SortFunc(shared, func(a, b bank.Account) int { return int(a.ID - b.ID) })
+	slices.SortFunc(shared, func(a, b bank.Account) int { return cmp.Compare(a.ID, b.ID) })
 	if bad := pageOutOfRange(page, totalPages(len(shared), size)); bad != nil {
 		return *bad
 	}
@@ -352,13 +384,19 @@ type cdsTransaction struct {
 }
 
 // toCDSTransaction expresses a transaction from one account's point of view:
-// debits carry a negative amount, as in the CDR.
-func toCDSTransaction(accountID int64, t bank.Transaction) cdsTransaction {
-	debit := t.FromAccountID != nil && *t.FromAccountID == accountID
-	amount := strings.TrimPrefix(t.Amount.String(), "-")
-	if debit {
-		amount = "-" + amount
+// debits carry a negative amount, as in the CDR. The amount is parsed exactly
+// (the upstream Double may be written as 1.0E7) and written with two decimals.
+func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, error) {
+	amount, err := t.AmountRat()
+	if err != nil {
+		return cdsTransaction{}, err
 	}
+	amount.Abs(amount)
+	text := amount.FloatString(2)
+	if t.FromAccountID != nil && *t.FromAccountID == accountID && amount.Sign() != 0 {
+		text = "-" + text
+	}
+	debit := strings.HasPrefix(text, "-")
 	kind, description := "OTHER", "Deposit"
 	switch strings.ToUpper(t.Type) {
 	case "TRANSFER":
@@ -369,15 +407,20 @@ func toCDSTransaction(accountID int64, t bank.Transaction) cdsTransaction {
 	case "WITHDRAWAL":
 		kind, description = "PAYMENT", "Withdrawal"
 	}
-	at := ""
-	if ts := t.Time(); !ts.IsZero() {
-		at = ts.Format(time.RFC3339)
+	if strings.TrimSpace(t.Description) != "" {
+		description = t.Description
+	}
+	format := func(ts time.Time) string {
+		if ts.IsZero() {
+			return ""
+		}
+		return ts.Format(time.RFC3339)
 	}
 	return cdsTransaction{
 		AccountID: strconv.FormatInt(accountID, 10), TransactionID: strconv.FormatInt(t.ID, 10),
 		Type: kind, Status: "POSTED", Description: description,
-		PostingDateTime: at, ValueDateTime: at, Amount: amount,
-	}
+		PostingDateTime: format(t.Processed()), ValueDateTime: format(t.Created()), Amount: text,
+	}, nil
 }
 
 func (s *Server) listTransactions(r *http.Request, g grant) result {
@@ -422,7 +465,7 @@ func (s *Server) transactionsFor(r *http.Request, g grant, accountID int64) resu
 		return failure(http.StatusBadRequest, errInvalidDateTime, "Invalid DateTime", "oldest-time must not be after newest-time")
 	}
 	txs, err := s.Bank.Transactions(r.Context(), g.consent.CustomerID, g.recipient.ClientID,
-		bank.TxQuery{AccountID: accountID, Oldest: &oldest, Newest: &newest, Page: page - 1, Size: size})
+		bank.TxQuery{AccountID: accountID, Oldest: &oldest, Newest: &newest, Offset: (page - 1) * size, Limit: size})
 	if err != nil {
 		log.Println("openbanking: transactions:", err)
 		return failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
@@ -432,7 +475,12 @@ func (s *Server) transactionsFor(r *http.Request, g grant, accountID int64) resu
 	}
 	items := make([]cdsTransaction, 0, len(txs.Items))
 	for _, t := range txs.Items {
-		items = append(items, toCDSTransaction(accountID, t))
+		item, err := toCDSTransaction(accountID, t)
+		if err != nil {
+			log.Println("openbanking: transaction mapping:", err)
+			return failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
+		}
+		items = append(items, item)
 	}
 	return resultOK(s.buildEnvelope(r, map[string]any{"transactions": items}, page, size, txs.TotalElements))
 }

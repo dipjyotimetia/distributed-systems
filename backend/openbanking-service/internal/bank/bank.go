@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -29,32 +30,65 @@ type Account struct {
 	Status        string `json:"status"`
 }
 
+// Transaction is transactions-service's TransactionResponse. Dates are ISO local
+// date-times in UTC, and amount is a Java Double, which may be written in
+// exponent form (1.0E7), so it is kept as a json.Number and parsed exactly.
 type Transaction struct {
 	ID            int64       `json:"id"`
 	FromAccountID *int64      `json:"fromAccountId"`
 	ToAccountID   *int64      `json:"toAccountId"`
 	Amount        json.Number `json:"amount"`
 	Type          string      `json:"type"`
+	Description   string      `json:"description"`
 	Status        string      `json:"status"`
-	Timestamp     string      `json:"timestamp"`
+	CreatedAt     string      `json:"createdAt"`
+	ProcessedAt   string      `json:"processedAt"`
+	// Timestamp is the legacy field name; CreatedAt wins when both are present.
+	Timestamp string `json:"timestamp"`
 }
 
-// Time parses the upstream timestamp, which is an ISO local date-time in UTC.
-func (t Transaction) Time() time.Time {
+func parseTime(value string) time.Time {
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999"} {
-		if parsed, err := time.Parse(layout, t.Timestamp); err == nil {
+		if parsed, err := time.Parse(layout, value); err == nil {
 			return parsed.UTC()
 		}
 	}
 	return time.Time{}
 }
 
+// Created is when the transaction was created.
+func (t Transaction) Created() time.Time {
+	if created := parseTime(t.CreatedAt); !created.IsZero() {
+		return created
+	}
+	return parseTime(t.Timestamp)
+}
+
+// Processed is when it was processed, or the creation time when that is unknown.
+func (t Transaction) Processed() time.Time {
+	if processed := parseTime(t.ProcessedAt); !processed.IsZero() {
+		return processed
+	}
+	return t.Created()
+}
+
+// AmountRat returns the exact decimal amount of a transaction.
+func (t Transaction) AmountRat() (*big.Rat, error) {
+	r, ok := new(big.Rat).SetString(t.Amount.String())
+	if !ok {
+		return nil, fmt.Errorf("%w: invalid amount %q", ErrUpstream, t.Amount.String())
+	}
+	return r, nil
+}
+
+// TxQuery selects a window of an account's transactions, newest first.
 type TxQuery struct {
 	AccountID int64
 	Oldest    *time.Time
 	Newest    *time.Time
-	// Page is zero-based, Size is the page size.
-	Page, Size int
+	// Offset and Limit are in transactions. Limit may exceed the upstream page
+	// size cap; several upstream pages are fetched to fill it.
+	Offset, Limit int
 }
 
 type TxPage struct {
@@ -88,13 +122,16 @@ type page[T any] struct {
 	TotalPages    int  `json:"totalPages"`
 }
 
+// upstreamPageSize is the largest page accounts-service and transactions-service accept.
+const upstreamPageSize = 100
+
 const maxAccountPages = 20
 
 func (h *HTTP) Accounts(ctx context.Context, customerID int64, clientID string) ([]Account, error) {
 	var all []Account
 	for p := 0; p < maxAccountPages; p++ {
 		var result page[Account]
-		query := url.Values{"page": {strconv.Itoa(p)}, "size": {"100"}}
+		query := url.Values{"page": {strconv.Itoa(p)}, "size": {strconv.Itoa(upstreamPageSize)}}
 		if err := h.get(ctx, h.AccountsURL+"/api/v1/accounts", query, customerID, clientID, &result); err != nil {
 			return nil, err
 		}
@@ -103,29 +140,56 @@ func (h *HTTP) Accounts(ctx context.Context, customerID int64, clientID string) 
 			return all, nil
 		}
 	}
-	return all, nil
+	// Silently dropping accounts would hide data from the recipient.
+	return nil, fmt.Errorf("%w: more than %d accounts", ErrUpstream, maxAccountPages*upstreamPageSize)
 }
 
+// Transactions returns Limit transactions starting at Offset. The upstream caps
+// page size at 100, so a larger CDR page is assembled from consecutive upstream
+// pages (at most 11 calls for the CDR maximum of 1000).
 func (h *HTTP) Transactions(ctx context.Context, customerID int64, clientID string, q TxQuery) (TxPage, error) {
-	query := url.Values{
+	base := url.Values{
 		"accountId": {strconv.FormatInt(q.AccountID, 10)},
 		// Only settled movements are shared; the CDR has no FAILED status.
 		"status": {"COMPLETED"},
-		"page":   {strconv.Itoa(q.Page)},
-		"size":   {strconv.Itoa(q.Size)},
+		"size":   {strconv.Itoa(upstreamPageSize)},
 	}
 	const local = "2006-01-02T15:04:05"
 	if q.Oldest != nil {
-		query.Set("startDate", q.Oldest.UTC().Format(local))
+		base.Set("startDate", q.Oldest.UTC().Format(local))
 	}
 	if q.Newest != nil {
-		query.Set("endDate", q.Newest.UTC().Format(local))
+		base.Set("endDate", q.Newest.UTC().Format(local))
 	}
-	var result page[Transaction]
-	if err := h.get(ctx, h.TransactionsURL+"/api/v1/transactions", query, customerID, clientID, &result); err != nil {
-		return TxPage{}, err
+	out := TxPage{}
+	first, last := q.Offset/upstreamPageSize, (q.Offset+q.Limit-1)/upstreamPageSize
+	for p := first; p <= last; p++ {
+		query := cloneValues(base)
+		query.Set("page", strconv.Itoa(p))
+		var result page[Transaction]
+		if err := h.get(ctx, h.TransactionsURL+"/api/v1/transactions", query, customerID, clientID, &result); err != nil {
+			return TxPage{}, err
+		}
+		out.TotalElements, out.TotalPages = result.TotalElements, result.TotalPages
+		// Take the part of this upstream page inside [Offset, Offset+Limit).
+		from := max(q.Offset-p*upstreamPageSize, 0)
+		to := min(q.Offset+q.Limit-p*upstreamPageSize, len(result.Content))
+		if from < to {
+			out.Items = append(out.Items, result.Content[from:to]...)
+		}
+		if result.Last || len(result.Content) < upstreamPageSize {
+			break
+		}
 	}
-	return TxPage{Items: result.Content, TotalElements: result.TotalElements, TotalPages: result.TotalPages}, nil
+	return out, nil
+}
+
+func cloneValues(v url.Values) url.Values {
+	out := make(url.Values, len(v))
+	for k, vals := range v {
+		out[k] = append([]string(nil), vals...)
+	}
+	return out
 }
 
 func (h *HTTP) get(ctx context.Context, endpoint string, query url.Values, customerID int64, clientID string, out any) error {

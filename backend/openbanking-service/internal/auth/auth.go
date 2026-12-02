@@ -81,12 +81,12 @@ func Customer(r *http.Request, secret []byte) (int64, error) {
 	return id, nil
 }
 
-// MintInternal returns a read-only JWT for the customer, signed with the shared
-// JWT_SECRET so accounts-service and transactions-service accept it. It carries
-// act.sub = the recipient client id, a distinct audience and a one-minute
-// lifetime. The downstream services do not read aud, act or the OPENBANKING_READ
-// role, so the real restriction is that this service only ever uses the token for
-// GET requests after checking the consent. See docs/open-banking.md.
+// MintInternal returns a read-only JWT for the customer, signed with
+// OPENBANKING_INTERNAL_SECRET (never the customer JWT_SECRET). It carries
+// act.sub = the recipient client id, the openbanking-internal audience and a
+// one-minute lifetime. accounts-service and transactions-service accept it only
+// when aud matches, for GET requests to an explicit allowlist of read endpoints.
+// See docs/open-banking.md.
 func MintInternal(secret []byte, customerID int64, clientID string, now time.Time) (string, error) {
 	claims := jwt.MapClaims{
 		"iss":    issuer,
@@ -107,10 +107,21 @@ func MintInternal(secret []byte, customerID int64, clientID string, now time.Tim
 type RecipientClaims struct {
 	ClientID  string
 	ConsentID string
+	// CertThumbprint is the cnf x5t#S256 value (base64url SHA-256 of the client
+	// certificate) when the token is bound to an mTLS client certificate.
+	CertThumbprint string
+}
+
+// Thumbprint returns the RFC 8705 x5t#S256 form of a certificate: the base64url
+// SHA-256 of its DER encoding.
+func Thumbprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
 // IssueRecipient signs an access token for the recipient bound to one consent.
-func IssueRecipient(secret []byte, clientID, consentID string, ttl time.Duration, now time.Time) (string, error) {
+// A non-empty certThumbprint binds it to that mTLS client certificate (cnf).
+func IssueRecipient(secret []byte, clientID, consentID, certThumbprint string, ttl time.Duration, now time.Time) (string, error) {
 	claims := jwt.MapClaims{
 		"iss":        issuer,
 		"sub":        clientID,
@@ -119,6 +130,9 @@ func IssueRecipient(secret []byte, clientID, consentID string, ttl time.Duration
 		"iat":        now.Unix(),
 		"exp":        now.Add(ttl).Unix(),
 		"jti":        uuid.NewString(),
+	}
+	if certThumbprint != "" {
+		claims["cnf"] = map[string]string{"x5t#S256": certThumbprint}
 	}
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
 }
@@ -141,7 +155,16 @@ func Recipient(r *http.Request, secret []byte, now time.Time) (RecipientClaims, 
 	if sub == "" || consent == "" {
 		return RecipientClaims{}, ErrUnauthenticated
 	}
-	return RecipientClaims{ClientID: sub, ConsentID: consent}, nil
+	out := RecipientClaims{ClientID: sub, ConsentID: consent}
+	if cnf, ok := claims["cnf"].(map[string]any); ok {
+		out.CertThumbprint, _ = cnf["x5t#S256"].(string)
+		if out.CertThumbprint == "" {
+			return RecipientClaims{}, ErrUnauthenticated
+		}
+	} else if claims["cnf"] != nil {
+		return RecipientClaims{}, ErrUnauthenticated
+	}
+	return out, nil
 }
 
 // NewSecret returns a random 256-bit client secret and its stored hash. The

@@ -85,7 +85,7 @@ func TestCustomerRejects(t *testing.T) {
 
 func TestRecipientTokenRoundTrip(t *testing.T) {
 	key := []byte("recipient-secret-recipient-secret-12")
-	raw, err := IssueRecipient(key, "rcp_abc", "consent-1", 5*time.Minute, now)
+	raw, err := IssueRecipient(key, "rcp_abc", "consent-1", "", 5*time.Minute, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,5 +114,37 @@ func TestSecrets(t *testing.T) {
 	}
 	if hashA == secretA || !SecretMatches(secretA, hashA) || SecretMatches(secretB, hashA) || SecretMatches("", hashA) {
 		t.Error("secret verification wrong")
+	}
+}
+
+func TestCertificateBoundRecipientToken(t *testing.T) {
+	key := []byte("recipient-secret-recipient-secret-12")
+	thumb := Thumbprint([]byte("der-bytes"))
+	if len(thumb) != 43 || thumb != Thumbprint([]byte("der-bytes")) || thumb == Thumbprint([]byte("other")) {
+		t.Fatalf("thumbprint %q", thumb)
+	}
+	raw, err := IssueRecipient(key, "rcp_abc", "consent-1", thumb, time.Minute, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("Authorization", "Bearer "+raw)
+	got, err := Recipient(r, key, now)
+	if err != nil || got.CertThumbprint != thumb {
+		t.Fatalf("%+v %v", got, err)
+	}
+	plain, _ := IssueRecipient(key, "rcp_abc", "consent-1", "", time.Minute, now)
+	r.Header.Set("Authorization", "Bearer "+plain)
+	if got, err := Recipient(r, key, now); err != nil || got.CertThumbprint != "" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// A malformed cnf is refused rather than ignored.
+	bad, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"iss": "openbanking-service", "aud": []string{RecipientAudience}, "sub": "rcp_abc", "consent_id": "c",
+		"exp": now.Add(time.Minute).Unix(), "cnf": "oops",
+	}).SignedString(key)
+	r.Header.Set("Authorization", "Bearer "+bad)
+	if _, err := Recipient(r, key, now); err == nil {
+		t.Error("malformed cnf accepted")
 	}
 }

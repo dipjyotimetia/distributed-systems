@@ -43,10 +43,12 @@ func (s *Postgres) Migrate(ctx context.Context) error {
 			name TEXT NOT NULL,
 			secret_hash TEXT,
 			mtls_subject TEXT UNIQUE,
+			mtls_thumbprint TEXT,
 			active BOOLEAN NOT NULL DEFAULT TRUE,
 			created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 			CHECK (secret_hash IS NOT NULL OR mtls_subject IS NOT NULL)
 		);
+		ALTER TABLE openbanking.recipients ADD COLUMN IF NOT EXISTS mtls_thumbprint TEXT;
 		CREATE TABLE IF NOT EXISTS openbanking.consents (
 			id UUID PRIMARY KEY,
 			customer_id BIGINT NOT NULL,
@@ -77,8 +79,8 @@ func (s *Postgres) Migrate(ctx context.Context) error {
 }
 
 func (s *Postgres) CreateRecipient(ctx context.Context, r domain.Recipient) (domain.Recipient, error) {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO openbanking.recipients (id, client_id, name, secret_hash, mtls_subject, active, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`, r.ID, r.ClientID, r.Name, nullable(r.SecretHash), nullable(r.MTLSSubject), r.Active, r.CreatedAt)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO openbanking.recipients (id, client_id, name, secret_hash, mtls_subject, mtls_thumbprint, active, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, r.ID, r.ClientID, r.Name, nullable(r.SecretHash), nullable(r.MTLSSubject), nullable(r.MTLSThumbprint), r.Active, r.CreatedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return domain.Recipient{}, domain.ErrDuplicate
@@ -86,12 +88,12 @@ func (s *Postgres) CreateRecipient(ctx context.Context, r domain.Recipient) (dom
 	return r, err
 }
 
-const recipientColumns = `id, client_id, name, COALESCE(secret_hash,''), COALESCE(mtls_subject,''), active, created_at`
+const recipientColumns = `id, client_id, name, COALESCE(secret_hash,''), COALESCE(mtls_subject,''), COALESCE(mtls_thumbprint,''), active, created_at`
 
 func (s *Postgres) recipient(ctx context.Context, where string, arg any) (domain.Recipient, error) {
 	var r domain.Recipient
 	err := s.db.QueryRowContext(ctx, `SELECT `+recipientColumns+` FROM openbanking.recipients WHERE `+where, arg).
-		Scan(&r.ID, &r.ClientID, &r.Name, &r.SecretHash, &r.MTLSSubject, &r.Active, &r.CreatedAt)
+		Scan(&r.ID, &r.ClientID, &r.Name, &r.SecretHash, &r.MTLSSubject, &r.MTLSThumbprint, &r.Active, &r.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Recipient{}, domain.ErrNotFound
 	}
@@ -99,6 +101,9 @@ func (s *Postgres) recipient(ctx context.Context, where string, arg any) (domain
 }
 
 func (s *Postgres) RecipientByID(ctx context.Context, id string) (domain.Recipient, error) {
+	if !domain.ValidID(id) {
+		return domain.Recipient{}, domain.ErrNotFound
+	}
 	return s.recipient(ctx, `id=$1`, id)
 }
 
@@ -145,6 +150,9 @@ func scanConsent(row scanner) (domain.Consent, error) {
 }
 
 func (s *Postgres) Consent(ctx context.Context, id string) (domain.Consent, error) {
+	if !domain.ValidID(id) {
+		return domain.Consent{}, domain.ErrNotFound
+	}
 	c, err := scanConsent(s.db.QueryRowContext(ctx, `SELECT `+consentColumns+` FROM openbanking.consents WHERE id=$1`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Consent{}, domain.ErrNotFound
@@ -170,6 +178,9 @@ func (s *Postgres) ConsentsByCustomer(ctx context.Context, customerID int64) ([]
 }
 
 func (s *Postgres) RevokeConsent(ctx context.Context, customerID int64, id string, now time.Time) (domain.Consent, error) {
+	if !domain.ValidID(id) {
+		return domain.Consent{}, domain.ErrNotFound
+	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE openbanking.consents SET status='REVOKED', revoked_at=$3
 		WHERE id=$1 AND customer_id=$2 AND status='ACTIVE' AND expires_at > $3`, id, customerID, now); err != nil {
 		return domain.Consent{}, err
@@ -201,6 +212,9 @@ func (s *Postgres) RecordAccess(ctx context.Context, e domain.AccessEntry) error
 }
 
 func (s *Postgres) AccessLog(ctx context.Context, customerID int64, consentID string, limit int) ([]domain.AccessEntry, error) {
+	if !domain.ValidID(consentID) {
+		return nil, nil
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, consent_id, recipient_id, customer_id, endpoint, account_id, outcome, reason, status_code, accessed_at
 		FROM openbanking.data_access_log WHERE consent_id=$1 AND customer_id=$2 ORDER BY accessed_at DESC, id DESC LIMIT $3`, consentID, customerID, limit)
 	if err != nil {
