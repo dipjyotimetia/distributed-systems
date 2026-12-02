@@ -53,9 +53,10 @@ spec:
   orphanedResources:
     warn: true
   syncWindows:
-    # Syncs (manual included) only Monday to Thursday 08:00-18:00 UTC.
+    # Syncs, manual included, are blocked outside Monday-Thursday 08:00-18:00 UTC.
+    # manualSync: false is what makes this bind: true would let a person sync outside the window.
     - kind: allow
       schedule: "0 8 * * 1-4"
       duration: 10h
       applications: ["*"]
-      manualSync: true
+      manualSync: false

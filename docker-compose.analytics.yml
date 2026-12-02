@@ -9,6 +9,13 @@
 #     clickhouse-client --user analytics --password "$CLICKHOUSE_PASSWORD" \
 #     -q 'SELECT * FROM analytics.v_daily_movement_volume'
 #
+# The image runs the init SQL only when it creates an empty data volume. After editing
+# config/clickhouse/init on an existing volume, re-apply it (statements are IF NOT EXISTS;
+# altering an existing table needs an explicit ALTER):
+#   for f in config/clickhouse/init/*.sql; do docker compose -f docker-compose.yml \
+#     -f docker-compose.analytics.yml exec -T clickhouse clickhouse-client --user analytics \
+#     --password "$CLICKHOUSE_PASSWORD" --multiquery < "$f"; done
+#
 # The DDL lives in config/clickhouse/init and is shared with the Kubernetes
 # analytics overlay. Topics are created by the producers (payment-events.v1 only
 # exists with the payments overlay); the Kafka engine waits for a missing topic.

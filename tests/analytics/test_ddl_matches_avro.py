@@ -1,6 +1,8 @@
 """Offline drift check: ClickHouse analytics DDL vs the Avro contracts.
 
-Run from the repository root (stdlib only, no ClickHouse or Kafka needed):
+Run from the repository root (this module is stdlib only; it parses the SQL text and
+does not execute it, so no ClickHouse or Kafka is needed; the sibling
+test_gitops_manifests.py needs PyYAML):
 
     python3 -m unittest discover -s tests/analytics -v
 

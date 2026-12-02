@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS analytics.movement_lifecycle_fact
     from_account_id Nullable(Int64),
     to_account_id   Nullable(Int64),
     currency        LowCardinality(String),
-    amount          Decimal(38, 4),
+    amount          Nullable(Decimal(38, 4)), -- NULL when amount_raw is not a decimal
     amount_raw      String,
     status          LowCardinality(String),
     occurred_at     DateTime64(3, 'UTC'),

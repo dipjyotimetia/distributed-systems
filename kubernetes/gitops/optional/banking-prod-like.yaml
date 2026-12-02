@@ -25,6 +25,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - PruneLast=true
+      - RespectIgnoreDifferences=true
       - Validate=true
   ignoreDifferences:
     - group: apps

@@ -7,7 +7,8 @@ SELECT
     movement_type,
     currency,
     count() AS movements,
-    sum(amount) AS total_amount
+    sum(amount) AS total_amount,
+    countIf(amount IS NULL) AS unparsable_amounts
 FROM analytics.movement_lifecycle_fact FINAL
 WHERE status = 'POSTED'
 GROUP BY day, movement_type, currency;

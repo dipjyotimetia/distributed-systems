@@ -25,7 +25,7 @@ SELECT
     fromAccountId AS from_account_id,
     toAccountId AS to_account_id,
     tupleElement(money, 'currency') AS currency,
-    toDecimal128OrZero(tupleElement(money, 'amount'), 4) AS amount,
+    toDecimal128OrNull(tupleElement(money, 'amount'), 4) AS amount,
     tupleElement(money, 'amount') AS amount_raw,
     status,
     parseDateTime64BestEffort(occurredAt, 3, 'UTC') AS occurred_at

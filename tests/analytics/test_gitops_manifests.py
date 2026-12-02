@@ -91,5 +91,32 @@ class GitopsManifestTest(unittest.TestCase):
                 self.assertIn("../../components/sync-waves", k["components"])
 
 
+    def test_prod_sync_window_blocks_manual_sync(self):
+        windows = self.projects["banking-prod"]["spec"]["syncWindows"]
+        for window in windows:
+            if window["kind"] == "allow":
+                self.assertFalse(window["manualSync"], "manualSync: true lets manual syncs bypass the window")
+
+    def test_ignore_differences_are_respected_on_sync(self):
+        for _, app in self.apps:
+            if app["spec"].get("ignoreDifferences"):
+                with self.subTest(app=app["metadata"]["name"]):
+                    self.assertIn("RespectIgnoreDifferences=true", app["spec"]["syncPolicy"]["syncOptions"])
+
+    def test_application_health_check_is_shipped(self):
+        docs = [d for _, d in load_all(GITOPS / "bootstrap") if d["kind"] == "ConfigMap"]
+        self.assertTrue(any("resource.customizations.health.argoproj.io_Application" in d["data"] for d in docs))
+
+    def test_analysis_templates_accept_nan_and_filter_canary_pods(self):
+        path = ROOT / "kubernetes" / "components" / "progressive-delivery" / "analysis-templates.yaml"
+        templates = [d for d in yaml.safe_load_all(path.read_text()) if d and d["kind"] == "AnalysisTemplate"]
+        self.assertEqual(len(templates), 3)
+        for template in templates:
+            for metric in template["spec"]["metrics"]:
+                with self.subTest(template=template["metadata"]["name"]):
+                    self.assertIn("isNaN(result[0])", metric["successCondition"])
+                    self.assertIn("rollouts_pod_template_hash", metric["provider"]["prometheus"]["query"])
+
+
 if __name__ == "__main__":
     unittest.main()

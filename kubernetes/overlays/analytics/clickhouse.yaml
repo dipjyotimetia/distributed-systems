@@ -100,6 +100,41 @@ spec:
             - name: init
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
+        # The image entrypoint runs /docker-entrypoint-initdb.d only when it creates
+        # an empty data directory, so DDL added later would never reach an existing
+        # PVC. This sidecar re-applies the (idempotent, IF NOT EXISTS) init SQL
+        # every time the pod starts; a changed ConfigMap changes the pod template
+        # (generated name suffix), which restarts the pod. IF NOT EXISTS means
+        # changes to an existing table still need an explicit ALTER migration file.
+        - name: apply-ddl
+          image: clickhouse/clickhouse-server:25.8
+          command:
+            - sh
+            - -ec
+            - |
+              until clickhouse-client --host 127.0.0.1 --user analytics --password "$CLICKHOUSE_PASSWORD" -q 'SELECT 1' >/dev/null 2>&1; do sleep 2; done
+              for f in /ddl/*.sql; do
+                echo "applying $f"
+                clickhouse-client --host 127.0.0.1 --user analytics --password "$CLICKHOUSE_PASSWORD" --multiquery < "$f"
+              done
+              echo "DDL applied"
+              exec sleep infinity
+          env:
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: banking-clickhouse-credentials
+                  key: password
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: init
+              mountPath: /ddl
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:

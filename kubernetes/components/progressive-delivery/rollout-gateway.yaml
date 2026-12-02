@@ -7,7 +7,9 @@ metadata:
     app.kubernetes.io/component: gateway
     app.kubernetes.io/service: api-gateway
 spec:
-  replicas: 2
+  # No traffic router is shipped, so the canary weight is the replica ratio.
+  # With 4 replicas the steps are exact: 25% = 1 canary pod, 50% = 2, then all.
+  replicas: 4
   revisionHistoryLimit: 2
   workloadRef:
     apiVersion: apps/v1
@@ -16,8 +18,8 @@ spec:
     scaleDown: progressively
   strategy:
     canary:
-      # Judges the canary from step 1 until the rollout finishes; a failed
-      # metric aborts and rolls back to the stable ReplicaSet.
+      # Judges the canary pods only, from step 1 until the rollout finishes; a
+      # failed metric aborts and rolls back to the stable ReplicaSet.
       analysis:
         startingStep: 1
         templates:
@@ -26,8 +28,11 @@ spec:
         args:
           - name: job
             value: api-gateway
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
       steps:
-        - setWeight: 10
+        - setWeight: 25
         - pause: {duration: 2m}
         - setWeight: 50
         - pause: {duration: 3m}

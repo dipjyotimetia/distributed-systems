@@ -451,6 +451,18 @@ jobs:
     steps:
     - uses: actions/checkout@v7.0.1
 
+    - name: Set up Python
+      uses: actions/setup-python@v5.6.0
+      with:
+        python-version: '3.13'
+
+    # PyYAML is needed only by tests/analytics/test_gitops_manifests.py.
+    # test_ddl_matches_avro.py is stdlib only and does not execute the SQL; a
+    # `clickhouse local` parse step is intentionally not added (needs the server
+    # image or binary in CI, and Kafka-engine DDL is not meaningful without a broker).
+    - name: Install PyYAML
+      run: python3 -m pip install pyyaml==6.0.2
+
     - name: Validate analytics DDL and GitOps manifests
       run: python3 -m unittest discover -s tests/analytics -v
 

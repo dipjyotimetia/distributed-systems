@@ -94,9 +94,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [ ] API documentation and security audit
 - [ ] Load testing and production validation
 
-## Phase 12: Platform depth (this PR's work packages)
+## Phase 12: Platform depth
 
-Tick each bullet when its package is merged to `main`. Sub-bullets describe the intended scope.
+Tick each bullet when its work package is merged to `main`. Sub-bullets describe the scope.
 
 - [ ] Double-entry general ledger and end-of-day batch
 - [ ] Limits and FX
@@ -107,7 +107,7 @@ Tick each bullet when its package is merged to `main`. Sub-bullets describe the 
 - [ ] k6 load tests, chaos tests, SLOs and disaster-recovery drills
 - [ ] GitOps, canary delivery and analytics
   - Argo CD AppProjects and Applications under `kubernetes/gitops/` (sync waves, automated non-prod, manual prod-like)
-  - Argo Rollouts canary (10/50/100 with Prometheus analysis) for api-gateway and transactions-service: `kubernetes/components/progressive-delivery`, `kubernetes/overlays/canary`
+  - Argo Rollouts canary (25/50/100 by replica count with canary-pod Prometheus analysis) for api-gateway and transactions-service: `kubernetes/components/progressive-delivery`, `kubernetes/overlays/canary`
   - ClickHouse analytics fed from the Avro topics: `docker-compose.analytics.yml`, `kubernetes/overlays/analytics`, DDL in `config/clickhouse/init` with an offline drift test in `tests/analytics`
   - `docs/sagas.md` (orchestration vs choreography, compensation paths)
   - Schema Registry host port moved to `18082` so it no longer clashes with user-service on `8081`

@@ -27,6 +27,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - PruneLast=true
+      - RespectIgnoreDifferences=true
       - ApplyOutOfSyncOnly=true
     retry:
       limit: 5

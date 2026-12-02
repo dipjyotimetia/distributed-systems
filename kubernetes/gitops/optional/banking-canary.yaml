@@ -1,4 +1,4 @@
-# Optional, alternative to banking-full: full plus Argo Rollouts canaries (10/50/100,
+# Optional, alternative to banking-full: full plus Argo Rollouts canaries (25/50/100 by replica count,
 # Prometheus analysis) for api-gateway and transactions-service. Needs the Argo
 # Rollouts controller and CRDs (see ../README.md) and banking-observability.
 # Enable exactly one banking-app variant per cluster.
@@ -26,6 +26,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - PruneLast=true
+      - RespectIgnoreDifferences=true
     retry:
       limit: 5
       backoff:

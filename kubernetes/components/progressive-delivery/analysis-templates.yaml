@@ -3,14 +3,18 @@
 # kubernetes/observability/prometheus-config.yaml under the `job` label
 # (api-gateway, transactions-service). Actuator endpoints are excluded.
 #
-# Every query ends in `or vector(0)` so a quiet service (no samples yet) reads as
-# healthy rather than as an analysis error; the latency templates also tolerate
-# NaN from a window with no requests.
+# Canary isolation: both services are scraped per pod (endpoints service
+# discovery) and carry a `rollouts_pod_template_hash` label. The Rollouts pass
+# the canary ReplicaSet's hash in `canary-hash` (valueFrom.podTemplateHashValue:
+# Latest), so every query judges only the canary pods. The default ".*" matches
+# every pod when a template is used outside a Rollout.
 #
-# Scope: the scrape targets are the stable Services, which select stable and
-# canary pods together, so these gates judge the blended traffic. They catch a
-# canary that degrades the service as a whole; for per-canary-pod metrics, scrape
-# pods and filter on the rollouts-pod-template-hash label.
+# A quiet canary must read as healthy, not as an analysis error. Two cases:
+#  - no series at all (canary not scraped yet): the query returns an empty
+#    vector and `or vector(0)` yields 0.
+#  - series exist but nothing happened in the window: 0/0 is NaN, not empty, so
+#    `or vector(0)` does not apply; every successCondition therefore also
+#    accepts NaN (`isNaN(result[0]) ||`).
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -21,6 +25,8 @@ metadata:
 spec:
   args:
     - name: job
+    - name: canary-hash
+      value: ".*"
     - name: max-ratio
       value: "0.02"
   metrics:
@@ -28,15 +34,15 @@ spec:
       interval: 30s
       count: 10
       failureLimit: 2
-      successCondition: result[0] <= asFloat(args.max-ratio)
+      successCondition: isNaN(result[0]) || result[0] <= asFloat(args.max-ratio)
       provider:
         prometheus:
           address: http://prometheus.observability.svc.cluster.local:9090
           query: |
             (
-              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", status=~"5..", uri!~"/actuator.*"}[2m]))
+              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", status=~"5..", rollouts_pod_template_hash=~"{{args.canary-hash}}", uri!~"/actuator.*"}[2m]))
               /
-              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", rollouts_pod_template_hash=~"{{args.canary-hash}}", uri!~"/actuator.*"}[2m]))
             ) or vector(0)
 ---
 # Only api-gateway publishes histogram buckets (percentiles-histogram for
@@ -51,6 +57,8 @@ metadata:
 spec:
   args:
     - name: job
+    - name: canary-hash
+      value: ".*"
     - name: max-seconds
       value: "1.0"
   metrics:
@@ -64,7 +72,7 @@ spec:
           address: http://prometheus.observability.svc.cluster.local:9090
           query: |
             histogram_quantile(0.95,
-              sum by (le) (rate(http_server_requests_seconds_bucket{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+              sum by (le) (rate(http_server_requests_seconds_bucket{job="{{args.job}}", rollouts_pod_template_hash=~"{{args.canary-hash}}", uri!~"/actuator.*"}[2m]))
             ) or vector(0)
 ---
 # transactions-service exports only _count/_sum for http.server.requests (no
@@ -79,6 +87,8 @@ metadata:
 spec:
   args:
     - name: job
+    - name: canary-hash
+      value: ".*"
     - name: max-seconds
       value: "0.5"
   metrics:
@@ -92,7 +102,7 @@ spec:
           address: http://prometheus.observability.svc.cluster.local:9090
           query: |
             (
-              sum(rate(http_server_requests_seconds_sum{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+              sum(rate(http_server_requests_seconds_sum{job="{{args.job}}", rollouts_pod_template_hash=~"{{args.canary-hash}}", uri!~"/actuator.*"}[2m]))
               /
-              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", uri!~"/actuator.*"}[2m]))
+              sum(rate(http_server_requests_seconds_count{job="{{args.job}}", rollouts_pod_template_hash=~"{{args.canary-hash}}", uri!~"/actuator.*"}[2m]))
             ) or vector(0)

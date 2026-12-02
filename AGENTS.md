@@ -18,7 +18,7 @@ Internal demo orchestration, customer rehearsals, cloud-account-specific runners
 
 ## Development Workflow
 
-Delivery milestones live in `plan.md`. Phases **1–9 are complete**. Remaining open work is **Phase 10** (production K8s / security hardening) and **Phase 11** (advanced features). The live service inventory is in `README.md` and `architecture.md` — do not treat the historical phase checklists as the feature list.
+Delivery milestones live in `plan.md`. Phases **1–9 are delivered**, except that the Phase 4 coverage item (>80% across all services) is still open. Remaining open work is **Phase 10** (production K8s / security hardening), **Phase 11** (advanced features) and **Phase 12** (platform depth: ledger, limits and FX, ISO 20022, security defaults, audit, resilience testing, GitOps and analytics). The live service inventory is in `README.md` and `architecture.md` — do not treat the historical phase checklists as the feature list.
 
 Current application backends: `api-gateway`, `user-service`, `accounts-service`, `transactions-service`, `fraud-service`, `kyc-service`, `cards-service`, `disputes-service`, `notification-service`, `ai-service` (+ workers), `knowledge-service` (document vault + RAG/MCP), and optional `payments-service` on overlays.
 
@@ -84,4 +84,4 @@ Docs-only or infra-only changes can skip a `gradle.properties` version bump. CI 
 
 ## Current Status
 
-Phases 1–9 are complete. Use `plan.md` for remaining Phase 10–11 production work and the “Shipped since Phase 9” inventory. Use `README.md` / `architecture.md` / `docs/architecture/` for the current runtime topology.
+Phases 1–9 are delivered apart from the open Phase 4 coverage item. Use `plan.md` for remaining Phase 10–12 work and the “Shipped since Phase 9” inventory. Use `README.md` / `architecture.md` / `docs/architecture/` for the current runtime topology.
