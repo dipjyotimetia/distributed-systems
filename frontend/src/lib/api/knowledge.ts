@@ -1,3 +1,5 @@
+import { apiFetch } from '@/lib/api/fetch';
+
 export type DocType =
   | 'POLICY'
   | 'KYC_EVIDENCE'
@@ -28,7 +30,7 @@ export interface SearchHit {
 }
 
 export async function listKnowledgeDocuments(signal?: AbortSignal): Promise<KnowledgeDocument[]> {
-  const response = await fetch('/api/v1/knowledge/documents', { cache: 'no-store', signal });
+  const response = await apiFetch('/api/v1/knowledge/documents', { cache: 'no-store', signal });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(payload?.detail || payload?.error || 'Could not list documents');
@@ -41,7 +43,7 @@ export async function searchKnowledge(
   docType?: DocType,
   signal?: AbortSignal,
 ): Promise<SearchHit[]> {
-  const response = await fetch('/api/v1/knowledge/search', {
+  const response = await apiFetch('/api/v1/knowledge/search', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query, ...(docType ? { docType } : {}), limit: 5 }),
@@ -56,7 +58,7 @@ export async function searchKnowledge(
 }
 
 export async function uploadKnowledgeDocument(form: FormData, signal?: AbortSignal): Promise<KnowledgeDocument> {
-  const response = await fetch('/api/v1/knowledge/documents', {
+  const response = await apiFetch('/api/v1/knowledge/documents', {
     method: 'POST',
     body: form,
     cache: 'no-store',

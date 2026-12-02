@@ -8,8 +8,8 @@ test.describe('Authentication Flow', () => {
     // Step 2: Fill registration form
     await page.getByPlaceholder('Choose a username').fill('newtestuser');
     await page.getByPlaceholder('Enter your email address').fill('newtest@example.com');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     
     // Mock successful registration
     await page.route('**/api/v1/users/register', async (route) => {
@@ -34,7 +34,7 @@ test.describe('Authentication Flow', () => {
     
     // Step 5: Login with the same credentials
     await page.getByPlaceholder('Enter your username or email').fill('newtestuser');
-    await page.getByPlaceholder('Enter your password').fill('password123');
+    await page.getByPlaceholder('Enter your password').fill('Password123');
     
     // Mock successful login
     await page.route('**/api/v1/users/login', async (route) => {
@@ -247,8 +247,8 @@ test.describe('Authentication Flow', () => {
     // Fill registration form
     await page.getByPlaceholder('Choose a username').fill('existinguser');
     await page.getByPlaceholder('Enter your email address').fill('existing@example.com');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
     await page.getByRole('button', { name: 'Create account' }).click();
     
@@ -332,7 +332,7 @@ test.describe('Authentication Flow', () => {
     
     // Login successfully
     await page.getByPlaceholder('Enter your username or email').fill('testuser');
-    await page.getByPlaceholder('Enter your password').fill('password123');
+    await page.getByPlaceholder('Enter your password').fill('Password123');
     
     // Mock successful login
     await page.route('**/api/v1/users/login', async (route) => {

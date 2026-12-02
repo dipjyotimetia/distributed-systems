@@ -78,11 +78,11 @@ test.describe('Core Application Functionality', () => {
     
     // Fill out the form
     await page.getByPlaceholder('Enter your username or email').fill('testuser');
-    await page.getByPlaceholder('Enter your password').fill('password123');
+    await page.getByPlaceholder('Enter your password').fill('Password123');
     
     // Verify the form is filled
     await expect(page.getByPlaceholder('Enter your username or email')).toHaveValue('testuser');
-    await expect(page.getByPlaceholder('Enter your password')).toHaveValue('password123');
+    await expect(page.getByPlaceholder('Enter your password')).toHaveValue('Password123');
   });
 
   test('should allow filling out registration form', async ({ page }) => {
@@ -91,13 +91,13 @@ test.describe('Core Application Functionality', () => {
     // Fill out the form
     await page.getByPlaceholder('Choose a username').fill('newuser');
     await page.getByPlaceholder('Enter your email address').fill('newuser@example.com');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     
     // Verify the form is filled
     await expect(page.getByPlaceholder('Choose a username')).toHaveValue('newuser');
     await expect(page.getByPlaceholder('Enter your email address')).toHaveValue('newuser@example.com');
-    await expect(page.getByPlaceholder('Create a password')).toHaveValue('password123');
-    await expect(page.getByPlaceholder('Confirm your password')).toHaveValue('password123');
+    await expect(page.getByPlaceholder('Create a password')).toHaveValue('Password123');
+    await expect(page.getByPlaceholder('Confirm your password')).toHaveValue('Password123');
   });
 }); 

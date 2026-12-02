@@ -108,6 +108,38 @@ jobs:
         "$RUNNER_TEMP/otel-redaction-venv/bin/pip" install --quiet pyyaml
         "$RUNNER_TEMP/otel-redaction-venv/bin/python" scripts/ci/test_otel_redaction.py
 
+  # user-service has no Gradle or Go tests of its own. Its token, refresh-rotation and option
+  # rules are unit tested in backend/user-service-tests; the database-backed tests there run
+  # only when USER_SERVICE_TEST_DATABASE_URL is set, which this job does with Postgres.
+  test-user-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: banking_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+    - uses: actions/checkout@v7.0.1
+
+    - name: Set up .NET 10
+      uses: actions/setup-dotnet@v6.1.0
+      with:
+        dotnet-version: '10.0.404'
+
+    - name: Test user-service
+      env:
+        USER_SERVICE_TEST_DATABASE_URL: Host=localhost;Port=5432;Database=banking_test;Username=postgres;Password=password
+      run: dotnet test backend/user-service-tests
+
   # Replays committed request suites against each HTTP service with WireMock
   # (and Postgres / Mongo / Kafka companions when the service config requires them).
   replay-gate:
@@ -489,6 +521,7 @@ jobs:
       - test-backend
       - test-frontend
       - test-go-services
+      - test-user-service
       - replay-gate
       - analytics-ddl-check
       - e2e-test
@@ -503,6 +536,7 @@ jobs:
           echo "  test-backend=${{ needs.test-backend.result }}"
           echo "  test-frontend=${{ needs.test-frontend.result }}"
           echo "  test-go-services=${{ needs.test-go-services.result }}"
+          echo "  test-user-service=${{ needs.test-user-service.result }}"
           echo "  replay-gate=${{ needs.replay-gate.result }}"
           echo "  analytics-ddl-check=${{ needs.analytics-ddl-check.result }}"
           echo "  e2e-test=${{ needs.e2e-test.result }}"

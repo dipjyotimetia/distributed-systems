@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { tracedFetch } from '@/lib/api/trace-proxy';
+import { clientForwardingHeaders } from '@/lib/api/forwarded';
 
 export const runtime = 'nodejs';
 
@@ -19,8 +20,14 @@ export async function GET(request: NextRequest) {
 
     const response = await tracedFetch(
       request,
-      `${API_GATEWAY_URL}/api/v1/users/check-username?username=${username}`,
-      { method: 'GET', headers: { 'Content-Type': 'application/json' } },
+      `${API_GATEWAY_URL}/api/v1/users/check-username?username=${encodeURIComponent(username)}`,
+      {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          ...clientForwardingHeaders(request),
+        },
+      },
     );
     const data = await response.json();
     return NextResponse.json(data, { status: response.status });

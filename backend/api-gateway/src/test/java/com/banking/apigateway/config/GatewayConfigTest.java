@@ -109,6 +109,8 @@ class GatewayConfigTest {
         assertEquals(List.of(
                 "/api/v1/users/register",
                 "/api/v1/users/login",
+                "/api/v1/users/refresh",
+                "/api/v1/users/logout",
                 "/api/v1/users/check-username",
                 "/api/v1/users/check-email"), RouterValidator.publicEndpoints);
         RouterValidator validator = new RouterValidator();

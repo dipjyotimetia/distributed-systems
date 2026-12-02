@@ -56,5 +56,61 @@
     "body": null,
     "expectedStatus": "200",
     "expectedBody": null
+  },
+  {
+    "id": "register-weak-password",
+    "method": "POST",
+    "url": "/api/v1/users/register",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "username": "replay.weak.001",
+      "email": "replay.weak.001@example.com",
+      "password": "weak"
+    },
+    "expectedStatus": "400",
+    "expectedBody": null
+  },
+  {
+    "id": "register-bad-username",
+    "method": "POST",
+    "url": "/api/v1/users/register",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "username": "bad name!",
+      "email": "replay.bad.001@example.com",
+      "password": "ReplayUser123!"
+    },
+    "expectedStatus": "400",
+    "expectedBody": null
+  },
+  {
+    "id": "refresh-unknown-token",
+    "method": "POST",
+    "url": "/api/v1/users/refresh",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "refreshToken": "not-a-real-refresh-token"
+    },
+    "expectedStatus": "401",
+    "expectedBody": null
+  },
+  {
+    "id": "logout-unknown-token",
+    "method": "POST",
+    "url": "/api/v1/users/logout",
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "refreshToken": "not-a-real-refresh-token"
+    },
+    "expectedStatus": "204",
+    "expectedBody": null
   }
 ]

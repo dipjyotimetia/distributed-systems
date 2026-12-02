@@ -5,6 +5,7 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import ReviewQueue from './ReviewQueue';
+import { apiFetch } from '@/lib/api/fetch';
 
 type Discrepancy = {
   businessDate: string;
@@ -32,7 +33,7 @@ function Queue() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch('/api/v1/operations/payments/reconciliation?offset=' + offset, {
+        const response = await apiFetch('/api/v1/operations/payments/reconciliation?offset=' + offset, {
           signal: controller.signal, cache: 'no-store',
         });
         if (response.status === 403) {

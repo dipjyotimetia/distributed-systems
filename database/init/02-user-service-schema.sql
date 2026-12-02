@@ -13,6 +13,31 @@ CREATE TABLE IF NOT EXISTS users (
     updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Refresh tokens (SHA-256 hashes only); mirrors backend/user-service/Models/RefreshToken.cs
+-- and database/migrations/user-service/V3__Create_refresh_tokens.sql.
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    id                BIGSERIAL PRIMARY KEY,
+    user_id           BIGINT      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    family_id         UUID        NOT NULL,
+    family_created_at TIMESTAMPTZ NOT NULL,
+    token_hash        VARCHAR(64) NOT NULL UNIQUE,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at        TIMESTAMPTZ NOT NULL,
+    used_at           TIMESTAMPTZ,
+    replaced_by_id    BIGINT,
+    revoked_at        TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family ON refresh_tokens (family_id);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens (user_id);
+
+-- Failed logins per submitted username or email (per-account throttle, independent of IP).
+CREATE TABLE IF NOT EXISTS login_failures (
+    id           BIGSERIAL PRIMARY KEY,
+    login_key    VARCHAR(100) NOT NULL,
+    attempted_at TIMESTAMPTZ  NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_login_failures_key ON login_failures (login_key, attempted_at);
+
 -- The service connects as user_service_user; grant it the table + identity sequence
 -- created above (these are owned by the init superuser, so explicit grants are needed).
 GRANT ALL PRIVILEGES ON ALL TABLES    IN SCHEMA user_service TO user_service_user;

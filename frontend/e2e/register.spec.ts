@@ -26,8 +26,8 @@ test.describe('Register Page', () => {
 
   test('should show validation error for invalid email', async ({ page }) => {
     await page.getByPlaceholder('Choose a username').fill('validuser');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
     const email = page.getByPlaceholder('Enter your email address');
     await email.fill('not-an-email');
@@ -53,7 +53,7 @@ test.describe('Register Page', () => {
 
   test('should show validation error for password mismatch', async ({ page }) => {
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
-    await page.getByPlaceholder('Create a password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
     await page.getByPlaceholder('Confirm your password').fill('password456');
     await page.getByRole('button', { name: 'Create account' }).click();
     
@@ -90,8 +90,8 @@ test.describe('Register Page', () => {
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
     await page.getByPlaceholder('Choose a username').fill('testuser');
     await page.getByPlaceholder('Enter your email address').fill('test@example.com');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     await page.getByRole('button', { name: 'Create account' }).click();
     
     await expect(page.getByText('Creating account...')).toBeVisible();
@@ -113,8 +113,8 @@ test.describe('Register Page', () => {
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
     await page.getByPlaceholder('Choose a username').fill('existinguser');
     await page.getByPlaceholder('Enter your email address').fill('test@example.com');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     await page.getByRole('button', { name: 'Create account' }).click();
     
     await expect(page.getByText('Username already exists')).toBeVisible();
@@ -136,8 +136,8 @@ test.describe('Register Page', () => {
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
     await page.getByPlaceholder('Choose a username').fill('newuser');
     await page.getByPlaceholder('Enter your email address').fill('newuser@example.com');
-    await page.getByPlaceholder('Create a password').fill('password123');
-    await page.getByPlaceholder('Confirm your password').fill('password123');
+    await page.getByPlaceholder('Create a password').fill('Password123');
+    await page.getByPlaceholder('Confirm your password').fill('Password123');
     await page.getByRole('button', { name: 'Create account' }).click({ noWaitAfter: true });
     
     await expect(page.getByText('Account created successfully!')).toBeVisible();

@@ -1,4 +1,10 @@
 import '@testing-library/jest-dom'
+import { TextEncoder as NodeTextEncoder } from 'util'
+
+// jsdom does not expose TextEncoder; browsers and Node do (the password byte-length rule uses it).
+if (typeof globalThis.TextEncoder === 'undefined') {
+  globalThis.TextEncoder = NodeTextEncoder
+}
 
 // Mock next/navigation
 jest.mock('next/navigation', () => ({

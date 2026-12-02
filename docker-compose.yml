@@ -421,8 +421,11 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
       - OTEL_EXPORTER_OTLP_TIMEOUT=10000
       - OTEL_EXPORTER_OTLP_COMPRESSION=none
+    # Published on loopback only. The per-IP rate limits trust the X-Forwarded-For entry that
+    # Next.js appends (GATEWAY_TRUSTED_PROXIES=1), so a client that could reach this port
+    # directly could pick its own "IP" and dodge them. Behind a real ingress, publish nothing.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     networks:
       - banking-network
 

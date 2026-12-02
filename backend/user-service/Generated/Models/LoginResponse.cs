@@ -39,6 +39,24 @@ namespace UserServiceDotnet.Generated.Models
         public string Type { get; set; }
 
         /// <summary>
+        /// Access token lifetime in seconds.
+        /// </summary>
+        [DataMember(Name="expiresIn", EmitDefaultValue=true)]
+        public long ExpiresIn { get; set; }
+
+        /// <summary>
+        /// Opaque single-use refresh token; replaced by every refresh.
+        /// </summary>
+        [DataMember(Name="refreshToken", EmitDefaultValue=false)]
+        public string RefreshToken { get; set; }
+
+        /// <summary>
+        /// Refresh token lifetime in seconds.
+        /// </summary>
+        [DataMember(Name="refreshExpiresIn", EmitDefaultValue=true)]
+        public long RefreshExpiresIn { get; set; }
+
+        /// <summary>
         /// Gets or Sets Id
         /// </summary>
         [DataMember(Name="id", EmitDefaultValue=true)]
@@ -72,6 +90,9 @@ namespace UserServiceDotnet.Generated.Models
             sb.Append("class LoginResponse {\n");
             sb.Append("  Token: ").Append(Token).Append("\n");
             sb.Append("  Type: ").Append(Type).Append("\n");
+            sb.Append("  ExpiresIn: ").Append(ExpiresIn).Append("\n");
+            sb.Append("  RefreshToken: ").Append(RefreshToken).Append("\n");
+            sb.Append("  RefreshExpiresIn: ").Append(RefreshExpiresIn).Append("\n");
             sb.Append("  Id: ").Append(Id).Append("\n");
             sb.Append("  Username: ").Append(Username).Append("\n");
             sb.Append("  Email: ").Append(Email).Append("\n");
@@ -123,6 +144,19 @@ namespace UserServiceDotnet.Generated.Models
                     Type.Equals(other.Type)
                 ) && 
                 (
+                    ExpiresIn == other.ExpiresIn ||
+                    ExpiresIn.Equals(other.ExpiresIn)
+                ) && 
+                (
+                    RefreshToken == other.RefreshToken ||
+                    RefreshToken != null &&
+                    RefreshToken.Equals(other.RefreshToken)
+                ) && 
+                (
+                    RefreshExpiresIn == other.RefreshExpiresIn ||
+                    RefreshExpiresIn.Equals(other.RefreshExpiresIn)
+                ) && 
+                (
                     Id == other.Id ||
                     
                     Id.Equals(other.Id)
@@ -159,6 +193,12 @@ namespace UserServiceDotnet.Generated.Models
                     hashCode = hashCode * 59 + Token.GetHashCode();
                     if (Type != null)
                     hashCode = hashCode * 59 + Type.GetHashCode();
+                    
+                    hashCode = hashCode * 59 + ExpiresIn.GetHashCode();
+                    if (RefreshToken != null)
+                    hashCode = hashCode * 59 + RefreshToken.GetHashCode();
+                    
+                    hashCode = hashCode * 59 + RefreshExpiresIn.GetHashCode();
                     
                     hashCode = hashCode * 59 + Id.GetHashCode();
                     if (Username != null)

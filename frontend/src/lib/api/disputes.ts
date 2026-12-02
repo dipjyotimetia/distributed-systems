@@ -1,3 +1,5 @@
+import { apiFetch } from '@/lib/api/fetch';
+
 export interface Dispute {
   id: number;
   transferId: number;
@@ -22,7 +24,7 @@ export interface DisputeQueue {
 }
 
 export async function requestDisputes<T>(path: string, body?: object, signal?: AbortSignal, key?: string): Promise<T> {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     method: body ? 'POST' : 'GET',
     ...(body && { headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) }),
     cache: 'no-store',

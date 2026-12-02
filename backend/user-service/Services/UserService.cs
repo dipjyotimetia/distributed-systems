@@ -1,31 +1,41 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 using UserServiceDotnet.Data;
 using UserServiceDotnet.Models;
 
 namespace UserServiceDotnet.Services;
+
+/// <summary>Result of a login or refresh: a short-lived access token plus the current refresh token.</summary>
+public sealed record SessionTokens(
+    User User,
+    string AccessToken,
+    DateTime AccessTokenExpiresAt,
+    string RefreshToken,
+    DateTime RefreshTokenExpiresAt);
 
 public class UserService
 {
     private readonly AppDbContext _db;
     private readonly IdentityVerificationService _idVerification;
     private readonly ILogger<UserService> _logger;
-    private readonly string _jwtSecret;
-    private readonly TimeSpan _jwtExpiry = TimeSpan.FromHours(24);
+    private readonly JwtTokenService _tokens;
+    private readonly RefreshTokenService _refreshTokens;
+    private readonly LoginThrottle _throttle;
 
     public UserService(
         AppDbContext db,
         IdentityVerificationService idVerification,
         ILogger<UserService> logger,
-        IConfiguration configuration)
+        JwtTokenService tokens,
+        RefreshTokenService refreshTokens,
+        LoginThrottle throttle)
     {
         _db = db;
         _idVerification = idVerification;
         _logger = logger;
-        _jwtSecret = configuration["JWT_SECRET"] ?? "local-jwt-secret-key-for-banking-app";
+        _tokens = tokens;
+        _refreshTokens = refreshTokens;
+        _throttle = throttle;
     }
 
     public async Task<User> RegisterUser(string username, string email, string password)
@@ -63,9 +73,12 @@ public class UserService
         return user;
     }
 
-    public async Task<(User User, string Token)> Authenticate(string usernameOrEmail, string password)
+    public async Task<SessionTokens> Authenticate(string usernameOrEmail, string password)
     {
         _logger.LogInformation("Authenticating user: {UsernameOrEmail}", usernameOrEmail);
+
+        // Throws TooManyLoginAttemptsException once the per-account failure limit is reached.
+        await _throttle.EnsureAllowedAsync(usernameOrEmail);
 
         var user = await _db.Users
             .FirstOrDefaultAsync(u => u.Username == usernameOrEmail || u.Email == usernameOrEmail);
@@ -73,12 +86,36 @@ public class UserService
         if (user == null || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
         {
             _logger.LogError("Invalid credentials for: {UsernameOrEmail}", usernameOrEmail);
+            await _throttle.RecordFailureAsync(usernameOrEmail);
             throw new InvalidOperationException("Invalid credentials");
         }
 
-        var token = GenerateToken(user.Username, user.Id, user.Roles);
+        await _throttle.ClearAsync(usernameOrEmail);
+
+        var refresh = await _refreshTokens.IssueAsync(user.Id);
         _logger.LogInformation("User authenticated successfully: {Username}", user.Username);
-        return (user, token);
+        return BuildSession(user, refresh);
+    }
+
+    /// <summary>
+    /// Rotates the refresh token and mints a new access token. Throws "Invalid refresh token"
+    /// for unknown, expired, revoked or replayed tokens (a replay also revokes its family).
+    /// </summary>
+    public async Task<SessionTokens> Refresh(string refreshToken)
+    {
+        var result = await _refreshTokens.RotateAsync(refreshToken);
+        if (result.Status != RotationStatus.Rotated || result.User == null || result.Token == null)
+            throw new InvalidOperationException("Invalid refresh token");
+
+        return BuildSession(result.User, result.Token);
+    }
+
+    public Task Logout(string refreshToken) => _refreshTokens.RevokeAsync(refreshToken);
+
+    private SessionTokens BuildSession(User user, IssuedRefreshToken refresh)
+    {
+        var (accessToken, expiresAt) = _tokens.GenerateToken(user.Username, user.Id, user.Roles);
+        return new SessionTokens(user, accessToken, expiresAt, refresh.Token, refresh.ExpiresAt);
     }
 
     public async Task<User> GetProfile(string username)
@@ -98,45 +135,5 @@ public class UserService
     public async Task<bool> EmailExists(string email) =>
         await _db.Users.AnyAsync(u => u.Email == email);
 
-    public string GenerateToken(string username, long userId, string roles)
-    {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSecret));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-        var claims = new[]
-        {
-            new Claim(JwtRegisteredClaimNames.Sub, username),
-            new Claim("userId", userId.ToString()),
-            new Claim("roles", roles)
-        };
-
-        var token = new JwtSecurityToken(
-            claims: claims,
-            expires: DateTime.UtcNow.Add(_jwtExpiry),
-            signingCredentials: credentials);
-
-        return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    public ClaimsPrincipal? ValidateToken(string token)
-    {
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSecret));
-        var handler = new JwtSecurityTokenHandler();
-
-        try
-        {
-            return handler.ValidateToken(token, new TokenValidationParameters
-            {
-                ValidateIssuerSigningKey = true,
-                IssuerSigningKey = key,
-                ValidateIssuer = false,
-                ValidateAudience = false,
-                ClockSkew = TimeSpan.Zero
-            }, out _);
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    public ClaimsPrincipal? ValidateToken(string token) => _tokens.ValidateToken(token);
 }

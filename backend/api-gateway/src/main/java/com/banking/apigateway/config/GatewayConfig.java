@@ -10,18 +10,23 @@ import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.GatewayFilterSpec;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.cloud.gateway.route.builder.UriSpec;
+import org.springframework.cloud.gateway.support.ipresolver.XForwardedRemoteAddressResolver;
 import org.springframework.cloud.gateway.support.RouteMetadataUtils;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 
 @Configuration
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class GatewayConfig {
 
     @Autowired
@@ -29,6 +34,9 @@ public class GatewayConfig {
 
     @Autowired(required = false)
     ResilienceProperties resilience = new ResilienceProperties();
+
+    @Autowired(required = false)
+    RateLimitProperties rateLimit = new RateLimitProperties();
 
     // Rate limiting is backed by Redis. It can be disabled (e.g. in tests or
     // environments without Redis) so the gateway still routes without a Redis backend.
@@ -58,18 +66,80 @@ public class GatewayConfig {
     @Value("${services.openbanking-service.url:}")
     private String openbankingServiceUrl;
 
+    // Three Redis token buckets. The user bucket is the primary RateLimiter, which the stock
+    // RequestRateLimiter filter factory autowires; the others are set explicitly on their routes.
     @Bean
+    @Primary
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
             name = "gateway.rate-limiter.enabled", havingValue = "true", matchIfMissing = true)
     public RedisRateLimiter redisRateLimiter() {
-        return new RedisRateLimiter(10, 20, 1);
+        return limiter(rateLimit.getUser());
     }
 
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "gateway.rate-limiter.enabled", havingValue = "true", matchIfMissing = true)
+    public RedisRateLimiter authRateLimiter() {
+        return limiter(rateLimit.getAuth());
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "gateway.rate-limiter.enabled", havingValue = "true", matchIfMissing = true)
+    public RedisRateLimiter lookupRateLimiter() {
+        return limiter(rateLimit.getLookup());
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "gateway.rate-limiter.enabled", havingValue = "true", matchIfMissing = true)
+    public RedisRateLimiter refreshRateLimiter() {
+        return limiter(rateLimit.getRefresh());
+    }
+
+    private static RedisRateLimiter limiter(RateLimitProperties.Limit limit) {
+        return new RedisRateLimiter(limit.getReplenishRate(), limit.getBurstCapacity(), limit.getRequestedTokens());
+    }
+
+    // Per-user key: the user id from the JWT, which AuthenticationFilter validated and wrote
+    // to X-User-Id (overwriting anything the client sent).
+    @Bean
+    @Primary
     public KeyResolver userKeyResolver() {
         return exchange -> {
             var principal = exchange.getRequest().getHeaders().getFirst("X-User-Id");
-            return Mono.just(principal != null ? principal : "anonymous");
+            return Mono.just("user:" + (principal != null ? principal : "anonymous"));
+        };
+    }
+
+    // Public routes have no user yet, so they are limited per client IP. The bucket prefix
+    // keeps the login and lookup buckets apart, because the limiter's Redis key is built
+    // from the resolved key alone.
+    @Bean
+    public KeyResolver authKeyResolver() {
+        return ipKeyResolver("auth");
+    }
+
+    @Bean
+    public KeyResolver refreshKeyResolver() {
+        return ipKeyResolver("refresh");
+    }
+
+    @Bean
+    public KeyResolver lookupKeyResolver() {
+        return ipKeyResolver("lookup");
+    }
+
+    private KeyResolver ipKeyResolver(String bucket) {
+        int trusted = rateLimit.getTrustedProxies();
+        var forwarded = trusted > 0 ? XForwardedRemoteAddressResolver.maxTrustedIndex(trusted) : null;
+        return exchange -> {
+            InetSocketAddress address = forwarded != null
+                    ? forwarded.resolve(exchange)
+                    : exchange.getRequest().getRemoteAddress();
+            String ip = address == null || address.getAddress() == null
+                    ? "unknown" : address.getAddress().getHostAddress();
+            return Mono.just(bucket + ":" + ip);
         };
     }
 
@@ -92,8 +162,23 @@ public class GatewayConfig {
                         .filters(f -> f.rewritePath("/api/v1/transactions-service/health", "/actuator/health"))
                         .uri(transactionsServiceUrl))
                 // Main API routes with authentication, rate limiting and resilience
+                // Public identity routes are limited per client IP; login and token routes
+                // are stricter than the availability lookups.
+                .route("user-service-auth", r -> r.order(-1)
+                        .path("/api/v1/users/login", "/api/v1/users/register")
+                        .filters(f -> publicRoute("user-service-auth", f, Bucket.AUTH))
+                        .uri(userServiceUrl))
+                // Refresh and logout have their own, larger bucket (see RateLimitProperties).
+                .route("user-service-refresh", r -> r.order(-1)
+                        .path("/api/v1/users/refresh", "/api/v1/users/logout")
+                        .filters(f -> publicRoute("user-service-refresh", f, Bucket.REFRESH))
+                        .uri(userServiceUrl))
+                .route("user-service-lookup", r -> r.order(-1)
+                        .path("/api/v1/users/check-username", "/api/v1/users/check-email")
+                        .filters(f -> publicRoute("user-service-lookup", f, Bucket.LOOKUP))
+                        .uri(userServiceUrl))
                 .route("user-service", r -> r.path("/api/v1/users/**")
-                        .filters(f -> resilient("user-service", f.filter(authFilter)))
+                        .filters(f -> protectedRoute("user-service", f))
                         .uri(userServiceUrl))
                 // Synchronous statement exports and downloads can take longer than the rest
                 // of the accounts API, so they get their own route and time budget.
@@ -134,6 +219,23 @@ public class GatewayConfig {
         f.filter(authFilter);
         if (rateLimiterEnabled) {
             f.requestRateLimiter(c -> c.setRateLimiter(redisRateLimiter()).setKeyResolver(userKeyResolver()));
+        }
+        return resilient(routeId, f);
+    }
+
+    // AuthenticationFilter lets the public paths through; the per-IP limit stands in for the user limit.
+    private enum Bucket { AUTH, REFRESH, LOOKUP }
+
+    private UriSpec publicRoute(String routeId, GatewayFilterSpec f, Bucket bucket) {
+        f.filter(authFilter);
+        if (rateLimiterEnabled) {
+            f.requestRateLimiter(c -> {
+                switch (bucket) {
+                    case AUTH -> c.setRateLimiter(authRateLimiter()).setKeyResolver(authKeyResolver());
+                    case REFRESH -> c.setRateLimiter(refreshRateLimiter()).setKeyResolver(refreshKeyResolver());
+                    case LOOKUP -> c.setRateLimiter(lookupRateLimiter()).setKeyResolver(lookupKeyResolver());
+                }
+            });
         }
         return resilient(routeId, f);
     }

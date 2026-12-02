@@ -86,9 +86,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [x] Service-to-service authentication: mTLS on by default in Compose (`certs-init` dev CA, per-service leaf certs, client-identity allowlists on fraud/kyc/cards), Kubernetes NetworkPolicy default-deny for those pods plus a Linkerd mesh option ([docs/security-architecture.md](docs/security-architecture.md))
   - [x] External Secrets Operator + Vault component for JWT, movement and database secrets; OTel Collector and Java log PII redaction; cards-service PCI scope boundary documented and guarded by a test
   - [ ] mTLS for the ledger gRPC hop (accounts-service :9092), production CA/short-lived certificates, egress NetworkPolicies
-  - [ ] Rate limiting and CORS hardening
-  - [ ] JWT improvements (refresh tokens, rotation)
-  - [ ] Security headers and input validation
+  - [x] Rate limiting and CORS hardening (Redis per-user and per-IP limits, 429 problem+json, explicit CORS origins; see `docs/authentication.md`)
+  - [x] JWT improvements (refresh tokens with rotation and reuse detection, `kid` and previous-key verification in user-service and the gateway; other services still verify with `JWT_SECRET` only)
+  - [x] Security headers and input validation (gateway and Next.js headers, CSP, body size limits, registration rules)
 - [ ] **Observability Fine-tuning**
   - [ ] Custom business metrics and Grafana dashboards
   - [x] Performance monitoring and alerting: SLOs, recording rules, multi-window burn-rate alerts and a Banking SLOs dashboard (`docs/slos.md`)

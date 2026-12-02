@@ -62,6 +62,33 @@ namespace UserServiceDotnet.Generated.Controllers
         public abstract System.Threading.Tasks.Task<IActionResult> GetProfile();
 
         /// <summary>
+        /// Revoke a refresh token family
+        /// </summary>
+        /// <remarks>Idempotent; an unknown token is ignored so the caller can always clear its session.</remarks>
+        /// <param name="refreshRequest"></param>
+        /// <response code="204">Session revoked</response>
+        [HttpPost]
+        [Route("/api/v1/users/logout")]
+        [Consumes("application/json")]
+        [ValidateModelState]
+        public abstract System.Threading.Tasks.Task<IActionResult> Logout([FromBody]RefreshRequest refreshRequest);
+
+        /// <summary>
+        /// Exchange a refresh token for a new access token and a rotated refresh token
+        /// </summary>
+        /// <remarks>The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again.</remarks>
+        /// <param name="refreshRequest"></param>
+        /// <response code="200">New token pair</response>
+        /// <response code="401">Unknown, expired, revoked or already used refresh token</response>
+        [HttpPost]
+        [Route("/api/v1/users/refresh")]
+        [Consumes("application/json")]
+        [ValidateModelState]
+        [ProducesResponseType(statusCode: 200, type: typeof(LoginResponse))]
+        [ProducesResponseType(statusCode: 401, type: typeof(ErrorResponse))]
+        public abstract System.Threading.Tasks.Task<IActionResult> Refresh([FromBody]RefreshRequest refreshRequest);
+
+        /// <summary>
         /// Authenticate and issue a bearer token
         /// </summary>
         /// <param name="loginRequest"></param>
