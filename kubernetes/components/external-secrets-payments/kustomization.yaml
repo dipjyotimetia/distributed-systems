@@ -1,0 +1,26 @@
+# Payments-stack Secrets (kubernetes/overlays/payments-local, payments-shared, payments-sftp)
+# from Vault, instead of provisioning them by hand as kubernetes/README.md describes.
+#
+# Requires the banking-vault SecretStore, so use it with ../external-secrets:
+#
+#   components:
+#     - ../../components/external-secrets
+#     - ../../components/external-secrets-payments
+#
+# Vault KV v2 layout (mount `secret`), one path per Secret, property names = env var names:
+#
+#   banking/payments/db                 PAYMENTS_DB_URL, PAYMENTS_DB_USER, PAYMENTS_DB_PASSWORD
+#   banking/payments/clearing-db        CLEARING_DB_URL, CLEARING_DB_USER, CLEARING_DB_PASSWORD
+#   banking/payments/movement           MOVEMENT_SECRET
+#   banking/payments/worker             PAYMENTS_COMPLIANCE_URL, PAYMENTS_COMPLIANCE_TOKEN
+#   banking/payments/mq                 MQ_PASSWORD [MQ_ADDRESS, MQ_USERNAME]
+#   banking/payments/clearing-mq        MQ_PASSWORD [MQ_ADDRESS, MQ_USERNAME]
+#   banking/payments/settlement-writer  SETTLEMENT_BUCKET, SETTLEMENT_S3_ENDPOINT, credentials
+#   banking/payments/settlement-reader  SETTLEMENT_BUCKET, SETTLEMENT_S3_ENDPOINT, credentials
+#
+# The payments overlays commit none of these Secrets, so nothing is deleted here.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - external-secrets.yaml

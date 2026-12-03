@@ -134,6 +134,11 @@ Secrets in the `banking-app` namespace.
 | `banking-payments-mq`, `banking-clearing-mq` | `MQ_PASSWORD`. For shared deployments also supply `MQ_ADDRESS` and `MQ_USERNAME` |
 | `banking-settlement-writer`, `banking-settlement-reader` | `SETTLEMENT_BUCKET`, storage credentials or runtime credential configuration, and `SETTLEMENT_S3_ENDPOINT` for an S3-compatible endpoint |
 
+To source these from Vault instead, add the `components/external-secrets` and
+`components/external-secrets-payments` components (and `external-secrets-payments-sftp` with the SFTP overlay);
+`overlays/payments-sftp-external-secrets` combines all three. See
+[docs/security-architecture.md](../docs/security-architecture.md).
+
 Use `jdbc:postgresql://banking-payments-postgres:5432/payments` and
 `jdbc:postgresql://banking-clearing-postgres:5432/clearing` for the local
 database URLs. The local overlay initializes both schemas through Flyway.

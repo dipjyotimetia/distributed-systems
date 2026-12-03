@@ -145,8 +145,17 @@ not be able to sign ledger movements.
 For a real cluster use External Secrets Operator with Vault:
 
 - Component: [`kubernetes/components/external-secrets`](../kubernetes/components/external-secrets)
-  (a `SecretStore` for Vault Kubernetes auth plus five `ExternalSecret`s, and patches that delete the plain
+  (a `SecretStore` for Vault Kubernetes auth plus nine `ExternalSecret`s, and patches that delete the plain
   base Secrets). Ready-made overlay: `kubernetes/overlays/external-secrets` (the full stack plus the component).
+- Payments stack: [`external-secrets-payments`](../kubernetes/components/external-secrets-payments) (database,
+  MQ, movement, compliance and settlement Secrets) and
+  [`external-secrets-payments-sftp`](../kubernetes/components/external-secrets-payments-sftp) (SFTP password,
+  pinned host-key fingerprint and host key). Both need the `banking-vault` SecretStore from the core component.
+  Ready-made overlay: `kubernetes/overlays/payments-sftp-external-secrets`.
+- CI renders both overlays and fails if a workload reads a Secret key that no `ExternalSecret` provides
+  (`scripts/check-external-secrets.py`). The only exceptions are the dummy fixtures (`banking-thirdparty-keys`,
+  `ai-api-key`, `banking-sim-secret`) and `banking-workflow-credentials`, which the operator provisions
+  (kubernetes/README.md).
 - It reproduces the exact Secret names and keys the Deployments already reference, so no workload changes:
 
   | Secret | Key | Vault KV v2 (mount `secret`) |
@@ -155,7 +164,14 @@ For a real cluster use External Secrets Operator with Vault:
   | `banking-movement-secret` | `secret` | `banking/movement` / `secret` |
   | `banking-postgres-secret` | `password` | `banking/postgres` / `password` |
   | `banking-db-credentials` | `user-service-password`, `accounts-service-password`, `transactions-service-password` | `banking/db` |
-  | `banking-service-db-credentials` | `kyc-password`, `cards-password` | `banking/db` |
+  | `banking-service-db-credentials` | `kyc-password`, `cards-password`, `openbanking-password` | `banking/db` |
+  | `banking-audit-secret` | `hmac-key` | `banking/audit` / `hmac-key` |
+  | `banking-openbanking-internal-secret` | `secret` | `banking/openbanking` / `internal-secret` |
+  | `banking-openbanking-token-secret` | `secret` | `banking/openbanking` / `token-secret` |
+  | `banking-knowledge-secret` | `internal-token` | `banking/knowledge` / `internal-token` |
+  | Payments Secrets (`banking-payments-db`, `banking-clearing-db`, `banking-payment-movement`, `banking-payments-worker`, `banking-payments-mq`, `banking-clearing-mq`, `banking-settlement-writer`, `banking-settlement-reader`) | property names = env var names (`dataFrom.extract`) | `banking/payments/<db, clearing-db, movement, worker, mq, clearing-mq, settlement-writer, settlement-reader>` |
+  | `banking-payments-sftp` | `SFTP_PASSWORD`, `SFTP_HOST_KEY_SHA256` | `banking/payments-sftp` / `password`, `host-key-sha256` |
+  | `banking-payments-sftp-hostkey` | `ssh_host_ed25519_key` | `banking/payments-sftp` / `host-key` |
 
 **Switching from plain Secrets**
 
@@ -163,8 +179,11 @@ For a real cluster use External Secrets Operator with Vault:
    and enable Vault's Kubernetes auth. Create a role `banking-app` bound to ServiceAccount `banking-app-sa`
    in namespace `banking-app`, with read on `secret/data/banking/*`.
 2. Write the values: `vault kv put secret/banking/jwt secret=...`, `.../movement secret=...`,
-   `.../postgres password=...`, `.../db user-service-password=... accounts-service-password=... transactions-service-password=... kyc-password=... cards-password=...`.
-   The kyc and cards passwords are embedded in `DATABASE_URL`, so keep them URL-safe.
+   `.../postgres password=...`, `.../db user-service-password=... accounts-service-password=... transactions-service-password=... kyc-password=... cards-password=... openbanking-password=...`,
+   `.../audit hmac-key=...`, `.../openbanking internal-secret=... token-secret=...`, `.../knowledge internal-token=...`.
+   The kyc, cards and openbanking passwords are embedded in `DATABASE_URL`, so keep them URL-safe. The
+   openbanking internal secret must differ from the JWT secret. Changing the audit HMAC key breaks verification
+   of events written with the old key (docs/audit-and-approvals.md).
 3. Edit `server` and `path` in `secret-store.yaml` for your Vault, then
    `kubectl apply -k kubernetes/overlays/external-secrets`.
 4. Check `kubectl -n banking-app get externalsecret` shows `SecretSynced`, then restart the Deployments.
