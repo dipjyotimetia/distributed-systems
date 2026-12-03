@@ -1,0 +1,90 @@
+// Compose log shipping: container stdout -> Loki.
+//
+// Services that export logs over OTLP (Java services, user-service) carry the label
+// banking.logs=otlp and are dropped here; their records reach Loki through the collector.
+// Everything else (Go, Python and Next.js services write JSON lines; infrastructure writes
+// text) is labelled with its Compose service name as service_name, so one LogQL selector
+// works for both paths. trace_id/span_id from JSON lines go to structured metadata, the same
+// place Loki's OTLP endpoint puts them, so Grafana can link any log line to its Jaeger trace.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_banking_logs"]
+    regex         = "otlp"
+    action        = "drop"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service_name"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.relabel.containers.output
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+  forward_to = [loki.write.default.receiver]
+
+  stage.static_labels {
+    values = {
+      service_namespace = "banking-app",
+      log_source        = "stdout",
+    }
+  }
+
+  // JSON lines (slog in Go, telemetry.py in Python, lib/logger.ts in Next.js, .NET JSON console).
+  stage.json {
+    expressions = {
+      trace_id = "trace_id",
+      span_id  = "span_id",
+      level    = "level",
+      severity = "severity",
+    }
+  }
+
+  // Text lines from the Java logback pattern: "... [trace_id=<id> span_id=<id>] ...".
+  stage.regex {
+    expression = "trace_id=(?P<trace_id>[0-9a-f]{32}) span_id=(?P<span_id>[0-9a-f]{16})"
+  }
+
+  stage.template {
+    source   = "level"
+    template = "{{ if .level }}{{ ToLower .level }}{{ else if .severity }}{{ ToLower .severity }}{{ end }}"
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  stage.structured_metadata {
+    values = {
+      trace_id = "",
+      span_id  = "",
+    }
+  }
+}
+
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

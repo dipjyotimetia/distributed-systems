@@ -1,6 +1,6 @@
 package com.banking.payments;
 
-import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.opentracingshim.OpenTracingShim;
 import io.temporal.api.enums.v1.WorkflowIdReusePolicy;
 import io.temporal.client.WorkflowClient;
@@ -34,14 +34,14 @@ public class PaymentWorker {
     private final WorkflowClient temporal;
     private final WorkerFactory factory;
 
-    public PaymentWorker(JdbcTemplate db, PaymentWorkflow.Steps steps,
+    public PaymentWorker(JdbcTemplate db, PaymentWorkflow.Steps steps, OpenTelemetry openTelemetry,
                          @Value("${TEMPORAL_ADDRESS}") String address) {
         this.db = db;
         connection = WorkflowServiceStubs.newServiceStubs(WorkflowServiceStubsOptions.newBuilder()
                 .setTarget(address).setRpcTimeout(Duration.ofSeconds(5)).build());
         temporal = WorkflowClient.newInstance(connection);
         var tracing = OpenTracingOptions.newBuilder()
-                .setTracer(OpenTracingShim.createTracerShim(GlobalOpenTelemetry.get()))
+                .setTracer(OpenTracingShim.createTracerShim(openTelemetry))
                 .build();
         factory = WorkerFactory.newInstance(temporal, WorkerFactoryOptions.newBuilder()
                 .setWorkerInterceptors(new OpenTracingWorkerInterceptor(tracing))

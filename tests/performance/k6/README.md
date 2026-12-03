@@ -70,7 +70,7 @@ docker compose -f docker-compose.yml -f tests/performance/k6/compose.perf.yml up
   user-service accounts-service transactions-service fraud-service api-gateway provider-fixtures prometheus grafana
 ```
 
-The overlay exists because the default stack cannot be measured as is. Both findings come from
+The overlay exists because the default stack cannot be measured as is. These findings come from
 the code, not from guesswork:
 
 1. **Transfers need a compliance provider.** The movement worker calls `POST /searches` on
@@ -85,6 +85,15 @@ the code, not from guesswork:
    answers 30% of requests with 503. A run that overlaps those minutes measures the injected
    errors, and the gateway circuit breaker may open. The overlay turns it off (the Temporal
    integration stack does the same).
+3. **Outbound limits cap each customer at 20 debits per 10 minutes.** The standard tier's
+   `velocity-count` (`transactions.limits`, see `docs/limits-and-fx.md`) applies to every
+   withdrawal and transfer. Every scenario exceeds it: smoke makes two per iteration, so a user
+   reaches the cap after about ten iterations. Every later debit is then `REJECTED` with
+   `LIMIT_EXCEEDED` and fails the "reaches POSTED" checks. The overlay sets
+   `TRANSACTIONS_LIMITS_TIERS_STANDARD_VELOCITYCOUNT` out of reach. Limits stay enabled, so
+   every debit still takes the customer's limit row lock and records usage, and the suite
+   measures that cost. The daily and per-transaction limits are unchanged; the perf amounts
+   are far below them.
 
 `setup()` runs one transfer in each direction before any load and stops with an explanation if
 it does not post, so a stack without the overlay fails fast instead of timing out thousands of

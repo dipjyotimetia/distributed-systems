@@ -1,3 +1,5 @@
+import { trace } from '@opentelemetry/api';
+
 interface LogEntry {
   timestamp: string;
   level: string;
@@ -6,12 +8,22 @@ interface LogEntry {
   [key: string]: unknown;
 }
 
-const createLogEntry = (level: string, message: string, metadata: Record<string, unknown> = {}): LogEntry => {
+/** trace_id/span_id of the active span, so Loki/Grafana can link the log line to its trace. */
+export const traceFields = (): { trace_id?: string; span_id?: string } => {
+  const context = trace.getActiveSpan()?.spanContext();
+  if (!context || !trace.isSpanContextValid(context)) {
+    return {};
+  }
+  return { trace_id: context.traceId, span_id: context.spanId };
+};
+
+export const createLogEntry = (level: string, message: string, metadata: Record<string, unknown> = {}): LogEntry => {
   return {
     timestamp: new Date().toISOString(),
     level,
     service: 'frontend',
     message,
+    ...traceFields(),
     ...metadata
   };
 };

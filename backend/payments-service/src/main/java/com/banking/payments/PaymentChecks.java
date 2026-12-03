@@ -3,12 +3,15 @@ package com.banking.payments;
 import fraud.v1.Fraud.FraudCheckResponse;
 import fraud.v1.Fraud.TransactionRequest;
 import fraud.v1.FraudCheckerGrpc;
+import io.grpc.ClientInterceptor;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.MetadataUtils;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.instrumentation.grpc.v1_6.GrpcTelemetry;
 import ledger.v1.AccountLedgerGrpc;
 import ledger.v1.MovementRequest;
 import jakarta.annotation.PreDestroy;
@@ -50,9 +53,12 @@ public class PaymentChecks {
                          @Value("${PAYMENTS_COMPLIANCE_URL}") URI complianceUrl,
                          @Value("${PAYMENTS_COMPLIANCE_TOKEN}") String complianceToken,
                          @Value("${ACCOUNTS_GRPC_ADDRESS:accounts-service:9092}") String accountsGrpc,
-                         @Value("${MOVEMENT_SECRET}") String movementSecret, ObjectMapper json) {
-        this.fraud = FraudChannel.build(fraudAddress);
-        this.ledger = ManagedChannelBuilder.forTarget(accountsGrpc).usePlaintext().build();
+                         @Value("${MOVEMENT_SECRET}") String movementSecret, ObjectMapper json,
+                         OpenTelemetry openTelemetry) {
+        // Client spans + traceparent on the fraud and ledger calls made from payment activities.
+        ClientInterceptor tracing = GrpcTelemetry.create(openTelemetry).createClientInterceptor();
+        this.fraud = FraudChannel.build(fraudAddress, tracing);
+        this.ledger = ManagedChannelBuilder.forTarget(accountsGrpc).usePlaintext().intercept(tracing).build();
         this.complianceUrl = complianceUrl;
         this.complianceToken = complianceToken;
         this.movementKey = new SecretKeySpec(movementSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");

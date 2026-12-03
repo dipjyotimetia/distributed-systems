@@ -1,53 +1,118 @@
 package com.banking.apigateway.filter;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.propagation.TextMapPropagator;
+import io.opentelemetry.instrumentation.reactor.v3_1.ContextPropagationOperator;
+import java.net.URI;
+import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.cloud.gateway.route.Route;
+import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.util.List;
-
+/**
+ * Makes the gateway a real hop in the distributed trace.
+ *
+ * <p>The OpenTelemetry Spring starter instruments the WebFlux server (the gateway's SERVER span)
+ * but not the Reactor Netty client that Spring Cloud Gateway forwards with, so without this filter
+ * the downstream request carries the caller's {@code traceparent} unchanged and every backend span
+ * becomes a sibling of the gateway span instead of its child. This filter starts a CLIENT span for
+ * the proxied call under the gateway's server span and writes that span's context into the
+ * forwarded request headers (replacing any inbound {@code traceparent}/{@code tracestate}).
+ */
 @Component
 public class TracePropagationFilter implements GlobalFilter, Ordered {
 
-    private static final Logger logger = LoggerFactory.getLogger(TracePropagationFilter.class);
+    /** Runs after route/URL resolution and header filters, just before the Netty routing filter. */
+    public static final int ORDER = Ordered.LOWEST_PRECEDENCE - 1000;
 
-    // Trace context headers to propagate
-    private static final List<String> TRACE_HEADERS = List.of(
-        "traceparent",
-        "tracestate",
-        "b3",
-        "x-b3-traceid",
-        "x-b3-spanid",
-        "x-b3-sampled"
-    );
+    private static final List<String> TRACE_HEADERS = List.of("traceparent", "tracestate");
+
+    private final Tracer tracer;
+    private final TextMapPropagator propagator;
+
+    @Autowired
+    public TracePropagationFilter(ObjectProvider<OpenTelemetry> openTelemetry) {
+        this(openTelemetry.getIfAvailable(GlobalOpenTelemetry::get));
+    }
+
+    TracePropagationFilter(OpenTelemetry openTelemetry) {
+        this.tracer = openTelemetry.getTracer("com.banking.apigateway");
+        this.propagator = openTelemetry.getPropagators().getTextMapPropagator();
+    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        ServerHttpRequest request = exchange.getRequest();
-        ServerHttpRequest.Builder requestBuilder = request.mutate();
+        return Mono.deferContextual(view -> {
+            Context parent = ContextPropagationOperator.getOpenTelemetryContextFromContextView(view, Context.current());
+            ServerHttpRequest request = exchange.getRequest();
+            String method = request.getMethod().name();
+            Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
+            URI target = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR);
 
-        // Log incoming trace headers for debugging
-        TRACE_HEADERS.forEach(headerName -> {
-            List<String> headerValues = request.getHeaders().get(headerName);
-            if (headerValues != null && !headerValues.isEmpty()) {
-                logger.debug("Propagating trace header {}: {}", headerName, headerValues.get(0));
+            var builder = tracer.spanBuilder(route != null ? method + " " + route.getId() : method)
+                    .setSpanKind(SpanKind.CLIENT)
+                    .setParent(parent)
+                    .setAttribute("http.request.method", method);
+            if (route != null) {
+                builder.setAttribute("gateway.route.id", route.getId());
             }
-        });
+            if (target != null) {
+                if (target.getHost() != null) {
+                    builder.setAttribute("server.address", target.getHost());
+                }
+                if (target.getPort() > 0) {
+                    builder.setAttribute("server.port", (long) target.getPort());
+                }
+                builder.setAttribute("url.path", target.getRawPath());
+            }
+            Span span = builder.startSpan();
+            Context context = parent.with(span);
 
-        // The trace headers are automatically propagated by Spring Cloud Gateway
-        // when using the TraceIdInjectionFilter, but we log them for debugging
-        return chain.filter(exchange);
+            ServerHttpRequest forwarded = request.mutate()
+                    .headers(headers -> {
+                        TRACE_HEADERS.forEach(headers::remove);
+                        propagator.inject(context, headers, (carrier, key, value) -> carrier.set(key, value));
+                    })
+                    .build();
+
+            return chain.filter(exchange.mutate().request(forwarded).build())
+                    .doOnSuccess(ignored -> recordStatus(span, exchange.getResponse().getStatusCode()))
+                    .doOnError(error -> {
+                        span.recordException(error);
+                        span.setStatus(StatusCode.ERROR, error.getClass().getSimpleName());
+                    })
+                    .doFinally(signal -> span.end())
+                    .contextWrite(ctx -> ContextPropagationOperator.storeOpenTelemetryContext(ctx, context));
+        });
+    }
+
+    private static void recordStatus(Span span, HttpStatusCode status) {
+        if (status == null) {
+            return;
+        }
+        span.setAttribute("http.response.status_code", (long) status.value());
+        if (status.is5xxServerError()) {
+            span.setStatus(StatusCode.ERROR);
+        }
     }
 
     @Override
     public int getOrder() {
-        // Run early in the filter chain, but after authentication
-        return Ordered.HIGHEST_PRECEDENCE + 100;
+        return ORDER;
     }
-} 
+}

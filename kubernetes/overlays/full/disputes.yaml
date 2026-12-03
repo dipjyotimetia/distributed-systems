@@ -4,7 +4,7 @@ metadata:
   # A Job's pod template is immutable. schema.sql feeds the hashed ConfigMap, so bump
   # this suffix (and the references in kubernetes/README.md, temporal-integration.yml
   # and run-payments-kind.sh) on every schema.sql change, or the schema never re-applies.
-  name: banking-workflow-bootstrap-v4
+  name: banking-workflow-bootstrap-v5
 spec:
   backoffLimit: 6
   activeDeadlineSeconds: 300

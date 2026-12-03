@@ -4,11 +4,19 @@ import com.banking.transactionsservice.entity.Transaction;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.api.trace.StatusCode;
+import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import io.opentelemetry.context.propagation.TextMapGetter;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -43,6 +51,9 @@ public class TransactionEventOutbox {
     private final int leaseSeconds;
     private final AtomicReference<Double> oldestSeconds = new AtomicReference<>(0.0);
     private final Counter quarantined;
+    // Replaced by the starter's OpenTelemetry bean; the no-op default keeps the stored traceparent as is.
+    private Tracer tracer = OpenTelemetry.noop().getTracer(TRACER);
+    private static final String TRACER = "com.banking.transactionsservice.outbox";
 
     public TransactionEventOutbox(JdbcTemplate jdbc, PlatformTransactionManager manager,
                                   KafkaTemplate<String, byte[]> kafka,
@@ -64,6 +75,11 @@ public class TransactionEventOutbox {
         this.leaseSeconds = Math.max(10, leaseSeconds);
         Gauge.builder("transactions.outbox.oldest.seconds", oldestSeconds, AtomicReference::get).register(registry);
         this.quarantined = Counter.builder("transactions.outbox.quarantined").register(registry);
+    }
+
+    @Autowired(required = false)
+    void setOpenTelemetry(OpenTelemetry openTelemetry) {
+        this.tracer = openTelemetry.getTracer(TRACER);
     }
 
     public void enqueue(Transaction transaction) {
@@ -97,15 +113,25 @@ public class TransactionEventOutbox {
                 return;
             }
             String destination = event.topic() == null ? topic : event.topic();
-            try {
+            // The relay runs on a scheduler thread, so the request's trace is restored from the row:
+            // a PRODUCER span is started under it and its context is what consumers receive.
+            Span span = publishSpan(event, destination);
+            try (Scope ignored = span.storeInContext(parentOf(event)).makeCurrent()) {
                 byte[] value = encoder.encode(destination, event.payload());
                 String key = event.movementId() == null ? event.transactionId() : event.movementId();
                 ProducerRecord<String, byte[]> record = new ProducerRecord<>(destination, key, value);
-                if (event.traceParent() != null && !event.traceParent().isBlank()) {
-                    record.headers().add("traceparent", event.traceParent().getBytes(StandardCharsets.US_ASCII));
+                if (span.getSpanContext().isValid()) {
+                    W3C.inject(Context.current(), record, (carrier, name, header) -> {
+                        carrier.headers().remove(name);
+                        carrier.headers().add(name, header.getBytes(StandardCharsets.US_ASCII));
+                    });
                 }
                 kafka.send(record).get(5, TimeUnit.SECONDS);
+                span.end();
             } catch (Exception failure) {
+                span.recordException(failure);
+                span.setStatus(StatusCode.ERROR, failure.getClass().getSimpleName());
+                span.end();
                 if (failure instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
@@ -273,6 +299,35 @@ public class TransactionEventOutbox {
                 + "\",\"fx_rate\":\"" + transaction.getFxRate().toPlainString()
                 + "\",\"fx_quote_id\":\"" + transaction.getFxQuoteId() + "\"";
     }
+
+    private Span publishSpan(Pending event, String destination) {
+        return tracer.spanBuilder(destination + " publish")
+                .setSpanKind(SpanKind.PRODUCER)
+                .setParent(parentOf(event))
+                .setAttribute("messaging.system", "kafka")
+                .setAttribute("messaging.destination.name", destination)
+                .setAttribute("messaging.operation.type", "send")
+                .startSpan();
+    }
+
+    private static Context parentOf(Pending event) {
+        if (event.traceParent() == null || event.traceParent().isBlank()) {
+            return Context.root();
+        }
+        return W3C.extract(Context.root(), event.traceParent(), TRACEPARENT);
+    }
+
+    private static final TextMapGetter<String> TRACEPARENT = new TextMapGetter<>() {
+        @Override
+        public Iterable<String> keys(String carrier) {
+            return List.of("traceparent");
+        }
+
+        @Override
+        public String get(String carrier, String key) {
+            return "traceparent".equals(key) ? carrier : null;
+        }
+    };
 
     static String currentTraceParent() {
         AtomicReference<String> value = new AtomicReference<>();

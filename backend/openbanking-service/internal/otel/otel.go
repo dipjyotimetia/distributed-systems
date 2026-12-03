@@ -16,8 +16,10 @@ import (
 
 // Init configures a TracerProvider when OTEL_EXPORTER_OTLP_ENDPOINT is set.
 // Returns a shutdown function (may be a no-op).
+// It also installs the JSON, trace-aware slog default (see InitLogging).
 func Init(ctx context.Context, defaultService string) (func(context.Context) error, error) {
-	otel.SetTextMapPropagator(propagation.TraceContext{})
+	InitLogging(defaultService)
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	if os.Getenv("OTEL_SDK_DISABLED") == "true" || os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" {
 		return func(context.Context) error { return nil }, nil
 	}

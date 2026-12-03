@@ -13,6 +13,10 @@ import (
 	disputesv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/generated/disputes/v1"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
@@ -64,8 +68,28 @@ func startDispute(ctx context.Context, temporal WorkflowStarter, input Escalatio
 	return err
 }
 
+// dispatchOne starts a case's workflow as a child of the request that opened the case
+// (traceParent from the outbox row), so the workflow and its activities join that trace.
+func dispatchOne(ctx context.Context, temporal WorkflowStarter, input Escalation, modern bool, traceParent string) error {
+	parent := ctx
+	if traceParent != "" {
+		parent = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": traceParent})
+	}
+	spanCtx, span := otel.Tracer("disputes").Start(parent, "disputes.outbox dispatch",
+		trace.WithSpanKind(trace.SpanKindProducer), trace.WithAttributes(attribute.Int64("dispute.case_id", input.CaseID)))
+	defer span.End()
+	startCtx, cancel := context.WithTimeout(spanCtx, 5*time.Second)
+	defer cancel()
+	err := startDispute(startCtx, temporal, input, modern)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
 func Dispatch(ctx context.Context, db *sql.DB, temporal WorkflowStarter) error {
-	rows, err := db.QueryContext(ctx, `SELECT case_id, deadline, escalation_deadline IS NOT NULL
+	rows, err := db.QueryContext(ctx, `SELECT case_id, deadline, escalation_deadline IS NOT NULL, coalesce(trace_parent, '')
  FROM disputes.workflow_outbox JOIN disputes.cases ON id=case_id ORDER BY case_id LIMIT 100`)
 	if err != nil {
 		return err
@@ -73,12 +97,13 @@ func Dispatch(ctx context.Context, db *sql.DB, temporal WorkflowStarter) error {
 	defer rows.Close()
 	type pending struct {
 		Escalation
-		modern bool
+		modern      bool
+		traceParent string
 	}
 	var batch []pending
 	for rows.Next() {
 		var input pending
-		if err := rows.Scan(&input.CaseID, &input.Deadline, &input.modern); err != nil {
+		if err := rows.Scan(&input.CaseID, &input.Deadline, &input.modern, &input.traceParent); err != nil {
 			return err
 		}
 		batch = append(batch, input)
@@ -87,10 +112,7 @@ func Dispatch(ctx context.Context, db *sql.DB, temporal WorkflowStarter) error {
 		return err
 	}
 	for _, input := range batch {
-		startCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := startDispute(startCtx, temporal, input.Escalation, input.modern)
-		cancel()
-		if err != nil {
+		if err := dispatchOne(ctx, temporal, input.Escalation, input.modern, input.traceParent); err != nil {
 			return err
 		}
 		if _, err := db.ExecContext(ctx, "DELETE FROM disputes.workflow_outbox WHERE case_id=$1", input.CaseID); err != nil {
@@ -100,18 +122,22 @@ func Dispatch(ctx context.Context, db *sql.DB, temporal WorkflowStarter) error {
 	return nil
 }
 func Run(ctx context.Context, db *sql.DB, s *postgres.Store, serve func(context.Context, *http.ServeMux) error) error {
-	temporal, err := client.NewLazyClient(client.Options{HostPort: os.Getenv("TEMPORAL_ADDRESS")})
-	if err != nil {
-		return err
-	}
-	defer temporal.Close()
 	tracing, err := opentelemetry.NewTracingInterceptor(opentelemetry.TracerOptions{})
 	if err != nil {
 		return err
 	}
-	w := worker.New(temporal, TaskQueue, worker.Options{
-		Interceptors: []interceptor.WorkerInterceptor{tracing},
+	// On the client the interceptor propagates context into ExecuteWorkflow/SignalWorkflow
+	// (outbox dispatch, the AI research start) and, being a WorkerInterceptor too, it is
+	// applied to this worker's workflows and activities.
+	temporal, err := client.NewLazyClient(client.Options{
+		HostPort:     os.Getenv("TEMPORAL_ADDRESS"),
+		Interceptors: []interceptor.ClientInterceptor{tracing},
 	})
+	if err != nil {
+		return err
+	}
+	defer temporal.Close()
+	w := worker.New(temporal, TaskQueue, worker.Options{})
 	w.RegisterWorkflowWithOptions(escalateDispute, workflow.RegisterOptions{Name: "escalateDispute"})
 	w.RegisterWorkflowWithOptions(investigateDispute, workflow.RegisterOptions{Name: investigationWorkflow})
 	w.RegisterActivityWithOptions(func(ctx context.Context, input *disputesv1.CaseRevision) (*disputesv1.InvestigationState, error) {

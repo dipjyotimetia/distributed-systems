@@ -30,7 +30,11 @@ from temporal.tools import (
     search_knowledge,
 )
 
-logging.basicConfig(level=logging.INFO)
+from telemetry import init_telemetry, temporal_interceptors
+
+# The worker is its own process (python -m temporal.worker), so it needs its own tracer
+# provider; without it every workflow/activity/LLM/tool span was dropped.
+init_telemetry("ai-worker")
 logger = logging.getLogger("ai-worker")
 
 _client: Client | None = None
@@ -62,7 +66,7 @@ async def run_worker() -> None:
     address = os.environ.get("TEMPORAL_ADDRESS", "localhost:7233")
     namespace = os.environ.get("TEMPORAL_NAMESPACE", "default")
     logger.info("Connecting to Temporal at %s namespace=%s queue=%s", address, namespace, TASK_QUEUE)
-    _client = await Client.connect(address, namespace=namespace)
+    _client = await Client.connect(address, namespace=namespace, interceptors=temporal_interceptors())
     Thread(target=_serve_health, daemon=True).start()
     worker = Worker(
         _client,

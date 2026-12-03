@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 type TransactionInfo struct {
@@ -40,7 +42,7 @@ type Notifier struct {
 
 func NewNotifier() *Notifier {
 	return &Notifier{
-		client:          &http.Client{Timeout: 5 * time.Second},
+		client:          &http.Client{Timeout: 5 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)},
 		sendgridURL:     envOr("SENDGRID_API_URL", "https://api.sendgrid.com/v3/mail/send"),
 		twilioBaseURL:   strings.TrimRight(envOr("TWILIO_API_BASE_URL", "https://api.twilio.com"), "/"),
 		sendgridKey:     envOr("SENDGRID_API_KEY", "SG.placeholder-key"),

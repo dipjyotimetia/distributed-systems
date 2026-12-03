@@ -11,6 +11,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 type Case struct {
@@ -103,6 +104,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 			started_at TIMESTAMPTZ
 		);
 		ALTER TABLE kyc.outbox ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ;
+		-- W3C traceparent of the request that queued the row, so the workflow start joins its trace.
+		ALTER TABLE kyc.outbox ADD COLUMN IF NOT EXISTS trace_parent TEXT;
 		CREATE TABLE IF NOT EXISTS kyc.decisions (
 			case_id UUID PRIMARY KEY REFERENCES kyc.cases(id),
 			approve BOOLEAN NOT NULL
@@ -137,7 +140,7 @@ func (s *Store) Apply(ctx context.Context, customer int64, name, reference strin
 		item.ID, customer, name, reference); err != nil {
 		return Case{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO kyc.outbox (case_id) VALUES ($1)`, item.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO kyc.outbox (case_id, trace_parent) VALUES ($1, NULLIF($2, ''))`, item.ID, TraceParent(ctx)); err != nil {
 		return Case{}, err
 	}
 	return item, tx.Commit()
@@ -440,29 +443,43 @@ func (s *Store) Complete(ctx context.Context, id, status string) error {
 // reclaimed after the lease expires.
 const ClaimLease = time.Minute
 
+// Claimed is one leased outbox row.
+type Claimed struct {
+	ID string
+	// TraceParent is the W3C traceparent captured when the row was queued ("" if none).
+	TraceParent string
+}
+
+// TraceParent returns the W3C traceparent of the span in ctx, or "" without one.
+func TraceParent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	return carrier.Get("traceparent")
+}
+
 // Claim leases up to 20 outbox rows whose review workflow has not been started.
 // started_at is only set by MarkStarted once Temporal accepted the start.
-func (s *Store) Claim(ctx context.Context) ([]string, error) {
+func (s *Store) Claim(ctx context.Context) ([]Claimed, error) {
 	rows, err := s.db.QueryContext(ctx, `UPDATE kyc.outbox SET claimed_at=now()
 		WHERE case_id IN (
 			SELECT case_id FROM kyc.outbox
 			WHERE started_at IS NULL AND (claimed_at IS NULL OR claimed_at < now() - make_interval(secs => $1))
 			ORDER BY case_id LIMIT 20
 			FOR UPDATE SKIP LOCKED)
-		RETURNING case_id`, ClaimLease.Seconds())
+		RETURNING case_id, coalesce(trace_parent, '')`, ClaimLease.Seconds())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []string
+	var claimed []Claimed
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var item Claimed
+		if err := rows.Scan(&item.ID, &item.TraceParent); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		claimed = append(claimed, item)
 	}
-	return ids, rows.Err()
+	return claimed, rows.Err()
 }
 
 // MarkStarted records that the review workflow for a case exists.

@@ -5,6 +5,7 @@ import com.banking.accountsservice.statements.generated.v1.StatementJob;
 import com.banking.accountsservice.statements.persistence.StatementJobStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.opentracingshim.OpenTracingShim;
 import io.temporal.api.enums.v1.WorkflowIdReusePolicy;
@@ -25,6 +26,7 @@ import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
@@ -46,6 +48,8 @@ public class StatementWorker implements HealthIndicator {
     private WorkflowServiceStubs service;
     private WorkflowClient client;
     private WorkerFactory factory;
+    // The starter does not register GlobalOpenTelemetry; use its bean when present.
+    private OpenTelemetry openTelemetry = GlobalOpenTelemetry.get();
 
     public StatementWorker(StatementJobStore jobs, StatementExportService statements,
             ObjectMapper mapper, Tracer tracer, @Value("${TEMPORAL_ADDRESS:localhost:7233}") String address,
@@ -58,6 +62,11 @@ public class StatementWorker implements HealthIndicator {
         this.address = address;
     }
 
+    @Autowired(required = false)
+    void setOpenTelemetry(OpenTelemetry openTelemetry) {
+        this.openTelemetry = openTelemetry;
+    }
+
     @PostConstruct
     void start() {
         start(WorkflowServiceStubs.newServiceStubs(WorkflowServiceStubsOptions.newBuilder().setTarget(address).build()));
@@ -68,7 +77,7 @@ public class StatementWorker implements HealthIndicator {
         try {
             client = WorkflowClient.newInstance(service);
             var tracing = OpenTracingOptions.newBuilder()
-                    .setTracer(OpenTracingShim.createTracerShim(GlobalOpenTelemetry.get()))
+                    .setTracer(OpenTracingShim.createTracerShim(openTelemetry))
                     .build();
             factory = WorkerFactory.newInstance(client, WorkerFactoryOptions.newBuilder()
                     .setWorkerInterceptors(new OpenTracingWorkerInterceptor(tracing))

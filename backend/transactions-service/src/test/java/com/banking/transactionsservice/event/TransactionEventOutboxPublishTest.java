@@ -3,6 +3,12 @@ package com.banking.transactionsservice.event;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
+import io.opentelemetry.api.trace.SpanKind;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -52,6 +58,32 @@ class TransactionEventOutboxPublishTest {
                 .thenReturn(true);
         lenient().when(encoder.encode(anyString(), anyString())).thenAnswer(invocation ->
                 invocation.getArgument(1, String.class).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void publishContinuesTheStoredTraceWithAProducerSpan() throws Exception {
+        InMemorySpanExporter spans = InMemorySpanExporter.create();
+        SdkTracerProvider provider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(spans)).build();
+        outbox.setOpenTelemetry(OpenTelemetrySdk.builder().setTracerProvider(provider).build());
+        stubOldestAge(0.0);
+        stubClaimSequence(row(12L, "98", null, null, "{\"transaction_id\":98}",
+                "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", 0));
+        when(kafka.send(any(ProducerRecord.class)))
+                .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+
+        outbox.publishPending();
+
+        ArgumentCaptor<ProducerRecord<String, byte[]>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(kafka).send(captor.capture());
+        SpanData span = spans.getFinishedSpanItems().get(0);
+        assertEquals(SpanKind.PRODUCER, span.getKind());
+        assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", span.getTraceId());
+        assertEquals("00f067aa0ba902b7", span.getParentSpanId());
+        assertEquals("00-4bf92f3577b34da6a3ce929d0e0e4736-" + span.getSpanId() + "-01",
+                new String(captor.getValue().headers().lastHeader("traceparent").value(), StandardCharsets.US_ASCII));
+        assertEquals(1, captor.getValue().headers().toArray().length);
+        provider.close();
     }
 
     @Test

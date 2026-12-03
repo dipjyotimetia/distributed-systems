@@ -8,7 +8,7 @@ import io.grpc.ServerBuilder;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
-import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.grpc.v1_6.GrpcTelemetry;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,8 +25,11 @@ import java.util.concurrent.TimeUnit;
 public class LedgerGrpcServer {
     private final Server server;
 
-    public LedgerGrpcServer(LedgerGrpcService service, @Value("${ledger.grpc.port:9092}") int port) throws IOException {
-        GrpcTelemetry grpcTelemetry = GrpcTelemetry.create(GlobalOpenTelemetry.get());
+    // The Spring starter's OpenTelemetry bean, not GlobalOpenTelemetry: the starter does not register
+    // a global instance, so GlobalOpenTelemetry.get() was a no-op and ledger server spans were never recorded.
+    public LedgerGrpcServer(LedgerGrpcService service, OpenTelemetry openTelemetry,
+                            @Value("${ledger.grpc.port:9092}") int port) throws IOException {
+        GrpcTelemetry grpcTelemetry = GrpcTelemetry.create(openTelemetry);
         this.server = ServerBuilder.forPort(port)
                 .intercept(grpcTelemetry.createServerInterceptor())
                 .intercept(new HeaderInterceptor())

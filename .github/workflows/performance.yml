@@ -20,8 +20,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      # The overlay switches off transactions-service's error-spike filter and points transfer
-      # screening at the local compliance fixture. Without it transfers cannot post.
+      # The overlay switches off transactions-service's error-spike filter, points transfer
+      # screening at the local compliance fixture and lifts the per-customer velocity limit.
+      # Without it transfers cannot post, and debits past the 20th per user are rejected.
       PERF_COMPOSE: docker compose -f docker-compose.yml -f tests/performance/k6/compose.perf.yml
       PERF_SERVICES: user-service accounts-service transactions-service fraud-service api-gateway provider-fixtures prometheus
     steps:

@@ -60,6 +60,32 @@ scrape_configs:
     metrics_path: '/actuator/prometheus'
     scrape_interval: 10s
 
+  # Go gRPC services expose Prometheus metrics on a separate port.
+  - job_name: 'fraud-service'
+    static_configs:
+      - targets: ['fraud-service:9091']
+    scrape_interval: 10s
+
+  - job_name: 'kyc-service'
+    static_configs:
+      - targets: ['kyc-service:9092']
+    scrape_interval: 10s
+
+  - job_name: 'cards-service'
+    static_configs:
+      - targets: ['cards-service:9093']
+    scrape_interval: 10s
+
+  # OpenTelemetry Collector prometheus exporter: SDK metrics sent over OTLP plus the
+  # span-derived RED (traces_span_metrics_*) and service-graph (traces_service_graph_*)
+  # series. Series keep job="otel-collector" (the SDK's own job moves to exported_job) so
+  # they never mix with the per-service actuator jobs used by the SLO rules; filter them
+  # by service_name instead.
+  - job_name: 'otel-collector'
+    static_configs:
+      - targets: ['otel-collector:8889']
+    scrape_interval: 15s
+
   # PostgreSQL metrics (if pg_exporter is added later)
   - job_name: 'postgres'
     static_configs:

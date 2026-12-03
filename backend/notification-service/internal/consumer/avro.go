@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strconv"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/notification-service/internal/events"
 	"github.com/twmb/avro"
 	"github.com/twmb/franz-go/pkg/sr"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // AvroDecoder decodes Confluent-wire-format Avro payloads using Schema Registry
@@ -27,7 +29,8 @@ func NewAvroDecoder(registryURLs ...string) (*AvroDecoder, error) {
 	if len(registryURLs) == 0 || registryURLs[0] == "" {
 		return nil, fmt.Errorf("schema registry URL is required")
 	}
-	client, err := sr.NewClient(sr.URLs(registryURLs...))
+	client, err := sr.NewClient(sr.URLs(registryURLs...),
+		sr.HTTPClient(&http.Client{Timeout: 10 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}))
 	if err != nil {
 		return nil, fmt.Errorf("configure schema registry client: %w", err)
 	}

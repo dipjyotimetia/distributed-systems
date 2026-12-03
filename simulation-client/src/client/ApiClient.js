@@ -2,7 +2,11 @@ const axios = require('axios');
 const { randomUUID } = require('crypto');
 const logger = require('../utils/logger');
 const config = require('../config');
+const { context, propagation, trace, SpanKind, SpanStatusCode } = require('@opentelemetry/api');
 const { injectTraceHeaders } = require('../utils/tracing');
+
+const tracer = trace.getTracer('simulation-client');
+const SPAN = Symbol('otelSpan');
 const { UsersApi, Configuration: UsersConfiguration } = require('../generated/users/src');
 const { AccountsApi, StatementJobsApi, Configuration: AccountsConfiguration } = require('../generated/accounts/src');
 const { TransactionsApi, Configuration: TransactionsConfiguration } = require('../generated/transactions/src');
@@ -10,6 +14,17 @@ const { DisputesApi, Configuration: DisputesConfiguration } = require('../genera
 const { PaymentsApi, Configuration: PaymentsConfiguration } = require('../generated/payments/src');
 const { NotificationsApi, Configuration: NotificationsConfiguration } = require('../generated/notifications/src');
 const { GatewayApi, Configuration: GatewayConfiguration } = require('../generated/gateway/src');
+
+function endSpan(requestConfig, status, error) {
+  const span = requestConfig?.[SPAN];
+  if (!span) return;
+  if (status) span.setAttribute('http.response.status_code', status);
+  if (error && (!status || status >= 500)) {
+    span.recordException(error);
+    span.setStatus({ code: SpanStatusCode.ERROR });
+  }
+  span.end();
+}
 
 class ApiClient {
   constructor() {
@@ -46,7 +61,16 @@ class ApiClient {
     // Request interceptor for logging
     this.client.interceptors.request.use(
       (config) => {
-        Object.assign(config.headers, injectTraceHeaders({}));
+        // One CLIENT span per request, child of the session span; its context is what we send.
+        const method = (config.method || 'get').toUpperCase();
+        const span = tracer.startSpan(`${method} ${config.url}`, {
+          kind: SpanKind.CLIENT,
+          attributes: { 'http.request.method': method, 'url.path': config.url },
+        });
+        config[SPAN] = span;
+        const carrier = {};
+        propagation.inject(trace.setSpan(context.active(), span), carrier);
+        Object.assign(config.headers, carrier);
         logger.debug('API Request', {
           method: config.method?.toUpperCase(),
           url: config.url,
@@ -63,6 +87,7 @@ class ApiClient {
     // Response interceptor for logging and error handling
     this.client.interceptors.response.use(
       (response) => {
+        endSpan(response.config, response.status);
         logger.debug('API Response', {
           status: response.status,
           url: response.config.url,
@@ -71,6 +96,7 @@ class ApiClient {
         return response;
       },
       (error) => {
+        endSpan(error.config, error.response?.status, error);
         const errorData = {
           message: error.message,
           status: error.response?.status,

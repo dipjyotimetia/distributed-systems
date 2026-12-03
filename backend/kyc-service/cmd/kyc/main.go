@@ -21,6 +21,11 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/workflow"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 	sdk "go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/contrib/opentelemetry"
 	"go.temporal.io/sdk/interceptor"
@@ -58,7 +63,7 @@ func main() {
 func runAPI(cases *store.Store) {
 	var temporal sdk.Client
 	if address := os.Getenv("TEMPORAL_ADDRESS"); address != "" {
-		client, err := sdk.Dial(sdk.Options{HostPort: address})
+		client, err := sdk.Dial(sdk.Options{HostPort: address, Interceptors: tracingInterceptors()})
 		if err != nil {
 			log.Println("temporal signal client unavailable:", err)
 		} else {
@@ -115,18 +120,14 @@ func serveAudit(cases *store.Store, secret []byte, allowed map[int64]bool) {
 }
 
 func runWorker(cases *store.Store) {
-	client, err := sdk.Dial(sdk.Options{HostPort: env("TEMPORAL_ADDRESS", "disputes-temporal:7233")})
+	// The tracing interceptor on the client covers starts/signals and, because it also
+	// implements WorkerInterceptor, the worker's workflows and activities.
+	client, err := sdk.Dial(sdk.Options{HostPort: env("TEMPORAL_ADDRESS", "disputes-temporal:7233"), Interceptors: tracingInterceptors()})
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer client.Close()
-	tracing, err := opentelemetry.NewTracingInterceptor(opentelemetry.TracerOptions{})
-	if err != nil {
-		log.Fatal(err)
-	}
-	work := worker.New(client, workflow.TaskQueue, worker.Options{
-		Interceptors: []interceptor.WorkerInterceptor{tracing},
-	})
+	work := worker.New(client, workflow.TaskQueue, worker.Options{})
 	work.RegisterWorkflow(workflow.Review)
 	work.RegisterActivity(&workflow.Activities{Store: cases})
 	go claim(cases, client)
@@ -135,14 +136,13 @@ func runWorker(cases *store.Store) {
 
 func claim(cases *store.Store, client sdk.Client) {
 	for {
-		ids, err := cases.Claim(context.Background())
+		claimed, err := cases.Claim(context.Background())
 		if err != nil {
 			log.Println("kyc outbox claim", err)
 		}
-		for _, id := range ids {
-			startCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			err := workflow.Start(startCtx, client, id)
-			cancel()
+		for _, item := range claimed {
+			id := item.ID
+			err := dispatch(client, item)
 			if err != nil {
 				log.Println("workflow start", id, err)
 				if err := cases.Release(context.Background(), id); err != nil {
@@ -158,6 +158,34 @@ func claim(cases *store.Store, client sdk.Client) {
 		}
 		time.Sleep(time.Second)
 	}
+}
+
+// dispatch starts one review workflow under the trace of the request that queued it, so
+// the Temporal spans (and the worker's activity spans) join the original KYC application trace.
+func dispatch(client sdk.Client, item store.Claimed) error {
+	parent := otel.GetTextMapPropagator().Extract(context.Background(), propagation.MapCarrier{"traceparent": item.TraceParent})
+	ctx, span := otel.Tracer("kyc-service").Start(parent, "kyc.outbox dispatch",
+		trace.WithSpanKind(trace.SpanKindProducer), trace.WithAttributes(attribute.String("kyc.case_id", item.ID)))
+	defer span.End()
+	startCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	err := workflow.Start(startCtx, client, item.ID)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
+// tracingInterceptors returns the Temporal OpenTelemetry interceptor, or none if it
+// cannot be built (tracing must never stop the service from starting).
+func tracingInterceptors() []interceptor.ClientInterceptor {
+	tracing, err := opentelemetry.NewTracingInterceptor(opentelemetry.TracerOptions{})
+	if err != nil {
+		log.Println("temporal tracing interceptor unavailable:", err)
+		return nil
+	}
+	return []interceptor.ClientInterceptor{tracing}
 }
 
 func operators() map[int64]bool {

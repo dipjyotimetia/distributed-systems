@@ -7,6 +7,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/telemetry"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/temporal"
 
 	"context"
@@ -27,11 +28,6 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
-	"go.opentelemetry.io/otel/propagation"
-	"go.opentelemetry.io/otel/sdk/resource"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
 func main() {
@@ -77,20 +73,19 @@ func run(ctx context.Context, mode string) error {
 	startup, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	if os.Getenv("OTEL_SDK_DISABLED") != "true" && os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
-		exporter, err := otlptracegrpc.New(startup)
-		if err != nil {
-			return err
-		}
-		provider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exporter), sdktrace.WithResource(resource.Default()))
-		otel.SetTracerProvider(provider)
-		defer func() {
-			shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = provider.Shutdown(shutdown)
-		}()
+	serviceName := "disputes-service"
+	if mode == "worker" {
+		serviceName = "disputes-worker"
 	}
-	otel.SetTextMapPropagator(propagation.TraceContext{})
+	shutdownTelemetry, err := telemetry.Init(startup, serviceName)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = shutdownTelemetry(shutdown)
+	}()
 
 	auditKey := []byte(os.Getenv("AUDIT_HMAC_KEY"))
 	s, err := postgres.New(db, auditKey)

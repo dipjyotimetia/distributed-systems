@@ -13,6 +13,14 @@
 #    and :40-:41 of every hour it answers 30% of requests with 503. A run overlapping those
 #    windows would measure the injected errors, so it is switched off, as in the integration
 #    stack.
+# 3. Outbound limits allow a standard-tier customer 20 withdrawals/transfers per 10 minutes
+#    (transactions.limits.tiers.standard.velocity-count). Every scenario sends far more than that
+#    per user (smoke: 2 per iteration, ~34 per user in its first minute), so the 21st movement
+#    and every later one would be REJECTED LIMIT_EXCEEDED and fail the "reaches POSTED" checks.
+#    The velocity count is raised out of reach. Limits stay enabled, so every outbound movement
+#    still takes the customer's limit row lock and records usage, and that cost is measured.
+#    The daily (50,000 AUD) and per-transaction limits are untouched; the perf amounts are far
+#    below them.
 services:
   provider-fixtures:
     build:
@@ -24,6 +32,7 @@ services:
   transactions-service:
     environment:
       ERROR_SPIKE_ENABLED: "false"
+      TRANSACTIONS_LIMITS_TIERS_STANDARD_VELOCITYCOUNT: "1000000"
       PAYMENT_COMPLY_BASE_URL: http://provider-fixtures:8081
     depends_on:
       provider-fixtures:

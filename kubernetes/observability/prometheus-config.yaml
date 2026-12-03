@@ -78,6 +78,13 @@ data:
         metrics_path: '/metrics'
         scrape_interval: 30s
 
+      # Span metrics (traces_span_metrics_*) and service graph (traces_service_graph_*) from the
+      # collector's connectors. Series keep job="otel-collector"; filter by service_name.
+      - job_name: 'otel-collector'
+        static_configs:
+          - targets: ['otel-collector.observability:8889']
+        scrape_interval: 15s
+
       - job_name: 'notification-service'
         static_configs:
           - targets: ['banking-notification.banking-app:80']
