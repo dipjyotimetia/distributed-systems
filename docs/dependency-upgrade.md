@@ -46,3 +46,10 @@ The original frontend had 166 passing unit tests. Its coverage command already f
 The original transactions-service Maven build failed to run its Protobuf compiler on macOS ARM. Its replacement builds with the platform-specific compiler and gRPC plugin. The final Java suites ran 85 tests, including the PostgreSQL-backed accounts tests.
 
 The Go suites, legacy Temporal history replay, Python service tests, frontend lint and type checks, Buf build/lint/breaking checks, binding regeneration, and Compose and Kustomize rendering passed locally. The banking journeys exercised identity, ledger integrity, transfer worker replacement, consumer and broker recovery, synchronous statements, disputed transfers, and asynchronous statement generation and expiry. The Kubernetes resources were rendered locally.
+
+## Post-quantum checks on runtime upgrades
+
+When the JDK, Go, Node or OpenSSL (base image) version changes, run `make check-pqc` and the negotiation tests
+listed in [post-quantum-cryptography.md](post-quantum-cryptography.md) (Go `internal/mtls`, frontend
+`src/lib/grpc`, `FraudChannelPqNegotiationTest`, `SftpKexTest`). They fail if the new runtime stops offering
+hybrid ML-KEM key exchange. Update the inventory in that document if a runtime adds new PQ support.

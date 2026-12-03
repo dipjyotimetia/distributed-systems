@@ -1,7 +1,7 @@
 # Post-quantum cryptography plan
 
-Status: **plan, not implemented**. This document lists where post-quantum cryptography (PQC) applies in this
-repository, where it does not, and the order in which to adopt it. It builds on
+Status: **Phases 0 to 2 implemented, Phases 3 and 4 partly** (see the checkboxes). This document lists where
+post-quantum cryptography (PQC) applies in this repository, where it does not, and what has been adopted. It builds on
 [security-architecture.md](security-architecture.md), which describes the controls as they are today.
 
 ## Threat model in one paragraph
@@ -30,16 +30,16 @@ FIPS 204 (ML-DSA), FIPS 205 (SLH-DSA).
 | # | Surface | Today | Exposure | PQC action |
 |---|---|---|---|---|
 | A1 | Edge TLS: browser to ingress (Kubernetes production) | Not configured in repo (Phase 10 open item) | **HNDL, highest**: carries customer PII and session cookies | Use an ingress (NGINX/Envoy built on OpenSSL 3.5+ or BoringSSL) with `X25519MLKEM768` first in the group list, classical groups as fallback |
-| A2 | Internal gRPC mTLS, Go servers: fraud, kyc, cards (`backend/*/internal/mtls/mtls.go`) | TLS 1.2 minimum, `CurvePreferences` unset, RSA-2048 certificates | HNDL | Go 1.24+ already offers `X25519MLKEM768` by default when `CurvePreferences` is nil and TLS 1.3 is negotiated, so this is **probably already hybrid**. Pin it with a test and raise `MinVersion` to TLS 1.3 (hybrid groups need 1.3) |
-| A3 | Frontend (Node 26) to kyc and cards (`frontend/src/lib/grpc/banking.ts`) | Node `https` defaults | HNDL: KYC and card data | Node 26 bundles OpenSSL 3.5+, whose default group list starts with `X25519MLKEM768`. **Verify** with a handshake test; set `ecdhCurve` explicitly if not |
-| A4 | Java gRPC clients: transactions to fraud (Spring SSL bundle `fraud-mtls`), payments-worker to fraud (`FraudChannel`, `grpc-netty-shaded`) | JDK 25 JSSE | HNDL | JDK 25 has ML-KEM and ML-DSA as APIs (JEP 496/497) but **JSSE in 25 does not offer hybrid TLS groups**, so these hops negotiate classical X25519. Options in section *Phase 1* |
-| A5 | Ledger hop: transactions and cards to accounts `:9092` | **Plaintext** + HMAC movement signature | HNDL of movement data on the wire (the signature protects integrity, not confidentiality) | Already an open Phase 10 item ("mTLS for the ledger gRPC hop"). Build it hybrid-PQ from day one |
+| A2 | Internal gRPC mTLS, Go servers: fraud, kyc, cards (`backend/*/internal/mtls/mtls.go`) | **Done**: TLS 1.3 minimum, Go default groups (hybrid first), `MTLS_PQ_REQUIRED=true` in Compose | HNDL | Handshake tests assert `X25519MLKEM768` |
+| A3 | Frontend (Node 26) to kyc and cards (`frontend/src/lib/grpc/mtls.ts`) | **Done**: TLS 1.3, `ecdhCurve` hybrid first when the runtime supports it, hybrid only with `MTLS_PQ_REQUIRED` | HNDL: KYC and card data | Jest handshake test |
+| A4 | Java gRPC clients: transactions to fraud (Spring SSL bundle `fraud-mtls`), payments-worker to fraud and ledger (`FraudChannel`, `grpc-netty-shaded`) | **Done, no code change**: JDK 25.0.5 (the pinned runtime image and CI's Temurin 25) lists `X25519MLKEM768` first in its default JSSE named groups | HNDL | `FraudChannelPqNegotiationTest` in transactions and payments fails if a JDK ever drops it. The plan's earlier assumption that JDK 25 lacked hybrid TLS was wrong for current 25 updates |
+| A5 | Ledger hop: transactions, cards and payments-worker to accounts `:9092` | **Done**: mTLS, TLS 1.3, client allowlist, HMAC signature kept | HNDL of movement data on the wire | `LedgerMtlsTest`, `AccountsMtlsProfileTest`, `LedgerMtlsProfileTest` |
 | A6 | Mesh mTLS (Linkerd option, `kubernetes/overlays/full`) and the `kubernetes/overlays/mtls` app-level option | Linkerd defaults / dev-CA leaf certs | HNDL | Use a Linkerd release whose proxy offers ML-KEM hybrid key exchange (check the release notes for the version you install); the app-level overlay inherits A2 to A4 |
 | A7 | Data-store connections: Postgres, Redpanda/Kafka, Temporal, MongoDB, Redis, RustFS (S3) | Plaintext in Compose (`sslmode=disable`) | HNDL in production, where these hops cross nodes | When production overlays turn TLS on, set hybrid groups (PostgreSQL 18 `ssl_groups`, OpenSSL 3.5-based client libraries). Not worth doing in Compose |
-| A8 | SFTP file exchange (payments, Apache MINA SSHD 2.20.1 client; `atmoz/sftp` server; Ed25519 host key) | Library default KEX order | **HNDL: ISO 20022 statements are long-lived financial records** | Prefer `mlkem768x25519-sha256` (OpenSSH 10 default), then `sntrup761x25519-sha512`, then classical, on the client. Verify that MINA SSHD 2.20.1 ships these factories; upgrade if not. Host key stays Ed25519 for now (signature, see C2) |
+| A8 | SFTP file exchange (payments, Apache MINA SSHD 2.20.1 client; `atmoz/sftp` server; Ed25519 host key) | **Done**: `mlkem768x25519-sha256`, then `sntrup761x25519`, then classical; `SFTP_KEX_ALGORITHMS` override; negotiated KEX logged | **HNDL: ISO 20022 statements are long-lived financial records** | MINA's PQ KEX needs Bouncy Castle (`bcprov`) on the classpath, now added. `SftpKexTest` negotiates against an in-process server |
 | A9 | Outbound HTTPS from Python services (LiteLLM providers in ai-service, any vendor API) and from Java services | OpenSSL of the base image / JDK | HNDL of prompts that may hold customer data | Python 3.15 images link OpenSSL 3.5+, so hybrid is offered automatically when the provider supports it. Nothing to build; record it in the inventory |
 | A10 | Open banking recipients (`openbanking-service`): mTLS certificate binding (RFC 8705 `x5t#S256`) | Recipient's own certificate, TLS terminated in front | HNDL at the recipient ingress; thumbprint is SHA-256 (fine) | Covered by A1 for the separate recipient ingress. If FAPI `private_key_jwt` is ever added, keep the JWS `alg` an allowlist so ML-DSA can be added later (C3) |
-| A11 | Dev CA (`scripts/certs/dev-ca.sh`) | RSA-2048 CA and leaves | Signatures (C-class) | See Phase 3 |
+| A11 | Dev CA (`scripts/certs/dev-ca.sh`) | **Done**: ECDSA P-256 by default (`DEV_CA_KEY_ALG`) | Signatures | See Phase 3 |
 
 ### Where PQC does not apply (symmetric crypto, keep as is)
 
@@ -68,27 +68,26 @@ Each phase is independently mergeable. Java changes bump `serviceVersion` in the
 
 Goal: know which hops are already hybrid instead of assuming it.
 
-- [ ] Go: in each `internal/mtls/mtls_test.go` (fraud, kyc, cards; keep the three copies identical), add a
+- [x] Go: in each `internal/mtls/mtls_test.go` (fraud, kyc, cards; keep the three copies identical), add a
       handshake test over `net.Pipe`/loopback that asserts `ConnectionState().CurveID == tls.X25519MLKEM768`.
       This catches a future `CurvePreferences` change or a Go downgrade.
-- [ ] Node: a Jest test in the frontend that opens a TLS connection with the same options as
+- [x] Node: a Jest test in the frontend that opens a TLS connection with the same options as
       `src/lib/grpc/banking.ts` against a local `tls.createServer` and checks the negotiated group
       (`tlsSocket.getEphemeralKeyInfo()` / OpenSSL group name).
-- [ ] Java: a test next to `FraudMtlsProfileTest` that records the negotiated named group, documenting that it
+- [x] Java: a test next to `FraudMtlsProfileTest` that records the negotiated named group, documenting that it
       is classical today (expected to flip in Phase 1).
-- [ ] SFTP: a unit test on `SftpFileExchange`'s `SshClient` that lists the configured KEX factories.
-- [ ] Add the inventory above to `docs/security-architecture.md` as a short "Cryptography inventory" table
-      (algorithm, key size, owner, PQ status) and keep it updated as the single source.
+- [x] SFTP: a unit test on `SftpFileExchange`'s `SshClient` that lists the configured KEX factories.
+- [x] This document's inventory is the single source; `docs/security-architecture.md` links to it.
 
 ### Phase 1: hybrid key exchange on every encrypted hop (HNDL)
 
-- [ ] **Go mTLS** (A2): set `MinVersion: tls.VersionTLS13` in `serverConfig` and `clientConfig`. Leave
+- [x] **Go mTLS** (A2): set `MinVersion: tls.VersionTLS13` in `serverConfig` and `clientConfig`. Leave
       `CurvePreferences` nil so the Go defaults (hybrid first) apply. Add opt-in `MTLS_PQ_REQUIRED=true` that
       sets `CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}` so a non-PQ peer is refused; off by default
       until A4 is done, otherwise Java callers break.
-- [ ] **Node** (A3): if Phase 0 shows hybrid is not negotiated, set `ecdhCurve: 'X25519MLKEM768:X25519:P-256'`
+- [x] **Node** (A3): if Phase 0 shows hybrid is not negotiated, set `ecdhCurve: 'X25519MLKEM768:X25519:P-256'`
       and `minVersion: 'TLSv1.3'` in the gRPC credentials.
-- [ ] **Java** (A4), pick one:
+- [x] **Java** (A4), pick one:
   1. *Preferred*: move the toolchain to a JDK whose JSSE ships hybrid TLS 1.3 key exchange (JEP 527,
      `X25519MLKEM768`), then set `jdk.tls.namedGroups` if it is not on by default. Check which JDK release
      delivers it before scheduling; this follows `docs/dependency-upgrade.md`.
@@ -98,11 +97,13 @@ Goal: know which hops are already hybrid instead of assuming it.
   3. *Accept*: document the two hops as classical until option 1 lands. Fraud traffic is short-lived screening
      data; this is the cheapest option.
 
-  When done, turn `MTLS_PQ_REQUIRED=true` on in Compose.
-- [ ] **Ledger hop** (A5): when the open Phase 10 item adds mTLS to accounts `:9092`, issue an `accounts-service`
+  Outcome: none needed. JDK 25.0.5 negotiates `X25519MLKEM768` by default, so no Bouncy Castle TLS provider was
+  added; `FraudChannelPqNegotiationTest` guards it. `MTLS_PQ_REQUIRED=true` is now the Compose default for the Go
+  servers and the frontend (the Kubernetes `mtls` overlay leaves it off).
+- [x] **Ledger hop** (A5): when the open Phase 10 item adds mTLS to accounts `:9092`, issue an `accounts-service`
       leaf from `dev-ca.sh`, add it to the mTLS overlay, and inherit the Java/Go settings above. Keep the HMAC
       movement signature: transport and message integrity stay separate controls.
-- [ ] **SFTP** (A8): set the client KEX order explicitly in `SftpFileExchange` (hybrid first, classical last),
+- [x] **SFTP** (A8): set the client KEX order explicitly in `SftpFileExchange` (hybrid first, classical last),
       with a setting such as `SFTP_KEX_ALGORITHMS` so an external bank SFTP server that lacks PQ KEX still works.
       Log the negotiated KEX at INFO for each session so operators can see which counterparties are classical.
       Upgrade `sshd-sftp` if 2.20.1 lacks the ML-KEM factory.
@@ -119,12 +120,12 @@ Acceptance: every Phase 0 test asserts a hybrid group, and `MTLS_PQ_REQUIRED=tru
 Symmetric algorithms stay. Make sure every key is 256-bit so the Grover margin is clear, and fix the startup
 checks that are missing.
 
-- [ ] Enforce at least 32 bytes for `MOVEMENT_SECRET` and the `movement.exact-*-secret` keys
+- [x] Enforce at least 32 bytes for `MOVEMENT_SECRET` and the `movement.exact-*-secret` keys
       (`LedgerGrpcService` only checks non-blank; cards-service only checks non-empty; transactions'
       `MandateSigner` likewise). The gateway, user-service, disputes and the audit logs already enforce 32 bytes.
-- [ ] Same 32-byte floor for `OPENBANKING_TOKEN_SECRET`, the open banking internal secret, and the
+- [x] Same 32-byte floor for `OPENBANKING_TOKEN_SECRET`, the open banking internal secret, and the
       knowledge-service internal token (whose comparison should also become `hmac.compare_digest`).
-- [ ] Document the 32-byte rule in `docs/security-architecture.md` (Secrets section) and in the Vault write
+- [x] Document the 32-byte rule in `docs/security-architecture.md` (Secrets section) and in the Vault write
       commands.
 
 ### Phase 3: signatures and PKI (prepare, do not rush)
@@ -132,10 +133,13 @@ checks that are missing.
 Signatures are not an HNDL risk, and ML-DSA in X.509/TLS is not broadly supported yet. Keep this phase to agility
 and an experiment.
 
-- [ ] **Dev CA**: parameterise the key algorithm in `dev-ca.sh` (`DEV_CA_KEY_ALG`, default `ec:P-256`, which is
+- [x] **Dev CA**: parameterise the key algorithm in `dev-ca.sh` (`DEV_CA_KEY_ALG`, default `ec:P-256`, which is
       smaller and faster than RSA-2048 and is the more likely partner in future composite certificates). Keep
       `rsa:2048` available. All three runtimes already accept ECDSA leaves.
-- [ ] **ML-DSA spike** (not merged into defaults): with OpenSSL 3.5+ in the `certs-init` image, issue an
+- [x] **ML-DSA spike** (`make pqc-mldsa-spike`, `scripts/certs/mldsa-spike.sh`; not used by defaults). Result
+      (OpenSSL 3.5.10, 2026-12-03): an ML-DSA-65 CA and leaves verify, and OpenSSL completes a mutual TLS 1.3
+      handshake with `mldsa65` signatures and group `X25519MLKEM768`. Go, JVM and Node were not tried yet.
+      Original scope: with OpenSSL 3.5+ in the `certs-init` image, issue an
       `ML-DSA-65` CA and leaves into a separate directory and record which runtimes complete an mTLS handshake
       (Go, Node, Java, Linkerd). Write the result as a dated note in this document. Revisit when the composite
       ML-DSA certificate drafts are finalised and runtimes support them.
@@ -146,15 +150,15 @@ and an experiment.
 
 ### Phase 4: crypto agility and governance
 
-- [ ] Keep algorithm identifiers in data where signatures or MACs are stored. The audit log already does this
+- [x] Keep algorithm identifiers in data where signatures or MACs are stored. The audit log already does this
       (`hash_alg`); follow the same pattern for any new signed artefact, for example `alg` in mandate tokens if
       they ever become asymmetric.
 - [ ] For any future asymmetric signing feature (non-repudiable audit export, signed ISO 20022 files, FAPI
       `private_key_jwt`, signed statements), design with an algorithm allowlist that can add ML-DSA, and prefer
       ML-DSA or hybrid from the start where the counterparty supports it.
-- [ ] Add a CI check, as `scripts/check-*.sh`, that fails on new uses of RSA key generation below 3072 bits,
+- [x] (`scripts/check-pqc.sh`, `make check-pqc`, CI step "Post-quantum crypto guard") Add a CI check, as `scripts/check-*.sh`, that fails on new uses of RSA key generation below 3072 bits,
       `MinVersion` below TLS 1.3 in internal mTLS code, or `CurvePreferences` lists without a hybrid group.
-- [ ] Review this document at each JDK, Go, Node and OpenSSL upgrade (`docs/dependency-upgrade.md`).
+- [x] Review this document at each JDK, Go, Node and OpenSSL upgrade (`docs/dependency-upgrade.md` now says so).
 
 ## Order and effort
 

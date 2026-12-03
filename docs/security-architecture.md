@@ -150,6 +150,9 @@ The base manifests keep gRPC plaintext inside the pod network and rely on two la
 ## Secrets
 
 Compose and the base manifests carry **dev-only** values (JWT secret, movement secret, database passwords).
+Every shared signing or MAC secret must be at least 32 bytes (256 bits); the services refuse to start otherwise.
+They stay symmetric on purpose: HMAC-SHA256 with a 256-bit key is not weakened by quantum attacks (see
+[post-quantum-cryptography.md](post-quantum-cryptography.md)).
 `MOVEMENT_SECRET` and `JWT_SECRET` are separate on purpose: a service that can verify customer tokens must
 not be able to sign ledger movements.
 

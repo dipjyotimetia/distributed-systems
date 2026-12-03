@@ -5,6 +5,8 @@ services:
   # (volume subpath). The CA key lives in mtls_ca, which only this service mounts.
   # Idempotent: the CA and leaves are kept until they near expiry. Opt out for a run with
   # `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off`. See docs/security-architecture.md. DEV ONLY.
+  # The Go servers and the frontend also require hybrid post-quantum key exchange (X25519MLKEM768);
+  # relax that alone with MTLS_PQ_REQUIRED=false. See docs/post-quantum-cryptography.md.
   certs-init:
     build:
       context: ./scripts/certs
@@ -386,6 +388,7 @@ services:
       # mTLS is on by default: callers must present a certificate signed by the dev CA
       # and be one of the allowed identities. Opt out with MTLS_ENABLED=false.
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
+      - MTLS_PQ_REQUIRED=${MTLS_PQ_REQUIRED:-true}
       - MTLS_CA=/certs/ca.crt
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key
@@ -487,6 +490,7 @@ services:
       TEMPORAL_ADDRESS: disputes-temporal:7233
       KYC_OPERATOR_IDS: ${KYC_OPERATOR_IDS:-}
       MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_PQ_REQUIRED: ${MTLS_PQ_REQUIRED:-true}
       MTLS_CA: /certs/ca.crt
       MTLS_CERT: /certs/tls.crt
       MTLS_KEY: /certs/tls.key
@@ -621,6 +625,7 @@ services:
       KYC_GRPC_ADDR: kyc-service:8091
       FRAUD_GRPC_ADDR: fraud-service:8080
       MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_PQ_REQUIRED: ${MTLS_PQ_REQUIRED:-true}
       MTLS_CA: /certs/ca.crt
       MTLS_CERT: /certs/tls.crt
       MTLS_KEY: /certs/tls.key
@@ -844,6 +849,7 @@ services:
       - KYC_GRPC_ADDR=kyc-service:8091
       - CARDS_GRPC_ADDR=cards-service:8092
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
+      - MTLS_PQ_REQUIRED=${MTLS_PQ_REQUIRED:-true}
       - MTLS_CA=/certs/ca.crt
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key
