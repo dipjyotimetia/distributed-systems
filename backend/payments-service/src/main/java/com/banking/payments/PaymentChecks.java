@@ -5,7 +5,6 @@ import fraud.v1.Fraud.TransactionRequest;
 import fraud.v1.FraudCheckerGrpc;
 import io.grpc.ClientInterceptor;
 import io.grpc.ManagedChannel;
-import io.grpc.ManagedChannelBuilder;
 import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -58,7 +57,8 @@ public class PaymentChecks {
         // Client spans + traceparent on the fraud and ledger calls made from payment activities.
         ClientInterceptor tracing = GrpcTelemetry.create(openTelemetry).createClientInterceptor();
         this.fraud = FraudChannel.build(fraudAddress, tracing);
-        this.ledger = ManagedChannelBuilder.forTarget(accountsGrpc).usePlaintext().intercept(tracing).build();
+        // The ledger requires mutual TLS too (accounts-service allowlists payments-worker); same MTLS_* switch as fraud.
+        this.ledger = FraudChannel.build(accountsGrpc, tracing);
         this.complianceUrl = complianceUrl;
         this.complianceToken = complianceToken;
         this.movementKey = new SecretKeySpec(movementSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");

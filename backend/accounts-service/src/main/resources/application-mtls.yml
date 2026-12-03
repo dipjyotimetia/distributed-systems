@@ -1,0 +1,12 @@
+# Mutual TLS on the ledger gRPC server (:9092). Callers must present a certificate signed by the
+# CA in MTLS_CA and be one of MTLS_ALLOWED_CLIENTS (certificate CN or DNS SAN); TLS 1.3 only.
+# On by default in docker-compose.yml (MTLS_SPRING_PROFILE=off is the opt-out); the certificate
+# files are issued by the certs-init Compose service. Movements stay HMAC-signed underneath.
+ledger:
+  grpc:
+    tls:
+      enabled: true
+      cert: ${MTLS_CERT:/certs/tls.crt}
+      key: ${MTLS_KEY:/certs/tls.key}
+      ca: ${MTLS_CA:/certs/ca.crt}
+      allowed-clients: ${MTLS_ALLOWED_CLIENTS:}

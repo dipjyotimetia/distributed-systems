@@ -8,7 +8,8 @@
 #   transactions reproduce: docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up postgres fraud-service transactions-service
 #
 # mTLS is off by default here: published images (MICROSVC_TAG) predate the mTLS default and lack
-# the transactions-service `mtls` profile, so they cannot speak TLS to fraud-service. Defaulting
+# the transactions-service and accounts-service `mtls` profiles, so they cannot speak TLS to fraud-service
+# or the ledger. Defaulting
 # to plaintext keeps the pair consistent instead of silently failing open. With images built from
 # this branch or later, turn it on: MTLS_ENABLED=true MTLS_SPRING_PROFILE=mtls
 #
@@ -25,7 +26,10 @@ services:
   accounts-service:
     build: !reset null
     image: ghcr.io/dipjyotimetia/distributed-systems/accounts-service:${MICROSVC_TAG:-v1.4.53}
-    environment: { OTEL_SDK_DISABLED: "true" }
+    environment:
+      OTEL_SDK_DISABLED: "true"
+      # Old images lack the accounts `mtls` profile (ledger gRPC stays plaintext + HMAC).
+      SPRING_PROFILES_ACTIVE: docker,${MTLS_SPRING_PROFILE:-off}
   transactions-service:
     build: !reset null
     image: ghcr.io/dipjyotimetia/distributed-systems/transactions-service:${MICROSVC_TAG:-v1.4.53}
