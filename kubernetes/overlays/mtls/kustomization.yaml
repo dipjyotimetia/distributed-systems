@@ -1,13 +1,14 @@
 # Application-level mutual TLS for the internal gRPC hops, without a service mesh:
-#   frontend -> kyc, frontend -> cards, cards -> kyc, cards -> fraud, transactions -> fraud.
+#   frontend -> kyc, frontend -> cards, cards -> kyc, cards -> fraud, transactions -> fraud,
+#   transactions -> accounts, cards -> accounts (ledger :9092).
 # Use it OR the Linkerd option in the full overlay, not both (see docs/security-architecture.md).
-# The accounts ledger hop (cards/transactions -> accounts :9092) stays plaintext + HMAC.
+# The ledger hop is mutual TLS under the HMAC x-movement-signature (which is unchanged).
 #
 # Each workload mounts its own Secret with ca.crt, tls.crt and tls.key. Create them from the
 # per-service directories that scripts/certs/dev-ca.sh writes (DEV CA, or substitute your PKI):
 #
 #   sh scripts/certs/dev-ca.sh certs/dev
-#   for s in fraud-service kyc-service cards-service frontend transactions-service; do
+#   for s in fraud-service kyc-service cards-service frontend transactions-service accounts-service; do
 #     kubectl -n banking-app create secret generic banking-mtls-$s --from-file=certs/dev/$s
 #   done
 #
@@ -102,7 +103,28 @@ patches:
                   - {name: MTLS_CA, value: /certs/ca.crt}
                   - {name: MTLS_CERT, value: /certs/tls.crt}
                   - {name: MTLS_KEY, value: /certs/tls.key}
-  # transactions-service speaks TLS to fraud through the Spring `mtls` profile.
+  # accounts-service serves the ledger gRPC over mutual TLS through the Spring `mtls` profile.
+  - target: {kind: Deployment, name: banking-accounts}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: banking-accounts}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: mtls, secret: {secretName: banking-mtls-accounts-service}}
+            containers:
+              - name: accounts-service
+                volumeMounts:
+                  - {name: mtls, mountPath: /certs, readOnly: true}
+                env:
+                  - {name: SPRING_PROFILES_ACTIVE, value: "docker,mtls"}
+                  - {name: MTLS_CA, value: /certs/ca.crt}
+                  - {name: MTLS_CERT, value: /certs/tls.crt}
+                  - {name: MTLS_KEY, value: /certs/tls.key}
+                  - {name: MTLS_ALLOWED_CLIENTS, value: "transactions-service,cards-service"}
+  # transactions-service speaks TLS to fraud and the accounts ledger through the Spring `mtls` profile.
   - target: {kind: Deployment, name: banking-transactions}
     patch: |-
       apiVersion: apps/v1

@@ -31,8 +31,8 @@ set -eu
 out="${1:-certs/dev}"
 priv="${2:-$out/ca-private}"
 # Container runtime uids: fraud 10001 (Dockerfile), kyc/cards/payments 65532, frontend and
-# transactions 1001.
-services="${DEV_CA_SERVICES:-fraud-service:10001 kyc-service:65532 cards-service:65532 frontend:1001 transactions-service:1001 payments-worker:65532}"
+# transactions and accounts 1001.
+services="${DEV_CA_SERVICES:-fraud-service:10001 kyc-service:65532 cards-service:65532 frontend:1001 transactions-service:1001 payments-worker:65532 accounts-service:1001}"
 renew_before=$((30 * 24 * 3600))
 key_alg="${DEV_CA_KEY_ALG:-ec:P-256}"
 

@@ -195,11 +195,20 @@ services:
     labels:
       banking.logs: otlp
     depends_on:
-      - postgres
+      postgres:
+        condition: service_started
+      certs-init:
+        condition: service_completed_successfully
     environment:
       # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
       - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
-      - SPRING_PROFILES_ACTIVE=docker
+      # `mtls` puts mutual TLS on the ledger gRPC server (:9092, application-mtls.yml): callers
+      # need a dev-CA certificate and an identity in MTLS_ALLOWED_CLIENTS. MTLS_SPRING_PROFILE=off opts out.
+      - SPRING_PROFILES_ACTIVE=docker,${MTLS_SPRING_PROFILE:-mtls}
+      - MTLS_CA=/certs/ca.crt
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
+      - MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -223,6 +232,13 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
     ports:
       - "8082:8080"
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: accounts-service
     networks:
       - banking-network
 

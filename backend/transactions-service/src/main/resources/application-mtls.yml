@@ -1,4 +1,4 @@
-# Mutual TLS toward fraud-service. fraud-service requires a client certificate
+# Mutual TLS toward fraud-service and the accounts ledger. Both require a client certificate
 # signed by the dev CA and an allowed identity (MTLS_ALLOWED_CLIENTS), so this
 # profile is on by default in docker-compose.yml. Disable per run with
 # MTLS_SPRING_PROFILE=off (and MTLS_ENABLED=false for the Go services).
@@ -11,10 +11,24 @@ spring:
           ssl:
             enabled: true
             bundle: fraud-mtls
+        # Ledger hop: accounts-service requires a client certificate and allowlists this
+        # service's identity (MTLS_ALLOWED_CLIENTS). Its certificate carries SANs for the
+        # Compose name (accounts-service) and the Kubernetes Service (banking-accounts),
+        # which is what the channel target (ACCOUNTS_GRPC_ADDRESS) is verified against.
+        accounts-ledger:
+          ssl:
+            enabled: true
+            bundle: ledger-mtls
   ssl:
     bundle:
       pem:
         fraud-mtls:
+          keystore:
+            certificate: "file:${MTLS_CERT:/certs/tls.crt}"
+            private-key: "file:${MTLS_KEY:/certs/tls.key}"
+          truststore:
+            certificate: "file:${MTLS_CA:/certs/ca.crt}"
+        ledger-mtls:
           keystore:
             certificate: "file:${MTLS_CERT:/certs/tls.crt}"
             private-key: "file:${MTLS_KEY:/certs/tls.key}"
