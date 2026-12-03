@@ -13,6 +13,18 @@ info:
     FAPI 1.0 Advanced (PAR, authorisation code with PKCE, private_key_jwt or
     mTLS-bound tokens), Dynamic Client Registration against the CDR Register, and
     an authorisation UI at the data holder. See docs/open-banking.md.
+
+    Every JSON response carries `Cache-Control: no-store`. Customer endpoints
+    (`/api/v1/openbanking/*`) report errors as `{code, message}`; the token
+    endpoint reports RFC 6749 errors as `{error, error_description}`; the CDS data
+    endpoints (`/cds-au/v1/banking/*`) report CDR error lists
+    (`{errors: [{code, title, detail}]}`).
+
+    The version and paging inputs (`x-v`, `x-min-v`, `page`, `page-size`,
+    `oldest-time`, `newest-time`) and the path ids are declared as plain strings on
+    purpose: the handlers validate them after authentication and answer with the
+    CDR error list, so generated parameter binding must not reject them first.
+    Their real formats are given in each description.
 servers:
 - url: http://localhost:8097
 tags:
@@ -31,7 +43,7 @@ paths:
       operationId: getHealth
       responses:
         '200':
-          description: Service is up
+          description: Service is up (empty body)
   /api/v1/openbanking/recipients:
     post:
       tags: [recipients]
@@ -39,7 +51,10 @@ paths:
       description: |
         Restricted to the user ids in OPENBANKING_ADMIN_IDS. The response carries
         the client secret once; only its SHA-256 is stored. Supplying mtlsSubject
-        registers an mTLS-only recipient with no secret.
+        registers an mTLS-only recipient with no secret. Authentication is checked
+        first (401), then the administrator check (403), then the body (400). The
+        name is trimmed and must be 1 to 120 characters; mtlsSubject and
+        mtlsCertificateSha256 must be given together or not at all (400).
       operationId: registerRecipient
       security:
       - bearerAuth: []
@@ -68,13 +83,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/openbanking/consents:
     post:
       tags: [consents]
       summary: Grant a consent to a data recipient
       description: |
         Account ids are verified as the customer's own by calling the accounts API
-        as the customer. transactions:read requires accounts.basic:read.
+        as the customer. transactions:read requires accounts.basic:read. The body
+        is decoded after authentication; unknown fields and trailing data are 400.
+        Constraint violations of well-typed fields (empty or unknown scopes, empty
+        accountIds, an account that is not the customer's, sharingDuration missing,
+        below 1 or above 31536000) are 422, not 400.
       operationId: createConsent
       security:
       - bearerAuth: []
@@ -101,6 +122,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
         '502':
           description: The accounts API is unavailable
           content:
@@ -128,6 +151,8 @@ paths:
                       $ref: '#/components/schemas/Consent'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/openbanking/consents/{id}/revoke:
     post:
       tags: [consents]
@@ -148,16 +173,18 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '404':
-          description: Unknown consent, or one owned by another customer
+          description: Unknown or malformed consent id, or one owned by another customer
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/openbanking/consents/{id}/data-access:
     get:
       tags: [consents]
       summary: Audit of recipient reads under a consent
-      description: Newest first, at most 200 rows. Another customer's consent returns an empty list.
+      description: Newest first, at most 200 rows. An unknown, malformed or another customer's consent id returns an empty list, not 404.
       operationId: listDataAccess
       security:
       - bearerAuth: []
@@ -178,6 +205,8 @@ paths:
                       $ref: '#/components/schemas/DataAccess'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /cds-au/v1/token:
     post:
       tags: [token]
@@ -187,9 +216,15 @@ paths:
         client_id and client_secret (HTTP Basic or form fields), or with a verified
         mTLS client certificate whose subject common name matches its registration,
         and names the consent it wants a token for. The token lasts 5 minutes by
-        default and is bound to that consent id. Status, scope and expiry are
-        re-checked on every data request, not trusted from the token.
+        default and is bound to that consent id (and to the certificate thumbprint
+        for an mTLS recipient). Status, scope and expiry are re-checked on every
+        data request, not trusted from the token. client_id and client_secret may
+        be omitted from the form when HTTP Basic or mTLS is used; the form is read
+        up to 64 KiB.
       operationId: issueToken
+      security:
+      - clientBasic: []
+      - {}
       requestBody:
         required: true
         content:
@@ -203,7 +238,7 @@ paths:
                   enum: [client_credentials]
                 consent_id:
                   type: string
-                  format: uuid
+                  description: Id (UUID) of the consent the token is for. A missing or malformed id is invalid_grant, not invalid_request.
                 client_id:
                   type: string
                 client_secret:
@@ -216,13 +251,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/TokenResponse'
         '400':
-          description: invalid_request, unsupported_grant_type or invalid_grant (unknown, foreign, revoked or expired consent)
+          description: invalid_request (unreadable or oversized form), unsupported_grant_type, or invalid_grant (unknown, missing, foreign, revoked or expired consent)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OAuthError'
         '401':
-          description: invalid_client
+          description: invalid_client. Unknown client, wrong secret and inactive recipient are indistinguishable.
+          headers:
+            WWW-Authenticate:
+              description: Basic realm="openbanking"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+        '500':
+          description: server_error
           content:
             application/json:
               schema:
@@ -232,8 +278,12 @@ paths:
       tags: [banking]
       summary: Get accounts
       description: |
-        The accounts the customer selected in the consent. Requires scope
-        bank:accounts.basic:read.
+        The accounts the customer selected in the consent, ordered by account id.
+        Requires scope bank:accounts.basic:read. Checks run in order: x-v/x-min-v
+        (400, 406), recipient token (401), consent and scope (403), page and
+        page-size (400, 422), upstream (503). Every request that reaches the
+        consent check is audited; if the audit row cannot be stored the response
+        is withheld and replaced by 500.
       operationId: listBankingAccounts
       security:
       - recipientToken: []
@@ -258,12 +308,14 @@ paths:
         '400':
           $ref: '#/components/responses/CdsError'
         '401':
-          $ref: '#/components/responses/CdsError'
+          $ref: '#/components/responses/CdsUnauthorized'
         '403':
           $ref: '#/components/responses/CdsError'
         '406':
           $ref: '#/components/responses/CdsError'
         '422':
+          $ref: '#/components/responses/CdsError'
+        '500':
           $ref: '#/components/responses/CdsError'
         '503':
           $ref: '#/components/responses/CdsError'
@@ -275,7 +327,9 @@ paths:
         Completed transactions of one account in the consent, newest first.
         Requires scope bank:transactions:read. Amounts are from the account's
         point of view: debits are negative. oldest-time defaults to 90 days before
-        newest-time, and newest-time to now.
+        newest-time, and newest-time to now; both are RFC 3339 date-times, and
+        oldest-time after newest-time is 400. An accountId that is not numeric or
+        not in the consent is 404. Check order and auditing are as for accounts.
       operationId: listBankingTransactions
       security:
       - recipientToken: []
@@ -283,18 +337,19 @@ paths:
       - name: accountId
         in: path
         required: true
+        description: Numeric account id from the consent
         schema:
           type: string
       - name: oldest-time
         in: query
+        description: RFC 3339 date-time. Invalid values are 400.
         schema:
           type: string
-          format: date-time
       - name: newest-time
         in: query
+        description: RFC 3339 date-time. Invalid values are 400.
         schema:
           type: string
-          format: date-time
       - $ref: '#/components/parameters/XV'
       - $ref: '#/components/parameters/XMinV'
       - $ref: '#/components/parameters/XFapiInteractionId'
@@ -315,11 +370,16 @@ paths:
         '400':
           $ref: '#/components/responses/CdsError'
         '401':
-          $ref: '#/components/responses/CdsError'
+          $ref: '#/components/responses/CdsUnauthorized'
         '403':
           $ref: '#/components/responses/CdsError'
         '404':
           description: The account is not part of the consent arrangement
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
           content:
             application/json:
               schema:
@@ -327,6 +387,8 @@ paths:
         '406':
           $ref: '#/components/responses/CdsError'
         '422':
+          $ref: '#/components/responses/CdsError'
+        '500':
           $ref: '#/components/responses/CdsError'
         '503':
           $ref: '#/components/responses/CdsError'
@@ -337,6 +399,10 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Customer JWT signed with JWT_SECRET. Tokens minted by this service for recipient calls are refused.
+    clientBasic:
+      type: http
+      scheme: basic
+      description: Recipient client_id and client_secret. Alternatively send them as form fields, or present a verified mTLS client certificate.
     recipientToken:
       type: http
       scheme: bearer
@@ -344,11 +410,11 @@ components:
       description: Access token from /cds-au/v1/token, bound to one consent.
   headers:
     XV:
-      description: Version of the endpoint that served the response
+      description: Version of the endpoint that served the response (1). Present on every CDS response, errors included.
       schema:
         type: integer
     XFapiInteractionId:
-      description: The request's x-fapi-interaction-id when it is a UUID, otherwise a generated one. Present on every CDS response.
+      description: The request's x-fapi-interaction-id when it is a UUID, otherwise a generated one. Present on every CDS response, errors included.
       schema:
         type: string
         format: uuid
@@ -357,46 +423,39 @@ components:
       name: id
       in: path
       required: true
+      description: Consent id (UUID). A malformed id behaves like an unknown one.
       schema:
         type: string
-        format: uuid
     XV:
       name: x-v
       in: header
-      description: Endpoint version. Defaults to 1; a higher value gets 406.
+      description: Endpoint version, a positive integer. Defaults to 1. Not an integer or below 1 gets 400; above 1 gets 406.
       schema:
-        type: integer
-        minimum: 1
+        type: string
     XFapiInteractionId:
       name: x-fapi-interaction-id
       in: header
+      description: Optional UUID echoed back. Anything else is ignored and a new UUID is generated.
       schema:
         type: string
-        format: uuid
     XMinV:
       name: x-min-v
       in: header
-      description: Minimum acceptable endpoint version; above 1 gets 406.
+      description: Minimum acceptable endpoint version, a positive integer. Not an integer or below 1 gets 400; above 1 gets 406.
       schema:
-        type: integer
-        minimum: 1
+        type: string
     Page:
       name: page
       in: query
-      description: 1-based page number. Beyond the last page, or an offset too large for the upstream, gets 422.
+      description: 1-based page number, default 1. Not a positive integer gets 400. Beyond the last page, or an offset too large for the upstream, gets 422.
       schema:
-        type: integer
-        minimum: 1
-        default: 1
+        type: string
     PageSize:
       name: page-size
       in: query
-      description: Items per page. Sizes above the upstream cap of 100 are served from several upstream pages.
+      description: Items per page, an integer from 1 to 1000, default 25. Anything else gets 400. Sizes above the upstream cap of 100 are served from several upstream pages.
       schema:
-        type: integer
-        minimum: 1
-        maximum: 1000
-        default: 25
+        type: string
   responses:
     InvalidInput:
       description: Malformed request
@@ -416,8 +475,34 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Unexpected failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     CdsError:
       description: CDR error list
+      headers:
+        x-v:
+          $ref: '#/components/headers/XV'
+        x-fapi-interaction-id:
+          $ref: '#/components/headers/XFapiInteractionId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorListResponse'
+    CdsUnauthorized:
+      description: Missing, invalid or expired recipient token, or a certificate-bound token used without its certificate
+      headers:
+        WWW-Authenticate:
+          description: Bearer error="invalid_token"
+          schema:
+            type: string
+        x-v:
+          $ref: '#/components/headers/XV'
+        x-fapi-interaction-id:
+          $ref: '#/components/headers/XFapiInteractionId'
       content:
         application/json:
           schema:
@@ -429,6 +514,7 @@ components:
       properties:
         code:
           type: string
+          enum: [INVALID_INPUT, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, UPSTREAM_UNAVAILABLE, INTERNAL]
           example: INVALID_INPUT
         message:
           type: string
@@ -579,19 +665,15 @@ components:
       properties:
         self:
           type: string
-          format: uri
+          description: Absolute when OPENBANKING_PUBLIC_URL is set, otherwise a relative path with query
         first:
           type: string
-          format: uri
         prev:
           type: string
-          format: uri
         next:
           type: string
-          format: uri
         last:
           type: string
-          format: uri
     Meta:
       type: object
       required: [totalRecords, totalPages]
@@ -631,6 +713,7 @@ components:
           type: string
         isDetailAvailable:
           type: boolean
+          description: Always false in this profile
         type:
           type: string
           enum: [TRANSFER_INCOMING, TRANSFER_OUTGOING, PAYMENT, OTHER]
@@ -641,16 +724,17 @@ components:
           type: string
         postingDateTime:
           type: string
-          format: date-time
+          description: RFC 3339 date-time, or empty when the upstream gave none
         valueDateTime:
           type: string
-          format: date-time
+          description: RFC 3339 date-time, or empty when the upstream gave none
         amount:
           type: string
           description: Exact decimal with two places. Negative for a debit.
           example: '-12.50'
         reference:
           type: string
+          description: Always empty in this profile
     ResponseBankingAccountList:
       type: object
       required: [data, links, meta]

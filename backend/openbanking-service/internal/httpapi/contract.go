@@ -1,0 +1,58 @@
+package httpapi
+
+import (
+	"net/http"
+
+	"github.com/dipjyotimetia/distributed-systems/backend/openbanking-service/internal/domain"
+)
+
+// contractAPI is the generated OpenAPI server interface
+// (contracts/openapi/openbanking.yaml) over the hand-written handlers. The handlers
+// authenticate, validate and answer in the shapes the contract documents, so the
+// contract declares the version, paging and id parameters as plain strings and the
+// generated wrapper never rejects a request before authentication.
+type contractAPI struct{ s *Server }
+
+func (c contractAPI) GetHealth(w http.ResponseWriter, _ *http.Request) {
+	w.WriteHeader(http.StatusOK)
+}
+
+func (c contractAPI) RegisterRecipient(w http.ResponseWriter, r *http.Request) {
+	c.s.registerRecipient(w, r)
+}
+
+func (c contractAPI) CreateConsent(w http.ResponseWriter, r *http.Request) {
+	c.s.createConsent(w, r)
+}
+
+func (c contractAPI) ListConsents(w http.ResponseWriter, r *http.Request) {
+	c.s.listConsents(w, r)
+}
+
+func (c contractAPI) RevokeConsent(w http.ResponseWriter, r *http.Request, _ ConsentId) {
+	c.s.revokeConsent(w, r)
+}
+
+func (c contractAPI) ListDataAccess(w http.ResponseWriter, r *http.Request, _ ConsentId) {
+	c.s.dataAccess(w, r)
+}
+
+func (c contractAPI) IssueToken(w http.ResponseWriter, r *http.Request) {
+	c.s.token(w, r)
+}
+
+func (c contractAPI) ListBankingAccounts(w http.ResponseWriter, r *http.Request, _ ListBankingAccountsParams) {
+	c.s.cds(domain.ScopeAccountsBasicRead, "accounts", c.s.listAccounts)(w, r)
+}
+
+func (c contractAPI) ListBankingTransactions(w http.ResponseWriter, r *http.Request, _ string, _ ListBankingTransactionsParams) {
+	c.s.cds(domain.ScopeTransactionsRead, "transactions", c.s.listTransactions)(w, r)
+}
+
+var _ ServerInterface = contractAPI{}
+
+// invalidParameter answers a parameter the generated wrapper could not bind. The
+// contract declares every parameter as a string, so this is a defensive fallback.
+func invalidParameter(w http.ResponseWriter, _ *http.Request, _ error) {
+	writeError(w, http.StatusBadRequest, "INVALID_INPUT", "malformed request parameter")
+}
