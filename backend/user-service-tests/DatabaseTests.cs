@@ -39,10 +39,12 @@ public class DatabaseTests : IAsyncLifetime
         await _db.Database.ExecuteSqlRawAsync("CREATE SCHEMA IF NOT EXISTS user_service");
         await _db.Database.ExecuteSqlRawAsync(UserSchema.Ddl);
         var unique = Guid.NewGuid().ToString("N")[..12];
-        _userId = await _db.Database.SqlQuery<long>($@"
+        // INSERT ... RETURNING is not composable SQL: EF cannot wrap it in a subquery for
+        // SingleAsync, so materialise the rows first and take the single value client-side.
+        _userId = (await _db.Database.SqlQuery<long>($@"
             INSERT INTO user_service.users (username, email, password_hash)
             VALUES ({"u" + unique}, {unique + "@example.com"}, 'x')
-            RETURNING id AS ""Value""").SingleAsync();
+            RETURNING id AS ""Value""").ToListAsync()).Single();
     }
 
     public async Task DisposeAsync()

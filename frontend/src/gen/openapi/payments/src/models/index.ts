@@ -52,6 +52,60 @@ export interface Discrepancy {
 /**
  *
  * @export
+ * @interface Pain001Error
+ */
+export interface Pain001Error {
+    /**
+     *
+     * @type {string}
+     * @memberof Pain001Error
+     */
+    code: Pain001ErrorCodeEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof Pain001Error
+     */
+    detail: string;
+}
+
+
+/**
+ * @export
+ */
+export const Pain001ErrorCodeEnum = {
+    InvalidPain001: 'INVALID_PAIN001'
+} as const;
+export type Pain001ErrorCodeEnum = typeof Pain001ErrorCodeEnum[keyof typeof Pain001ErrorCodeEnum];
+
+/**
+ *
+ * @export
+ * @interface Pain001Payment
+ */
+export interface Pain001Payment {
+    /**
+     *
+     * @type {string}
+     * @memberof Pain001Payment
+     */
+    endToEndId: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Pain001Payment
+     */
+    paymentId: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Pain001Payment
+     */
+    status: string;
+}
+/**
+ *
+ * @export
  * @interface Payment
  */
 export interface Payment {
