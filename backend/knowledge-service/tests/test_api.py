@@ -15,7 +15,7 @@ os.environ["LOCAL_BLOB_ROOT"] = "/tmp/knowledge-test-blobs"
 os.environ["JWT_SECRET"] = (
     "banking-app-super-secret-key-change-this-in-production-256-bit"
 )
-os.environ["KNOWLEDGE_INTERNAL_TOKEN"] = "local-knowledge-internal"
+os.environ["KNOWLEDGE_INTERNAL_TOKEN"] = "local-knowledge-internal-token-0123456789"
 os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://127.0.0.1:4318"
 
 import store
@@ -220,3 +220,19 @@ def test_seed_restores_missing_policy_blob(tmp_path, monkeypatch):
     assert seed.seed_policies() == 0
     assert blob.exists()
     assert store.count_documents() >= 3
+
+
+def test_short_internal_token_rejected_at_import(monkeypatch):
+    import importlib
+
+    import auth
+
+    monkeypatch.setenv("KNOWLEDGE_INTERNAL_TOKEN", "too-short")
+    try:
+        with pytest.raises(RuntimeError, match="at least 32 bytes"):
+            importlib.reload(auth)
+    finally:
+        monkeypatch.setenv(
+            "KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789"
+        )
+        importlib.reload(auth)

@@ -108,6 +108,11 @@ jobs:
     - name: Verify frontend isolation
       run: ./scripts/verify-frontend-isolation.sh
 
+    - name: Post-quantum crypto guard
+      run: |
+        bash tests/pqc/check-pqc-test.sh
+        bash scripts/check-pqc.sh
+
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
     - name: Verify External Secrets overlays source every workload Secret

@@ -233,4 +233,4 @@ data:
   OTEL_PROPAGATORS: "tracecontext"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=banking-app,deployment.environment=decoy"
   KNOWLEDGE_SERVICE_URL: "http://banking-knowledge:80"
-  KNOWLEDGE_INTERNAL_TOKEN: "local-knowledge-internal"
+  KNOWLEDGE_INTERNAL_TOKEN: "local-knowledge-internal-token-0123456789"

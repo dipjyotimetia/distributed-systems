@@ -706,7 +706,7 @@ services:
       - AWS_SECRET_ACCESS_KEY=rustfsadmin
       - AWS_REGION=us-east-1
       - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
-      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
+      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789
       - OTEL_SERVICE_NAME=knowledge-service
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
@@ -742,7 +742,7 @@ services:
       - ACCOUNTS_SERVICE_URL=http://accounts-service:8080
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
-      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
+      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789
       - CLAIM_CHECK_DIR=/tmp/ai-claim-check
       - OTEL_SERVICE_NAME=ai-service
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
@@ -785,7 +785,7 @@ services:
       - ACCOUNTS_SERVICE_URL=http://accounts-service:8080
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
-      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
+      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789
       - CLAIM_CHECK_DIR=/tmp/ai-claim-check
       # Signs the short-lived held-transfer review tokens sent to transactions-service.
       - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
