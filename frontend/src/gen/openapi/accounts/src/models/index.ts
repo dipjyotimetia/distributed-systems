@@ -313,6 +313,74 @@ export interface BalanceUpdateRequest {
 /**
  *
  * @export
+ * @interface EodRun
+ */
+export interface EodRun {
+    /**
+     *
+     * @type {string}
+     * @memberof EodRun
+     */
+    businessDate: string;
+    /**
+     *
+     * @type {string}
+     * @memberof EodRun
+     */
+    status: EodRunStatusEnum;
+    /**
+     *
+     * @type {number}
+     * @memberof EodRun
+     */
+    accountsProcessed: number;
+    /**
+     * Accounts recorded in eod_exceptions for this date
+     * @type {number}
+     * @memberof EodRun
+     */
+    exceptions: number;
+    /**
+     *
+     * @type {string}
+     * @memberof EodRun
+     */
+    startedAt?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof EodRun
+     */
+    completedAt?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof EodRun
+     */
+    error?: string;
+    /**
+     * True when the date was already closed and nothing ran
+     * @type {boolean}
+     * @memberof EodRun
+     */
+    alreadyCompleted: boolean;
+}
+
+
+/**
+ * @export
+ */
+export const EodRunStatusEnum = {
+    Running: 'RUNNING',
+    Completed: 'COMPLETED',
+    CompletedWithExceptions: 'COMPLETED_WITH_EXCEPTIONS',
+    Failed: 'FAILED'
+} as const;
+export type EodRunStatusEnum = typeof EodRunStatusEnum[keyof typeof EodRunStatusEnum];
+
+/**
+ *
+ * @export
  * @interface ExactBalances
  */
 export interface ExactBalances {
@@ -352,6 +420,155 @@ export interface ExactBalances {
      * @memberof ExactBalances
      */
     postingCoverageStart?: string;
+}
+/**
+ *
+ * @export
+ * @interface LedgerDrift
+ */
+export interface LedgerDrift {
+    /**
+     *
+     * @type {number}
+     * @memberof LedgerDrift
+     */
+    accountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerDrift
+     */
+    currency: string;
+    /**
+     * Stored account balance (decimal string)
+     * @type {string}
+     * @memberof LedgerDrift
+     */
+    balance: string;
+    /**
+     * Balance derived from journal lines (decimal string)
+     * @type {string}
+     * @memberof LedgerDrift
+     */
+    journalBalance: string;
+}
+/**
+ *
+ * @export
+ * @interface LedgerProblem
+ */
+export interface LedgerProblem {
+    [key: string]: any | any;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerProblem
+     */
+    type?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerProblem
+     */
+    title?: string;
+    /**
+     *
+     * @type {number}
+     * @memberof LedgerProblem
+     */
+    status?: number;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerProblem
+     */
+    detail?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerProblem
+     */
+    instance?: string;
+}
+/**
+ *
+ * @export
+ * @interface LedgerReconciliationResult
+ */
+export interface LedgerReconciliationResult {
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerReconciliationResult
+     */
+    checkedAt: string;
+    /**
+     *
+     * @type {number}
+     * @memberof LedgerReconciliationResult
+     */
+    accountsChecked: number;
+    /**
+     *
+     * @type {number}
+     * @memberof LedgerReconciliationResult
+     */
+    driftCount: number;
+    /**
+     * Drifting accounts (may be truncated; driftCount is the full count)
+     * @type {Array<LedgerDrift>}
+     * @memberof LedgerReconciliationResult
+     */
+    drifts: Array<LedgerDrift>;
+    /**
+     *
+     * @type {Array<TrialBalanceBreak>}
+     * @memberof LedgerReconciliationResult
+     */
+    trialBalanceBreaks: Array<TrialBalanceBreak>;
+    /**
+     * driftCount is 0 and there are no trial balance breaks
+     * @type {boolean}
+     * @memberof LedgerReconciliationResult
+     */
+    consistent: boolean;
+}
+/**
+ *
+ * @export
+ * @interface LedgerRepairResult
+ */
+export interface LedgerRepairResult {
+    /**
+     *
+     * @type {number}
+     * @memberof LedgerRepairResult
+     */
+    accountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerRepairResult
+     */
+    currency: string;
+    /**
+     *
+     * @type {string}
+     * @memberof LedgerRepairResult
+     */
+    balance: string;
+    /**
+     * Journal balance before the top-up
+     * @type {string}
+     * @memberof LedgerRepairResult
+     */
+    journalBalance: string;
+    /**
+     * Amount posted as GL_CONVERSION (decimal string; may be negative)
+     * @type {string}
+     * @memberof LedgerRepairResult
+     */
+    topUp: string;
 }
 /**
  *
@@ -573,3 +790,23 @@ export const StatusUpdateRequestStatusEnum = {
     Closed: 'CLOSED'
 } as const;
 export type StatusUpdateRequestStatusEnum = typeof StatusUpdateRequestStatusEnum[keyof typeof StatusUpdateRequestStatusEnum];
+
+/**
+ *
+ * @export
+ * @interface TrialBalanceBreak
+ */
+export interface TrialBalanceBreak {
+    /**
+     *
+     * @type {string}
+     * @memberof TrialBalanceBreak
+     */
+    currency: string;
+    /**
+     * Non-zero decimal string
+     * @type {string}
+     * @memberof TrialBalanceBreak
+     */
+    debitsMinusCredits: string;
+}

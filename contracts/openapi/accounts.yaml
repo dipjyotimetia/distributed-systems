@@ -453,7 +453,96 @@ paths:
                 format: binary
         '404':
           description: Job not found
+  /api/v1/admin/ledger/eod/close:
+    post:
+      tags: [ledger-admin]
+      operationId: closeBusinessDate
+      summary: Run end-of-day for one business date, or for every closable date (ADMIN role)
+      description: >
+        Closes businessDate, or every open business day up to the latest closable one when businessDate is
+        omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a
+        date before its cutoff, or while another worker holds the date, returns 409.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: businessDate, in: query, required: false, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Runs, oldest first (one element when businessDate is given)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/EodRun'}
+        '400': {$ref: '#/components/responses/LedgerProblem'}
+        '401': {description: Authentication required}
+        '403': {description: Caller lacks the ADMIN role}
+        '409': {$ref: '#/components/responses/LedgerProblem'}
+        '422': {$ref: '#/components/responses/LedgerProblem'}
+  /api/v1/admin/ledger/eod/runs/{businessDate}:
+    get:
+      tags: [ledger-admin]
+      operationId: getEodRun
+      summary: Read the end-of-day run for a business date (ADMIN role)
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: businessDate, in: path, required: true, schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Run
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EodRun'}
+        '400': {$ref: '#/components/responses/LedgerProblem'}
+        '401': {description: Authentication required}
+        '403': {description: Caller lacks the ADMIN role}
+        '404': {description: No run for that date}
+  /api/v1/admin/ledger/reconciliation:
+    get:
+      tags: [ledger-admin]
+      operationId: reconcileLedger
+      summary: Compare account balances with the journal and check the trial balance (ADMIN role)
+      description: >
+        full=true (default) recomputes every account from the journal. full=false is incremental: it
+        starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see
+        dates closed out of order.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: full, in: query, required: false, schema: {type: boolean, default: true}}
+      responses:
+        '200':
+          description: Reconciliation result
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LedgerReconciliationResult'}
+        '401': {description: Authentication required}
+        '403': {description: Caller lacks the ADMIN role}
+  /api/v1/admin/ledger/repair:
+    post:
+      tags: [ledger-admin]
+      operationId: repairLedgerDrift
+      summary: Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+      description: >
+        Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the
+        difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an
+        empty list.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Accounts that were repaired
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LedgerRepairResult'}
+        '401': {description: Authentication required}
+        '403': {description: Caller lacks the ADMIN role}
 components:
+  responses:
+    LedgerProblem:
+      description: problem+json describing why the ledger operation was refused
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/LedgerProblem'}
   parameters:
     Type:
       name: type
@@ -735,3 +824,62 @@ components:
       properties:
         balance:
           type: number
+    EodRun:
+      type: object
+      required: [businessDate, status, accountsProcessed, exceptions, alreadyCompleted]
+      properties:
+        businessDate: {type: string, format: date}
+        status: {type: string, enum: [RUNNING, COMPLETED, COMPLETED_WITH_EXCEPTIONS, FAILED]}
+        accountsProcessed: {type: integer, format: int32}
+        exceptions: {type: integer, format: int32, description: Accounts recorded in eod_exceptions for this date}
+        startedAt: {type: string, format: date-time}
+        completedAt: {type: string, format: date-time}
+        error: {type: string}
+        alreadyCompleted: {type: boolean, description: True when the date was already closed and nothing ran}
+    LedgerDrift:
+      type: object
+      required: [accountId, currency, balance, journalBalance]
+      properties:
+        accountId: {type: integer, format: int64}
+        currency: {type: string}
+        balance: {type: string, description: Stored account balance (decimal string)}
+        journalBalance: {type: string, description: Balance derived from journal lines (decimal string)}
+    TrialBalanceBreak:
+      type: object
+      required: [currency, debitsMinusCredits]
+      properties:
+        currency: {type: string}
+        debitsMinusCredits: {type: string, description: Non-zero decimal string}
+    LedgerReconciliationResult:
+      type: object
+      required: [checkedAt, accountsChecked, driftCount, drifts, trialBalanceBreaks, consistent]
+      properties:
+        checkedAt: {type: string, format: date-time}
+        accountsChecked: {type: integer, format: int64}
+        driftCount: {type: integer, format: int64}
+        drifts:
+          type: array
+          description: Drifting accounts (may be truncated; driftCount is the full count)
+          items: {$ref: '#/components/schemas/LedgerDrift'}
+        trialBalanceBreaks:
+          type: array
+          items: {$ref: '#/components/schemas/TrialBalanceBreak'}
+        consistent: {type: boolean, description: driftCount is 0 and there are no trial balance breaks}
+    LedgerRepairResult:
+      type: object
+      required: [accountId, currency, balance, journalBalance, topUp]
+      properties:
+        accountId: {type: integer, format: int64}
+        currency: {type: string}
+        balance: {type: string}
+        journalBalance: {type: string, description: Journal balance before the top-up}
+        topUp: {type: string, description: 'Amount posted as GL_CONVERSION (decimal string; may be negative)'}
+    LedgerProblem:
+      type: object
+      additionalProperties: true
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}

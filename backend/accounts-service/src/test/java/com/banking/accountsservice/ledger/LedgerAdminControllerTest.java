@@ -91,6 +91,7 @@ class LedgerAdminControllerTest {
         mvc.perform(as(get("/api/v1/admin/ledger/reconciliation"), bearer("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.driftCount").value(0))
+                .andExpect(jsonPath("$.consistent").value(true))
                 .andExpect(jsonPath("$.trialBalanceBreaks").isEmpty());
     }
 }

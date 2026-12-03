@@ -248,8 +248,9 @@ needed.
 
 ## Known limits
 
-- The admin endpoints are not in `contracts/openapi/accounts.yaml` and the gateway does not route them. Call
-  accounts-service directly (admin JWT) or add routes and contract entries when they are needed externally.
+- The admin endpoints are defined in `contracts/openapi/accounts.yaml` (tag `ledger-admin`; the controller
+  implements the generated `LedgerAdminApi`, and amounts are exact decimal strings), but the gateway does not
+  route them. Call accounts-service directly with an admin JWT.
 - Multi-currency journals are balanced per currency, and the GL has no revaluation or FX accounts.
 - `account_postings.balance_after` before V7 is not backfilled into journals.
 - Closing dates out of order is not supported by the incremental reconciliation (see above).
