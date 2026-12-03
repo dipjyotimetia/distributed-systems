@@ -84,7 +84,7 @@ jobs:
           --tests "*GeneralLedgerPostgresTest" --tests "*GeneralLedgerMigrationPostgresTest" \
           --tests "*CrossCurrencyPostgresTest" \
           :transactions-service:test --tests "*CustomerMovementsPostgresTest" --tests "*TransactionEventOutboxLeasePostgresTest" \
-          --tests "*CrossCurrencyQuotePostgresTest"
+          --tests "*CrossCurrencyQuotePostgresTest" --tests "*AgentMandatePostgresTest"
 
   test-frontend:
     runs-on: ubuntu-latest

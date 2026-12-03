@@ -426,6 +426,197 @@ paths:
       tags:
       - transactions
       operationId: transfer
+  /api/v1/transactions/mandates:
+    post:
+      summary: Grant the banking agent a mandate
+      description: >
+        A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's
+        accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment.
+        fromAccountId must be an account the caller can see, and currency must be that account's currency.
+        Rule violations are 422 MANDATE_INVALID.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MandateCreateRequest'
+      responses:
+        '201':
+          description: Mandate created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mandate'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - agent-mandates
+      operationId: createMandate
+    get:
+      summary: List the caller's mandates, newest first
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Mandates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Mandate'
+      tags:
+      - agent-mandates
+      operationId: listMandates
+  /api/v1/transactions/mandates/{mandateId}:
+    parameters:
+    - $ref: '#/components/parameters/MandateId'
+    get:
+      summary: Get one of the caller's mandates
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Mandate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mandate'
+        '404':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - agent-mandates
+      operationId: getMandate
+  /api/v1/transactions/mandates/{mandateId}/revoke:
+    parameters:
+    - $ref: '#/components/parameters/MandateId'
+    post:
+      summary: Revoke a mandate
+      description: Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Mandate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Mandate'
+        '404':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - agent-mandates
+      operationId: revokeMandate
+  /api/v1/transactions/mandates/{mandateId}/confirmations:
+    parameters:
+    - $ref: '#/components/parameters/MandateId'
+    post:
+      summary: Customer step-up confirmation for one payment
+      description: >
+        Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a
+        payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the
+        mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MandateConfirmationRequest'
+      responses:
+        '201':
+          description: Confirmation token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MandateConfirmation'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - agent-mandates
+      operationId: createMandateConfirmation
+  /api/v1/transactions/mandates/{mandateId}/payments:
+    parameters:
+    - $ref: '#/components/parameters/MandateId'
+    post:
+      summary: Agent payment under a mandate
+      description: >
+        Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409
+        MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED,
+        422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422
+        MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds,
+        outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released
+        if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD
+        still counts. The response is the transaction record, 201 on first execution. A retry with the same
+        Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different
+        payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._:-]+$'
+        example: agentpay:agent-pay-u42-0f9c1a2e
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPaymentRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/TransactionRecord'
+        '201':
+          $ref: '#/components/responses/TransactionRecord'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '428':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - agent-mandates
+      operationId: createAgentPayment
+    get:
+      summary: Payments made under a mandate, newest first
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MandatePayment'
+        '404':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - agent-mandates
+      operationId: listMandatePayments
   /api/v1/transactions/fx/quotes:
     post:
       summary: Lock an FX rate for a cross-currency transfer
@@ -573,6 +764,13 @@ components:
       schema:
         type: integer
         format: int64
+    MandateId:
+      name: mandateId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   responses:
     Problem:
       description: >
@@ -588,7 +786,11 @@ components:
         transactions.fx.held-rate-max-age and was cancelled), AMOUNT_PRECISION (a transfer amount with more
         decimals than the source currency allows), MOVEMENT_INVALID (the ledger rejected the movement as
         malformed, 422), LEDGER_REFUSED_REQUEST (the ledger refused this service's signed request, 502),
-        NOT_HELD, NOT_FOUND. Retryable 503 codes:
+        NOT_HELD, NOT_FOUND, and the agent-mandate codes (MANDATE_INVALID, MANDATE_NOT_FOUND,
+        MANDATE_TAMPERED, MANDATE_EXPIRED, MANDATE_INACTIVE, MANDATE_PAYEE_NOT_ALLOWED, MANDATE_CURRENCY_MISMATCH,
+        MANDATE_AMOUNT_EXCEEDED, MANDATE_TOTAL_EXCEEDED, MANDATE_USES_EXHAUSTED, MANDATE_STEP_UP_REQUIRED,
+        MANDATE_CONFIRMATION_INVALID, IDEMPOTENCY_KEY_REUSED, INVALID_INPUT, FRAUD_REJECTED, INSUFFICIENT_FUNDS).
+        Retryable 503 codes: PAYMENT_IN_PROGRESS,
         LIMIT_CHECK_BUSY (another movement for the customer holds the limit lock) and ACCOUNT_CURRENCY_UNAVAILABLE.
       content:
         application/problem+json:
@@ -902,6 +1104,160 @@ components:
             match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the
             movement, or when the transfer is held for review, and single use. The destination is credited the
             quoted converted amount in its own currency.
+    MandateCreateRequest:
+      type: object
+      required: [fromAccountId, payeeAccountIds, currency, maxAmountPerPayment, maxTotalAmount, maxUses, validUntil, purpose]
+      properties:
+        fromAccountId:
+          type: integer
+          format: int64
+        payeeAccountIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: integer
+            format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: ISO 4217. Must be the currency of fromAccountId.
+        maxAmountPerPayment:
+          type: string
+          description: Decimal string, greater than 0, at most 4 decimals.
+        maxTotalAmount:
+          type: string
+          description: Decimal string, at least maxAmountPerPayment.
+        maxUses:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 1000
+        stepUpThreshold:
+          type: string
+          nullable: true
+          description: Decimal string, at least 0. Payments above it need customer confirmation. Null means never.
+        validUntil:
+          type: string
+          format: date-time
+          description: In the future and at most 366 days ahead.
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 200
+    Mandate:
+      type: object
+      required: [id, fromAccountId, payeeAccountIds, currency, maxAmountPerPayment, maxTotalAmount, maxUses, validUntil, purpose, status, usedAmount, usedCount, remainingAmount, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fromAccountId:
+          type: integer
+          format: int64
+        payeeAccountIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        currency:
+          type: string
+        maxAmountPerPayment:
+          type: string
+        maxTotalAmount:
+          type: string
+        maxUses:
+          type: integer
+          format: int32
+        stepUpThreshold:
+          type: string
+          nullable: true
+        validUntil:
+          type: string
+          format: date-time
+        purpose:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, REVOKED, EXHAUSTED, EXPIRED]
+          description: An ACTIVE mandate past validUntil is reported as EXPIRED.
+        usedAmount:
+          type: string
+        usedCount:
+          type: integer
+          format: int32
+        remainingAmount:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+    MandateConfirmationRequest:
+      type: object
+      required: [toAccountId, amount, agentRunId]
+      properties:
+        toAccountId:
+          type: integer
+          format: int64
+        amount:
+          type: string
+        agentRunId:
+          type: string
+          minLength: 1
+          maxLength: 100
+    MandateConfirmation:
+      type: object
+      required: [confirmationToken, expiresAt]
+      properties:
+        confirmationToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: Five minutes after issue.
+    AgentPaymentRequest:
+      type: object
+      required: [toAccountId, amount, currency, agentRunId]
+      properties:
+        toAccountId:
+          type: integer
+          format: int64
+        amount:
+          type: string
+        currency:
+          type: string
+        description:
+          type: string
+          nullable: true
+          maxLength: 200
+        agentRunId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The Temporal workflow id.
+        confirmationToken:
+          type: string
+          nullable: true
+    MandatePayment:
+      type: object
+      required: [transactionId, toAccountId, amount, agentRunId, createdAt]
+      properties:
+        transactionId:
+          type: integer
+          format: int64
+        toAccountId:
+          type: integer
+          format: int64
+        amount:
+          type: string
+        agentRunId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     Problem:
       type: object
       required: [code]
