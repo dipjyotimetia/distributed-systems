@@ -7,7 +7,7 @@
   <meta name="description" content="Schema per service, OpenTelemetry tracing, Prometheus alerts, Docker Compose and Kustomize overlays.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
   <script type="module" src="assets/site.js"></script>
 </head>
@@ -32,9 +32,13 @@
 <main id="main">
   <header class="page-head">
     <div class="container">
-      <span class="sheet-no">Sheet 05</span>
+      <span class="sheet-no">Chapter 05</span>
       <h1>Data, observability, deployment</h1>
       <p class="lead">Who owns which data, how requests are traced, how it runs.</p>
+      <dl class="thesis">
+        <div><dt>The problem</dt><dd>With a database per service and one request crossing a dozen processes, ownership and visibility do not happen by accident.</dd></div>
+        <div><dt>The answer here</dt><dd>Private schemas with their own roles, trace context carried over every hop including Kafka and Temporal, and alerts written against business invariants rather than CPU.</dd></div>
+      </dl>
     </div>
   </header>
 
@@ -42,7 +46,7 @@
     <div class="container split">
       <div>
         <h2>Data ownership</h2>
-        <p>Compose runs a single Postgres with one schema per service. That is a shortcut to save memory on a laptop; the rule is still database per service. No service queries another’s schema. If transactions needs an account, it asks accounts over gRPC. Each service connects with its own Postgres role, and the kyc and cards roles own only their schema.</p>
+        <p>Compose runs a single Postgres with one schema per service. That is a shortcut to save memory on a laptop; the rule is still database per service. No service queries another’s schema. If transactions needs an account, it asks accounts over gRPC. Each service connects with its own Postgres role, and the kyc, cards and openbanking roles own only their schema.</p>
         <p>notification-service keeps events and delivery state in MongoDB. knowledge-service keeps document blobs in S3-compatible storage (RustFS) and embeddings for retrieval. Redis backs the gateway rate limiter.</p>
       </div>
       <div class="register-wrap">
@@ -55,6 +59,7 @@
             <tr><td class="num">disputes</td><td>disputes-service, disputes-worker</td></tr>
             <tr><td class="num">kyc</td><td>kyc-service, kyc-worker</td></tr>
             <tr><td class="num">cards</td><td>cards-service</td></tr>
+            <tr><td class="num">openbanking</td><td>openbanking-service consents and data-access audit</td></tr>
             <tr><td class="num">knowledge_service</td><td>knowledge-service metadata and embeddings</td></tr>
             <tr><td class="num">payments</td><td>payments-service (overlay)</td></tr>
             <tr><td>MongoDB</td><td>notification-service</td></tr>

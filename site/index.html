@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Distributed banking, drawn out</title>
-  <meta name="description" content="A field guide to a polyglot banking system built for learning system design: gateways, gRPC, ledgers, outboxes, Kafka, Temporal and OpenTelemetry.">
+  <title>Distributed banking: a field guide</title>
+  <meta name="description" content="A field guide to a polyglot banking system built to study distributed systems: partial failure, idempotency, sagas, outboxes, at-least-once events, durable workflows and tracing.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
   <script type="module" src="assets/site.js"></script>
 </head>
@@ -32,59 +32,129 @@
 <main id="main">
   <section class="hero">
     <div class="container hero__grid">
-      <div>
-        <div class="hero__rule" aria-hidden="true"></div>
-        <h1>A bank, drawn as a system</h1>
-        <p class="lead">Fourteen services in five languages, built to study real distributed-systems patterns.</p>
-        <div class="actions">
-          <a class="btn btn--primary" href="#chapters">Read the chapters</a>
-          <a class="btn" href="https://github.com/dipjyotimetia/distributed-systems">Source on GitHub</a>
+      <div class="hero__text">
+        <div>
+          <span class="kicker">A field guide to distributed systems</span>
+          <h1>Money must not be lost, <em>even when everything else is.</em></h1>
         </div>
+        <div class="hero__aside">
+          <p class="lead">A working retail bank split across fifteen services in five languages. Each owns its own data, talks over a network that drops and repeats messages, and can crash between any two lines of code. This guide shows how it still applies every posting exactly once.</p>
+          <dl class="stats">
+            <div><dt>Services</dt><dd class="num">15</dd></div>
+            <div><dt>Languages</dt><dd class="num">5</dd></div>
+            <div><dt>Shared DB transactions</dt><dd class="num">0</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn btn--primary" href="#chapters">Read the chapters</a>
+        <a class="btn" href="https://github.com/dipjyotimetia/distributed-systems">Source on GitHub</a>
       </div>
       <figure class="fig" aria-labelledby="topo-cap">
 <pre class="mermaid">
 flowchart LR
   browser([Browser]) --> fe[Next.js frontend]
-  fe --> gw[api-gateway&lt;br/&gt;JWT, routing]
+  tpp([Data recipient]) --> ob[openbanking-service]
+  fe --> gw[api-gateway&lt;br/&gt;JWT, limits, breakers]
   fe -- gRPC --> kyc[kyc-service]
   fe -- gRPC --> cards[cards-service]
   fe --> ai[ai-service]
   gw --> users[user-service]
-  gw --> acc[accounts-service]
+  gw --> acc[accounts-service&lt;br/&gt;ledger]
   gw --> tx[transactions-service]
   gw --> disp[disputes-service]
+  gw --> ob
   tx -- ledger gRPC --> acc
   tx -- gRPC --> fraud[fraud-service]
   cards -- gRPC --> fraud
   cards -- ledger gRPC --> acc
   disp -- query gRPC --> tx
+  ob -- read-only HTTP --> acc
+  ob -- read-only HTTP --> tx
   tx -- outbox --> kafka[(Redpanda)]
   kafka --> notif[notification-service]
+  disp -.-> temporal[(Temporal)]
+  kyc -.-> temporal
+  ai -.-> temporal
 </pre>
-        <figcaption id="topo-cap">Runtime topology, default Docker Compose stack.</figcaption>
+        <figcaption id="topo-cap">Runtime topology of the default Docker Compose stack. Solid lines are synchronous calls; dotted lines are durable workflows.</figcaption>
       </figure>
     </div>
   </section>
 
   <section class="section">
     <div class="container split">
-      <h2>What it teaches</h2>
       <div>
-        <p>The application is a working retail bank: sign up, open accounts, move money, raise disputes, verify identity, issue cards and chat with an assistant. Every feature is there because it needs a distributed-systems pattern to work correctly.</p>
-        <div class="register-wrap">
-          <table class="register">
-            <thead><tr><th scope="col">Pattern</th><th scope="col">Where to look</th></tr></thead>
-            <tbody>
-              <tr><td>API gateway and backend-for-frontend</td><td>Next.js route handlers in front of Spring Cloud Gateway</td></tr>
-              <tr><td>Idempotent writes</td><td><code>Idempotency-Key</code> on money movements, unique per user</td></tr>
-              <tr><td>Saga with compensation</td><td>Ledger reserve, commit, compensate over gRPC</td></tr>
-              <tr><td>Transactional outbox</td><td><code>transactions_service.event_outbox</code> to Kafka</td></tr>
-              <tr><td>Schema-governed events</td><td>Avro on Redpanda with Schema Registry</td></tr>
-              <tr><td>Durable workflows</td><td>Temporal for disputes, KYC, statements, the AI agent</td></tr>
-              <tr><td>Database per service</td><td>One Postgres schema per service, MongoDB for notifications</td></tr>
-              <tr><td>Distributed tracing</td><td>OpenTelemetry across HTTP, gRPC and Kafka headers</td></tr>
-            </tbody>
-          </table>
+        <h2>What makes it <em>distributed</em></h2>
+      </div>
+      <div>
+        <p class="dropcap">There is no single database transaction that spans the bank. accounts-service owns balances, transactions-service owns money movements, and notification-service only hears about them later, through Kafka. Between them sits a network that can lose a request, lose the reply, or deliver the same message twice, and processes that can stop at any moment.</p>
+        <p>A monolith hides these problems inside one transaction. Once the work is split across services, each one has to be answered on purpose. Every pattern in this repository is there to deal with one of the facts below.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Six hard facts, <em>and the answer to each</em></h2>
+      <ol class="facts">
+        <li>
+          <div><h3>Replies get lost</h3><p class="why">A timeout does not mean the call failed. Clients retry, and a retry looks like a new request.</p></div>
+          <p class="ans"><b>Answer</b>Idempotency keys on every movement and operation ids on every ledger call. A unique index decides which request wins, so a retry reads the first result instead of moving money twice.</p>
+          <span class="ch"><a href="money-movement.html">Ch. 02</a></span>
+        </li>
+        <li>
+          <div><h3>No transaction spans two services</h3><p class="why">A crash between two writes leaves two systems disagreeing for ever.</p></div>
+          <p class="ans"><b>Answer</b>A saga on the ledger (reserve, commit, compensate) and a transactional outbox that writes each event in the same database transaction as the state change it describes.</p>
+          <span class="ch"><a href="money-movement.html">Ch. 02</a></span>
+        </li>
+        <li>
+          <div><h3>Messages arrive at least once</h3><p class="why">A publisher can crash after sending and before recording it, so events repeat.</p></div>
+          <p class="ans"><b>Answer</b>Deterministic event ids, Avro schemas in a registry, one partition key per movement, and consumers that deduplicate in MongoDB before they commit the offset.</p>
+          <span class="ch"><a href="events.html">Ch. 03</a></span>
+        </li>
+        <li>
+          <div><h3>Some work takes days</h3><p class="why">Disputes and identity checks wait on people. No request thread can hold that state.</p></div>
+          <p class="ans"><b>Answer</b>Temporal workflows that survive crashes and deploys, started through a workflow outbox with deterministic ids, carrying ids rather than copies of state.</p>
+          <span class="ch"><a href="workflows.html">Ch. 04</a></span>
+        </li>
+        <li>
+          <div><h3>Dependencies slow down</h3><p class="why">One slow service can hold every caller’s threads and connections until they all fall over.</p></div>
+          <p class="ans"><b>Answer</b>Deadlines on internal gRPC calls, per-route circuit breakers and timeouts at the gateway, rate limits per user, and an explicit choice to fail open or closed when fraud is down.</p>
+          <span class="ch"><a href="request-path.html">Ch. 01</a></span>
+        </li>
+        <li>
+          <div><h3>Nobody sees the whole request</h3><p class="why">A transfer crosses a browser, a proxy, a gateway, three services, a broker and a consumer.</p></div>
+          <p class="ans"><b>Answer</b>W3C trace context on HTTP, gRPC, the outbox row, Kafka headers and Temporal activities, exported through OpenTelemetry to Jaeger and Prometheus.</p>
+          <span class="ch"><a href="platform.html">Ch. 05</a></span>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>What the system <em>promises</em>, and what it does not</h2>
+      <p>Being precise about guarantees is most of distributed-systems design. These are the ones the code actually provides.</p>
+      <div class="promises">
+        <div class="yes">
+          <h3>Guaranteed</h3>
+          <ul>
+            <li>A ledger posting takes effect exactly once, however often the call is retried.<small><code>UNIQUE(account_id, operation_id)</code> in the journal.</small></li>
+            <li>A movement and its events are committed together or not at all.<small>Same Postgres transaction as <code>event_outbox</code>.</small></li>
+            <li>Every committed event is published at least once.<small>Leased relay, marked published only after Kafka acknowledges.</small></li>
+            <li>Balances are strongly consistent inside the ledger.<small>Row locks taken in sorted account order, so transfers cannot deadlock.</small></li>
+            <li>Events for one movement share a partition key, so they are read in order.<small>Unless a poison row is quarantined: see the trade-offs.</small></li>
+          </ul>
+        </div>
+        <div class="no">
+          <h3>Deliberately not promised</h3>
+          <ul>
+            <li>Exactly-once delivery between the database and the broker.<small>Consumers deduplicate instead.</small></li>
+            <li>A distributed transaction or two-phase commit across services.<small>Sagas and compensation instead.</small></li>
+            <li>A global order across movements or topics.<small>Ordering is per key only.</small></li>
+            <li>Notifications and read models in step with the ledger.<small>They are eventually consistent, behind by at least the outbox poll interval.</small></li>
+          </ul>
         </div>
       </div>
     </div>
@@ -94,24 +164,27 @@ flowchart LR
     <div class="container">
       <h2>Chapters</h2>
       <ol class="chapters">
-        <li><a href="request-path.html"><span class="num">01</span><span class="t">The request path</span><span class="d">Browser to frontend proxy to gateway to services, and the two places that skip the gateway.</span></a></li>
+        <li><a href="request-path.html"><span class="num">01</span><span class="t">The request path</span><span class="d">Browser to frontend proxy to gateway to services, and the doors that deliberately skip the gateway.</span></a></li>
         <li><a href="money-movement.html"><span class="num">02</span><span class="t">Moving money safely</span><span class="d">Idempotency keys, the reserve and commit ledger, fraud screening and the outbox.</span></a></li>
         <li><a href="events.html"><span class="num">03</span><span class="t">Events and Kafka</span><span class="d">Topics, Avro contracts, at-least-once delivery and how consumers stay correct.</span></a></li>
         <li><a href="workflows.html"><span class="num">04</span><span class="t">Durable workflows</span><span class="d">Temporal task queues and the store-then-start pattern behind disputes and KYC.</span></a></li>
         <li><a href="platform.html"><span class="num">05</span><span class="t">Data, observability, deployment</span><span class="d">Schema per service, traces and metrics, Compose and Kustomize overlays.</span></a></li>
-        <li><a href="tradeoffs.html"><span class="num">06</span><span class="t">Trade-offs and exercises</span><span class="d">Where the demo takes shortcuts, what production would need, and things to try.</span></a></li>
+        <li><a href="tradeoffs.html"><span class="num">06</span><span class="t">Trade-offs and exercises</span><span class="d">Where the code takes shortcuts, what production would need, and things to try.</span></a></li>
       </ol>
     </div>
   </section>
 
   <section class="section">
     <div class="container split">
-      <h2>The services</h2>
+      <div>
+        <h2>The services</h2>
+        <p>Each service owns its data and its contract. Java, Go, Python, C# and TypeScript sit side by side so that the patterns, not one framework, are what carries the design.</p>
+      </div>
       <div class="register-wrap">
         <table class="register">
           <thead><tr><th scope="col">Service</th><th scope="col">Stack</th><th scope="col">Role</th></tr></thead>
           <tbody>
-            <tr><td>api-gateway</td><td>Java, Spring Cloud Gateway</td><td>Edge routing, JWT checks</td></tr>
+            <tr><td>api-gateway</td><td>Java, Spring Cloud Gateway</td><td>Edge routing, JWT checks, rate limits, circuit breakers</td></tr>
             <tr><td>user-service</td><td>.NET</td><td>Registration, login, profiles</td></tr>
             <tr><td>accounts-service</td><td>Java</td><td>Accounts, balances, ledger gRPC <span class="num">:9092</span></td></tr>
             <tr><td>transactions-service</td><td>Java</td><td>Movements, outbox, query gRPC <span class="num">:9095</span></td></tr>
@@ -119,6 +192,7 @@ flowchart LR
             <tr><td>kyc-service</td><td>Go, gRPC <span class="num">:8091</span></td><td>Identity review with a Temporal worker</td></tr>
             <tr><td>cards-service</td><td>Go, gRPC <span class="num">:8092</span></td><td>Virtual cards</td></tr>
             <tr><td>disputes-service</td><td>Go</td><td>Dispute intake and escalation workflows</td></tr>
+            <tr><td>openbanking-service</td><td>Go, HTTP <span class="num">:8097</span></td><td>Consent-based, read-only sharing with third parties</td></tr>
             <tr><td>notification-service</td><td>Go</td><td>Kafka to Slack, SendGrid, Twilio</td></tr>
             <tr><td>ai-service, ai-worker</td><td>Python</td><td>Chat and a Temporal banking agent</td></tr>
             <tr><td>knowledge-service</td><td>Python</td><td>Document vault and retrieval</td></tr>
@@ -133,7 +207,9 @@ flowchart LR
 
   <section class="section">
     <div class="container split">
-      <h2>Run it locally</h2>
+      <div>
+        <h2>Run it locally</h2>
+      </div>
       <div>
         <p>Everything starts with Docker Compose. Register a user, sign in, open an account and make a transfer, then follow the same request through Jaeger.</p>
 <pre class="code"><code>git clone https://github.com/dipjyotimetia/distributed-systems

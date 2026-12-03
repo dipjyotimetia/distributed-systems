@@ -7,7 +7,7 @@
   <meta name="description" content="Temporal task queues, the store-then-start workflow outbox and long-running processes for disputes, KYC, statements and the AI agent.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
   <script type="module" src="assets/site.js"></script>
 </head>
@@ -32,9 +32,13 @@
 <main id="main">
   <header class="page-head">
     <div class="container">
-      <span class="sheet-no">Sheet 04</span>
+      <span class="sheet-no">Chapter 04</span>
       <h1>Durable workflows</h1>
       <p class="lead">Processes that wait days for people, surviving crashes and deploys.</p>
+      <dl class="thesis">
+        <div><dt>The problem</dt><dd>Disputes and identity reviews wait days for people. No request thread can hold that state, and a crash between writing a case and starting its process leaves an orphan.</dd></div>
+        <div><dt>The answer here</dt><dd>Temporal workflows that survive restarts, started through an outbox with deterministic ids, carrying only ids and reloading current state through activities.</dd></div>
+      </dl>
     </div>
   </header>
 
