@@ -5,6 +5,7 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import { TokenManager } from '@/lib/auth/token';
 import { apiFetch } from '@/lib/api/fetch';
+import { PendingApprovalsBanner } from '@/components/agent/AgentPayments';
 
 interface ProviderResult {
   provider: string;
@@ -148,6 +149,10 @@ const AIAssistantPage: React.FC = () => {
                 Durable agent
               </button>
             </div>
+          </div>
+
+          <div className="shrink-0">
+            <PendingApprovalsBanner />
           </div>
 
           <div className="mb-4 flex-1 space-y-4 overflow-y-auto rounded-3xl border border-line bg-surface p-4">

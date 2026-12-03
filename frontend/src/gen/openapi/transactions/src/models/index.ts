@@ -3,6 +3,49 @@
 /**
  *
  * @export
+ * @interface AgentPaymentRequest
+ */
+export interface AgentPaymentRequest {
+    /**
+     *
+     * @type {number}
+     * @memberof AgentPaymentRequest
+     */
+    toAccountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof AgentPaymentRequest
+     */
+    amount: string;
+    /**
+     *
+     * @type {string}
+     * @memberof AgentPaymentRequest
+     */
+    currency: string;
+    /**
+     *
+     * @type {string}
+     * @memberof AgentPaymentRequest
+     */
+    description?: string | null;
+    /**
+     * The Temporal workflow id.
+     * @type {string}
+     * @memberof AgentPaymentRequest
+     */
+    agentRunId: string;
+    /**
+     *
+     * @type {string}
+     * @memberof AgentPaymentRequest
+     */
+    confirmationToken?: string | null;
+}
+/**
+ *
+ * @export
  * @interface CreateTransactionRequest
  */
 export interface CreateTransactionRequest {
@@ -167,6 +210,277 @@ export interface FxQuoteRequest {
     sourceAmount?: string;
 }
 /**
+ *
+ * @export
+ * @interface HeldAiIndicator
+ */
+export interface HeldAiIndicator {
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiIndicator
+     */
+    code: string;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiIndicator
+     */
+    detail: string;
+}
+/**
+ * HeldAiReviewRequest plus transactionId and the timestamps.
+ * @export
+ * @interface HeldAiReview
+ */
+export interface HeldAiReview {
+    /**
+     *
+     * @type {number}
+     * @memberof HeldAiReview
+     */
+    transactionId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    riskLevel: HeldAiReviewRiskLevelEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    recommendation: HeldAiReviewRecommendationEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    summary: string;
+    /**
+     *
+     * @type {Array<HeldAiIndicator>}
+     * @memberof HeldAiReview
+     */
+    indicators: Array<HeldAiIndicator>;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    model?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    promptVersion?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    workflowId: string;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    createdAt: string;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReview
+     */
+    updatedAt: string;
+}
+
+
+/**
+ * @export
+ */
+export const HeldAiReviewRiskLevelEnum = {
+    Low: 'LOW',
+    Medium: 'MEDIUM',
+    High: 'HIGH'
+} as const;
+export type HeldAiReviewRiskLevelEnum = typeof HeldAiReviewRiskLevelEnum[keyof typeof HeldAiReviewRiskLevelEnum];
+
+/**
+ * @export
+ */
+export const HeldAiReviewRecommendationEnum = {
+    Release: 'RELEASE',
+    Reject: 'REJECT',
+    Escalate: 'ESCALATE'
+} as const;
+export type HeldAiReviewRecommendationEnum = typeof HeldAiReviewRecommendationEnum[keyof typeof HeldAiReviewRecommendationEnum];
+
+/**
+ *
+ * @export
+ * @interface HeldAiReviewRequest
+ */
+export interface HeldAiReviewRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewRequest
+     */
+    riskLevel: HeldAiReviewRequestRiskLevelEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewRequest
+     */
+    recommendation: HeldAiReviewRequestRecommendationEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewRequest
+     */
+    summary: string;
+    /**
+     *
+     * @type {Array<HeldAiIndicator>}
+     * @memberof HeldAiReviewRequest
+     */
+    indicators: Array<HeldAiIndicator>;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewRequest
+     */
+    model?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewRequest
+     */
+    promptVersion?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewRequest
+     */
+    workflowId: string;
+}
+
+
+/**
+ * @export
+ */
+export const HeldAiReviewRequestRiskLevelEnum = {
+    Low: 'LOW',
+    Medium: 'MEDIUM',
+    High: 'HIGH'
+} as const;
+export type HeldAiReviewRequestRiskLevelEnum = typeof HeldAiReviewRequestRiskLevelEnum[keyof typeof HeldAiReviewRequestRiskLevelEnum];
+
+/**
+ * @export
+ */
+export const HeldAiReviewRequestRecommendationEnum = {
+    Release: 'RELEASE',
+    Reject: 'REJECT',
+    Escalate: 'ESCALATE'
+} as const;
+export type HeldAiReviewRequestRecommendationEnum = typeof HeldAiReviewRequestRecommendationEnum[keyof typeof HeldAiReviewRequestRecommendationEnum];
+
+/**
+ *
+ * @export
+ * @interface HeldCustomerStats
+ */
+export interface HeldCustomerStats {
+    /**
+     *
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    lookbackDays: number;
+    /**
+     *
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    completedCount: number;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldCustomerStats
+     */
+    completedTotal: string;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldCustomerStats
+     */
+    medianAmount?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldCustomerStats
+     */
+    maxAmount?: string | null;
+    /**
+     * HELD transactions of this customer in the lookback window, excluding this one.
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    heldCount: number;
+    /**
+     *
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    cancelledCount: number;
+    /**
+     *
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    last24hCount: number;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldCustomerStats
+     */
+    last24hTotal: string;
+    /**
+     * Completed transfers by this customer to the same destination account.
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    payeePriorTransfers: number;
+    /**
+     * Days since the customer's first transaction.
+     * @type {number}
+     * @memberof HeldCustomerStats
+     */
+    accountAgeDays?: number | null;
+}
+/**
+ *
+ * @export
+ * @interface HeldReviewContext
+ */
+export interface HeldReviewContext {
+    /**
+     *
+     * @type {TransactionResponse}
+     * @memberof HeldReviewContext
+     */
+    transaction: TransactionResponse;
+    /**
+     *
+     * @type {HeldCustomerStats}
+     * @memberof HeldReviewContext
+     */
+    customerStats: HeldCustomerStats;
+}
+/**
  * Present when the ledger rejects a confirmed insufficient balance.
  * @export
  * @interface InsufficientFunds
@@ -195,6 +509,264 @@ export const InsufficientFundsCodeEnum = {
 } as const;
 export type InsufficientFundsCodeEnum = typeof InsufficientFundsCodeEnum[keyof typeof InsufficientFundsCodeEnum];
 
+/**
+ *
+ * @export
+ * @interface Mandate
+ */
+export interface Mandate {
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    id: string;
+    /**
+     *
+     * @type {number}
+     * @memberof Mandate
+     */
+    fromAccountId: number;
+    /**
+     *
+     * @type {Array<number>}
+     * @memberof Mandate
+     */
+    payeeAccountIds: Array<number>;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    currency: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    maxAmountPerPayment: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    maxTotalAmount: string;
+    /**
+     *
+     * @type {number}
+     * @memberof Mandate
+     */
+    maxUses: number;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    stepUpThreshold?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    validUntil: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    purpose: string;
+    /**
+     * An ACTIVE mandate past validUntil is reported as EXPIRED.
+     * @type {string}
+     * @memberof Mandate
+     */
+    status: MandateStatusEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    usedAmount: string;
+    /**
+     *
+     * @type {number}
+     * @memberof Mandate
+     */
+    usedCount: number;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    remainingAmount: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    createdAt: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Mandate
+     */
+    revokedAt?: string | null;
+}
+
+
+/**
+ * @export
+ */
+export const MandateStatusEnum = {
+    Active: 'ACTIVE',
+    Revoked: 'REVOKED',
+    Exhausted: 'EXHAUSTED',
+    Expired: 'EXPIRED'
+} as const;
+export type MandateStatusEnum = typeof MandateStatusEnum[keyof typeof MandateStatusEnum];
+
+/**
+ *
+ * @export
+ * @interface MandateConfirmation
+ */
+export interface MandateConfirmation {
+    /**
+     *
+     * @type {string}
+     * @memberof MandateConfirmation
+     */
+    confirmationToken: string;
+    /**
+     * Five minutes after issue.
+     * @type {string}
+     * @memberof MandateConfirmation
+     */
+    expiresAt: string;
+}
+/**
+ *
+ * @export
+ * @interface MandateConfirmationRequest
+ */
+export interface MandateConfirmationRequest {
+    /**
+     *
+     * @type {number}
+     * @memberof MandateConfirmationRequest
+     */
+    toAccountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof MandateConfirmationRequest
+     */
+    amount: string;
+    /**
+     *
+     * @type {string}
+     * @memberof MandateConfirmationRequest
+     */
+    agentRunId: string;
+}
+/**
+ *
+ * @export
+ * @interface MandateCreateRequest
+ */
+export interface MandateCreateRequest {
+    /**
+     *
+     * @type {number}
+     * @memberof MandateCreateRequest
+     */
+    fromAccountId: number;
+    /**
+     *
+     * @type {Array<number>}
+     * @memberof MandateCreateRequest
+     */
+    payeeAccountIds: Array<number>;
+    /**
+     * ISO 4217. Must be the currency of fromAccountId.
+     * @type {string}
+     * @memberof MandateCreateRequest
+     */
+    currency: string;
+    /**
+     * Decimal string, greater than 0, at most 4 decimals.
+     * @type {string}
+     * @memberof MandateCreateRequest
+     */
+    maxAmountPerPayment: string;
+    /**
+     * Decimal string, at least maxAmountPerPayment.
+     * @type {string}
+     * @memberof MandateCreateRequest
+     */
+    maxTotalAmount: string;
+    /**
+     *
+     * @type {number}
+     * @memberof MandateCreateRequest
+     */
+    maxUses: number;
+    /**
+     * Decimal string, at least 0. Payments above it need customer confirmation. Null means never.
+     * @type {string}
+     * @memberof MandateCreateRequest
+     */
+    stepUpThreshold?: string | null;
+    /**
+     * In the future and at most 366 days ahead.
+     * @type {string}
+     * @memberof MandateCreateRequest
+     */
+    validUntil: string;
+    /**
+     *
+     * @type {string}
+     * @memberof MandateCreateRequest
+     */
+    purpose: string;
+}
+/**
+ *
+ * @export
+ * @interface MandatePayment
+ */
+export interface MandatePayment {
+    /**
+     *
+     * @type {number}
+     * @memberof MandatePayment
+     */
+    transactionId: number;
+    /**
+     *
+     * @type {number}
+     * @memberof MandatePayment
+     */
+    toAccountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof MandatePayment
+     */
+    amount: string;
+    /**
+     *
+     * @type {string}
+     * @memberof MandatePayment
+     */
+    agentRunId: string;
+    /**
+     *
+     * @type {string}
+     * @memberof MandatePayment
+     */
+    createdAt: string;
+}
 /**
  *
  * @export

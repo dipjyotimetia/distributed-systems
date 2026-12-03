@@ -15,9 +15,25 @@
 
 import * as runtime from '../runtime';
 import type {
+  HeldAiReview,
+  HeldAiReviewRequest,
+  HeldReviewContext,
   Problem,
   TransactionResponse,
 } from '../models/index';
+
+export interface GetHeldAiReviewRequest {
+    id: number;
+}
+
+export interface GetHeldReviewContextRequest {
+    id: number;
+}
+
+export interface PutHeldAiReviewRequest {
+    id: number;
+    heldAiReviewRequest: HeldAiReviewRequest;
+}
 
 export interface RejectHeldTransferRequest {
     id: number;
@@ -31,6 +47,155 @@ export interface ReleaseHeldTransferRequest {
  *
  */
 export class TransactionAdminApi extends runtime.BaseAPI {
+
+    /**
+     * Read the advisory AI review of a HELD transfer (ADMIN role)
+     */
+    async getHeldAiReviewRaw(requestParameters: GetHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldAiReview>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling getHeldAiReview().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/admin/{id}/ai-review`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Read the advisory AI review of a HELD transfer (ADMIN role)
+     */
+    async getHeldAiReview(requestParameters: GetHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<HeldAiReview> {
+        const response = await this.getHeldAiReviewRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * The held transaction plus statistics about the same customer\'s recent activity, computed over this service\'s own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+     * Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+     */
+    async getHeldReviewContextRaw(requestParameters: GetHeldReviewContextRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldReviewContext>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling getHeldReviewContext().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/admin/{id}/review-context`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * The held transaction plus statistics about the same customer\'s recent activity, computed over this service\'s own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+     * Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+     */
+    async getHeldReviewContext(requestParameters: GetHeldReviewContextRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<HeldReviewContext> {
+        const response = await this.getHeldReviewContextRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+     * Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+     */
+    async putHeldAiReviewRaw(requestParameters: PutHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldAiReview>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling putHeldAiReview().'
+            );
+        }
+
+        if (requestParameters['heldAiReviewRequest'] == null) {
+            throw new runtime.RequiredError(
+                'heldAiReviewRequest',
+                'Required parameter "heldAiReviewRequest" was null or undefined when calling putHeldAiReview().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/admin/{id}/ai-review`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'PUT',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['heldAiReviewRequest'],
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+     * Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+     */
+    async putHeldAiReview(requestParameters: PutHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<HeldAiReview> {
+        const response = await this.putHeldAiReviewRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
 
     /**
      * Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
