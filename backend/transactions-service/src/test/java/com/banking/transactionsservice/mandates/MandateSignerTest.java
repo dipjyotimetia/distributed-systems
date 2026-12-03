@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MandateSignerTest {
     private static final UUID ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
     private static final Instant NOW = Instant.parse("2030-01-01T00:00:00Z");
-    private final MandateSigner signer = new MandateSigner("unit-test-movement-secret");
+    private final MandateSigner signer = new MandateSigner("unit-test-movement-secret-0123456789abcdef");
 
     private static MandateTerms terms() {
         return new MandateTerms(ID, 42, 7, List.of(30L, 20L, 10L), "AUD", new BigDecimal("100.0000"),
@@ -36,7 +36,7 @@ class MandateSignerTest {
         assertTrue(signature.matches("[0-9a-f]{64}"));
         assertEquals(signature, signer.sign(terms()));
         // A different secret gives a different key, hence a different signature.
-        assertNotEquals(signature, new MandateSigner("another-secret").sign(terms()));
+        assertNotEquals(signature, new MandateSigner("another-movement-secret-0123456789abcdef").sign(terms()));
     }
 
     @Test
@@ -61,6 +61,13 @@ class MandateSignerTest {
     void secretIsRequired() {
         assertThrows(IllegalStateException.class, () -> new MandateSigner(""));
         assertThrows(IllegalStateException.class, () -> new MandateSigner(null));
+    }
+
+    @Test
+    void secretShorterThan32BytesIsRejected() {
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> new MandateSigner("x".repeat(31)));
+        assertTrue(e.getMessage().contains("at least 32 bytes"));
+        new MandateSigner("x".repeat(32));
     }
 
     @Test
@@ -90,7 +97,7 @@ class MandateSignerTest {
         String forged = Base64.getUrlEncoder().withoutPadding().encodeToString(forgedPayload.getBytes()) + "." + parts[1];
         assertFalse(signer.verifyConfirmation(forged, ID, 42, 20, new BigDecimal("7500"), "run-1", NOW));
         // Signed by a different key.
-        String other = new MandateSigner("another-secret").issueConfirmation(ID, 42, 20, new BigDecimal("75"), "run-1", NOW.plusSeconds(300));
+        String other = new MandateSigner("another-movement-secret-0123456789abcdef").issueConfirmation(ID, 42, 20, new BigDecimal("75"), "run-1", NOW.plusSeconds(300));
         assertFalse(signer.verifyConfirmation(other, ID, 42, 20, new BigDecimal("75"), "run-1", NOW));
         for (String bad : new String[]{null, "", ".", "abc", "a.b.c", parts[0] + ".", "." + parts[1], "!!!." + parts[1], parts[0] + ".!!!"}) {
             assertFalse(signer.verifyConfirmation(bad, ID, 42, 20, new BigDecimal("75"), "run-1", NOW), String.valueOf(bad));
