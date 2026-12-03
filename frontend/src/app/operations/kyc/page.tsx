@@ -19,15 +19,40 @@ type Item = {
   proposedAt?: string;
 };
 
+type Action =
+  | 'APPROVE'
+  | 'REJECT'
+  | 'WITHDRAW_PROPOSAL'
+  | 'APPROVE_PROPOSAL'
+  | 'REJECT_PROPOSAL';
+
 const SELF_APPROVAL_MESSAGE =
   'You proposed this approval, so a different operator must approve it. Use Withdraw to take it back.';
+const STALE_MESSAGE = 'This case changed since you loaded it';
 
-function failureMessage(status: number, message: unknown, fallback: string) {
-  const text = typeof message === 'string' && message ? message : fallback;
-  if (status === 403 && /different operator/i.test(text)) {
+// 409 is FAILED_PRECONDITION (the case is no longer in the state the action
+// needs); 403 on approving a proposal is PERMISSION_DENIED (self-approval).
+function failureMessage(status: number, action: Action, message: unknown) {
+  if (status === 409) return STALE_MESSAGE;
+  if (status === 403 && action === 'APPROVE_PROPOSAL') {
     return SELF_APPROVAL_MESSAGE;
   }
-  return text;
+  return typeof message === 'string' && message ? message : 'Decision failed';
+}
+
+type QueueResult = { items: Item[] | null; error: string };
+
+async function fetchQueue(): Promise<QueueResult> {
+  try {
+    const response = await apiFetch('/api/v1/operations/kyc');
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      return { items: null, error: body.message || 'Queue unavailable' };
+    }
+    return { items: body.cases || [], error: '' };
+  } catch {
+    return { items: null, error: 'Queue unavailable' };
+  }
 }
 
 function formatProposedAt(value?: string) {
@@ -53,60 +78,48 @@ function Queue() {
   const [loading, setLoading] = useState(true);
   const [decidingId, setDecidingId] = useState<string | null>(null);
 
-  async function load() {
-    setError('');
+  function apply(result: QueueResult, notice = '') {
+    if (result.items) setItems(result.items);
+    setError(result.error || notice);
+    setLoading(false);
+  }
+
+  async function load(notice = '') {
     setLoading(true);
-    try {
-      const response = await apiFetch('/api/v1/operations/kyc');
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) setError(body.message || 'Queue unavailable');
-      else setItems(body.cases || []);
-    } catch {
-      setError('Queue unavailable');
-    } finally {
-      setLoading(false);
-    }
+    apply(await fetchQueue(), notice);
   }
 
   useEffect(() => {
     let active = true;
-
-    async function loadQueue() {
-      try {
-        const response = await apiFetch('/api/v1/operations/kyc');
-        const body = await response.json().catch(() => ({}));
-        if (!active) return;
-        if (!response.ok) setError(body.message || 'Queue unavailable');
-        else setItems(body.cases || []);
-      } catch {
-        if (active) setError('Queue unavailable');
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    void loadQueue();
+    void fetchQueue().then(result => {
+      if (active) apply(result);
+    });
     return () => {
       active = false;
     };
   }, []);
 
-  async function decide(caseId: string, approve: boolean) {
-    setDecidingId(caseId);
+  async function decide(item: Item, action: Action) {
+    const proposal = action.endsWith('PROPOSAL');
+    setDecidingId(item.id);
     setError('');
     try {
       const response = await apiFetch('/api/v1/operations/kyc', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ caseId, approve }),
+        body: JSON.stringify({
+          caseId: item.id,
+          approve: action === 'APPROVE' || action === 'APPROVE_PROPOSAL',
+          action,
+          ...(proposal ? { expectedProposedBy: item.proposedBy } : {}),
+        }),
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        setError(
-          failureMessage(response.status, body.message, 'Decision failed'),
-        );
-      } else {
+      if (response.ok) {
         await load();
+      } else {
+        const body = await response.json().catch(() => ({}));
+        // Reload so buttons for a case that changed disappear.
+        await load(failureMessage(response.status, action, body.message));
       }
     } catch {
       setError('Decision failed');
@@ -115,6 +128,7 @@ function Queue() {
     }
   }
 
+  const busy = decidingId !== null;
   const awaiting = items.filter(item => item.pendingApproval);
   const review = items.filter(item => !item.pendingApproval);
 
@@ -125,7 +139,7 @@ function Queue() {
         title='KYC review queue'
         description='Approve or reject identity applications waiting for an operator. High-risk approvals need a second operator.'
         actions={
-          <Button variant='outline' onClick={load} isLoading={loading}>
+          <Button variant='outline' onClick={() => load()} isLoading={loading}>
             Refresh queue
           </Button>
         }
@@ -183,8 +197,10 @@ function Queue() {
                       <Button
                         type='button'
                         variant='outline'
+                        aria-label={`Withdraw proposal for ${item.fullName}`}
                         isLoading={decidingId === item.id}
-                        onClick={() => decide(item.id, false)}
+                        disabled={busy}
+                        onClick={() => decide(item, 'WITHDRAW_PROPOSAL')}
                       >
                         Withdraw
                       </Button>
@@ -192,18 +208,21 @@ function Queue() {
                       <>
                         <Button
                           type='button'
+                          aria-label={`Approve ${item.fullName}`}
                           isLoading={decidingId === item.id}
-                          onClick={() => decide(item.id, true)}
+                          disabled={busy}
+                          onClick={() => decide(item, 'APPROVE_PROPOSAL')}
                         >
                           Approve
                         </Button>
                         <Button
                           type='button'
                           variant='outline'
-                          disabled={decidingId === item.id}
-                          onClick={() => decide(item.id, false)}
+                          aria-label={`Reject proposal for ${item.fullName}`}
+                          disabled={busy}
+                          onClick={() => decide(item, 'REJECT_PROPOSAL')}
                         >
-                          Reject
+                          Reject proposal
                         </Button>
                       </>
                     )}
@@ -232,16 +251,19 @@ function Queue() {
                 <div className='mt-4 flex gap-2'>
                   <Button
                     type='button'
+                    aria-label={`Approve ${item.fullName}`}
                     isLoading={decidingId === item.id}
-                    onClick={() => decide(item.id, true)}
+                    disabled={busy}
+                    onClick={() => decide(item, 'APPROVE')}
                   >
                     Approve
                   </Button>
                   <Button
                     type='button'
                     variant='outline'
-                    disabled={decidingId === item.id}
-                    onClick={() => decide(item.id, false)}
+                    aria-label={`Reject ${item.fullName}`}
+                    disabled={busy}
+                    onClick={() => decide(item, 'REJECT')}
                   >
                     Reject
                   </Button>

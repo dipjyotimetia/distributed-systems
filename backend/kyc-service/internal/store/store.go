@@ -35,7 +35,8 @@ func scanOperatorCase(row interface{ Scan(...any) error }) (Case, error) {
 	if err := row.Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status, &by, &at); err != nil {
 		return Case{}, err
 	}
-	if by.Valid {
+	// Only a case in PENDING_APPROVAL has a live proposal; an orphan row is ignored.
+	if by.Valid && item.Status == StatusPendingApproval {
 		item.PendingApproval, item.ProposedBy, item.ProposedAt = true, by.Int64, at.Time.UTC()
 	}
 	return item, nil
@@ -197,6 +198,41 @@ type DecisionResult struct {
 	Final bool
 }
 
+// Kind is what an operator meant to do. KindLegacy is the old approve/reject
+// flag alone; every other kind is checked against the locked case state.
+type Kind int
+
+const (
+	KindLegacy Kind = iota
+	KindApprove
+	KindReject
+	KindWithdraw
+	KindApproveProposal
+	KindRejectProposal
+)
+
+// Intent is an operator's decision request. ExpectedProposer (0 = unchecked) is
+// the proposer the operator saw.
+type Intent struct {
+	Kind             Kind
+	Approve          bool // only used by KindLegacy
+	ExpectedProposer int64
+}
+
+// ErrStale means the case is not in the state the intent needs (it changed since
+// the operator loaded it). Nothing is written.
+var ErrStale = errors.New("case changed since it was loaded")
+
+func (i Intent) approves() bool {
+	switch i.Kind {
+	case KindApprove, KindApproveProposal:
+		return true
+	case KindReject, KindWithdraw, KindRejectProposal:
+		return false
+	}
+	return i.Approve
+}
+
 // RecordDecision applies an operator decision and its audit event in one
 // transaction.
 //
@@ -209,6 +245,15 @@ type DecisionResult struct {
 //
 // sql.ErrNoRows means the case is not waiting for a decision.
 func (s *Store) RecordDecision(ctx context.Context, id string, approve bool, actor audit.Actor) (DecisionResult, error) {
+	return s.RecordIntent(ctx, id, Intent{Approve: approve}, actor)
+}
+
+// RecordIntent is RecordDecision with an explicit intent. Beyond the rules above:
+// KindApprove/KindReject need PENDING; KindWithdraw needs PENDING_APPROVAL with the
+// caller as proposer; KindApproveProposal/KindRejectProposal need PENDING_APPROVAL
+// (and ExpectedProposer, when set). Anything else returns ErrStale.
+func (s *Store) RecordIntent(ctx context.Context, id string, intent Intent, actor audit.Actor) (DecisionResult, error) {
+	approve := intent.approves()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return DecisionResult{}, err
@@ -221,15 +266,25 @@ func (s *Store) RecordDecision(ctx context.Context, id string, approve bool, act
 	var result DecisionResult
 	switch current {
 	case "PENDING":
+		if intent.Kind != KindLegacy && intent.Kind != KindApprove && intent.Kind != KindReject {
+			return DecisionResult{}, ErrStale
+		}
 		if s.FourEyes.ApprovalNeedsSecondOperator(reference, approve) {
 			result, err = s.propose(ctx, tx, id, actor)
 		} else {
 			result, err = s.finalize(ctx, tx, id, approve, actor, "kyc.decision.recorded", map[string]any{"status": current})
 		}
 	case StatusPendingApproval:
+		if intent.Kind == KindApprove || intent.Kind == KindReject {
+			return DecisionResult{}, ErrStale
+		}
 		var proposer int64
 		if err = tx.QueryRowContext(ctx, `SELECT proposed_by FROM kyc.pending_approvals WHERE case_id=$1`, id).Scan(&proposer); err != nil {
 			return DecisionResult{}, err
+		}
+		if (intent.Kind == KindWithdraw && proposer != actor.ID) ||
+			(intent.Kind != KindLegacy && intent.ExpectedProposer != 0 && intent.ExpectedProposer != proposer) {
+			return DecisionResult{}, ErrStale
 		}
 		before := map[string]any{"status": current, "proposedBy": proposer}
 		if proposer == actor.ID && !approve {

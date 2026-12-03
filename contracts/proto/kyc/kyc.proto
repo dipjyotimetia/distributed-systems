@@ -21,9 +21,31 @@ message GetStatusRequest {}
 
 message QueueRequest {}
 
+// DecideAction states what the operator intended, so a stale screen cannot turn
+// into a different decision. DECIDE_ACTION_UNSPECIFIED keeps the legacy meaning
+// of `approve` (approve=false on a pending case rejects it, on a proposal it
+// rejects or withdraws it) for existing callers.
+enum DecideAction {
+  DECIDE_ACTION_UNSPECIFIED = 0;
+  // Approve or reject a case that is PENDING (not a proposal).
+  DECIDE_ACTION_APPROVE = 1;
+  DECIDE_ACTION_REJECT = 2;
+  // The proposer takes back their own proposal.
+  DECIDE_ACTION_WITHDRAW_PROPOSAL = 3;
+  // A second operator approves or rejects a proposal.
+  DECIDE_ACTION_APPROVE_PROPOSAL = 4;
+  DECIDE_ACTION_REJECT_PROPOSAL = 5;
+}
+
 message DecideRequest {
   string case_id = 1;
   bool approve = 2;
+  // With a non-zero action, `approve` is ignored. A case that is not in the state
+  // the action needs is answered with FAILED_PRECONDITION and nothing is written.
+  DecideAction action = 3;
+  // Optional (0 = unchecked): the proposer the operator saw. A proposal action
+  // fails with FAILED_PRECONDITION if the pending proposal is someone else's.
+  int64 expected_proposed_by = 4;
 }
 
 message Case {

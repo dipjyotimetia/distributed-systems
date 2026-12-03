@@ -167,18 +167,33 @@ operator `Queue`; customers see them as `PENDING`.
 proposing operator and the proposal time. Other cases stay under "Awaiting review".
 The page compares `proposedBy` with the signed-in user's id:
 
-- a different operator sees **Approve** and **Reject** (`Decide` with
-  `approve = true / false`);
-- the proposer sees **Withdraw** instead of Approve (`Decide` with
-  `approve = false`, which returns the case to `PENDING`);
-- if a self-approval still reaches the server (for example from a stale page), the
-  `PERMISSION_DENIED` answer (HTTP 403 from the BFF) is shown as "You proposed this
-  approval, so a different operator must approve it." Other errors show the
-  server's message.
+- a different operator sees **Approve** and **Reject proposal** (`Decide` with
+  `action = APPROVE_PROPOSAL / REJECT_PROPOSAL`);
+- the proposer sees **Withdraw** instead of Approve (`action = WITHDRAW_PROPOSAL`,
+  which returns the case to `PENDING`);
+- if a self-approval still reaches the server, the `PERMISSION_DENIED` answer (HTTP
+  403 from the BFF) on a proposal approval is shown as "You proposed this approval,
+  so a different operator must approve it.";
+- a stale screen is refused with `FAILED_PRECONDITION` (HTTP 409 from the BFF); the
+  page shows "This case changed since you loaded it" and reloads the queue. Any
+  other error shows the server's message and also reloads the queue.
+
+**Explicit intent.** The legacy `approve` flag alone is ambiguous: `approve = false`
+on a `PENDING` case finalizes `REJECTED`, so a stale Withdraw could reject a
+customer. `DecideRequest` therefore has `action` (`DecideAction`) and an optional
+`expected_proposed_by`. With a non-zero action `approve` is ignored and the action
+is checked against the locked case row: `APPROVE` / `REJECT` need `PENDING`;
+`WITHDRAW_PROPOSAL` needs `PENDING_APPROVAL` with the caller as proposer;
+`APPROVE_PROPOSAL` / `REJECT_PROPOSAL` need `PENDING_APPROVAL` (and the proposer
+named in `expected_proposed_by`, when set). A mismatch is `FAILED_PRECONDITION` and
+writes nothing. `DECIDE_ACTION_UNSPECIFIED` keeps the legacy behaviour for existing
+callers. The operator UI always sends an action.
 
 The data comes from additive fields on `kyc.v1.Case` (`pending_approval`,
 `proposed_by`, `proposed_decision`, `proposed_at`), filled by `Queue` and `Decide`
-only: `Apply` and `GetStatus` never set them, so customers cannot see proposals.
+only: `Apply` and `GetStatus` never set them (and the customer BFF routes strip them),
+so customers cannot see proposals. They are set only while the case is
+`PENDING_APPROVAL`.
 `Queue` reads them with one `LEFT JOIN` on the `kyc.pending_approvals` primary key.
 The proposed decision is always `APPROVE`, because only approvals need a second
 operator. The decision, the pending

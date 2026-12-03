@@ -21,6 +21,71 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// DecideAction states what the operator intended, so a stale screen cannot turn
+// into a different decision. DECIDE_ACTION_UNSPECIFIED keeps the legacy meaning
+// of `approve` (approve=false on a pending case rejects it, on a proposal it
+// rejects or withdraws it) for existing callers.
+type DecideAction int32
+
+const (
+	DecideAction_DECIDE_ACTION_UNSPECIFIED DecideAction = 0
+	// Approve or reject a case that is PENDING (not a proposal).
+	DecideAction_DECIDE_ACTION_APPROVE DecideAction = 1
+	DecideAction_DECIDE_ACTION_REJECT  DecideAction = 2
+	// The proposer takes back their own proposal.
+	DecideAction_DECIDE_ACTION_WITHDRAW_PROPOSAL DecideAction = 3
+	// A second operator approves or rejects a proposal.
+	DecideAction_DECIDE_ACTION_APPROVE_PROPOSAL DecideAction = 4
+	DecideAction_DECIDE_ACTION_REJECT_PROPOSAL  DecideAction = 5
+)
+
+// Enum value maps for DecideAction.
+var (
+	DecideAction_name = map[int32]string{
+		0: "DECIDE_ACTION_UNSPECIFIED",
+		1: "DECIDE_ACTION_APPROVE",
+		2: "DECIDE_ACTION_REJECT",
+		3: "DECIDE_ACTION_WITHDRAW_PROPOSAL",
+		4: "DECIDE_ACTION_APPROVE_PROPOSAL",
+		5: "DECIDE_ACTION_REJECT_PROPOSAL",
+	}
+	DecideAction_value = map[string]int32{
+		"DECIDE_ACTION_UNSPECIFIED":       0,
+		"DECIDE_ACTION_APPROVE":           1,
+		"DECIDE_ACTION_REJECT":            2,
+		"DECIDE_ACTION_WITHDRAW_PROPOSAL": 3,
+		"DECIDE_ACTION_APPROVE_PROPOSAL":  4,
+		"DECIDE_ACTION_REJECT_PROPOSAL":   5,
+	}
+)
+
+func (x DecideAction) Enum() *DecideAction {
+	p := new(DecideAction)
+	*p = x
+	return p
+}
+
+func (x DecideAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (DecideAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_kyc_proto_enumTypes[0].Descriptor()
+}
+
+func (DecideAction) Type() protoreflect.EnumType {
+	return &file_kyc_proto_enumTypes[0]
+}
+
+func (x DecideAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use DecideAction.Descriptor instead.
+func (DecideAction) EnumDescriptor() ([]byte, []int) {
+	return file_kyc_proto_rawDescGZIP(), []int{0}
+}
+
 type ApplyRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	FullName          string                 `protobuf:"bytes,1,opt,name=full_name,json=fullName,proto3" json:"full_name,omitempty"`
@@ -146,11 +211,17 @@ func (*QueueRequest) Descriptor() ([]byte, []int) {
 }
 
 type DecideRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	Approve       bool                   `protobuf:"varint,2,opt,name=approve,proto3" json:"approve,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	CaseId  string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	Approve bool                   `protobuf:"varint,2,opt,name=approve,proto3" json:"approve,omitempty"`
+	// With a non-zero action, `approve` is ignored. A case that is not in the state
+	// the action needs is answered with FAILED_PRECONDITION and nothing is written.
+	Action DecideAction `protobuf:"varint,3,opt,name=action,proto3,enum=kyc.v1.DecideAction" json:"action,omitempty"`
+	// Optional (0 = unchecked): the proposer the operator saw. A proposal action
+	// fails with FAILED_PRECONDITION if the pending proposal is someone else's.
+	ExpectedProposedBy int64 `protobuf:"varint,4,opt,name=expected_proposed_by,json=expectedProposedBy,proto3" json:"expected_proposed_by,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *DecideRequest) Reset() {
@@ -195,6 +266,20 @@ func (x *DecideRequest) GetApprove() bool {
 		return x.Approve
 	}
 	return false
+}
+
+func (x *DecideRequest) GetAction() DecideAction {
+	if x != nil {
+		return x.Action
+	}
+	return DecideAction_DECIDE_ACTION_UNSPECIFIED
+}
+
+func (x *DecideRequest) GetExpectedProposedBy() int64 {
+	if x != nil {
+		return x.ExpectedProposedBy
+	}
+	return 0
 }
 
 type Case struct {
@@ -416,10 +501,12 @@ const file_kyc_proto_rawDesc = "" +
 	"\tfull_name\x18\x01 \x01(\tR\bfullName\x12-\n" +
 	"\x12document_reference\x18\x02 \x01(\tR\x11documentReference\"\x12\n" +
 	"\x10GetStatusRequest\"\x0e\n" +
-	"\fQueueRequest\"B\n" +
+	"\fQueueRequest\"\xa2\x01\n" +
 	"\rDecideRequest\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x18\n" +
-	"\aapprove\x18\x02 \x01(\bR\aapprove\"\xb5\x02\n" +
+	"\aapprove\x18\x02 \x01(\bR\aapprove\x12,\n" +
+	"\x06action\x18\x03 \x01(\x0e2\x14.kyc.v1.DecideActionR\x06action\x120\n" +
+	"\x14expected_proposed_by\x18\x04 \x01(\x03R\x12expectedProposedBy\"\xb5\x02\n" +
 	"\x04Case\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcustomer_id\x18\x02 \x01(\x03R\n" +
@@ -437,7 +524,14 @@ const file_kyc_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12$\n" +
 	"\x06latest\x18\x02 \x01(\v2\f.kyc.v1.CaseR\x06latest\"3\n" +
 	"\rQueueResponse\x12\"\n" +
-	"\x05cases\x18\x01 \x03(\v2\f.kyc.v1.CaseR\x05cases2\xce\x01\n" +
+	"\x05cases\x18\x01 \x03(\v2\f.kyc.v1.CaseR\x05cases*\xce\x01\n" +
+	"\fDecideAction\x12\x1d\n" +
+	"\x19DECIDE_ACTION_UNSPECIFIED\x10\x00\x12\x19\n" +
+	"\x15DECIDE_ACTION_APPROVE\x10\x01\x12\x18\n" +
+	"\x14DECIDE_ACTION_REJECT\x10\x02\x12#\n" +
+	"\x1fDECIDE_ACTION_WITHDRAW_PROPOSAL\x10\x03\x12\"\n" +
+	"\x1eDECIDE_ACTION_APPROVE_PROPOSAL\x10\x04\x12!\n" +
+	"\x1dDECIDE_ACTION_REJECT_PROPOSAL\x10\x052\xce\x01\n" +
 	"\x03Kyc\x12+\n" +
 	"\x05Apply\x12\x14.kyc.v1.ApplyRequest\x1a\f.kyc.v1.Case\x125\n" +
 	"\tGetStatus\x12\x18.kyc.v1.GetStatusRequest\x1a\x0e.kyc.v1.Status\x124\n" +
@@ -456,32 +550,35 @@ func file_kyc_proto_rawDescGZIP() []byte {
 	return file_kyc_proto_rawDescData
 }
 
+var file_kyc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_kyc_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_kyc_proto_goTypes = []any{
-	(*ApplyRequest)(nil),     // 0: kyc.v1.ApplyRequest
-	(*GetStatusRequest)(nil), // 1: kyc.v1.GetStatusRequest
-	(*QueueRequest)(nil),     // 2: kyc.v1.QueueRequest
-	(*DecideRequest)(nil),    // 3: kyc.v1.DecideRequest
-	(*Case)(nil),             // 4: kyc.v1.Case
-	(*Status)(nil),           // 5: kyc.v1.Status
-	(*QueueResponse)(nil),    // 6: kyc.v1.QueueResponse
+	(DecideAction)(0),        // 0: kyc.v1.DecideAction
+	(*ApplyRequest)(nil),     // 1: kyc.v1.ApplyRequest
+	(*GetStatusRequest)(nil), // 2: kyc.v1.GetStatusRequest
+	(*QueueRequest)(nil),     // 3: kyc.v1.QueueRequest
+	(*DecideRequest)(nil),    // 4: kyc.v1.DecideRequest
+	(*Case)(nil),             // 5: kyc.v1.Case
+	(*Status)(nil),           // 6: kyc.v1.Status
+	(*QueueResponse)(nil),    // 7: kyc.v1.QueueResponse
 }
 var file_kyc_proto_depIdxs = []int32{
-	4, // 0: kyc.v1.Status.latest:type_name -> kyc.v1.Case
-	4, // 1: kyc.v1.QueueResponse.cases:type_name -> kyc.v1.Case
-	0, // 2: kyc.v1.Kyc.Apply:input_type -> kyc.v1.ApplyRequest
-	1, // 3: kyc.v1.Kyc.GetStatus:input_type -> kyc.v1.GetStatusRequest
-	2, // 4: kyc.v1.Kyc.Queue:input_type -> kyc.v1.QueueRequest
-	3, // 5: kyc.v1.Kyc.Decide:input_type -> kyc.v1.DecideRequest
-	4, // 6: kyc.v1.Kyc.Apply:output_type -> kyc.v1.Case
-	5, // 7: kyc.v1.Kyc.GetStatus:output_type -> kyc.v1.Status
-	6, // 8: kyc.v1.Kyc.Queue:output_type -> kyc.v1.QueueResponse
-	4, // 9: kyc.v1.Kyc.Decide:output_type -> kyc.v1.Case
-	6, // [6:10] is the sub-list for method output_type
-	2, // [2:6] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	0, // 0: kyc.v1.DecideRequest.action:type_name -> kyc.v1.DecideAction
+	5, // 1: kyc.v1.Status.latest:type_name -> kyc.v1.Case
+	5, // 2: kyc.v1.QueueResponse.cases:type_name -> kyc.v1.Case
+	1, // 3: kyc.v1.Kyc.Apply:input_type -> kyc.v1.ApplyRequest
+	2, // 4: kyc.v1.Kyc.GetStatus:input_type -> kyc.v1.GetStatusRequest
+	3, // 5: kyc.v1.Kyc.Queue:input_type -> kyc.v1.QueueRequest
+	4, // 6: kyc.v1.Kyc.Decide:input_type -> kyc.v1.DecideRequest
+	5, // 7: kyc.v1.Kyc.Apply:output_type -> kyc.v1.Case
+	6, // 8: kyc.v1.Kyc.GetStatus:output_type -> kyc.v1.Status
+	7, // 9: kyc.v1.Kyc.Queue:output_type -> kyc.v1.QueueResponse
+	5, // 10: kyc.v1.Kyc.Decide:output_type -> kyc.v1.Case
+	7, // [7:11] is the sub-list for method output_type
+	3, // [3:7] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_kyc_proto_init() }
@@ -494,13 +591,14 @@ func file_kyc_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_kyc_proto_rawDesc), len(file_kyc_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_kyc_proto_goTypes,
 		DependencyIndexes: file_kyc_proto_depIdxs,
+		EnumInfos:         file_kyc_proto_enumTypes,
 		MessageInfos:      file_kyc_proto_msgTypes,
 	}.Build()
 	File_kyc_proto = out.File
