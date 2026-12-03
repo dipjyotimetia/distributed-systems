@@ -15,11 +15,22 @@ import java.util.Objects;
  * @param verifyHostKey false accepts any server key (development only)
  * @param minFileAge   files modified more recently than this are left alone (the sender may still be writing)
  * @param incompleteGrace a file that is still not a complete document after this long is quarantined
+ * @param kexAlgorithms comma-separated SSH key-exchange names in preference order; blank means the default
+ *                      (hybrid post-quantum first, classical fallback), see {@link SftpKex}
  */
 public record SftpSettings(String host, int port, String username, String password, String hostKeySha256,
                            boolean verifyHostKey, Duration timeout, Duration minFileAge, Duration incompleteGrace,
-                           String inboxDir, String outboxDir, String ackDir, String archiveDir, String errorDir) {
+                           String inboxDir, String outboxDir, String ackDir, String archiveDir, String errorDir,
+                           String kexAlgorithms) {
+    public SftpSettings(String host, int port, String username, String password, String hostKeySha256,
+                        boolean verifyHostKey, Duration timeout, Duration minFileAge, Duration incompleteGrace,
+                        String inboxDir, String outboxDir, String ackDir, String archiveDir, String errorDir) {
+        this(host, port, username, password, hostKeySha256, verifyHostKey, timeout, minFileAge, incompleteGrace,
+                inboxDir, outboxDir, ackDir, archiveDir, errorDir, "");
+    }
+
     public SftpSettings {
+        SftpKex.names(kexAlgorithms); // fail at startup on an unknown algorithm
         Objects.requireNonNull(host, "host");
         Objects.requireNonNull(username, "username");
         Objects.requireNonNull(password, "password");
