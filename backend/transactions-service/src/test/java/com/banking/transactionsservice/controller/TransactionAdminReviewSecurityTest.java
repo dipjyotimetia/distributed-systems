@@ -56,6 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TransactionAdminReviewSecurityTest {
     static final String CUSTOMER_KEY = "synthetic-transactions-service-test-signing-key";
     static final String INTERNAL_KEY = "synthetic-ai-reviewer-internal-test-signing-key";
+    private static final String HELD = "/api/v1/transactions/admin/held";
     private static final String CONTEXT = "/api/v1/transactions/admin/7/review-context";
     private static final String REVIEW = "/api/v1/transactions/admin/7/ai-review";
     private static final String BODY = """
@@ -151,6 +152,33 @@ class TransactionAdminReviewSecurityTest {
         mvc.perform(post("/api/v1/transactions/admin/7/reject").header("Authorization", bearer(reviewer())))
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(holds);
+    }
+
+    @Test
+    void listingHeldTransfersIsForAdminOnlyAndDoesNotCollideWithTheIdRoutes() throws Exception {
+        var row = new HeldReviewService.HeldRow(new TransactionResponse(7L, 5L, 10L, 20L, 5000.0,
+                Transaction.TransactionType.TRANSFER, "x", Transaction.TransactionStatus.HELD, LocalDateTime.now(), null),
+                "HIGH", "REJECT", OffsetDateTime.now());
+        var unreviewed = new HeldReviewService.HeldRow(new TransactionResponse(6L, 5L, 10L, 20L, 6000.0,
+                Transaction.TransactionType.TRANSFER, "y", Transaction.TransactionStatus.HELD, LocalDateTime.now(), null),
+                null, null, null);
+        when(reviews.listHeld(any(), any())).thenReturn(new HeldReviewService.HeldPage(List.of(row, unreviewed), 6L));
+        mvc.perform(get(HELD).header("Authorization", bearer(customer("ADMIN")))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].transaction.id").value(7))
+                .andExpect(jsonPath("$.items[0].aiReview.riskLevel").value("HIGH"))
+                .andExpect(jsonPath("$.items[0].aiReview.recommendation").value("REJECT"))
+                .andExpect(jsonPath("$.items[1].aiReview").doesNotExist())
+                .andExpect(jsonPath("$.nextBeforeId").value(6));
+        mvc.perform(get(HELD).param("limit", "10").param("beforeId", "9")
+                .header("Authorization", bearer(customer("ADMIN")))).andExpect(status().isOk());
+        verify(reviews).listHeld(10, 9L);
+        mvc.perform(get(HELD).header("Authorization", bearer(customer("USER")))).andExpect(status().isForbidden());
+        mvc.perform(get(HELD)).andExpect(status().isUnauthorized());
+        // The reviewer token's allowlist is exactly the two review paths: the listing is not one of them.
+        mvc.perform(get(HELD).header("Authorization", bearer(reviewer()))).andExpect(status().isUnauthorized());
+        // The numeric id routes still resolve beside it.
+        mvc.perform(get(CONTEXT).header("Authorization", bearer(customer("ADMIN")))).andExpect(status().isOk());
+        verify(reviews, times(2)).listHeld(any(), any());
     }
 
     @Test

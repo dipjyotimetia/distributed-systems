@@ -268,6 +268,7 @@ New `AiReviewerInternalTokens`, modelled on `OpenBankingInternalTokens`:
 | `GET /api/v1/transactions/admin/{id}/review-context` | ADMIN or AI_REVIEWER | 200 `HeldReviewContext` |
 | `PUT /api/v1/transactions/admin/{id}/ai-review` | AI_REVIEWER only | Upsert. Body `HeldAiReviewRequest`. 200 `HeldAiReview`. 409 `NOT_HELD` if the transaction is no longer `HELD`. |
 | `GET /api/v1/transactions/admin/{id}/ai-review` | ADMIN | 200 `HeldAiReview`, 404 when none. |
+| `GET /api/v1/transactions/admin/held?limit=&beforeId=` | ADMIN only (the reviewer token is not accepted) | 200 `HeldTransferList`: HELD transactions newest first by id, one LEFT JOIN with `held_ai_reviews`. `limit` 1..200 (default 50, else 400); `beforeId` returns ids below it. |
 
 ```yaml
 HeldReviewContext:
@@ -294,6 +295,9 @@ HeldAiReviewRequest:
   promptVersion: string | null
   workflowId: string
 HeldAiReview: HeldAiReviewRequest + {transactionId: int64, createdAt: date-time, updatedAt: date-time}
+HeldAiReviewSummary: {riskLevel, recommendation, updatedAt: date-time}
+HeldTransferListItem: {transaction: TransactionResponse, aiReview: HeldAiReviewSummary | null}   # null: no review row yet
+HeldTransferList: {items: HeldTransferListItem[], nextBeforeId: int64 | null}   # pass as beforeId for the next page
 ```
 
 Table `held_ai_reviews` (migration `V16`): `transaction_id` bigint pk, the fields

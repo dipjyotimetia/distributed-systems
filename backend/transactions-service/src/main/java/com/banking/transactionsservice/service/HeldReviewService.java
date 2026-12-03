@@ -6,6 +6,7 @@ import com.banking.transactionsservice.contract.model.HeldAiReviewRequest;
 import com.banking.transactionsservice.contract.model.HeldCustomerStats;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
+import com.banking.transactionsservice.entity.Transaction.TransactionType;
 import com.banking.transactionsservice.repository.TransactionRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -59,6 +60,56 @@ public class HeldReviewService {
     public HeldReviewService(JdbcTemplate jdbc, TransactionRepository transactions) {
         this.jdbc = jdbc;
         this.transactions = transactions;
+    }
+
+    /** One page of HELD transactions, newest first, each with its AI review summary (null when none). */
+    public record HeldRow(com.banking.transactionsservice.dto.TransactionResponse transaction, String riskLevel,
+                          String recommendation, OffsetDateTime reviewUpdatedAt) {}
+
+    public record HeldPage(List<HeldRow> rows, Long nextBeforeId) {}
+
+    public static final int DEFAULT_HELD_LIMIT = 50;
+    public static final int MAX_HELD_LIMIT = 200;
+
+    private static final String HELD_LIST_SQL = """
+            SELECT t.id, t.user_id, t.from_account_id, t.to_account_id, t.amount, t.type, t.description, t.status,
+                   t.created_at, t.processed_at, t.fx_quote_id, t.fx_rate, t.fx_source_currency,
+                   t.fx_target_currency, t.fx_converted_amount,
+                   r.risk_level, r.recommendation, r.updated_at AS review_updated_at
+            FROM transactions_service.transactions t
+            LEFT JOIN transactions_service.held_ai_reviews r ON r.transaction_id = t.id
+            WHERE t.status = 'HELD' AND (?::bigint IS NULL OR t.id < ?)
+            ORDER BY t.id DESC
+            LIMIT ?
+            """;
+
+    @Transactional(readOnly = true)
+    public HeldPage listHeld(Integer limit, Long beforeId) {
+        int size = limit == null ? DEFAULT_HELD_LIMIT : limit;
+        if (size < 1 || size > MAX_HELD_LIMIT) {
+            throw new CodedProblemException(HttpStatus.BAD_REQUEST, "INVALID_LIMIT",
+                    "limit must be 1 to " + MAX_HELD_LIMIT);
+        }
+        List<HeldRow> rows = jdbc.query(HELD_LIST_SQL, (rs, n) -> {
+            var response = new com.banking.transactionsservice.dto.TransactionResponse(rs.getLong("id"),
+                    rs.getLong("user_id"), (Long) rs.getObject("from_account_id"), (Long) rs.getObject("to_account_id"),
+                    rs.getBigDecimal("amount").doubleValue(), TransactionType.valueOf(rs.getString("type")),
+                    rs.getString("description"), TransactionStatus.valueOf(rs.getString("status")),
+                    rs.getObject("created_at", LocalDateTime.class), rs.getObject("processed_at", LocalDateTime.class));
+            if (rs.getString("fx_quote_id") != null && rs.getBigDecimal("fx_converted_amount") != null) {
+                response.withFx(rs.getString("fx_quote_id"), rs.getBigDecimal("fx_rate").toPlainString(),
+                        rs.getString("fx_source_currency"), rs.getString("fx_target_currency"),
+                        com.banking.transactionsservice.fx.CurrencyMath.format(rs.getBigDecimal("fx_converted_amount"),
+                                rs.getString("fx_target_currency")));
+            }
+            return new HeldRow(response, rs.getString("risk_level"), rs.getString("recommendation"),
+                    rs.getObject("review_updated_at", OffsetDateTime.class));
+        }, beforeId, beforeId, size + 1);
+        if (rows.size() > size) {
+            rows = new ArrayList<>(rows.subList(0, size));
+            return new HeldPage(rows, rows.getLast().transaction().getId());
+        }
+        return new HeldPage(rows, null);
     }
 
     public Transaction requireTransaction(long id) {

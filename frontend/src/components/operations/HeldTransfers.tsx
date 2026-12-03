@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Button from '@/components/ui/Button';
 import StatusPill from '@/components/ui/StatusPill';
 import AiReviewPanel from '@/components/operations/AiReviewPanel';
@@ -8,9 +8,19 @@ import {
   agentApi,
   type HeldAiReview,
   type HeldReviewContext,
+  type HeldTransferListItem,
 } from '@/lib/api/agent';
 
 type Decision = 'release' | 'reject';
+
+const riskStyles: Record<string, string> = {
+  LOW: 'bg-emerald-50 text-emerald-800',
+  MEDIUM: 'bg-amber-50 text-amber-900',
+  HIGH: 'bg-red-50 text-red-800',
+};
+
+const formatDate = (value?: string) =>
+  value ? new Date(value).toLocaleString() : '—';
 
 export default function HeldTransfers() {
   const [input, setInput] = useState('');
@@ -21,14 +31,54 @@ export default function HeldTransfers() {
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState<Decision>();
   const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<HeldTransferListItem[]>([]);
+  const [nextBeforeId, setNextBeforeId] = useState<number | null>(null);
+  const [listState, setListState] = useState<'loading' | 'ready' | 'failed'>(
+    'loading',
+  );
 
-  async function load(event?: FormEvent) {
-    event?.preventDefault();
+  const loadList = useCallback((beforeId?: number) => {
+    setListState('loading');
+    return agentApi.heldTransfers(beforeId).then(
+      page => {
+        setItems(current =>
+          beforeId === undefined ? page.items : [...current, ...page.items],
+        );
+        setNextBeforeId(page.nextBeforeId ?? null);
+        setListState('ready');
+      },
+      () => setListState('failed'),
+    );
+  }, []);
+
+  useEffect(() => {
+    // The initial state is already 'loading'; only the result is applied here.
+    let active = true;
+    agentApi.heldTransfers().then(
+      page => {
+        if (!active) return;
+        setItems(page.items);
+        setNextBeforeId(page.nextBeforeId ?? null);
+        setListState('ready');
+      },
+      () => active && setListState('failed'),
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function lookup(event: FormEvent) {
+    event.preventDefault();
     const value = Number(input.trim());
     if (!Number.isSafeInteger(value) || value <= 0) {
       setError('Enter a transaction ID (a positive whole number).');
       return;
     }
+    void load(value);
+  }
+
+  async function load(value: number) {
     setError('');
     setNotice('');
     setPending(undefined);
@@ -64,6 +114,7 @@ export default function HeldTransfers() {
       );
       setPending(undefined);
       setContext(await agentApi.heldContext(id));
+      void loadList();
     } catch (failure) {
       setError(
         failure instanceof Error ? failure.message : 'The decision failed.',
@@ -79,7 +130,72 @@ export default function HeldTransfers() {
 
   return (
     <div className='mx-auto max-w-3xl space-y-5'>
-      <form onSubmit={load} className='flex flex-wrap items-end gap-3'>
+      <section aria-labelledby='held-list-heading' className='space-y-3'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <h2 id='held-list-heading' className='text-lg font-semibold text-ink'>
+            Held transfers
+          </h2>
+          <p className='text-xs font-medium uppercase tracking-wide text-ink/70'>
+            AI review is advisory — the decision is yours
+          </p>
+        </div>
+        {listState === 'failed' && (
+          <p role='alert' className='text-sm text-red-700'>
+            Could not load held transfers.
+          </p>
+        )}
+        {listState === 'ready' && items.length === 0 && (
+          <p role='status' className='text-sm text-ink/70'>
+            No transfers are waiting for review.
+          </p>
+        )}
+        {items.length > 0 && (
+          <ul className='divide-y divide-line rounded-3xl border border-line bg-surface'>
+            {items.map(({ transaction: row, aiReview }) => (
+              <li key={row.id}>
+                <button
+                  type='button'
+                  aria-label={`Review transfer ${row.id}`}
+                  aria-current={row.id === id ? 'true' : undefined}
+                  onClick={() => row.id !== undefined && void load(row.id)}
+                  className='flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left text-sm text-ink hover:bg-[#f6f1e6] focus:outline-none focus:ring-2 focus:ring-brass'
+                >
+                  <span>
+                    <span className='font-semibold'>#{row.id}</span> ·{' '}
+                    {row.amount} · account {row.fromAccountId ?? '—'} to{' '}
+                    {row.toAccountId ?? '—'}
+                    <span className='block text-xs text-ink/70'>
+                      {formatDate(row.timestamp)}
+                    </span>
+                  </span>
+                  {aiReview ? (
+                    <span
+                      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${riskStyles[aiReview.riskLevel] ?? 'bg-stone-100 text-stone-700'}`}
+                    >
+                      {aiReview.riskLevel} risk
+                    </span>
+                  ) : (
+                    <span className='text-xs text-ink/70'>
+                      Not reviewed yet
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {listState === 'loading' && (
+          <p role='status' className='text-sm text-ink/70'>
+            Loading held transfers…
+          </p>
+        )}
+        {nextBeforeId !== null && listState === 'ready' && (
+          <Button variant='outline' onClick={() => void loadList(nextBeforeId)}>
+            Load more
+          </Button>
+        )}
+      </section>
+      <form onSubmit={lookup} className='flex flex-wrap items-end gap-3'>
         <label className='text-sm font-medium text-ink'>
           Held transaction ID
           <input
@@ -89,7 +205,9 @@ export default function HeldTransfers() {
             onChange={event => setInput(event.target.value)}
           />
         </label>
-        <Button type='submit'>Load transfer</Button>
+        <Button type='submit' variant='outline'>
+          Load transfer
+        </Button>
       </form>
       {error && (
         <p role='alert' className='text-sm text-red-700'>
@@ -104,9 +222,9 @@ export default function HeldTransfers() {
       {transaction && stats && (
         <article className='space-y-4 rounded-3xl border border-line bg-surface p-5'>
           <div className='flex flex-wrap items-center justify-between gap-2'>
-            <h2 className='text-lg font-semibold text-ink'>
+            <h3 className='text-lg font-semibold text-ink'>
               Transaction #{transaction.id}
-            </h2>
+            </h3>
             {transaction.status && <StatusPill status={transaction.status} />}
           </div>
           <p className='text-sm text-ink'>

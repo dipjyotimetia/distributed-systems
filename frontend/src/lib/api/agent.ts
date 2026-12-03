@@ -1,12 +1,21 @@
 import type {
   HeldAiReview,
   HeldReviewContext,
+  HeldTransferList,
+  HeldTransferListItem,
   Mandate,
   MandatePayment,
 } from '@/gen/openapi/transactions/src';
 import { apiFetch } from '@/lib/api/fetch';
 
-export type { HeldAiReview, HeldReviewContext, Mandate, MandatePayment };
+export type {
+  HeldAiReview,
+  HeldReviewContext,
+  HeldTransferList,
+  HeldTransferListItem,
+  Mandate,
+  MandatePayment,
+};
 
 /** Mirrors `AgentPaymentStatus` in contracts/openapi/ai.yaml. */
 export type AgentPaymentStatusName =
@@ -188,6 +197,11 @@ export const agentApi = {
   incident: (id: string, signal?: AbortSignal) =>
     requestJson<OpsIncident>(
       `/api/v1/ops/incidents/${encodeURIComponent(id)}`,
+      { signal },
+    ),
+  heldTransfers: (beforeId?: number, signal?: AbortSignal) =>
+    requestJson<HeldTransferList>(
+      `/api/v1/transactions/admin/held${beforeId ? `?beforeId=${beforeId}` : ''}`,
       { signal },
     ),
   heldContext: (id: number) =>

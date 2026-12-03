@@ -168,4 +168,46 @@ class HeldReviewPostgresTest {
                 .mapToObj(i -> new HeldAiIndicator("C" + i, "d")).toList());
         assertEquals(20, reviews.upsert(subject, max).getIndicators().size());
     }
+
+    @Test
+    void heldListReturnsOnlyHeldRowsNewestFirstWithTheReviewJoinedAndPages() {
+        long user = newUser();
+        LocalDateTime now = LocalDateTime.now();
+        long done = insert(user, 1, 910L, "10.00", "TRANSFER", "COMPLETED", now);
+        long a = insert(user, 1, 910L, "5000.00", "TRANSFER", "HELD", now);
+        long b = insert(user, 1, 911L, "6000.00", "TRANSFER", "HELD", now);
+        long c = insert(user, 1, 912L, "7000.00", "TRANSFER", "HELD", now);
+        long cancelled = insert(user, 1, 913L, "8000.00", "TRANSFER", "CANCELLED", now);
+        reviews.upsert(b, request("b review"));
+
+        var all = reviews.listHeld(200, null).rows().stream().map(r -> r.transaction().getId()).toList();
+        assertTrue(all.containsAll(List.of(a, b, c)));
+        assertFalse(all.contains(done));
+        assertFalse(all.contains(cancelled));
+        assertEquals(all.stream().sorted(java.util.Comparator.reverseOrder()).toList(), all);
+
+        var page = reviews.listHeld(200, c + 1).rows();
+        assertEquals(c, page.getFirst().transaction().getId());
+        assertNull(page.getFirst().riskLevel());
+        assertNull(page.getFirst().reviewUpdatedAt());
+        var reviewed = page.stream().filter(r -> r.transaction().getId() == b).findFirst().orElseThrow();
+        assertEquals("MEDIUM", reviewed.riskLevel());
+        assertEquals("ESCALATE", reviewed.recommendation());
+        assertNotNull(reviewed.reviewUpdatedAt());
+        assertEquals(6000.0, reviewed.transaction().getAmount());
+
+        // limit and beforeId: a one-row page points at the next one.
+        var first = reviews.listHeld(1, c + 1);
+        assertEquals(1, first.rows().size());
+        assertEquals(c, first.rows().getFirst().transaction().getId());
+        assertEquals(c, first.nextBeforeId());
+        var second = reviews.listHeld(1, first.nextBeforeId());
+        assertEquals(b, second.rows().getFirst().transaction().getId());
+        // Fewer rows than the limit: no further page.
+        var tail = reviews.listHeld(200, a + 1);
+        assertNull(tail.nextBeforeId());
+        assertEquals(a, tail.rows().stream().map(r -> r.transaction().getId()).filter(i -> i == a).findFirst().orElseThrow());
+        assertEquals(400, assertThrows(CodedProblemException.class, () -> reviews.listHeld(0, null)).getStatusCode().value());
+        assertEquals(400, assertThrows(CodedProblemException.class, () -> reviews.listHeld(201, null)).getStatusCode().value());
+    }
 }

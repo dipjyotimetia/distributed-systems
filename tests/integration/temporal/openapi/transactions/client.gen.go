@@ -102,6 +102,48 @@ func (e HeldAiReviewRequestRiskLevel) Valid() bool {
 	}
 }
 
+// Defines values for HeldAiReviewSummaryRecommendation.
+const (
+	HeldAiReviewSummaryRecommendationESCALATE HeldAiReviewSummaryRecommendation = "ESCALATE"
+	HeldAiReviewSummaryRecommendationREJECT   HeldAiReviewSummaryRecommendation = "REJECT"
+	HeldAiReviewSummaryRecommendationRELEASE  HeldAiReviewSummaryRecommendation = "RELEASE"
+)
+
+// Valid indicates whether the value is a known member of the HeldAiReviewSummaryRecommendation enum.
+func (e HeldAiReviewSummaryRecommendation) Valid() bool {
+	switch e {
+	case HeldAiReviewSummaryRecommendationESCALATE:
+		return true
+	case HeldAiReviewSummaryRecommendationREJECT:
+		return true
+	case HeldAiReviewSummaryRecommendationRELEASE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HeldAiReviewSummaryRiskLevel.
+const (
+	HeldAiReviewSummaryRiskLevelHIGH   HeldAiReviewSummaryRiskLevel = "HIGH"
+	HeldAiReviewSummaryRiskLevelLOW    HeldAiReviewSummaryRiskLevel = "LOW"
+	HeldAiReviewSummaryRiskLevelMEDIUM HeldAiReviewSummaryRiskLevel = "MEDIUM"
+)
+
+// Valid indicates whether the value is a known member of the HeldAiReviewSummaryRiskLevel enum.
+func (e HeldAiReviewSummaryRiskLevel) Valid() bool {
+	switch e {
+	case HeldAiReviewSummaryRiskLevelHIGH:
+		return true
+	case HeldAiReviewSummaryRiskLevelLOW:
+		return true
+	case HeldAiReviewSummaryRiskLevelMEDIUM:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InsufficientFundsCode.
 const (
 	INSUFFICIENTFUNDS InsufficientFundsCode = "INSUFFICIENT_FUNDS"
@@ -314,6 +356,19 @@ type HeldAiReviewRequestRecommendation string
 // HeldAiReviewRequestRiskLevel defines model for HeldAiReviewRequest.RiskLevel.
 type HeldAiReviewRequestRiskLevel string
 
+// HeldAiReviewSummary defines model for HeldAiReviewSummary.
+type HeldAiReviewSummary struct {
+	Recommendation HeldAiReviewSummaryRecommendation `json:"recommendation"`
+	RiskLevel      HeldAiReviewSummaryRiskLevel      `json:"riskLevel"`
+	UpdatedAt      time.Time                         `json:"updatedAt"`
+}
+
+// HeldAiReviewSummaryRecommendation defines model for HeldAiReviewSummary.Recommendation.
+type HeldAiReviewSummaryRecommendation string
+
+// HeldAiReviewSummaryRiskLevel defines model for HeldAiReviewSummary.RiskLevel.
+type HeldAiReviewSummaryRiskLevel string
+
 // HeldCustomerStats defines model for HeldCustomerStats.
 type HeldCustomerStats struct {
 	// AccountAgeDays Days since the customer's first transaction.
@@ -338,6 +393,20 @@ type HeldCustomerStats struct {
 type HeldReviewContext struct {
 	CustomerStats HeldCustomerStats   `json:"customerStats"`
 	Transaction   TransactionResponse `json:"transaction"`
+}
+
+// HeldTransferList defines model for HeldTransferList.
+type HeldTransferList struct {
+	Items []HeldTransferListItem `json:"items"`
+
+	// NextBeforeId Pass as beforeId to fetch the next page; null on the last page.
+	NextBeforeId *int64 `json:"nextBeforeId"`
+}
+
+// HeldTransferListItem defines model for HeldTransferListItem.
+type HeldTransferListItem struct {
+	AiReview    *HeldAiReviewSummary `json:"aiReview"`
+	Transaction TransactionResponse  `json:"transaction"`
 }
 
 // InsufficientFunds Present when the ledger rejects a confirmed insufficient balance.
@@ -644,6 +713,14 @@ type ListTransactionsParams struct {
 	Page        *Page        `form:"page,omitempty" json:"page,omitempty"`
 	Size        *Size        `form:"size,omitempty" json:"size,omitempty"`
 	Sort        *Sort        `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// ListHeldTransfersParams defines parameters for ListHeldTransfers.
+type ListHeldTransfersParams struct {
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// BeforeId Return only transactions with an id below this value.
+	BeforeId *int64 `form:"beforeId,omitempty" json:"beforeId,omitempty"`
 }
 
 // CreateTransactionJSONBody defines body for CreateTransaction for application/json ContentType.
@@ -1147,6 +1224,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 	ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListHeldTransfers List HELD transfers, newest first (ADMIN role)
+	//
+	// Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page's nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+	//
+	// Corresponds with GET /api/v1/transactions/admin/held (the `ListHeldTransfers` operationId).
+	ListHeldTransfers(ctx context.Context, params *ListHeldTransfersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetHeldAiReview Read the advisory AI review of a HELD transfer (ADMIN role)
 	//
 	// Corresponds with GET /api/v1/transactions/admin/{id}/ai-review (the `GetHeldAiReview` operationId).
@@ -1425,6 +1509,23 @@ func (c *Client) GetMovement(ctx context.Context, id openapi_types.UUID, reqEdit
 // Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 func (c *Client) ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListTransactionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListHeldTransfers List HELD transfers, newest first (ADMIN role)
+//
+// Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page's nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+//
+// Corresponds with GET /api/v1/transactions/admin/held (the `ListHeldTransfers` operationId).
+func (c *Client) ListHeldTransfers(ctx context.Context, params *ListHeldTransfersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHeldTransfersRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2202,6 +2303,72 @@ func NewListTransactionsRequest(server string, params *ListTransactionsParams) (
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sort", *params.Sort, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListHeldTransfersRequest constructs an http.Request for the ListHeldTransfers method
+func NewListHeldTransfersRequest(server string, params *ListHeldTransfersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/admin/held"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.BeforeId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "beforeId", *params.BeforeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3322,6 +3489,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 	ListTransactionsWithResponse(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*ListTransactionsHTTP, error)
 
+	// ListHeldTransfersWithResponse List HELD transfers, newest first (ADMIN role)
+	//
+	// Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page's nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/admin/held (the `ListHeldTransfers` operationId).
+	ListHeldTransfersWithResponse(ctx context.Context, params *ListHeldTransfersParams, reqEditors ...RequestEditorFn) (*ListHeldTransfersHTTP, error)
+
 	// GetHeldAiReviewWithResponse Read the advisory AI review of a HELD transfer (ADMIN role)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3748,6 +3924,54 @@ func (r ListTransactionsHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListTransactionsHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListHeldTransfersHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HeldTransferList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListHeldTransfersHTTP) GetJSON200() *HeldTransferList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListHeldTransfersHTTP) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r ListHeldTransfersHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHeldTransfersHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHeldTransfersHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHeldTransfersHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4971,6 +5195,21 @@ func (c *ClientWithResponses) ListTransactionsWithResponse(ctx context.Context, 
 	return ParseListTransactionsHTTP(rsp)
 }
 
+// ListHeldTransfersWithResponse List HELD transfers, newest first (ADMIN role)
+//
+// Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page's nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/admin/held (the `ListHeldTransfers` operationId).
+func (c *ClientWithResponses) ListHeldTransfersWithResponse(ctx context.Context, params *ListHeldTransfersParams, reqEditors ...RequestEditorFn) (*ListHeldTransfersHTTP, error) {
+	rsp, err := c.ListHeldTransfers(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHeldTransfersHTTP(rsp)
+}
+
 // GetHeldAiReviewWithResponse Read the advisory AI review of a HELD transfer (ADMIN role)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5545,6 +5784,42 @@ func ParseListTransactionsHTTP(rsp *http.Response) (*ListTransactionsHTTP, error
 		response.JSON200 = &dest
 
 	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseListHeldTransfersHTTP parses an HTTP response from a ListHeldTransfersWithResponse call
+func ParseListHeldTransfersHTTP(rsp *http.Response) (*ListHeldTransfersHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHeldTransfersHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HeldTransferList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case rsp.StatusCode == 403:
 		break // No content-type
 
 	}

@@ -653,6 +653,44 @@ paths:
       tags:
       - fx
       operationId: createFxQuote
+  /api/v1/transactions/admin/held:
+    get:
+      summary: List HELD transfers, newest first (ADMIN role)
+      description: >
+        Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI
+        review (null when none has been attached yet). Page with beforeId = the previous page's nextBeforeId.
+        ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: beforeId
+        in: query
+        description: Return only transactions with an id below this value.
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: A page of held transfers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldTransferList'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: Caller lacks the ADMIN role
+      tags:
+      - transaction-admin
+      operationId: listHeldTransfers
   /api/v1/transactions/admin/{id}/release:
     parameters:
     - $ref: '#/components/parameters/TransactionId'
@@ -1006,6 +1044,42 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+    HeldAiReviewSummary:
+      type: object
+      required: [riskLevel, recommendation, updatedAt]
+      properties:
+        riskLevel:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        recommendation:
+          type: string
+          enum: [RELEASE, REJECT, ESCALATE]
+        updatedAt:
+          type: string
+          format: date-time
+    HeldTransferListItem:
+      type: object
+      required: [transaction]
+      properties:
+        transaction:
+          $ref: '#/components/schemas/TransactionResponse'
+        aiReview:
+          allOf:
+          - $ref: '#/components/schemas/HeldAiReviewSummary'
+          nullable: true
+    HeldTransferList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldTransferListItem'
+        nextBeforeId:
+          type: integer
+          format: int64
+          nullable: true
+          description: Pass as beforeId to fetch the next page; null on the last page.
     HeldAiReview:
       type: object
       description: HeldAiReviewRequest plus transactionId and the timestamps.

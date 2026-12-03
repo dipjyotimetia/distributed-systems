@@ -4,7 +4,10 @@ import com.banking.transactionsservice.contract.ContractJson;
 import com.banking.transactionsservice.contract.TransactionAdminApi;
 import com.banking.transactionsservice.contract.model.HeldAiReview;
 import com.banking.transactionsservice.contract.model.HeldAiReviewRequest;
+import com.banking.transactionsservice.contract.model.HeldAiReviewSummary;
 import com.banking.transactionsservice.contract.model.HeldReviewContext;
+import com.banking.transactionsservice.contract.model.HeldTransferList;
+import com.banking.transactionsservice.contract.model.HeldTransferListItem;
 import com.banking.transactionsservice.contract.model.TransactionResponse;
 import com.banking.transactionsservice.service.HeldReviewService;
 import com.banking.transactionsservice.service.TransactionService;
@@ -26,6 +29,24 @@ public class TransactionAdminController implements TransactionAdminApi {
         this.transactions = transactions;
         this.contractJson = contractJson;
         this.reviews = reviews;
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<HeldTransferList> listHeldTransfers(Integer limit, Long beforeId) {
+        var page = reviews.listHeld(limit, beforeId);
+        var items = page.rows().stream().map(row -> {
+            var item = new HeldTransferListItem(
+                    contractJson.convert(row.transaction(), TransactionResponse.class));
+            if (row.riskLevel() != null) {
+                item.setAiReview(new HeldAiReviewSummary(HeldAiReviewSummary.RiskLevelEnum.fromValue(row.riskLevel()),
+                        HeldAiReviewSummary.RecommendationEnum.fromValue(row.recommendation()), row.reviewUpdatedAt()));
+            }
+            return item;
+        }).toList();
+        var list = new HeldTransferList(items);
+        list.setNextBeforeId(page.nextBeforeId());
+        return ResponseEntity.ok(list);
     }
 
     @Override

@@ -79,52 +79,129 @@ describe('HeldTransfers', () => {
       payeePriorTransfers: 0,
     },
   };
+  const row = (id: number) => ({
+    ...context.transaction,
+    id,
+    timestamp: '2026-12-03T00:00:00Z',
+  });
+  const list = {
+    items: [
+      {
+        transaction: row(5),
+        aiReview: {
+          riskLevel: 'HIGH',
+          recommendation: 'REJECT',
+          updatedAt: '2026-12-03T00:00:00Z',
+        },
+      },
+      { transaction: row(4), aiReview: null },
+    ],
+    nextBeforeId: 4,
+  };
+  const urls = () => fetchMock.mock.calls.map(call => String(call[0]));
 
-  it('shows a 404 AI review as "No AI review yet" and keeps release/reject separate', async () => {
-    fetchMock
-      .mockResolvedValueOnce(reply(200, context))
-      .mockResolvedValueOnce(reply(404, { code: 'NOT_FOUND' }));
-    render(<HeldTransfers />);
-    fireEvent.change(screen.getByLabelText('Held transaction ID'), {
-      target: { value: '5' },
+  /** Answers by URL so the mount-time list load does not shift the other mocks. */
+  function route(handlers: Record<string, () => unknown>) {
+    fetchMock.mockImplementation(async (url: string) => {
+      const handler = handlers[url];
+      return handler ? handler() : reply(404, { code: 'NOT_FOUND' });
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Load transfer' }));
+  }
+
+  it('lists held transfers with AI risk badges and pages with beforeId', async () => {
+    route({
+      '/api/v1/transactions/admin/held': () => reply(200, list),
+      '/api/v1/transactions/admin/held?beforeId=4': () =>
+        reply(200, { items: [{ transaction: row(3) }], nextBeforeId: null }),
+    });
+    render(<HeldTransfers />);
+    expect(await screen.findByText('HIGH risk')).toBeInTheDocument();
+    expect(screen.getByText('Not reviewed yet')).toBeInTheDocument();
+    expect(screen.getByText(/AI review is advisory/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(
+      await screen.findByRole('button', { name: 'Review transfer 3' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Load more' }),
+    ).not.toBeInTheDocument();
+    expect(urls()).toContain('/api/v1/transactions/admin/held?beforeId=4');
+  });
+
+  it('shows an empty state', async () => {
+    route({
+      '/api/v1/transactions/admin/held': () =>
+        reply(200, { items: [], nextBeforeId: null }),
+    });
+    render(<HeldTransfers />);
+    expect(
+      await screen.findByText('No transfers are waiting for review.'),
+    ).toBeInTheDocument();
+  });
+
+  it('opens the detail panel from a list row; a 404 review reads "No AI review yet"', async () => {
+    route({
+      '/api/v1/transactions/admin/held': () => reply(200, list),
+      '/api/v1/transactions/admin/4/review-context': () =>
+        reply(200, {
+          ...context,
+          transaction: { ...context.transaction, id: 4 },
+        }),
+    });
+    render(<HeldTransfers />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Review transfer 4' }),
+    );
     expect(await screen.findByText('No AI review yet')).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      '/api/v1/transactions/admin/5/review-context',
-    );
-    expect(fetchMock.mock.calls[1][0]).toBe(
-      '/api/v1/transactions/admin/5/ai-review',
-    );
+    expect(urls()).toContain('/api/v1/transactions/admin/4/ai-review');
     expect(screen.getByRole('button', { name: 'Release' })).toBeInTheDocument();
   });
 
-  it('release needs a confirmation and calls only the release endpoint', async () => {
-    fetchMock
-      .mockResolvedValueOnce(reply(200, context))
-      .mockResolvedValueOnce(reply(200, review))
-      .mockResolvedValueOnce(reply(200, {}))
-      .mockResolvedValueOnce(
-        reply(200, {
-          ...context,
-          transaction: { ...context.transaction, status: 'COMPLETED' },
-        }),
-      );
+  it('can still look a transfer up by id', async () => {
+    route({
+      '/api/v1/transactions/admin/held': () =>
+        reply(200, { items: [], nextBeforeId: null }),
+      '/api/v1/transactions/admin/5/review-context': () => reply(200, context),
+    });
     render(<HeldTransfers />);
     fireEvent.change(screen.getByLabelText('Held transaction ID'), {
       target: { value: '5' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Load transfer' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Release' }));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm release' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
-    expect(fetchMock.mock.calls[2][0]).toBe(
-      '/api/v1/transactions/admin/5/release',
+    expect(await screen.findByText('Transaction #5')).toBeInTheDocument();
+  });
+
+  it('release needs a confirmation, calls only the release endpoint and refreshes the list', async () => {
+    let status = 'HELD';
+    route({
+      '/api/v1/transactions/admin/held': () => reply(200, list),
+      '/api/v1/transactions/admin/5/review-context': () =>
+        reply(200, {
+          ...context,
+          transaction: { ...context.transaction, status },
+        }),
+      '/api/v1/transactions/admin/5/ai-review': () => reply(200, review),
+      '/api/v1/transactions/admin/5/release': () => {
+        status = 'COMPLETED';
+        return reply(200, {});
+      },
+    });
+    render(<HeldTransfers />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Review transfer 5' }),
     );
+    fireEvent.click(await screen.findByRole('button', { name: 'Release' }));
+    expect(urls()).not.toContain('/api/v1/transactions/admin/5/release');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm release' }));
     expect(
       await screen.findByText('This transfer is no longer held.'),
     ).toBeInTheDocument();
+    expect(urls()).toContain('/api/v1/transactions/admin/5/release');
+    await waitFor(() =>
+      expect(
+        urls().filter(url => url === '/api/v1/transactions/admin/held'),
+      ).toHaveLength(2),
+    );
   });
 });
 

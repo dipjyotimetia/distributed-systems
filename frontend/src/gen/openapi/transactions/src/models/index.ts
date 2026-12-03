@@ -391,6 +391,53 @@ export type HeldAiReviewRequestRecommendationEnum = typeof HeldAiReviewRequestRe
 /**
  *
  * @export
+ * @interface HeldAiReviewSummary
+ */
+export interface HeldAiReviewSummary {
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewSummary
+     */
+    riskLevel: HeldAiReviewSummaryRiskLevelEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewSummary
+     */
+    recommendation: HeldAiReviewSummaryRecommendationEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof HeldAiReviewSummary
+     */
+    updatedAt: string;
+}
+
+
+/**
+ * @export
+ */
+export const HeldAiReviewSummaryRiskLevelEnum = {
+    Low: 'LOW',
+    Medium: 'MEDIUM',
+    High: 'HIGH'
+} as const;
+export type HeldAiReviewSummaryRiskLevelEnum = typeof HeldAiReviewSummaryRiskLevelEnum[keyof typeof HeldAiReviewSummaryRiskLevelEnum];
+
+/**
+ * @export
+ */
+export const HeldAiReviewSummaryRecommendationEnum = {
+    Release: 'RELEASE',
+    Reject: 'REJECT',
+    Escalate: 'ESCALATE'
+} as const;
+export type HeldAiReviewSummaryRecommendationEnum = typeof HeldAiReviewSummaryRecommendationEnum[keyof typeof HeldAiReviewSummaryRecommendationEnum];
+
+/**
+ *
+ * @export
  * @interface HeldCustomerStats
  */
 export interface HeldCustomerStats {
@@ -479,6 +526,44 @@ export interface HeldReviewContext {
      * @memberof HeldReviewContext
      */
     customerStats: HeldCustomerStats;
+}
+/**
+ *
+ * @export
+ * @interface HeldTransferList
+ */
+export interface HeldTransferList {
+    /**
+     *
+     * @type {Array<HeldTransferListItem>}
+     * @memberof HeldTransferList
+     */
+    items: Array<HeldTransferListItem>;
+    /**
+     * Pass as beforeId to fetch the next page; null on the last page.
+     * @type {number}
+     * @memberof HeldTransferList
+     */
+    nextBeforeId?: number | null;
+}
+/**
+ *
+ * @export
+ * @interface HeldTransferListItem
+ */
+export interface HeldTransferListItem {
+    /**
+     *
+     * @type {TransactionResponse}
+     * @memberof HeldTransferListItem
+     */
+    transaction: TransactionResponse;
+    /**
+     *
+     * @type {HeldAiReviewSummary}
+     * @memberof HeldTransferListItem
+     */
+    aiReview?: HeldAiReviewSummary | null;
 }
 /**
  * Present when the ledger rejects a confirmed insufficient balance.

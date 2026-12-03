@@ -18,6 +18,7 @@ import type {
   HeldAiReview,
   HeldAiReviewRequest,
   HeldReviewContext,
+  HeldTransferList,
   Problem,
   TransactionResponse,
 } from '../models/index';
@@ -28,6 +29,11 @@ export interface GetHeldAiReviewRequest {
 
 export interface GetHeldReviewContextRequest {
     id: number;
+}
+
+export interface ListHeldTransfersRequest {
+    limit?: number;
+    beforeId?: number;
 }
 
 export interface PutHeldAiReviewRequest {
@@ -137,6 +143,53 @@ export class TransactionAdminApi extends runtime.BaseAPI {
      */
     async getHeldReviewContext(requestParameters: GetHeldReviewContextRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<HeldReviewContext> {
         const response = await this.getHeldReviewContextRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page\'s nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+     * List HELD transfers, newest first (ADMIN role)
+     */
+    async listHeldTransfersRaw(requestParameters: ListHeldTransfersRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldTransferList>> {
+        const queryParameters: any = {};
+
+        if (requestParameters['limit'] != null) {
+            queryParameters['limit'] = requestParameters['limit'];
+        }
+
+        if (requestParameters['beforeId'] != null) {
+            queryParameters['beforeId'] = requestParameters['beforeId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/admin/held`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page\'s nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+     * List HELD transfers, newest first (ADMIN role)
+     */
+    async listHeldTransfers(requestParameters: ListHeldTransfersRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<HeldTransferList> {
+        const response = await this.listHeldTransfersRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

@@ -11,6 +11,7 @@ import {
   GET as adminGet,
   POST as adminPost,
 } from '@/app/api/v1/transactions/admin/[id]/[action]/route';
+import { GET as listHeld } from '@/app/api/v1/transactions/admin/held/route';
 import { GET as listAgentPayments } from '@/app/api/v1/agent/payments/route';
 import { POST as agentDecision } from '@/app/api/v1/agent/payments/[workflowId]/[action]/route';
 import { GET as listIncidents } from '@/app/api/v1/ops/incidents/route';
@@ -150,6 +151,29 @@ test('held transfer admin route only exposes review reads and the two decisions'
   expect(upstream).toHaveBeenCalledTimes(1);
   await adminPost(request('POST'), params({ id: '12', action: 'release' }));
   expect(sent(upstream, 1).url).toMatch(/\/admin\/12\/release$/);
+});
+
+test('held transfer listing forwards only well-formed paging to the gateway', async () => {
+  const upstream = jest
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async () => Response.json({ items: [] }));
+  const get = (query: string, headers: HeadersInit = auth) =>
+    listHeld(
+      new NextRequest(
+        `http://localhost/api/v1/transactions/admin/held${query}`,
+        {
+          headers,
+        },
+      ),
+    );
+  expect((await get('', {})).status).toBe(401);
+  expect(upstream).not.toHaveBeenCalled();
+  expect((await get('')).status).toBe(200);
+  expect(sent(upstream).url).toMatch(/\/api\/v1\/transactions\/admin\/held$/);
+  await get('?limit=20&beforeId=99');
+  expect(sent(upstream, 1).url).toMatch(/\/admin\/held\?limit=20&beforeId=99$/);
+  await get('?limit=abc&beforeId=../../x');
+  expect(sent(upstream, 2).url).toMatch(/\/admin\/held$/);
 });
 
 test('agent payment routes call ai-service with the caller token', async () => {
