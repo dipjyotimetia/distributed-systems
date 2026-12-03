@@ -7,7 +7,7 @@
   <meta name="description" content="Idempotency keys, a reserve and commit ledger saga, fraud screening and the transactional outbox.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
   <script type="module" src="assets/site.js"></script>
 </head>
@@ -23,6 +23,7 @@
         <li><a href="events.html">Events</a></li>
         <li><a href="workflows.html">Workflows</a></li>
         <li><a href="platform.html">Platform</a></li>
+        <li><a href="maturity.html">Maturity</a></li>
         <li><a href="tradeoffs.html">Trade-offs</a></li>
       </ul>
     </nav>
@@ -32,9 +33,13 @@
 <main id="main">
   <header class="page-head">
     <div class="container">
-      <span class="sheet-no">Sheet 02</span>
+      <span class="sheet-no">Chapter 02</span>
       <h1>Moving money safely</h1>
       <p class="lead">Every step of a transfer can be retried without paying twice.</p>
+      <dl class="thesis">
+        <div><dt>The problem</dt><dd>A transfer touches two services and a broker. Any call can time out after it succeeded, be retried, or be cut off halfway, and there is no transaction that spans all three.</dd></div>
+        <div><dt>The answer here</dt><dd>Idempotency keys turn retries into reads, a reserve-and-commit saga keeps the ledger in charge of balances, and a transactional outbox makes the movement and its events commit together.</dd></div>
+      </dl>
     </div>
   </header>
 
@@ -143,7 +148,7 @@ flowchart TB
       <h2>Interactive transfer diagram</h2>
       <p>An animated sequence of the transfer path through frontend, gateway, transactions, fraud, accounts and Kafka. It was drawn for the older <code>/transactions/transfer</code> endpoint, which calls the same services synchronously.</p>
       <figure class="fig fig--frame">
-        <iframe src="diagrams/transfer-money.html?embed=1&amp;theme=dark" title="Interactive transfer sequence diagram" loading="lazy"></iframe>
+        <iframe src="diagrams/transfer-money.html?embed=1" title="Interactive transfer sequence diagram" loading="lazy"></iframe>
         <figcaption><a href="diagrams/transfer-money.html">Open the diagram full screen</a></figcaption>
       </figure>
     </div>

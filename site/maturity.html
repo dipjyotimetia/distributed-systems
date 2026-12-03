@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Depth and maturity · Distributed banking</title>
+  <meta name="description" content="SLOs with burn-rate alerts, a double-entry general ledger, layered security, tamper-evident audit, ISO 20022, chaos and load testing, disaster recovery and progressive delivery.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav aria-label="Chapters">
+      <ul class="nav__links">
+        <li><a href="request-path.html">Request path</a></li>
+        <li><a href="money-movement.html">Money movement</a></li>
+        <li><a href="events.html">Events</a></li>
+        <li><a href="workflows.html">Workflows</a></li>
+        <li><a href="platform.html">Platform</a></li>
+        <li><a href="maturity.html" aria-current="page">Maturity</a></li>
+        <li><a href="tradeoffs.html">Trade-offs</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">Chapter 06</span>
+      <h1>Depth and maturity</h1>
+      <p class="lead">The parts a demo leaves out: operating it, auditing it, recovering it, and proving that it works.</p>
+      <dl class="thesis">
+        <div><dt>The problem</dt><dd>Correct code is not the same as a system you can run. A bank also needs objectives it can measure, books that balance, an audit trail nobody can quietly edit, a tested way back from losing a database, and a safe way to ship changes.</dd></div>
+        <div><dt>The answer here</dt><dd>Each of those exists in the repository as code, configuration and an automated check, with a document that states what is implemented and what is still a gap.</dd></div>
+      </dl>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="container">
+      <h2>Reliability, <em>written as numbers</em></h2>
+      <p>Service level objectives over a 30-day window. A 5xx spends error budget; a 4xx never does. Prometheus rules and the Grafana <code>banking-slos</code> dashboard are generated from one script, and CI fails if the checked-in rules drift from it.</p>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Journey</th><th scope="col">Availability</th><th scope="col">Latency (p95)</th></tr></thead>
+          <tbody>
+            <tr><td>Account read</td><td class="num">99.95%</td><td class="num">&lt; 400 ms</td></tr>
+            <tr><td>Transfer</td><td class="num">99.9%</td><td class="num">&lt; 1 s</td></tr>
+            <tr><td>Login</td><td class="num">99.9%</td><td class="num">&lt; 1 s</td></tr>
+            <tr><td>Movement, gateway</td><td class="num">99.9%</td><td>—</td></tr>
+            <tr><td>Outbox freshness</td><td colspan="2">Oldest unpublished event under <span class="num">30 s</span>, <span class="num">99.9%</span> of the time</td></tr>
+            <tr><td>Movement freshness</td><td colspan="2">Oldest accepted, unposted movement under <span class="num">120 s</span>, <span class="num">99.9%</span> of the time</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Multi-window, multi-burn-rate alerting</h3>
+      <div class="register-wrap">
+        <table class="register register--band">
+          <thead><tr><th scope="col">Burn rate</th><th scope="col">Windows (long / short)</th><th scope="col">Action</th></tr></thead>
+          <tbody>
+            <tr><td class="num">14.4×</td><td class="num">1 h / 5 m</td><td>Page</td></tr>
+            <tr><td class="num">6×</td><td class="num">6 h / 30 m</td><td>Page</td></tr>
+            <tr><td class="num">3×</td><td class="num">1 d / 2 h</td><td>Ticket</td></tr>
+            <tr><td class="num">1×</td><td class="num">3 d / 6 h</td><td>Ticket</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A minimum-traffic guard (<span class="num">0.02 req/s</span>) keeps an idle service from paging, a stalled outbox burns budget at <span class="num">1000×</span> so it pages within minutes, and absent-metric alerts catch a scrape that silently stops.</p>
+      <p class="muted">These targets are sized for this single-node reference deployment, not measured from production traffic. The Temporal completion objective has no alert yet, because no Temporal metrics are exported. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/slos.md">docs/slos.md</a>, <code>scripts/slo/generate-rules.py</code>.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Books that <em>balance</em></h2>
+        <p>Behind the movement API sits a double-entry general ledger in accounts-service. Every journal entry is checked twice: in application code by <code>JournalDraft</code>, and in Postgres by a deferred trigger that requires debits and credits to balance per currency, plus triggers that make postings append-only.</p>
+        <ul>
+          <li>Eight general-ledger codes, including FX position accounts.</li>
+          <li>Reconciliation every <span class="num">15 min</span> with a full pass about once a day, exporting drift and trial-balance gauges.</li>
+          <li>An end-of-day batch with a business-day cutoff and a renewable run lease, so two schedulers cannot close the same day.</li>
+          <li>Interest on ACT/365F, accrued to eight decimal places with banker’s rounding, posted monthly, the remainder carried forward.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Limits, holds and FX</h3>
+        <p>Per-transaction, daily and velocity limits per customer tier, checked under a per-customer row lock with a <span class="num">1.5 s</span> lock timeout that answers <code>503 LIMIT_CHECK_BUSY</code> instead of queueing forever.</p>
+        <div class="register-wrap">
+          <table class="register">
+            <thead><tr><th scope="col">Tier</th><th scope="col">Daily</th><th scope="col">Per transfer</th><th scope="col">Velocity</th><th scope="col">Held above</th></tr></thead>
+            <tbody>
+              <tr><td>Standard</td><td class="num">50,000</td><td class="num">20,000</td><td class="num">20 / 10 min</td><td class="num">10,000</td></tr>
+              <tr><td>Premium</td><td class="num">250,000</td><td class="num">100,000</td><td class="num">60 / 10 min</td><td class="num">50,000</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>FX quotes lock a rate for <span class="num">30 s</span>, can be used once, and round the converted amount down. A held FX transfer keeps its rate for at most <span class="num">24 h</span>.</p>
+        <p class="muted">Rates come from configuration, not a live feed, and there is no revaluation. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/general-ledger.md">general-ledger.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/limits-and-fx.md">limits-and-fx.md</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Security <em>in layers</em></h2>
+      <p>No single control is trusted to hold. Each layer assumes the one in front of it has already failed.</p>
+      <div class="dossier">
+        <article>
+          <span class="tag">Transport</span>
+          <h3>Mutual TLS with client allowlists</h3>
+          <p>In Compose, gRPC to fraud, KYC and cards uses mTLS from a development CA, and each server lists which client identities may call it. A TLS failure to fraud fails closed even when fraud is set to fail open. Kubernetes adds NetworkPolicies, a Linkerd mesh and an app-level mTLS overlay.</p>
+        </article>
+        <article>
+          <span class="tag">Identity</span>
+          <h3>Short tokens, rotating refresh</h3>
+          <p>15-minute access tokens in an HttpOnly cookie. Refresh tokens are opaque, stored only as hashes, single use and rotated; reuse after a <span class="num">30 s</span> grace period revokes the whole token family. Login is rate limited per IP and throttled per account.</p>
+        </article>
+        <article>
+          <span class="tag">Money</span>
+          <h3>Signed ledger calls</h3>
+          <p>Ledger movements carry an HMAC from <code>MOVEMENT_SECRET</code>, a key separate from the JWT secret with no fallback. A service that can read a user’s token still cannot move money.</p>
+        </article>
+        <article>
+          <span class="tag">Data</span>
+          <h3>PCI scope and PII redaction</h3>
+          <p>cards-service stores a token and the last four digits, never a PAN, CVV or PIN, and a test fails if a cardholder-data field is added. The OpenTelemetry Collector redacts PII from telemetry, and Java logs mask Luhn-valid card numbers.</p>
+        </article>
+        <article>
+          <span class="tag">Audit</span>
+          <h3>A tamper-evident trail</h3>
+          <p>KYC and disputes keep a hash-chained audit log: each event is an HMAC-SHA256 over the previous one, written in the same transaction as the change, with triggers that block updates and deletes. A verify endpoint walks the chain and reports the first broken sequence number.</p>
+        </article>
+        <article>
+          <span class="tag">Control</span>
+          <h3>Four-eyes approval</h3>
+          <p>High-risk KYC cases cannot be approved by automation, and disputes above a configurable amount need a second operator. Self-approval is refused, and an unknown amount or currency fails closed.</p>
+        </article>
+      </div>
+      <p class="muted">Open gaps: the ledger hop on <span class="num">:9092</span> is HMAC without TLS, NetworkPolicies cover three services, and the Vault and External Secrets setup has been rendered and checked in CI but not applied to a live cluster. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/security-architecture.md">security-architecture.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/authentication.md">authentication.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/audit-and-approvals.md">audit-and-approvals.md</a>.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Speaking the <em>industry’s</em> formats</h2>
+        <p>The payments overlay accepts ISO 20022 <code>pain.001</code> batch instructions, applied all or nothing with an idempotency key built from the message and end-to-end ids. It can emit <code>pacs.008</code> over a message queue and reconcile <code>camt.053</code> statements over SFTP.</p>
+        <p>XML parsing refuses DOCTYPE declarations, so XXE is off the table. File exchange uploads atomically, waits for files to settle before picking them up, quarantines incomplete ones, detects duplicates by hash and pins the server’s host key.</p>
+        <p class="muted">Messages are not yet validated against the official XSDs, and <code>pacs.008</code> and <code>camt.053</code> are off by default. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/iso20022-and-file-exchange.md">iso20022-and-file-exchange.md</a>.</p>
+      </div>
+      <div>
+        <h3>Open banking</h3>
+        <p>A Consumer Data Right style API lets customers grant a third party read-only access to chosen accounts for at most twelve months and revoke it at any time. Recipients get five-minute tokens bound to the consent, optionally to their mTLS certificate as well, and every read is written to an access log the customer can see.</p>
+        <p class="muted">A simplified profile for learning, not a CDR implementation. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/open-banking.md">open-banking.md</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>Failure, <em>rehearsed</em></h2>
+      <p>Chaos runs put Toxiproxy between the services and Postgres, Redpanda, fraud and the gateway, then check money invariants in SQL after every scenario: nothing lost or duplicated, one row per idempotency key, legs that sum to zero, and total balance conserved.</p>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Scenario</th><th scope="col">Expected behaviour</th></tr></thead>
+          <tbody>
+            <tr><td>Gateway upstream latency (6 s)</td><td>A 504 with a problem+json body, not a hung request</td></tr>
+            <tr><td>Gateway upstream outage</td><td>The circuit breaker opens, then recovers after <span class="num">10 s</span></td></tr>
+            <tr><td>Postgres latency</td><td>Slower but correct; invariants still hold</td></tr>
+            <tr><td>Postgres outage</td><td>No request reports success</td></tr>
+            <tr><td>Fraud outage</td><td>Behaviour follows the fail-open or fail-closed setting</td></tr>
+            <tr><td>Redpanda outage</td><td>Movements keep committing; the outbox drains within <span class="num">120 s</span> of recovery</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>On Kubernetes, Chaos Mesh experiments kill pods, delay the Postgres network and partition Kafka. The k6 suite asserts latency thresholds, a sub-1% error rate, that every idempotent replay returns the original id, and that teardown finds zero ledger violations.</p>
+      <h3>Disaster recovery</h3>
+      <p>Nightly dumps of Postgres and MongoDB give a <span class="num">24 h</span> recovery point today against a <span class="num">1 h</span> recovery-time target. Kafka is deliberately not backed up: the outbox is the source of truth and can be replayed. A restore drill checks dump checksums, that every balance equals its newest posting, that two-leg operations sum to zero, and that references across schemas still resolve.</p>
+      <p class="muted">Chaos runs are dispatched by hand, not on every PR. Point-in-time recovery (WAL archiving, a 15-minute RPO) is a target, not yet built. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/chaos-testing.md">chaos-testing.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/load-testing.md">load-testing.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/disaster-recovery.md">disaster-recovery.md</a>.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div>
+        <h2>Shipping <em>safely</em></h2>
+        <p>Every pull request runs through gates that each catch a different kind of mistake:</p>
+        <ul>
+          <li><strong>Contract drift.</strong> Generated gRPC, OpenAPI and Avro code is checked in; CI regenerates it and fails on any difference.</li>
+          <li><strong>Replay gates.</strong> Recorded vendor traffic is replayed through WireMock for six services, offline and without API keys.</li>
+          <li><strong>Temporal journeys.</strong> Each scenario gets a fresh Compose project, runs real workflows, kills workers mid-flight, then replays the recorded histories to prove determinism.</li>
+          <li><strong>Reliability checks.</strong> SLO rules and dashboards are linted with <code>promtool</code> and checked against their generator.</li>
+          <li><strong>Coverage map.</strong> About 48 frontend routes are mapped to the test layer that covers them.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Progressive delivery</h3>
+        <p>The canary overlay runs the gateway and transactions-service under Argo Rollouts. Each release moves traffic in steps and is judged by Prometheus between them.</p>
+        <ol class="steps">
+          <li><h3>25%</h3><p>Pause 2 minutes.</p></li>
+          <li><h3>50%</h3><p>Pause 3 minutes.</p></li>
+          <li><h3>100%</h3><p>Promoted.</p></li>
+        </ol>
+        <p>The analysis checks every <span class="num">30 s</span> and aborts after two failures: a 5xx ratio above <span class="num">2%</span>, or gateway p95 above <span class="num">1 s</span>.</p>
+        <p class="muted">Source: <code>kubernetes/overlays/canary</code>, <code>.github/workflows/</code>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/banking-journey-coverage.md">banking-journey-coverage.md</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>A maturity map</h2>
+      <p>Where each capability stands, stated plainly. Knowing the gap is part of the design.</p>
+      <div class="register-wrap">
+        <table class="register">
+          <thead><tr><th scope="col">Capability</th><th scope="col">In place</th><th scope="col">Known gap</th></tr></thead>
+          <tbody>
+            <tr><td>Objectives</td><td>Generated SLO rules, burn-rate alerts, dashboard</td><td>No Temporal completion alert</td></tr>
+            <tr><td>Ledger</td><td>Double-entry, database-enforced, reconciled every 15 min</td><td>No FX revaluation; no accrued-interest-payable account</td></tr>
+            <tr><td>Transport security</td><td>mTLS with allowlists for fraud, KYC, cards</td><td>Ledger hop is HMAC without TLS</td></tr>
+            <tr><td>Identity</td><td>Rotating refresh tokens, reuse detection</td><td>Shared HS256 key; rotation not zero-downtime downstream</td></tr>
+            <tr><td>Audit</td><td>HMAC hash chain, four-eyes approvals</td><td>No key rotation or external anchoring</td></tr>
+            <tr><td>Recovery</td><td>Nightly dumps, verified restore drill</td><td>No point-in-time recovery</td></tr>
+            <tr><td>Resilience testing</td><td>Six Toxiproxy scenarios, Chaos Mesh, k6</td><td>Chaos runs are manual, not per PR</td></tr>
+            <tr><td>Delivery</td><td>Canary analysis, External Secrets overlay</td><td>Secrets setup not yet exercised on a live cluster</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <nav class="container pager" aria-label="Chapter navigation">
+    <a href="platform.html"><span class="dir">Previous</span><span class="t">Data, observability, deployment</span></a>
+    <a class="next" href="tradeoffs.html"><span class="dir">Next</span><span class="t">Trade-offs and exercises</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div>
+      <p class="wordmark">Distributed banking</p>
+      <p class="muted">A teaching codebase. Not a real bank, and not production-hardened: see the trade-offs chapter.</p>
+    </div>
+    <ul>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/slos.md">Service level objectives</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/general-ledger.md">General ledger</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/security-architecture.md">Security architecture</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/audit-and-approvals.md">Audit and approvals</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/disaster-recovery.md">Disaster recovery</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/chaos-testing.md">Chaos testing</a></li>
+      <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/sagas.md">Sagas</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>

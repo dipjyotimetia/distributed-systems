@@ -7,7 +7,7 @@
   <meta name="description" content="Where the demo takes shortcuts, what a production system would do instead, and exercises to try.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
@@ -22,6 +22,7 @@
         <li><a href="events.html">Events</a></li>
         <li><a href="workflows.html">Workflows</a></li>
         <li><a href="platform.html">Platform</a></li>
+        <li><a href="maturity.html">Maturity</a></li>
         <li><a href="tradeoffs.html" aria-current="page">Trade-offs</a></li>
       </ul>
     </nav>
@@ -31,9 +32,13 @@
 <main id="main">
   <header class="page-head">
     <div class="container">
-      <span class="sheet-no">Sheet 06</span>
+      <span class="sheet-no">Chapter 07</span>
       <h1>Trade-offs and exercises</h1>
       <p class="lead">A design review: open shortcuts, their production answers, and what was fixed.</p>
+      <dl class="thesis">
+        <div><dt>The problem</dt><dd>Every guarantee in a distributed system is bought with latency, throughput or complexity, and a teaching codebase takes shortcuts a bank could not.</dd></div>
+        <div><dt>The answer here</dt><dd>Name each trade-off, say what production would do instead, record what has already been fixed, and turn the rest into exercises.</dd></div>
+      </dl>
     </div>
   </header>
 
@@ -213,7 +218,7 @@
   </section>
 
   <nav class="container pager" aria-label="Chapter navigation">
-    <a href="platform.html"><span class="dir">Previous</span><span class="t">Data, observability, deployment</span></a>
+    <a href="maturity.html"><span class="dir">Previous</span><span class="t">Depth and maturity</span></a>
   </nav>
 </main>
 
