@@ -1,5 +1,7 @@
 import {
+  currencyDecimals,
   describeFxFailure,
+  isValidAmount,
   quoteTtlMs,
   requestFxQuote,
   submitQuotedTransfer,
@@ -71,23 +73,82 @@ describe('fx transfer client', () => {
     await submitQuotedTransfer({
       fromAccountId: 1,
       toAccountId: 2,
-      amount: 100,
+      amount: '100.10',
       description: 'rent',
       quoteId: 'q1',
       idempotencyKey: 'key-1',
     });
-    expect(transactions.transfer).toHaveBeenCalledWith(
-      {
-        transferRequest: {
-          fromAccountId: 1,
-          toAccountId: 2,
-          amount: 100,
-          description: 'rent',
-          quoteId: 'q1',
-        },
+    const [params, override] = transactions.transfer.mock.calls[0];
+    expect(params).toEqual({
+      transferRequest: {
+        fromAccountId: 1,
+        toAccountId: 2,
+        amount: 100.1,
+        description: 'rent',
+        quoteId: 'q1',
       },
-      { headers: { 'Idempotency-Key': 'key-1' } },
+    });
+    const init = await override({
+      init: { headers: { 'Content-Type': 'application/json' } },
+    });
+    expect(init.headers).toEqual({
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'key-1',
+    });
+    // The typed text goes out as the exact number literal, not through a float.
+    expect(JSON.stringify(init.body)).toBe(
+      '{"fromAccountId":1,"toAccountId":2,"description":"rent","quoteId":"q1","amount":100.10}',
     );
+  });
+
+  it('keeps digits a float would lose', async () => {
+    transactions.transfer.mockResolvedValue({ id: 5 });
+    await submitQuotedTransfer({
+      fromAccountId: 1,
+      toAccountId: 2,
+      amount: '12345678901234567.89',
+      quoteId: 'q1',
+      idempotencyKey: 'key-1',
+    });
+    const init = await transactions.transfer.mock.calls[0][1]({
+      init: { headers: {} },
+    });
+    expect(JSON.stringify(init.body)).toContain(
+      '"amount":12345678901234567.89',
+    );
+  });
+
+  it('knows how many decimals a currency allows', () => {
+    expect(currencyDecimals('AUD')).toBe(2);
+    expect(currencyDecimals('JPY')).toBe(0);
+  });
+
+  it('accepts only amounts the currency can hold, without rounding', () => {
+    expect(isValidAmount('10.00', 'AUD')).toBe(true);
+    expect(isValidAmount('10.5', 'AUD')).toBe(true);
+    expect(isValidAmount('10.005', 'AUD')).toBe(false);
+    expect(isValidAmount('1000', 'JPY')).toBe(true);
+    expect(isValidAmount('1000.004', 'JPY')).toBe(false);
+    expect(isValidAmount('1000.0', 'JPY')).toBe(false);
+    expect(isValidAmount('0', 'AUD')).toBe(false);
+    expect(isValidAmount('-1', 'AUD')).toBe(false);
+    expect(isValidAmount('', 'AUD')).toBe(false);
+  });
+
+  it('keeps the quote when a transfer that sent a key finds it already used', async () => {
+    const keyed = await describeFxFailure(
+      problem(409, 'FX_QUOTE_ALREADY_USED'),
+      {
+        idempotencyKeySent: true,
+      },
+    );
+    expect(keyed.kind).toBe('used');
+    expect(keyed.requote).toBe(false);
+    expect(keyed.message).toMatch(/check your transactions/i);
+    // Without a key the quote is simply spent.
+    expect(
+      (await describeFxFailure(problem(409, 'FX_QUOTE_ALREADY_USED'))).requote,
+    ).toBe(true);
   });
 
   it.each([
@@ -100,6 +161,9 @@ describe('fx transfer client', () => {
     ['INSUFFICIENT_FUNDS', 400, 'insufficient_funds', false],
     ['LIMIT_EXCEEDED', 422, 'limit', false],
     ['CROSS_CURRENCY_UNSUPPORTED', 422, 'quote_required', false],
+    ['FX_AMOUNT_TOO_SMALL', 422, 'precision', false],
+    ['AMOUNT_PRECISION', 422, 'precision', false],
+    ['FX_HELD_RATE_EXPIRED', 422, 'expired', true],
   ])(
     'explains %s and says whether a new quote is needed',
     async (code, status, kind, requote) => {

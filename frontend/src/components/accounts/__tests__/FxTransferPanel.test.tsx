@@ -1,10 +1,15 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import FxTransferPanel from '../FxTransferPanel';
 import type { Account } from '@/lib/api/accounts';
-import { requestFxQuote, submitQuotedTransfer } from '@/lib/api/fx-transfer';
+import {
+  describeFxFailure,
+  requestFxQuote,
+  submitQuotedTransfer,
+} from '@/lib/api/fx-transfer';
 
 const quoteMock = jest.mocked(requestFxQuote);
 const transferMock = jest.mocked(submitQuotedTransfer);
+const describeMock = jest.mocked(describeFxFailure);
 
 const account = (id: number, currency: string): Account => ({
   id,
@@ -32,7 +37,7 @@ function quote(id: string, ttlSeconds = 30) {
     spreadBps: '50',
     createdAt: created.toISOString(),
     expiresAt: new Date(created.getTime() + ttlSeconds * 1000).toISOString(),
-    targetAmount: '9801',
+    targetAmount: '9800',
   };
 }
 
@@ -69,8 +74,22 @@ jest.mock('@/lib/api/fx-transfer', () => {
     requestFxQuote: jest.fn(),
     submitQuotedTransfer: jest.fn(),
     describeFxFailure: jest.fn(
-      async (error: { code: string }) => failures[error.code],
+      async (
+        error: { code: string },
+        options?: { idempotencyKeySent?: boolean },
+      ) =>
+        error.code === 'FX_QUOTE_ALREADY_USED' && options?.idempotencyKeySent
+          ? {
+              kind: 'used',
+              requote: false,
+              message:
+                'This quote was already used. Check your transactions before trying again.',
+            }
+          : failures[error.code],
     ),
+    currencyDecimals: jest.requireActual('@/lib/api/fx-transfer')
+      .currencyDecimals,
+    isValidAmount: jest.requireActual('@/lib/api/fx-transfer').isValidAmount,
   };
 });
 
@@ -118,7 +137,7 @@ it('shows the rate, the amount that arrives and the expiry, then sends the trans
     fxRate: '98.01000000',
     fxSourceCurrency: 'AUD',
     fxTargetCurrency: 'JPY',
-    fxConvertedAmount: '9801',
+    fxConvertedAmount: '9800',
   });
   renderPanel();
 
@@ -129,21 +148,21 @@ it('shows the rate, the amount that arrives and the expiry, then sends the trans
     sourceAmount: '100.00',
   });
   expect(screen.getByText('1 AUD = 98.01000000 JPY')).toBeInTheDocument();
-  expect(screen.getByText('¥9,801')).toBeInTheDocument();
+  expect(screen.getByText('¥9,800')).toBeInTheDocument();
   expect(screen.getByText('30s')).toBeInTheDocument();
 
   await click('Confirm and send');
   expect(transferMock).toHaveBeenCalledWith({
     fromAccountId: 61,
     toAccountId: 62,
-    amount: 100,
+    amount: '100.00',
     description: 'rent',
     quoteId: 'q1',
     idempotencyKey: 'key-1',
   });
   expect(screen.getByText('Transfer completed.')).toBeInTheDocument();
   expect(
-    screen.getByText(/¥9,801 received at 98.01000000/),
+    screen.getByText(/¥9,800 received at 98.01000000/),
   ).toBeInTheDocument();
 });
 
@@ -185,14 +204,31 @@ it('reports a quote the server calls expired and offers a new one', async () => 
   expect(screen.getByRole('button', { name: 'Get a new quote' })).toBeEnabled();
 });
 
-it('reports a quote that was already used and does not offer to resend it', async () => {
+it('keeps the quote and the key when it is reported used, so a retry replays the first attempt', async () => {
   quoteMock.mockResolvedValue(quote('q1'));
-  transferMock.mockRejectedValue(new Rejection('FX_QUOTE_ALREADY_USED', 409));
+  transferMock
+    .mockRejectedValueOnce(new Rejection('FX_QUOTE_ALREADY_USED', 409))
+    .mockResolvedValueOnce({ id: 11, status: 'COMPLETED', amount: 100 });
   renderPanel();
   await click('Get quote');
   await click('Confirm and send');
-  expect(screen.getByRole('alert')).toHaveTextContent('already used');
-  expect(screen.queryByRole('button', { name: 'Confirm and send' })).toBeNull();
+  expect(describeMock).toHaveBeenCalledWith(expect.anything(), {
+    idempotencyKeySent: true,
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Check your transactions before trying again',
+  );
+  // Not dropped and not re-quoted: the same quote can be confirmed again.
+  expect(quoteMock).toHaveBeenCalledTimes(1);
+
+  await click('Confirm and send');
+  expect(quoteMock).toHaveBeenCalledTimes(1);
+  expect(transferMock).toHaveBeenCalledTimes(2);
+  expect(transferMock.mock.calls[1][0].idempotencyKey).toBe(
+    transferMock.mock.calls[0][0].idempotencyKey,
+  );
+  expect(transferMock.mock.calls[1][0].quoteId).toBe('q1');
+  expect(screen.getByText('Transfer completed.')).toBeInTheDocument();
 });
 
 it('retries a transient failure with the same idempotency key', async () => {
@@ -203,7 +239,7 @@ it('retries a transient failure with the same idempotency key', async () => {
       id: 9,
       status: 'HELD',
       amount: 100,
-      fxConvertedAmount: '9801',
+      fxConvertedAmount: '9800',
       fxTargetCurrency: 'JPY',
     });
   renderPanel();
@@ -224,6 +260,25 @@ it('retries a transient failure with the same idempotency key', async () => {
 it('does not ask for a quote for an invalid amount', () => {
   renderPanel({ amount: '0' });
   expect(screen.getByRole('button', { name: 'Get quote' })).toBeDisabled();
+});
+
+it('refuses more decimals than the currency allows instead of rounding', () => {
+  const { unmount } = renderPanel({ amount: '10.005' });
+  expect(screen.getByRole('button', { name: 'Get quote' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('at most 2 decimal');
+  unmount();
+  renderPanel({ from: jpy, to: aud, amount: '1000.004' });
+  expect(screen.getByRole('button', { name: 'Get quote' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('at most 0 decimal');
+  expect(quoteMock).not.toHaveBeenCalled();
+});
+
+it('accepts a valid amount in each currency', () => {
+  const { unmount } = renderPanel({ amount: '10.05' });
+  expect(screen.getByRole('button', { name: 'Get quote' })).toBeEnabled();
+  unmount();
+  renderPanel({ from: jpy, to: aud, amount: '1000' });
+  expect(screen.getByRole('button', { name: 'Get quote' })).toBeEnabled();
 });
 
 it('tells the caller once the transfer was accepted', async () => {

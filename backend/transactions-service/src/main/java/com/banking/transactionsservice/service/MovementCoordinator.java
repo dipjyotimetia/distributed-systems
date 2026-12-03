@@ -88,6 +88,7 @@ public class MovementCoordinator {
                 fx == null ? null : fx.creditCurrency()));
         Transaction saved;
         CodedProblemException[] refusal = new CodedProblemException[1];
+        Transaction[] replay = new Transaction[1];
         try {
             saved = durable.execute(status -> {
                 Decision decision = lock(operation);
@@ -105,6 +106,14 @@ public class MovementCoordinator {
                         fxQuotes.consume(transaction.getFxQuoteId(), movement.userId());
                     }
                 } catch (CodedProblemException rejected) {
+                    // A used quote may be our own retry's doing: a concurrent request with the same
+                    // Idempotency-Key waited on the customer lock, recorded its transaction and consumed the
+                    // quote. The lock wait is over, so this lookup now sees that row. If there is none, the
+                    // quote really was used by something else and the refusal stands.
+                    if (FxQuoteService.ALREADY_USED.equals(rejected.code()) && transaction.getIdempotencyKey() != null) {
+                        replay[0] = ledger.findByUserIdAndIdempotencyKey(movement.userId(),
+                                transaction.getIdempotencyKey()).orElse(null);
+                    }
                     // Refused before the ledger was asked to hold anything: finalize the decision as
                     // ABORTED in this commit so there is no reservation to compensate.
                     jdbc.update("""
@@ -140,6 +149,7 @@ public class MovementCoordinator {
             }
             throw failure;
         }
+        if (replay[0] != null) throw new IdempotentReplayException(replay[0]);
         if (refusal[0] != null) throw refusal[0];
 
         try {

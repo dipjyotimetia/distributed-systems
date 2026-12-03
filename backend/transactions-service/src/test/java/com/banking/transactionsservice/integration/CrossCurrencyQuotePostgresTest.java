@@ -126,6 +126,50 @@ class CrossCurrencyQuotePostgresTest {
     }
 
     @Test
+    void concurrentRetriesWithTheSameKeyAndQuoteAllGetTheSameTransactionAndOneLedgerMovement() throws Exception {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        int threads = 6;
+        var pool = Executors.newFixedThreadPool(threads);
+        var start = new CountDownLatch(1);
+        var outcomes = new ArrayList<java.util.concurrent.Future<Long>>();
+        for (int i = 0; i < threads; i++) {
+            outcomes.add(pool.submit(() -> {
+                var http = new org.springframework.mock.web.MockHttpServletRequest();
+                http.addHeader("Idempotency-Key", "same-key-" + quote.id());
+                start.await();
+                return transactions.transfer(transfer(quote.id()), user, http).getId();
+            }));
+        }
+        start.countDown();
+        var ids = new java.util.HashSet<Long>();
+        for (var outcome : outcomes) {
+            ids.add(outcome.get());
+        }
+        pool.shutdown();
+
+        assertEquals(1, ids.size(), "every retry replays the one transaction");
+        assertEquals(1, repository.findByUserIdOrderByCreatedAtDesc(user).size());
+        assertTrue(consumed(quote.id()));
+        verify(accounts, times(1)).applyMovement(any(), eq(Action.RESERVE), any(), any());
+        verify(accounts, times(1)).applyMovement(any(), eq(Action.COMMIT), any(), any());
+    }
+
+    @Test
+    void aDifferentKeyOnAUsedQuoteIsStillRefused() {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var first = new org.springframework.mock.web.MockHttpServletRequest();
+        first.addHeader("Idempotency-Key", "first-" + quote.id());
+        transactions.transfer(transfer(quote.id()), user, first);
+
+        var other = new org.springframework.mock.web.MockHttpServletRequest();
+        other.addHeader("Idempotency-Key", "other-" + quote.id());
+        assertEquals("FX_QUOTE_ALREADY_USED", assertThrows(CodedProblemException.class,
+                () -> transactions.transfer(transfer(quote.id()), user, other)).code());
+    }
+
+    @Test
     void aFailedMovementRollsTheConsumptionBackSoTheQuoteCanBeRetried() {
         long user = newUser();
         var quote = quotes.quote(user, "AUD", "JPY");

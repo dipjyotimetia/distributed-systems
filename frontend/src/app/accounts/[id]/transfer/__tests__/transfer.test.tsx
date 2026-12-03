@@ -36,6 +36,9 @@ jest.mock('@/lib/api/movements', () => ({
   }),
 }));
 jest.mock('@/lib/api/fx-transfer', () => ({
+  currencyDecimals: jest.requireActual('@/lib/api/fx-transfer')
+    .currencyDecimals,
+  isValidAmount: jest.requireActual('@/lib/api/fx-transfer').isValidAmount,
   quoteTtlMs: () => 30_000,
   describeFxFailure: jest.fn(),
   requestFxQuote: jest.fn(),
@@ -122,7 +125,7 @@ it('asks for a quote instead of submitting when the accounts hold different curr
     spreadBps: '50',
     createdAt: '2026-12-01T10:00:00Z',
     expiresAt: '2026-12-01T10:00:30Z',
-    targetAmount: '9801',
+    targetAmount: '9800',
   });
   jest
     .mocked(submitQuotedTransfer)
@@ -149,7 +152,7 @@ it('asks for a quote instead of submitting when the accounts hold different curr
       fromAccountId: 61,
       toAccountId: 62,
       quoteId: 'q1',
-      amount: 100,
+      amount: '100.00',
     }),
   );
   expect(submit).not.toHaveBeenCalled();
@@ -167,7 +170,7 @@ it('drops a quote when the amount changes', async () => {
     spreadBps: '50',
     createdAt: '2026-12-01T10:00:00Z',
     expiresAt: '2026-12-01T10:00:30Z',
-    targetAmount: '9801',
+    targetAmount: '9800',
   });
   await renderPage();
   await fill('62', '100.00');

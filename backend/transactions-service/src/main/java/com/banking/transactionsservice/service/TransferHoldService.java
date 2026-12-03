@@ -66,7 +66,20 @@ public class TransferHoldService {
     @Transactional
     public Transaction hold(Transaction draft) {
         if (draft.getFxQuoteId() != null) {
-            fxQuotes.consume(draft.getFxQuoteId(), draft.getUserId());
+            try {
+                fxQuotes.consume(draft.getFxQuoteId(), draft.getUserId());
+            } catch (CodedProblemException used) {
+                // The conditional UPDATE waited on a concurrent request's row lock, so a request with our
+                // Idempotency-Key has committed by now: replay it. Otherwise the quote was used by another request.
+                if (FxQuoteService.ALREADY_USED.equals(used.code()) && draft.getIdempotencyKey() != null) {
+                    var existing = transactions.findByUserIdAndIdempotencyKey(draft.getUserId(),
+                            draft.getIdempotencyKey());
+                    if (existing.isPresent()) {
+                        throw new IdempotentReplayException(existing.get());
+                    }
+                }
+                throw used;
+            }
         }
         draft.setStatus(TransactionStatus.HELD);
         Transaction saved = transactions.saveAndFlush(draft);

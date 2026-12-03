@@ -18,6 +18,8 @@ import java.util.UUID;
 /** Issues short-lived, single-use rate locks. */
 @Service
 public class FxQuoteService {
+    /** Problem code for a quote that was already consumed. */
+    public static final String ALREADY_USED = "FX_QUOTE_ALREADY_USED";
     private static final BigDecimal TEN_THOUSAND = BigDecimal.valueOf(10_000);
     private static final int PRUNE_BATCH = 500;
     private static final java.time.Duration PRUNE_RETENTION = java.time.Duration.ofDays(1);

@@ -410,6 +410,9 @@ public class TransactionService {
             metrics.run();
             afterCommit.accept(saved);
             return convertToResponse(saved);
+        } catch (IdempotentReplayException raced) {
+            // Lost a race with a request carrying the same key: return its result, not "quote already used".
+            return replay(awaitSettled(raced.existing()), hash);
         } catch (DataIntegrityViolationException conflict) {
             if (key == null) {
                 throw conflict;
@@ -417,6 +420,25 @@ public class TransactionService {
             return replay(transactionRepository.findByUserIdAndIdempotencyKey(draft.getUserId(), key)
                     .orElseThrow(() -> conflict), hash);
         }
+    }
+
+    /**
+     * The racing request's transaction is committed as PENDING before its ledger post finishes. Wait briefly
+     * (up to about two seconds) for it to settle so the replay returns the final result; if it has not, the
+     * replay answers 503 "requires reconciliation" like any retry of an unresolved movement.
+     */
+    private Transaction awaitSettled(Transaction existing) {
+        Transaction current = existing;
+        for (int attempt = 0; attempt < 20 && current.getStatus() == Transaction.TransactionStatus.PENDING; attempt++) {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            current = transactionRepository.findById(existing.getId()).orElse(current);
+        }
+        return current;
     }
 
     private TransactionResponse replay(Transaction existing, String hash) {
