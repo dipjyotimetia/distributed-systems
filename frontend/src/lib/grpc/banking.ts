@@ -29,6 +29,8 @@ import {
   ListCardsResponseSchema,
 } from '@/gen/cards/cards_pb';
 
+import { buildMtlsOptions } from './mtls';
+
 const jsonWrite = { alwaysEmitImplicit: true };
 
 function endpoint(address: string, tls: boolean) {
@@ -49,12 +51,12 @@ function transport(address: string, serverName: string) {
   }
   return createGrpcTransport({
     baseUrl: endpoint(address, true),
-    nodeOptions: {
+    nodeOptions: buildMtlsOptions({
       ca: fs.readFileSync(/*turbopackIgnore: true*/ ca),
       key: fs.readFileSync(/*turbopackIgnore: true*/ key),
       cert: fs.readFileSync(/*turbopackIgnore: true*/ cert),
       servername: serverName,
-    },
+    }),
   });
 }
 
