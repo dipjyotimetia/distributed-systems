@@ -106,6 +106,8 @@ services:
       # sftp service, `make sftp-dev-hostkey` creates a dev-only key and prints it.
       SFTP_VERIFY_HOST_KEY: ${BANKING_SFTP_VERIFY_HOST_KEY:-true}
       SFTP_HOST_KEY_SHA256: ${BANKING_SFTP_HOST_KEY_SHA256:-}
+      # Comma-separated SSH KEX preference order; empty = hybrid post-quantum first, classical fallback.
+      SFTP_KEX_ALGORITHMS: ${BANKING_SFTP_KEX_ALGORITHMS:-}
     depends_on:
       payments-postgres:
         condition: service_healthy

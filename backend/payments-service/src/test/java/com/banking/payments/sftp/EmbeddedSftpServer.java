@@ -2,6 +2,8 @@ package com.banking.payments.sftp;
 
 import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
+import org.apache.sshd.common.kex.BuiltinDHFactories;
+import org.apache.sshd.server.ServerBuilder;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.apache.sshd.sftp.server.FileHandle;
@@ -32,8 +34,17 @@ final class EmbeddedSftpServer implements AutoCloseable {
     private final String fingerprint;
 
     EmbeddedSftpServer(Path root, Path hostKey) throws IOException {
+        this(root, hostKey, null);
+    }
+
+    /** @param serverKex when non-null, the only key-exchange algorithms the server offers (in order) */
+    EmbeddedSftpServer(Path root, Path hostKey, List<String> serverKex) throws IOException {
         this.root = root;
         server = SshServer.setUpDefaultServer();
+        if (serverKex != null) {
+            server.setKeyExchangeFactories(serverKex.stream()
+                    .map(name -> ServerBuilder.DH2KEX.apply(BuiltinDHFactories.fromFactoryName(name))).toList());
+        }
         server.setPort(0);
         var keys = new SimpleGeneratorHostKeyProvider(hostKey);
         keys.setAlgorithm("RSA");
