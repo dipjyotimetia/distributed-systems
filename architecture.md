@@ -133,6 +133,21 @@ PostgreSQL. A separate Java process runs export workflows on a dedicated task
 queue. Activity results carry the expiry timestamp, while the generated
 JSON stays in PostgreSQL. Downloads check ownership and expiry on each call.
 
+### General ledger and end-of-day (accounts-service)
+
+Every balance change in accounts-service also writes a balanced, append-only
+double-entry journal in the same database transaction as the account posting.
+Customer accounts are the sub-ledger of a `CUSTOMER_DEPOSITS` liability control
+account; opening deposits and one-sided payments settle against a clearing/nostro
+account, admin balance overwrites against suspense, and interest and fees against
+interest-expense and fee-income. Postgres enforces the invariants (deferred
+balance trigger per currency, append-only triggers), and a reconciliation check
+compares `accounts.balance` with the journal and exports drift as a metric. An
+idempotent, restartable end-of-day batch (admin endpoint or optional cron)
+accrues daily interest, posts it with the monthly maintenance fee on the last
+business day of the month, and snapshots balances. Details:
+[`docs/general-ledger.md`](docs/general-ledger.md).
+
 ## Architecture Principles
 
 - **Frontend as Proxy**: Frontend contains Next.js API routes that proxy requests to the API Gateway

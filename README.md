@@ -152,6 +152,7 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [docs/load-testing.md](docs/load-testing.md) | k6 load tests with SLO thresholds (`make load-smoke`) |
 | [docs/chaos-testing.md](docs/chaos-testing.md) | Toxiproxy and Chaos Mesh fault injection |
 | [docs/disaster-recovery.md](docs/disaster-recovery.md) | Backups, restore drill, RPO/RTO |
+| [docs/general-ledger.md](docs/general-ledger.md) | Double-entry ledger, reconciliation, end-of-day batch |
 | [AGENTS.md](AGENTS.md) | Guidance for automated agents |
 | [docs/dependency-upgrade.md](docs/dependency-upgrade.md) | Dependency baseline and held versions |
 | [`.github/dependabot.yml`](.github/dependabot.yml) | Weekly grouped dependency updates |
