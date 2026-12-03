@@ -26,10 +26,11 @@ func TestParseThreshold(t *testing.T) {
 
 func TestThresholdLogic(t *testing.T) {
 	disabled := Policy{}
-	if disabled.Required(amount(1_000_000_000)) || disabled.Required(nil) {
+	if disabled.Required(amount(1_000_000_000), nil) || disabled.Required(nil, nil) {
 		t.Fatal("a disabled policy never requires approval")
 	}
-	policy := Policy{Enabled: true, ThresholdMinor: 50000}
+	policy := Policy{Enabled: true, ThresholdMinor: 50000, Currency: "AUD"}
+	aud := "AUD"
 	for _, tc := range []struct {
 		name   string
 		amount *int64
@@ -42,13 +43,43 @@ func TestThresholdLogic(t *testing.T) {
 		// No authoritative amount: fail closed.
 		{"unknown", nil, true},
 	} {
-		if got := policy.Required(tc.amount); got != tc.want {
+		if got := policy.Required(tc.amount, &aud); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
 	}
 	everything := Policy{Enabled: true, ThresholdMinor: 0}
-	if !everything.Required(amount(1)) {
+	if !everything.Required(amount(1), nil) {
 		t.Fatal("a zero threshold requires approval for every known amount")
+	}
+}
+
+func TestThresholdIsPerCurrency(t *testing.T) {
+	policy, err := Policy{Enabled: true, ThresholdMinor: 50000}.WithCurrency("")
+	if err != nil || policy.Currency != "AUD" {
+		t.Fatalf("default currency: %+v %v", policy, err)
+	}
+	gbp, aud := "GBP", "AUD"
+	// Below the threshold, but in another currency: minor units are not comparable.
+	if !policy.Required(amount(100), &gbp) {
+		t.Fatal("a GBP amount under the number must still need four-eyes")
+	}
+	if policy.Required(amount(100), &aud) {
+		t.Fatal("an AUD amount under the threshold needs one operator")
+	}
+	if !policy.Required(amount(100), nil) {
+		t.Fatal("an amount without a currency fails closed")
+	}
+	if !policy.Required(amount(50000), &aud) {
+		t.Fatal("an AUD amount at the threshold needs four-eyes")
+	}
+	jpy, err := Policy{Enabled: true}.WithCurrency(" jpy ")
+	if err != nil || jpy.Currency != "JPY" {
+		t.Fatalf("currency normalisation: %+v %v", jpy, err)
+	}
+	for _, bad := range []string{"AU", "AUDD", "A1D", "$$$"} {
+		if _, err := (Policy{}).WithCurrency(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }
 

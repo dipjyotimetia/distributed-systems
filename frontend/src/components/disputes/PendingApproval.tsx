@@ -5,6 +5,7 @@ import Button from '@/components/ui/Button';
 import {
   Dispute,
   ResolutionDecision,
+  ResolutionDecisionError,
   decideResolution,
   decisionErrorMessage,
   formatMinor,
@@ -18,11 +19,14 @@ export default function PendingApproval({
   dispute,
   operatorId,
   onDecided,
+  onStale,
 }: {
   dispute: Dispute;
   /** The signed-in operator's user id; unknown while the profile loads. */
   operatorId?: number;
   onDecided: (decision: ResolutionDecision, dispute: Dispute) => void;
+  /** The proposal is gone or changed (404/409): the caller should reload the queue and show the message. */
+  onStale?: (message: string) => void;
 }) {
   const [busy, setBusy] = useState<ResolutionDecision | null>(null);
   const [error, setError] = useState('');
@@ -37,7 +41,14 @@ export default function PendingApproval({
     try {
       onDecided(decision, await decideResolution(dispute.id, decision));
     } catch (failure) {
-      setError(decisionErrorMessage(failure, decision));
+      const message = decisionErrorMessage(failure, decision);
+      setError(message);
+      if (
+        failure instanceof ResolutionDecisionError &&
+        (failure.status === 404 || failure.status === 409)
+      ) {
+        onStale?.(message);
+      }
     } finally {
       setBusy(null);
     }

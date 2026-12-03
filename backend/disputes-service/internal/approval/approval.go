@@ -12,6 +12,7 @@ package approval
 
 import (
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -20,6 +21,29 @@ import (
 type Policy struct {
 	Enabled        bool
 	ThresholdMinor int64
+	// Currency is the ISO 4217 code the threshold is expressed in. Empty skips the
+	// currency check (tests only); the service always sets it (DefaultCurrency).
+	Currency string
+}
+
+// DefaultCurrency matches transactions-service's limits currency default
+// (transactions.limits.currency).
+const DefaultCurrency = "AUD"
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// WithCurrency sets the currency the threshold is expressed in
+// (DISPUTES_FOUR_EYES_CURRENCY). Empty selects DefaultCurrency.
+func (p Policy) WithCurrency(code string) (Policy, error) {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "" {
+		code = DefaultCurrency
+	}
+	if !currencyCode.MatchString(code) {
+		return Policy{}, errors.New("DISPUTES_FOUR_EYES_CURRENCY must be a three-letter ISO 4217 code")
+	}
+	p.Currency = code
+	return p, nil
 }
 
 // ParseThreshold reads DISPUTES_FOUR_EYES_THRESHOLD_MINOR: an amount in minor units
@@ -39,13 +63,18 @@ func ParseThreshold(value string) (Policy, error) {
 }
 
 // Required reports whether a resolution needs a second operator, given the
-// authoritative transaction amount in minor units (nil when unknown). A disabled
-// policy never requires one; an unknown amount always does (fail closed).
-func (p Policy) Required(authoritativeMinor *int64) bool {
-	if !p.Enabled {
-		return false
+// authoritative transaction amount in minor units and its currency (nil when
+// unknown). A disabled policy never requires one. An unknown amount, or an amount
+// in a currency other than the threshold's, always does (fail closed): minor units
+// of different currencies are not comparable.
+func (p Policy) Required(authoritativeMinor *int64, currency *string) bool {
+	if !p.Enabled || authoritativeMinor == nil {
+		return p.Enabled
 	}
-	return authoritativeMinor == nil || *authoritativeMinor >= p.ThresholdMinor
+	if p.Currency != "" && (currency == nil || *currency != p.Currency) {
+		return true
+	}
+	return *authoritativeMinor >= p.ThresholdMinor
 }
 
 // CheckApprover enforces that the approver is not the operator who proposed.

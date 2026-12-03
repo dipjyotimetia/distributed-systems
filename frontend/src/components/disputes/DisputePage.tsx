@@ -156,7 +156,7 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
             }} />
           )}
           {operations && item.pendingResolution && (
-            <PendingApproval dispute={item} operatorId={user?.id} onDecided={decision => {
+            <PendingApproval dispute={item} operatorId={user?.id} onStale={message => { setNotice(message); reload(); }} onDecided={decision => {
               const own = item.pendingResolution?.proposedBy === user?.id;
               setNotice(decision === 'approve'
                 ? `Dispute #${item.id} was resolved with the approved resolution.`

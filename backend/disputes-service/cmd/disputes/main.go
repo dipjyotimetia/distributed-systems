@@ -124,7 +124,10 @@ func run(ctx context.Context, mode string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases, disputes.workflow_outbox, disputes.signal_outbox, disputes.audit_events, disputes.audit_chain_head LIMIT 0"); err != nil {
+		if policy, err = policy.WithCurrency(os.Getenv("DISPUTES_FOUR_EYES_CURRENCY")); err != nil {
+			return err
+		}
+		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases,disputes.workflow_outbox, disputes.signal_outbox, disputes.audit_events, disputes.audit_chain_head LIMIT 0"); err != nil {
 			return fmt.Errorf("check dispute schema: %w", err)
 		}
 		conn, err := grpc.NewClient(transactionsAddress,

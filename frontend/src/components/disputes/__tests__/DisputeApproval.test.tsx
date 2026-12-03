@@ -185,21 +185,37 @@ it('shows a stale-proposal conflict and an outage as errors', async () => {
     ),
   );
   const section = within(await proposal());
+  const loads = requestDisputes.mock.calls.length;
   await userEvent.click(
     section.getByRole('button', { name: 'Approve resolution' }),
   );
-  expect(await section.findByRole('alert')).toHaveTextContent(
+  // The queue is reloaded so the operator sees the current state, and says why.
+  expect(await screen.findByRole('status')).toHaveTextContent(
     /no longer waiting for approval/,
   );
-  decideResolution.mockRejectedValueOnce(new ResolutionDecisionError('', 0));
+  await waitFor(() =>
+    expect(requestDisputes.mock.calls.length).toBeGreaterThan(loads),
+  );
+  // 404 behaves the same way.
+  const region = () =>
+    screen.findByRole('region', { name: /awaiting approval for dispute 7/i });
+  decideResolution.mockRejectedValueOnce(new ResolutionDecisionError('', 404));
   await userEvent.click(
-    section.getByRole('button', { name: 'Reject proposal' }),
+    within(await region()).getByRole('button', { name: 'Reject proposal' }),
   );
   await waitFor(() =>
-    expect(section.getByRole('alert')).toHaveTextContent(
-      /Could not reach the disputes service/,
-    ),
+    expect(screen.getByRole('status')).toHaveTextContent(/no longer exists/),
   );
+  // An outage is shown in place and does not reload.
+  const reloads = requestDisputes.mock.calls.length;
+  decideResolution.mockRejectedValueOnce(new ResolutionDecisionError('', 0));
+  await userEvent.click(
+    within(await region()).getByRole('button', { name: 'Reject proposal' }),
+  );
+  expect(await within(await region()).findByRole('alert')).toHaveTextContent(
+    /Could not reach the disputes service/,
+  );
+  expect(requestDisputes.mock.calls.length).toBe(reloads);
 });
 
 it('explains that an amount-less dispute always needs approval', async () => {

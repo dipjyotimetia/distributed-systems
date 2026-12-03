@@ -110,8 +110,12 @@ at the first broken link.
   on the metrics port. When `MTLS_ENABLED=true` it uses the same certificates and
   client-certificate requirement as the gRPC server. The Kubernetes Service
   `banking-kyc` exposes it as port 9093.
-- The api-gateway does not route to either service's audit routes (it has no
-  KYC or disputes operator routes today), so no gateway route was added.
+- The api-gateway routes `/api/v1/operations/disputes/**` to disputes-service
+  (`GatewayConfig`), which includes the disputes audit routes. It has no KYC
+  operator routes, so the kyc audit routes are not reachable through it.
+- `kubernetes/overlays/full/schema.sql` feeds the hashed bootstrap ConfigMap and a
+  Job's pod template is immutable: bump the `banking-workflow-bootstrap-vN` Job
+  name suffix (and its references) on every `schema.sql` change.
 
 The verifier reports the first broken link for: a modified event (hash does not
 match its content), a rewritten event (the next event's `prev_hash` no longer
@@ -210,10 +214,13 @@ is **at or above the threshold or unknown**:
   recorded in the audit `after` state together with `transactionAmountMinor` and
   `currency` (the authoritative values) for `proposed`, `approved` and `resolved`
   events.
-- The threshold is compared with the amount in the transaction's own currency's
-  minor units; there is no cross-currency conversion, so one threshold value means
-  different money in AUD and JPY. A cross-currency threshold needs an FX rate and
-  is not built.
+- The threshold is in one currency, `DISPUTES_FOUR_EYES_CURRENCY` (ISO 4217,
+  default `AUD`, the default of transactions-service's `transactions.limits.currency`),
+  and is compared in that currency's minor units. A dispute in any other currency
+  always needs a second operator (fail closed): minor units of different currencies
+  are not comparable, and there is no FX conversion. A cross-currency threshold
+  needs a rate and is not built.
+- Keep the currency equal to the transactions limits currency if you change that.
 
 1. Operator A resolves: `202 Accepted`, the case stays `OPEN`/`ESCALATED`,
    `pendingResolution` is set (operators only; the stage is `AWAITING_APPROVAL`),
@@ -253,6 +260,7 @@ as "proposed", not "resolved".
 | `KYC_AUDIT_PORT` | kyc-service (API) | `9093` |
 | `KYC_FOUR_EYES_REFERENCES` | kyc-service (API and worker) | empty (off) |
 | `DISPUTES_FOUR_EYES_THRESHOLD_MINOR` | disputes-service (API) | empty (off) |
+| `DISPUTES_FOUR_EYES_CURRENCY` | disputes-service (API) | `AUD` |
 
 Compose sets all of them (the four-eyes ones empty, with comments); Kubernetes
 wires the key from `banking-audit-secret` and the four-eyes values from optional
@@ -274,5 +282,5 @@ wires the key from `banking-audit-secret` and the four-eyes values from optional
 
 - Key rotation for the audit HMAC, a separate owner role, and external anchoring
   of the chain head (see Limits).
-- Route the audit endpoints through the api-gateway if operators need them from
-  outside the cluster.
+- Route the kyc audit endpoints through the api-gateway if operators need them
+  from outside the cluster (the disputes ones already are).

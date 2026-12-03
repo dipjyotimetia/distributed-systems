@@ -394,7 +394,7 @@ func (a API) resolveCase(w http.ResponseWriter, r *http.Request, operator int64)
 		storeError(w, err)
 		return
 	}
-	c, err := a.Resolve(r.Context(), id, a.actor(r, operator), summary, a.policy.Required(current.AmountMinor), input.AmountMinor)
+	c, err := a.Resolve(r.Context(), id, a.actor(r, operator), summary, a.policy.Required(current.AmountMinor, current.Currency), input.AmountMinor)
 	if err != nil {
 		storeError(w, err)
 		return

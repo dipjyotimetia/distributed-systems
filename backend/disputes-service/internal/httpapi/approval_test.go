@@ -71,6 +71,29 @@ func TestVerifyIsCachedAndTimestamped(t *testing.T) {
 	}
 }
 
+func TestResolveFourEyesThresholdIsPerCurrency(t *testing.T) {
+	policy := approval.Policy{Enabled: true, ThresholdMinor: 1000, Currency: "AUD"}
+	for _, tc := range []struct {
+		name     string
+		amount   int64
+		currency string
+		require  bool
+	}{
+		{"GBP under the threshold number still needs four-eyes", 10, "GBP", true},
+		{"AUD under the threshold needs one operator", 10, "AUD", false},
+		{"AUD at the threshold needs two", 1000, "AUD", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &approvalStore{resolveCase: cases.Case{ID: 3, Status: "OPEN"}}
+			store.item = cases.Case{ID: 3, Status: "OPEN", AmountMinor: &tc.amount, Currency: &tc.currency}
+			expect(t, call(approvalRoutes(store, policy), "POST", "/api/v1/operations/disputes/3/resolve", signed(t, "8"), `{"resolution":"ok"}`), 200)
+			if store.requireApproval != tc.require {
+				t.Fatalf("require=%v", store.requireApproval)
+			}
+		})
+	}
+}
+
 func TestResolveAppliesFourEyesPolicy(t *testing.T) {
 	amount := func(v int64) *int64 { return &v }
 	policy := approval.Policy{Enabled: true, ThresholdMinor: 1000}

@@ -21,7 +21,7 @@ final class TransactionAmounts {
 
     static Amount of(Transaction transaction, String defaultCurrency) {
         BigDecimal amount = transaction.getAmount();
-        String currency = transaction.getSourceCurrency() != null ? transaction.getSourceCurrency() : defaultCurrency;
+        String currency = transaction.limitCurrency() != null ? transaction.limitCurrency() : defaultCurrency;
         if (amount == null || currency == null || amount.signum() <= 0) {
             return Amount.UNKNOWN;
         }

@@ -48,8 +48,23 @@ ALTER TABLE disputes.cases
 -- existed and when the transactions service could not state an amount; the four-eyes
 -- policy treats NULL as "unknown" and requires a second operator.
 ALTER TABLE disputes.cases
-    ADD COLUMN IF NOT EXISTS amount_minor bigint CHECK (amount_minor IS NULL OR amount_minor > 0),
+    ADD COLUMN IF NOT EXISTS amount_minor bigint,
     ADD COLUMN IF NOT EXISTS currency text;
+
+-- Named constraints, added only when missing so the script stays re-runnable.
+DO $amount$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cases_amount_positive' AND conrelid = 'disputes.cases'::regclass) THEN
+        ALTER TABLE disputes.cases ADD CONSTRAINT cases_amount_positive CHECK (amount_minor IS NULL OR amount_minor > 0);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cases_amount_has_currency' AND conrelid = 'disputes.cases'::regclass) THEN
+        ALTER TABLE disputes.cases ADD CONSTRAINT cases_amount_has_currency CHECK ((amount_minor IS NULL) = (currency IS NULL));
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cases_currency_iso' AND conrelid = 'disputes.cases'::regclass) THEN
+        ALTER TABLE disputes.cases ADD CONSTRAINT cases_currency_iso CHECK (currency IS NULL OR currency ~ '^[A-Z]{3}$');
+    END IF;
+END
+$amount$;
 
 -- Tamper-evident audit log of operator actions (see docs/audit-and-approvals.md).
 -- Mirrored by backend/disputes-service/internal/audit and kept in step with the kyc

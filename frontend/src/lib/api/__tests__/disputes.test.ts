@@ -25,10 +25,25 @@ describe('decideResolution', () => {
     });
     await decideResolution(7, 'reject');
     expect(
-      fetchMock.mock.calls.map(call => [call[0], call[1].method, call[1].body]),
+      fetchMock.mock.calls.map(call => [
+        call[0],
+        call[1].method,
+        call[1].body,
+        call[1].headers['Content-Type'],
+      ]),
     ).toEqual([
-      ['/api/v1/operations/disputes/7/resolution/approve', 'POST', undefined],
-      ['/api/v1/operations/disputes/7/resolution/reject', 'POST', undefined],
+      [
+        '/api/v1/operations/disputes/7/resolution/approve',
+        'POST',
+        undefined,
+        'application/json',
+      ],
+      [
+        '/api/v1/operations/disputes/7/resolution/reject',
+        'POST',
+        undefined,
+        'application/json',
+      ],
     ]);
   });
 
@@ -110,6 +125,17 @@ describe('formatMinor', () => {
     expect(formatMinor(12345, 'AUD')).toContain('123.45');
     expect(formatMinor(500, 'JPY')).toContain('500');
     expect(formatMinor(1500, 'KWD')).toContain('1.500');
+  });
+
+  it('follows ISO 4217 where CLDR (Intl) differs', () => {
+    expect(formatMinor(1500000, 'IQD')).toMatch(/IQD.*1,500\.000/);
+    expect(formatMinor(12345, 'RSD')).toContain('123.45');
+    expect(formatMinor(12345, 'YER')).toContain('123.45');
+    expect(formatMinor(12345, 'LAK')).toContain('123.45');
+    expect(formatMinor(12345, 'MGA')).toContain('123.45');
+    expect(formatMinor(12345, 'SYP')).toContain('123.45');
+    expect(formatMinor(12345, 'LBP')).toContain('123.45');
+    expect(formatMinor(1500, 'CLP')).toContain('1,500');
   });
 
   it('falls back to the raw minor units for an unknown currency code', () => {

@@ -160,9 +160,9 @@ type ListAuditEventsParams struct {
 	SubjectType string `form:"subjectType" json:"subjectType"`
 	SubjectId   string `form:"subjectId" json:"subjectId"`
 
-	// Limit Integer from 1 to 500, default 100. Declared as a string so that the
-	// handler, not generated parameter binding, rejects bad values (400) after
-	// authentication, and so that an empty `limit=` means the default.
+	// Limit Integer from 1 to 500, default 100 (an empty `limit=` means the default).
+	// Declared as a string so that the handler, not generated parameter binding,
+	// rejects bad values (400) after authentication.
 	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
 }
 

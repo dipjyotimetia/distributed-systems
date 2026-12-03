@@ -39,7 +39,8 @@ export function disputeProxy(operations: boolean) {
       /^[1-9][0-9]*$/.test(casePath[2] ?? '') &&
       casePath[3] === 'response' &&
       casePath.length === 4;
-    // Four-eyes decisions carry no request body: the operator is identified by the JWT alone.
+    // Four-eyes decisions carry no request body (the body is ignored): the operator is
+    // identified by the JWT alone.
     const decision =
       operations &&
       validID &&
@@ -69,7 +70,19 @@ export function disputeProxy(operations: boolean) {
     const headers = new Headers();
     const auth = request.headers.get('authorization');
     if (auth) headers.set('authorization', auth);
-    if (!read && !decision) {
+    if (decision) {
+      // A decision has no body to tell a deliberate request from a forged form post, so a
+      // browser that says the request is not from our own origin is refused outright. The
+      // JSON content type below is the second gate (a cross-site form cannot send it).
+      const site = request.headers.get('sec-fetch-site');
+      if (site && site !== 'same-origin') {
+        return NextResponse.json(
+          { message: 'Cross-site requests are not allowed' },
+          { status: 403 },
+        );
+      }
+    }
+    if (!read) {
       const contentType = request.headers
         .get('content-type')
         ?.split(';')[0]

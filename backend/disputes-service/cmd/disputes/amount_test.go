@@ -63,6 +63,9 @@ func TestAuthoritativeAmountDrivesFourEyes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if policy, err = policy.WithCurrency(""); err != nil {
+		t.Fatal(err)
+	}
 	operators := map[int64]bool{8: true, 12: true}
 	routesFor := func(lookup httpapi.TransferLookup) http.Handler {
 		return httpapi.New(db, s, testKey, operators, lookup, 24*time.Hour).WithFourEyes(policy).Routes()
@@ -117,6 +120,14 @@ func TestAuthoritativeAmountDrivesFourEyes(t *testing.T) {
 	after := string(events.Items[0].After)
 	if !strings.Contains(after, `"amountMinor":1`) || !strings.Contains(after, `"transactionAmountMinor":50000`) || !strings.Contains(after, `"currency":"AUD"`) {
 		t.Fatalf("audit state %s", after)
+	}
+
+	// The threshold is in AUD: a GBP amount under the number is not comparable, so it
+	// needs a second operator.
+	pounds := file(routesFor(amountTransfers{minor: 100, currency: "GBP"}), base+5)
+	expect(t, call(routes, "POST", fmt.Sprintf("%s/%d/resolve", queue, pounds.ID), first, `{"resolution":"Refund"}`), 202)
+	if signals(pounds) != 0 {
+		t.Fatal("a GBP amount was compared with the AUD threshold")
 	}
 
 	// A transactions service that states no amount leaves the dispute without one,

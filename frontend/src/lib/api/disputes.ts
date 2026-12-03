@@ -63,9 +63,11 @@ const operationsApi = new DisputesApi(new Configuration({ basePath: '', fetchApi
  */
 export async function decideResolution(id: number, decision: ResolutionDecision): Promise<Dispute> {
   try {
+    // The BFF only accepts JSON posts (a cross-site form cannot send this header).
+    const init = { headers: { 'Content-Type': 'application/json' } };
     const result = decision === 'approve'
-      ? await operationsApi.approveDisputeResolution({ id })
-      : await operationsApi.rejectDisputeResolution({ id });
+      ? await operationsApi.approveDisputeResolution({ id }, init)
+      : await operationsApi.rejectDisputeResolution({ id }, init);
     return result as unknown as Dispute;
   } catch (error) {
     if (error instanceof ResponseError) {
@@ -97,11 +99,32 @@ export function decisionErrorMessage(error: unknown, decision: ResolutionDecisio
   }
 }
 
-/** Formats integer minor units in the currency's own exponent (JPY 0, AUD 2, KWD 3). */
+/**
+ * ISO 4217 minor-unit exponents that are not 2. Intl uses CLDR, which disagrees with ISO 4217
+ * for IQD, LBP, RSD, SYP, YER, LAK and MGA, and the server's amount_minor follows ISO 4217, so
+ * the exponent comes from this table and only falls back to 2.
+ */
+const exponents: Record<string, number> = {
+  ...Object.fromEntries(
+    'BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF'.split(' ').map(code => [code, 0]),
+  ),
+  ...Object.fromEntries('BHD IQD JOD KWD LYD OMR TND'.split(' ').map(code => [code, 3])),
+  CLF: 4,
+  UYW: 4,
+  // Two decimals in ISO 4217 although CLDR formats them with none.
+  ...Object.fromEntries('LAK LBP MGA RSD SYP YER'.split(' ').map(code => [code, 2])),
+};
+
+/** Formats integer minor units using the ISO 4217 exponent of the currency (JPY 0, AUD 2, KWD 3). */
 export function formatMinor(minor: number, currency: string): string {
   try {
-    const format = new Intl.NumberFormat('en-AU', { style: 'currency', currency });
-    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+    const digits = exponents[currency] ?? 2;
+    const format = new Intl.NumberFormat('en-AU', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
     return format.format(minor / 10 ** digits);
   } catch {
     return `${minor} ${currency} (minor units)`;

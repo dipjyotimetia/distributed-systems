@@ -91,7 +91,9 @@ as well as the Secret. An optional `banking-workflow-config` ConfigMap key
 `disputes-operator-ids` configures the comma-separated operator allowlist.
 Further optional keys in that ConfigMap: `disputes-four-eyes-threshold-minor`
 (a non-negative integer in minor units turns on four-eyes: a dispute resolution
-needs a second operator when the transaction amount is at or above it, or unknown) and `kyc-four-eyes-references` (comma-separated document
+needs a second operator when the transaction amount is at or above it, or unknown),
+`disputes-four-eyes-currency` (the threshold's currency, default AUD; other
+currencies always need a second operator) and `kyc-four-eyes-references` (comma-separated document
 references whose KYC approval needs a second operator). Both are off when unset.
 The audit hash chains in kyc-service and disputes-service are keyed by the
 `banking-audit-secret` Secret (`hmac-key`, at least 32 bytes); replace the dev
@@ -99,7 +101,7 @@ value out-of-band. See `docs/audit-and-approvals.md`.
 
 ```bash
 kubectl apply -k kubernetes/overlays/full
-kubectl -n banking-app wait --for=condition=complete job/banking-workflow-bootstrap-v3 --timeout=5m
+kubectl -n banking-app wait --for=condition=complete job/banking-workflow-bootstrap-v4 --timeout=5m
 kubectl -n banking-app port-forward svc/banking-frontend 3000:80
 ```
 
