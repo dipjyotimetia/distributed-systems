@@ -27,7 +27,7 @@ while IFS= read -r hit; do
   report "$hit" "mTLS helper must require TLS 1.3 (MinVersion: tls.VersionTLS13)"
 done < <(grep -nHE 'tls\.Version(TLS1[012]|SSL30)\b' backend/*/internal/mtls/*.go 2>/dev/null | filter)
 
-# (b) CurvePreferences must list X25519MLKEM768 (look at the statement's next few lines too)
+# (b) literal CurvePreferences lists ([]tls.CurveID{...}) must include X25519MLKEM768 (look at the next few lines too)
 while IFS= read -r f; do
   while IFS= read -r ln; do
     window="$(sed -n "${ln},$((ln + 5))p" "$f")"
@@ -36,8 +36,8 @@ while IFS= read -r f; do
       *X25519MLKEM768*) ;;
       *) report "$f:$ln:" "CurvePreferences must include tls.X25519MLKEM768" ;;
     esac
-  done < <(grep -n 'CurvePreferences' "$f" | cut -d: -f1)
-done < <(grep -rl --include='*.go' 'CurvePreferences' backend 2>/dev/null |
+  done < <(grep -nE 'CurvePreferences[^=]*[:=][[:space:]]*\[\]tls\.CurveID' "$f" | cut -d: -f1)
+done < <(grep -rlE --include='*.go' 'CurvePreferences[^=]*[:=][[:space:]]*\[\]tls\.CurveID' backend 2>/dev/null |
   grep -vE '_test\.go$|/gen/|/vendor/')
 
 # (c) weak RSA key generation

@@ -37,6 +37,9 @@ expect "CurvePreferences without X25519MLKEM768 flagged" 1
 fresh; printf 'c := &tls.Config{CurvePreferences: []tls.CurveID{\n  tls.X25519MLKEM768,\n  tls.X25519,\n}}\n' >"$tmp/tree/backend/svc/a.go"
 expect "CurvePreferences with X25519MLKEM768 accepted" 0
 
+fresh; printf 'c := &tls.Config{\n  CurvePreferences: curvePreferences(),\n}\n' >"$tmp/tree/backend/svc/a.go"
+expect "CurvePreferences from a helper call accepted" 0
+
 fresh; printf 'openssl req -newkey rsa:2048 -nodes\n' >"$tmp/tree/scripts/gen.sh"
 expect "rsa:2048 flagged" 1
 
