@@ -31,8 +31,3 @@ spec:
               value: local-knowledge-internal
             - name: CLAIM_CHECK_DIR
               value: /tmp/ai-claim-check
-            - name: JWT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: banking-jwt-secret
-                  key: secret

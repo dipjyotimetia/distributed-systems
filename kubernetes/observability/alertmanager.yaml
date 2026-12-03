@@ -1,6 +1,18 @@
 # Alertmanager: forwards every Prometheus alert to the ai-service ops triage webhook, which starts
-# the opsIncidentTriageV1 workflow. The bearer token below is a dev-only value that must match
-# OPS_WEBHOOK_TOKEN on the ai-service deployment (secret ai-api-key); replace both for real clusters.
+# the opsIncidentTriageV1 workflow. The bearer token is read from the alertmanager-webhook-token
+# secret, which must hold the same value as banking-ops-webhook-secret in banking-app (both from
+# vault key banking/ops-webhook in a real cluster).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: alertmanager-webhook-token
+  namespace: observability
+  labels:
+    app: alertmanager
+type: Opaque
+stringData:
+  token: dev-only-ops-webhook-token-not-for-production  # dev-only; replace out-of-band
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -24,7 +36,7 @@ data:
             http_config:
               authorization:
                 type: Bearer
-                credentials: dev-only-ops-webhook-token-not-for-production
+                credentials_file: /etc/alertmanager-secrets/token
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -55,6 +67,9 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /etc/alertmanager
+            - name: webhook-token
+              mountPath: /etc/alertmanager-secrets
+              readOnly: true
             - name: storage
               mountPath: /alertmanager
           resources:
@@ -73,6 +88,9 @@ spec:
         - name: config
           configMap:
             name: alertmanager-config
+        - name: webhook-token
+          secret:
+            secretName: alertmanager-webhook-token
         - name: storage
           emptyDir: {}
 ---

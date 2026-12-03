@@ -59,14 +59,15 @@ spec:
             secretKeyRef:
               name: ai-api-key
               key: OPENROUTER_API_KEY
-        # Ops incident triage: Alertmanager webhook bearer token, and the JWT secret used to
-        # check the ADMIN role on GET /api/v1/ops/incidents.
+        # Bearer token Alertmanager sends to POST /api/v1/ops/alerts. The observability
+        # namespace holds a copy (alertmanager-webhook-token) from the same vault key.
         - name: OPS_WEBHOOK_TOKEN
           valueFrom:
             secretKeyRef:
-              name: ai-api-key
-              key: OPS_WEBHOOK_TOKEN
-              optional: true
+              name: banking-ops-webhook-secret
+              key: token
+        # ai-service verifies customer JWTs itself (agent payments, ADMIN-only incident reads):
+        # the frontend calls it directly, not through api-gateway.
         - name: JWT_SECRET
           valueFrom:
             secretKeyRef:
