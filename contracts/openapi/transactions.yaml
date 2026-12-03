@@ -508,6 +508,82 @@ paths:
       tags:
       - transaction-admin
       operationId: rejectHeldTransfer
+  /api/v1/transactions/admin/{id}/review-context:
+    parameters:
+    - $ref: '#/components/parameters/TransactionId'
+    get:
+      summary: Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+      description: >
+        The held transaction plus statistics about the same customer's recent activity, computed over this
+        service's own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Review context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldReviewContext'
+        '403':
+          description: Caller is neither ADMIN nor AI_REVIEWER
+        '404':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - transaction-admin
+      operationId: getHeldReviewContext
+  /api/v1/transactions/admin/{id}/ai-review:
+    parameters:
+    - $ref: '#/components/parameters/TransactionId'
+    put:
+      summary: Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+      description: >
+        Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an
+        ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HeldAiReviewRequest'
+      responses:
+        '200':
+          description: The stored review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldAiReview'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '403':
+          description: Caller lacks the AI_REVIEWER role
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - transaction-admin
+      operationId: putHeldAiReview
+    get:
+      summary: Read the advisory AI review of a HELD transfer (ADMIN role)
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The stored review
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeldAiReview'
+        '403':
+          description: Caller lacks the ADMIN role
+        '404':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - transaction-admin
+      operationId: getHeldAiReview
 components:
   parameters:
     accountId:
@@ -638,6 +714,130 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    HeldReviewContext:
+      type: object
+      required: [transaction, customerStats]
+      properties:
+        transaction:
+          $ref: '#/components/schemas/TransactionResponse'
+        customerStats:
+          $ref: '#/components/schemas/HeldCustomerStats'
+    HeldCustomerStats:
+      type: object
+      required: [lookbackDays, completedCount, completedTotal, heldCount, cancelledCount, last24hCount, last24hTotal, payeePriorTransfers]
+      properties:
+        lookbackDays:
+          type: integer
+          format: int32
+        completedCount:
+          type: integer
+          format: int32
+        completedTotal:
+          type: string
+        medianAmount:
+          type: string
+          nullable: true
+        maxAmount:
+          type: string
+          nullable: true
+        heldCount:
+          type: integer
+          format: int32
+          description: HELD transactions of this customer in the lookback window, excluding this one.
+        cancelledCount:
+          type: integer
+          format: int32
+        last24hCount:
+          type: integer
+          format: int32
+        last24hTotal:
+          type: string
+        payeePriorTransfers:
+          type: integer
+          format: int32
+          description: Completed transfers by this customer to the same destination account.
+        accountAgeDays:
+          type: integer
+          format: int32
+          nullable: true
+          description: Days since the customer's first transaction.
+    HeldAiIndicator:
+      type: object
+      required: [code, detail]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        detail:
+          type: string
+          minLength: 1
+          maxLength: 300
+    HeldAiReviewRequest:
+      type: object
+      required: [riskLevel, recommendation, summary, indicators, workflowId]
+      properties:
+        riskLevel:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        recommendation:
+          type: string
+          enum: [RELEASE, REJECT, ESCALATE]
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        indicators:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/HeldAiIndicator'
+        model:
+          type: string
+          nullable: true
+          maxLength: 100
+        promptVersion:
+          type: string
+          nullable: true
+          maxLength: 50
+        workflowId:
+          type: string
+          minLength: 1
+          maxLength: 100
+    HeldAiReview:
+      type: object
+      description: HeldAiReviewRequest plus transactionId and the timestamps.
+      required: [transactionId, riskLevel, recommendation, summary, indicators, workflowId, createdAt, updatedAt]
+      properties:
+        transactionId:
+          type: integer
+          format: int64
+        riskLevel:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        recommendation:
+          type: string
+          enum: [RELEASE, REJECT, ESCALATE]
+        summary:
+          type: string
+        indicators:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldAiIndicator'
+        model:
+          type: string
+          nullable: true
+        promptVersion:
+          type: string
+          nullable: true
+        workflowId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     MovementIntent:
       type: object
       additionalProperties: false

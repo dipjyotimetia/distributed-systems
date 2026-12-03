@@ -68,6 +68,13 @@ patches:
       kind: Secret
       metadata:
         name: banking-openbanking-internal-secret
+  - target: {kind: Secret, name: banking-ai-reviewer-internal-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-ai-reviewer-internal-secret
   - target: {kind: Secret, name: banking-openbanking-token-secret}
     patch: |-
       $patch: delete

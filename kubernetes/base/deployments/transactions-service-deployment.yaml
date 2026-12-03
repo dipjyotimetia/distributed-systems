@@ -56,6 +56,12 @@ spec:
             secretKeyRef:
               name: banking-openbanking-internal-secret
               key: secret
+        # Accept ai-worker's held-transfer review token (two allowlisted admin paths only).
+        - name: AI_REVIEWER_INTERNAL_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-ai-reviewer-internal-secret
+              key: secret
         - name: MOVEMENT_SECRET
           valueFrom:
             secretKeyRef:
