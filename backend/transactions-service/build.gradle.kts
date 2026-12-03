@@ -19,7 +19,7 @@ dependencyManagement {
     }
     dependencies {
         dependency("com.google.guava:guava:33.8.0-android")
-        dependency("at.yawk.lz4:lz4-java:1.14.1")
+        dependency("at.yawk.lz4:lz4-java:1.15.0")
         dependency("org.xerial.snappy:snappy-java:1.1.10.12")
     }
 }
