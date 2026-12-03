@@ -32,6 +32,9 @@ public class JwtRequestFilter extends OncePerRequestFilter {
     @Autowired(required = false)
     private OpenBankingInternalTokens internalTokens;
 
+    @Autowired(required = false)
+    private AiReviewerInternalTokens aiReviewerTokens;
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -54,6 +57,20 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                 var authToken = new UsernamePasswordAuthenticationToken(identity.get().actor(), null,
                         List.of(new SimpleGrantedAuthority("ROLE_OPENBANKING_READ")));
                 authToken.setDetails(new UserAuthenticationDetails(request, identity.get().userId()));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+                chain.doFilter(request, response);
+                return;
+            }
+        }
+
+        // The ai-worker review token (separate key, exactly two allowlisted admin paths).
+        if (aiReviewerTokens != null && requestTokenHeader != null && requestTokenHeader.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            var identity = aiReviewerTokens.verify(request.getMethod(), request.getRequestURI(), requestTokenHeader.substring(7));
+            if (identity.isPresent()) {
+                var authToken = new UsernamePasswordAuthenticationToken(identity.get().actor(), null,
+                        List.of(new SimpleGrantedAuthority("ROLE_AI_REVIEWER")));
+                authToken.setDetails(new UserAuthenticationDetails(request, 0L));
                 SecurityContextHolder.getContext().setAuthentication(authToken);
                 chain.doFilter(request, response);
                 return;

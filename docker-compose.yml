@@ -310,6 +310,8 @@ services:
       - MTLS_KEY=/certs/tls.key
       # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
       - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
+      # Accept ai-worker's held-transfer review token (two allowlisted admin paths only).
+      - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -773,6 +775,8 @@ services:
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
       - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
       - CLAIM_CHECK_DIR=/tmp/ai-claim-check
+      # Signs the short-lived held-transfer review tokens sent to transactions-service.
+      - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
       - OTEL_SERVICE_NAME=ai-worker
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app

@@ -49,6 +49,11 @@ spec:
               value: local-knowledge-internal
             - name: CLAIM_CHECK_DIR
               value: /tmp/ai-claim-check
+            - name: AI_REVIEWER_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-ai-reviewer-internal-secret
+                  key: secret
             - name: OTEL_SERVICE_NAME
               value: ai-worker
           startupProbe:
