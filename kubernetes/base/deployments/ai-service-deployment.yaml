@@ -59,6 +59,19 @@ spec:
             secretKeyRef:
               name: ai-api-key
               key: OPENROUTER_API_KEY
+        # Ops incident triage: Alertmanager webhook bearer token, and the JWT secret used to
+        # check the ADMIN role on GET /api/v1/ops/incidents.
+        - name: OPS_WEBHOOK_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: ai-api-key
+              key: OPS_WEBHOOK_TOKEN
+              optional: true
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-jwt-secret
+              key: secret
         resources:
           requests:
             memory: "64Mi"

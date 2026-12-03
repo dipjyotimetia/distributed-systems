@@ -730,6 +730,10 @@ services:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=api
       - TEMPORAL_ADDRESS=disputes-temporal:7233
+      # Ops incident triage: Alertmanager webhook token (matches config/alertmanager.yml) and the
+      # JWT secret used to check the ADMIN role on GET /api/v1/ops/incidents.
+      - OPS_WEBHOOK_TOKEN=dev-only-ops-webhook-token-not-for-production
+      - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - DISPUTES_GRPC_ADDRESS=disputes-service:9096
       - DISPUTES_INTERNAL_TOKEN=local-disputes-internal
@@ -765,6 +769,12 @@ services:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=worker
       - TEMPORAL_ADDRESS=disputes-temporal:7233
+      # Read-only evidence sources for opsIncidentTriageV1 (GET only).
+      - PROMETHEUS_URL=http://prometheus:9090
+      - JAEGER_QUERY_URL=http://jaeger:16686
+      - LOKI_URL=http://loki:3100
+      - PROMETHEUS_PUBLIC_URL=http://localhost:9090
+      - JAEGER_PUBLIC_URL=http://localhost:16686
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - DISPUTES_GRPC_ADDRESS=disputes-service:9096
       - DISPUTES_INTERNAL_TOKEN=local-disputes-internal
@@ -910,6 +920,21 @@ services:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./config/money-movement-alerts.yml:/etc/prometheus/money-movement-alerts.yml:ro
       - ./config/slo-rules.yml:/etc/prometheus/slo-rules.yml:ro
+    networks:
+      - banking-network
+
+  # Receives Prometheus alerts and forwards them to the ai-service ops triage webhook
+  # (config/alertmanager.yml). Rule files are loaded by Prometheus above.
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: banking-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     networks:
       - banking-network
 

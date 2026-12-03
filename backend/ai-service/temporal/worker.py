@@ -18,6 +18,8 @@ from temporal.claim_check import claim_check_get, claim_check_put
 from temporal.guardrails import guardrail_check
 from temporal.llm import llm_complete
 from temporal.research_workflow import DisputeResearchWorkflow
+from temporal.ops_activities import find_error_logs, find_error_traces, query_prometheus
+from temporal.ops_triage_workflow import OpsIncidentTriageWorkflow
 from temporal.tools import (
     execute_tool,
     get_balance,
@@ -71,7 +73,7 @@ async def run_worker() -> None:
     worker = Worker(
         _client,
         task_queue=TASK_QUEUE,
-        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow],
+        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow, OpsIncidentTriageWorkflow],
         activities=[
             llm_complete,
             guardrail_check,
@@ -86,6 +88,9 @@ async def run_worker() -> None:
             save_dispute_ai_draft,
             claim_check_put,
             claim_check_get,
+            query_prometheus,
+            find_error_traces,
+            find_error_logs,
         ],
         activity_executor=ThreadPoolExecutor(max_workers=8),
     )

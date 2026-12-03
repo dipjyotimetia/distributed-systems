@@ -107,6 +107,91 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/v1/ops/alerts:
+    post:
+      tags: [ops-incidents]
+      operationId: opsAlertsWebhook
+      summary: Alertmanager webhook (v4 payload) that starts incident triage
+      description: >
+        Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not
+        configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id
+        ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+      security:
+        - opsWebhookToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertmanagerWebhook'
+      responses:
+        '202':
+          description: Alerts accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsAlertsAccepted'
+        '400':
+          description: Malformed payload
+        '401':
+          description: Missing or wrong token
+        '503':
+          description: Webhook not configured, or Temporal unavailable (Alertmanager retries)
+  /api/v1/ops/incidents:
+    get:
+      tags: [ops-incidents]
+      operationId: listOpsIncidents
+      summary: Recent incidents with status and brief where finished (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 25
+      responses:
+        '200':
+          description: Incidents, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpsIncident'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: ADMIN role required
+  /api/v1/ops/incidents/{incidentId}:
+    get:
+      tags: [ops-incidents]
+      operationId: getOpsIncident
+      summary: One incident and its brief (ADMIN)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: incidentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsIncident'
+        '401':
+          description: Missing or invalid token
+        '403':
+          description: ADMIN role required
+        '404':
+          description: No incident triage workflow has this id
 components:
   schemas:
     ChatRequest:
@@ -195,3 +280,125 @@ components:
           type: string
         temporalQueue:
           type: string
+    AlertmanagerWebhook:
+      type: object
+      description: Alertmanager webhook payload, version 4 (unknown fields are ignored).
+      required: [alerts]
+      properties:
+        version:
+          type: string
+        status:
+          type: string
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [status, labels, startsAt]
+            properties:
+              status:
+                type: string
+                enum: [firing, resolved]
+              labels:
+                type: object
+                additionalProperties:
+                  type: string
+              annotations:
+                type: object
+                additionalProperties:
+                  type: string
+              startsAt:
+                type: string
+                format: date-time
+              endsAt:
+                type: string
+              generatorURL:
+                type: string
+              fingerprint:
+                type: string
+    OpsAlertsAccepted:
+      type: object
+      required: [started, skipped]
+      properties:
+        started:
+          type: array
+          items:
+            type: string
+        skipped:
+          type: integer
+    IncidentEvidence:
+      type: object
+      required: [source, title, detail]
+      properties:
+        source:
+          type: string
+          enum: [prometheus, jaeger, loki]
+        title:
+          type: string
+        detail:
+          type: string
+        link:
+          type: string
+    IncidentBrief:
+      type: object
+      required: [incidentId, alertName, severity, service, startsAt, summary, likelyCause, evidence, suggestedRunbook, generatedAt]
+      properties:
+        incidentId:
+          type: string
+        alertName:
+          type: string
+        severity:
+          type: string
+        service:
+          type: string
+        startsAt:
+          type: string
+        summary:
+          type: string
+        likelyCause:
+          type: string
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncidentEvidence'
+        suggestedRunbook:
+          type: array
+          description: Suggestions for a human; the copilot runs no commands.
+          items:
+            type: string
+        generatedAt:
+          type: string
+          format: date-time
+    OpsIncident:
+      type: object
+      required: [incidentId, status]
+      properties:
+        incidentId:
+          type: string
+        status:
+          type: string
+          description: Temporal workflow status (RUNNING, COMPLETED, FAILED, ...)
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        alertName:
+          type: string
+          nullable: true
+        severity:
+          type: string
+          nullable: true
+        service:
+          type: string
+          nullable: true
+        brief:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/IncidentBrief'
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    opsWebhookToken:
+      type: http
+      scheme: bearer

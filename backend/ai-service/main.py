@@ -36,6 +36,10 @@ app.add_middleware(
 )
 app.include_router(contract_router)
 
+from ops_api import router as ops_router  # noqa: E402  ops incident triage (webhook + ADMIN reads)
+
+app.include_router(ops_router)
+
 # Match the Spring Boot Micrometer metric name + label set the banking-app dashboards use,
 # so /api/v1/chat shows up in the cross-service "Errors by Endpoint" / "Status Codes by Service"
 # panels alongside the Java services. Histogram (not Counter) so the exposed series is named
