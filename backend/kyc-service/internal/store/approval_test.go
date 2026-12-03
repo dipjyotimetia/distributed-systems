@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
@@ -89,6 +90,21 @@ func TestFourEyesApprovalNeedsSecondOperator(t *testing.T) {
 	}
 	if !queued(t, db, item.ID, StatusPendingApproval) {
 		t.Fatal("pending approval missing from the queue")
+	}
+	if !proposed.Case.PendingApproval || proposed.Case.ProposedBy != 8 {
+		t.Fatalf("decision result lacks the proposal: %+v", proposed.Case)
+	}
+	queue, err := db.Queue(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, queuedCase := range queue {
+		if queuedCase.ID != item.ID {
+			continue
+		}
+		if !queuedCase.PendingApproval || queuedCase.ProposedBy != 8 || time.Since(queuedCase.ProposedAt) > time.Minute || queuedCase.ProposedAt.IsZero() {
+			t.Fatalf("queue lacks the proposal details: %+v", queuedCase)
+		}
 	}
 	// Applying again must not open a second case while one waits for approval.
 	if again, err := db.Apply(ctx, 51, "Hedy", "PEP-REVIEW"); err != nil || again.ID != item.ID {

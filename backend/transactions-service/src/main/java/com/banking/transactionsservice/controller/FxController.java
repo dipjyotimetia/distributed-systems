@@ -26,12 +26,13 @@ public class FxController implements FxApi {
 
     @Override
     public ResponseEntity<FxQuote> createFxQuote(FxQuoteRequest request) {
-        RateLock lock = quotes.quote(userId(), request.getSourceCurrency(), request.getTargetCurrency());
+        BigDecimal sourceAmount = request.getSourceAmount() == null ? null : amount(request.getSourceAmount());
+        RateLock lock = quotes.quote(userId(), request.getSourceCurrency(), request.getTargetCurrency(), sourceAmount);
         var body = new FxQuote(lock.id(), lock.sourceCurrency(), lock.targetCurrency(), lock.rate().toPlainString(),
                 lock.midRate().toPlainString(), lock.spreadBps().toPlainString(),
                 lock.createdAt().atOffset(ZoneOffset.UTC), lock.expiresAt().atOffset(ZoneOffset.UTC));
-        if (request.getSourceAmount() != null) {
-            body.setTargetAmount(lock.convert(amount(request.getSourceAmount())).toPlainString());
+        if (sourceAmount != null) {
+            body.setTargetAmount(lock.convert(sourceAmount).toPlainString());
         }
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }

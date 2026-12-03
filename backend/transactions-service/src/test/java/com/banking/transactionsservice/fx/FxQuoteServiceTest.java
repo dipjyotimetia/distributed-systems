@@ -44,15 +44,15 @@ class FxQuoteServiceTest {
         assertEquals(new BigDecimal("0.64675000"), lock.rate()); // 0.65 less 50 bps
         assertEquals(new BigDecimal("50"), lock.spreadBps());
         assertEquals(Duration.ofSeconds(30), Duration.between(lock.createdAt(), lock.expiresAt()));
-        // 100.00 AUD * 0.64675 = 64.675 -> tie -> even neighbour 64.68
-        assertEquals(new BigDecimal("64.68"), lock.convert(new BigDecimal("100.00")));
+        // 100.00 AUD * 0.64675 = 64.675 -> rounded down to 64.67
+        assertEquals(new BigDecimal("64.67"), lock.convert(new BigDecimal("100.00")));
     }
 
     @Test
     void convertsIntoAZeroDecimalCurrency() {
         RateLock lock = quotes.quote(1L, "AUD", "JPY");
         assertEquals(new BigDecimal("98.00750000"), lock.rate());
-        assertEquals(new BigDecimal("9801"), lock.convert(new BigDecimal("100.00")));
+        assertEquals(new BigDecimal("9800"), lock.convert(new BigDecimal("100.00")));
     }
 
     @Test

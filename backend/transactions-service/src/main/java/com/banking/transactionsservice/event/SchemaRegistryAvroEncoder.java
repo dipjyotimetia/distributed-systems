@@ -139,6 +139,11 @@ public class SchemaRegistryAvroEncoder {
                 .setTransactionType(node.path("transaction_type").asText())
                 .setStatus(node.path("status").asText())
                 .setTimestamp(node.path("timestamp").asText())
+                .setCurrency(textOrNull(node, "currency"))
+                .setCreditAmount(textOrNull(node, "credit_amount"))
+                .setCreditCurrency(textOrNull(node, "credit_currency"))
+                .setFxRate(textOrNull(node, "fx_rate"))
+                .setFxQuoteId(textOrNull(node, "fx_quote_id"))
                 .build();
     }
 
@@ -159,6 +164,11 @@ public class SchemaRegistryAvroEncoder {
                 .setStatus(node.path("status").asText())
                 .setOccurredAt(node.path("occurredAt").asText())
                 .build();
+    }
+
+    private static String textOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
     }
 
     private static Long longOrNull(JsonNode node, String field) {

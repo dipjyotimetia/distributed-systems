@@ -14,7 +14,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 )
 
-const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at"
+const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at, amount_minor, currency"
 const selectByTransfer = "SELECT " + caseColumns + " FROM disputes.cases WHERE customer_id=$1 AND transfer_id=$2"
 
 type Store struct {
@@ -33,7 +33,7 @@ func scanCase(row interface{ Scan(...any) error }) (cases.Case, error) {
 	var pendingAt *time.Time
 	err := row.Scan(&c.ID, &c.TransferID, &c.Reason, &c.Status, &c.CreatedAt,
 		&c.EscalatedAt, &c.ResolvedAt, &c.ResolvedBy, &c.Resolution, &evidence, &closed, &c.EvidenceEnabled, &aiDraft,
-		&pendingResolution, &pendingAmount, &pendingBy, &pendingAt)
+		&pendingResolution, &pendingAmount, &pendingBy, &pendingAt, &c.AmountMinor, &c.Currency)
 	if err == nil && pendingBy != nil && pendingResolution != nil && pendingAt != nil {
 		c.Pending = &cases.PendingResolution{Resolution: *pendingResolution, ProposedBy: *pendingBy, ProposedAt: *pendingAt, AmountMinor: pendingAmount}
 	}
@@ -66,14 +66,22 @@ func (s *Store) ByID(ctx context.Context, customer, id int64) (cases.Case, error
 	return c.CustomerView(), err
 }
 
-func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration) (cases.Case, bool, error) {
+// Create opens a dispute. amount is the authoritative transaction amount from the
+// transactions service, or nil when it could not state one.
+func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount) (cases.Case, bool, error) {
+	var amountMinor *int64
+	var currency *string
+	if amount != nil && amount.MinorUnits > 0 && amount.Currency != "" {
+		amountMinor, currency = &amount.MinorUnits, &amount.Currency
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return cases.Case{}, false, err
 	}
 	defer tx.Rollback()
-	c, err := scanCase(tx.QueryRowContext(ctx, `INSERT INTO disputes.cases (customer_id, transfer_id, reason, escalation_deadline)
-		VALUES ($1,$2,$3,now()+$4*interval '1 microsecond') ON CONFLICT (transfer_id) DO NOTHING RETURNING `+caseColumns, customer, transfer, reason, delay.Microseconds()))
+	c, err := scanCase(tx.QueryRowContext(ctx, `INSERT INTO disputes.cases (customer_id, transfer_id, reason, escalation_deadline, amount_minor, currency)
+		VALUES ($1,$2,$3,now()+$4*interval '1 microsecond',$5,$6) ON CONFLICT (transfer_id) DO NOTHING RETURNING `+caseColumns,
+		customer, transfer, reason, delay.Microseconds(), amountMinor, currency))
 	if errors.Is(err, sql.ErrNoRows) {
 		c, err = scanCase(tx.QueryRowContext(ctx, selectByTransfer, customer, transfer))
 		return c, false, err
@@ -135,14 +143,16 @@ type caseState struct {
 	pendingBy   *int64
 	pendingText *string
 	pendingAmt  *int64
+	amountMinor *int64
+	currency    *string
 }
 
 // lock reads the case state under a row lock, which serialises concurrent
 // proposals, approvals and rejections of one dispute.
 func lock(ctx context.Context, tx *sql.Tx, id int64) (caseState, error) {
 	var st caseState
-	err := tx.QueryRowContext(ctx, `SELECT status, resolution, pending_by, pending_resolution, pending_amount_minor FROM disputes.cases WHERE id=$1 FOR UPDATE`, id).
-		Scan(&st.status, &st.resolution, &st.pendingBy, &st.pendingText, &st.pendingAmt)
+	err := tx.QueryRowContext(ctx, `SELECT status, resolution, pending_by, pending_resolution, pending_amount_minor, amount_minor, currency FROM disputes.cases WHERE id=$1 FOR UPDATE`, id).
+		Scan(&st.status, &st.resolution, &st.pendingBy, &st.pendingText, &st.pendingAmt, &st.amountMinor, &st.currency)
 	return st, err
 }
 
@@ -183,7 +193,8 @@ func (s *Store) Resolve(ctx context.Context, id int64, actor audit.Actor, summar
 		}
 		if err = s.appendAudit(ctx, tx, actor, "dispute.resolution.proposed", id,
 			map[string]any{"status": st.status},
-			map[string]any{"status": st.status, "pendingResolution": summary, "amountMinor": amountMinor, "proposedBy": actor.ID}); err != nil {
+			map[string]any{"status": st.status, "pendingResolution": summary, "amountMinor": amountMinor, "proposedBy": actor.ID,
+				"transactionAmountMinor": st.amountMinor, "currency": st.currency}); err != nil {
 			return cases.Case{}, err
 		}
 	default:
@@ -192,7 +203,8 @@ func (s *Store) Resolve(ctx context.Context, id int64, actor audit.Actor, summar
 		}
 		if err = s.appendAudit(ctx, tx, actor, "dispute.resolved", id,
 			map[string]any{"status": st.status},
-			map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": actor.ID, "amountMinor": amountMinor}); err != nil {
+			map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": actor.ID, "amountMinor": amountMinor,
+				"transactionAmountMinor": st.amountMinor, "currency": st.currency}); err != nil {
 			return cases.Case{}, err
 		}
 	}
@@ -239,7 +251,8 @@ func (s *Store) ApproveResolution(ctx context.Context, id int64, actor audit.Act
 	}
 	if err = s.appendAudit(ctx, tx, actor, "dispute.resolution.approved", id,
 		map[string]any{"status": st.status, "pendingResolution": summary, "proposedBy": *st.pendingBy, "amountMinor": st.pendingAmt},
-		map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": *st.pendingBy, "approvedBy": actor.ID, "amountMinor": st.pendingAmt}); err != nil {
+		map[string]any{"status": "RESOLVED", "resolution": summary, "resolvedBy": *st.pendingBy, "approvedBy": actor.ID, "amountMinor": st.pendingAmt,
+			"transactionAmountMinor": st.amountMinor, "currency": st.currency}); err != nil {
 		return cases.Case{}, err
 	}
 	return c, tx.Commit()

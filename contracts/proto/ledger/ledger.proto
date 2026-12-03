@@ -55,7 +55,30 @@ message MovementRequest {
   int64 user_id = 3;
   optional int64 from_account_id = 4;
   optional int64 to_account_id = 5;
+  // The debit amount: what leaves the source account, in the source account's
+  // currency. Without the cross-currency fields below it is also what the
+  // destination receives, and both accounts must share one currency.
   string amount = 6;
+
+  // Cross-currency settlement (ApplyMovement only). Either all five fields are
+  // set or none are. A movement that sets them needs both accounts, and the
+  // currencies must differ. debit_currency is the source account's currency,
+  // credit_currency the destination account's. credit_amount is what the
+  // destination receives, in credit_currency. fx_rate is the applied customer
+  // rate (credit per one unit of debit, at most 8 decimals). fx_quote_id is
+  // the transactions-service rate lock the rate came from.
+  //
+  // Both amounts are positive decimals that fit their currency's minor unit
+  // (and the 2 decimals the ledger stores). The ledger refuses with
+  // FAILED_PRECONDITION when credit_amount is not exactly amount * fx_rate
+  // rounded down to credit_currency's minor unit (FX_RATE_MISMATCH), when the
+  // currencies do not match the accounts (CURRENCY_MISMATCH), or when a scale
+  // does not fit (FX_SCALE). The HMAC covers these fields when present.
+  optional string debit_currency = 7;
+  optional string credit_amount = 8;
+  optional string credit_currency = 9;
+  optional string fx_rate = 10;
+  optional string fx_quote_id = 11;
 }
 
 message MovementResult {}

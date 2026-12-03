@@ -66,7 +66,7 @@ func TestResolutionCommandsOnMissingAndResolvedDisputes(t *testing.T) {
 		t.Fatalf("reject missing: %v", err)
 	}
 
-	c, _, err := s.Create(ctx, 7, time.Now().UnixNano(), "Resolved twice", time.Hour)
+	c, _, err := s.Create(ctx, 7, time.Now().UnixNano(), "Resolved twice", time.Hour, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

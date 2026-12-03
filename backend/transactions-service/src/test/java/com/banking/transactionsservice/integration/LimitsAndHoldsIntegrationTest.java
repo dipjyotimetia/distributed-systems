@@ -241,44 +241,152 @@ class LimitsAndHoldsIntegrationTest {
         assertEquals(first.getId(), second.getId());
     }
 
-    @Test
-    void fxTransferIsPricedAndValidatedThenRejectedAtTheLedgerBoundary() {
-        long user = newUser();
-        var quote = quotes.quote(user, "AUD", "JPY");
-        doThrow(new CrossCurrencyUnsupportedException()).when(accounts).requireCrossCurrencySettlement();
-        var request = transfer(61, 62, "100.00");
-        request.setQuoteId(quote.id());
-
-        var failure = assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null));
-        assertEquals("CROSS_CURRENCY_UNSUPPORTED", failure.code());
-        assertEquals(422, failure.getStatusCode().value());
-        verify(accounts, never()).applyMovement(any(), any(), any());
-        // Nothing was consumed, so the customer keeps the lock until it expires.
-        quotes.validate(quote.id(), user);
-        assertEquals(0, repository.findByUserIdOrderByCreatedAtDesc(user).size());
+    private static org.mockito.ArgumentMatcher<MovementCoordinator.Fx> fxLeg(String credit, String creditCurrency, UUID quote) {
+        return fx -> fx != null && fx.creditAmount().compareTo(new BigDecimal(credit)) == 0
+                && fx.creditCurrency().equals(creditCurrency) && fx.quoteId().equals(quote);
     }
 
     @Test
-    void fxPricingIsRecordedOnTheTransactionAndTheQuoteIsConsumedWhenSettlementIsAllowed() {
-        // Simulates the ledger accepting per-leg settlement (requireCrossCurrencySettlement does nothing).
+    void aQuotedTransferSendsBothLegsToTheLedgerAndConsumesTheQuote() {
         long user = newUser();
         var quote = quotes.quote(user, "AUD", "JPY");
         var request = transfer(71, 72, "100.00");
         request.setQuoteId(quote.id());
 
         var response = transactions.transfer(request, user, null);
+
+        assertEquals(Transaction.TransactionStatus.COMPLETED, response.getStatus());
         Transaction saved = repository.findById(response.getId()).orElseThrow();
         assertEquals(quote.id(), saved.getFxQuoteId());
         assertEquals(0, quote.rate().compareTo(saved.getFxRate()));
         assertEquals("AUD", saved.getFxSourceCurrency());
         assertEquals("JPY", saved.getFxTargetCurrency());
         assertEquals(new BigDecimal("100.00"), saved.getAmount());
-        assertEquals(0, new BigDecimal("9801").compareTo(saved.getFxConvertedAmount()));
+        assertEquals(0, new BigDecimal("9800").compareTo(saved.getFxConvertedAmount()));
+        // The response carries both legs.
+        assertEquals("9800", response.getFxConvertedAmount());
+        assertEquals("AUD", response.getFxSourceCurrency());
+        assertEquals("JPY", response.getFxTargetCurrency());
+        // RESERVE and COMMIT both carry the credit leg, the same quote and the applied rate.
+        for (Action action : new Action[] {Action.RESERVE, Action.COMMIT}) {
+            verify(accounts).applyMovement(any(), eq(action),
+                    argThat(movement -> movement.amount().compareTo(new BigDecimal("100.00")) == 0),
+                    argThat(fxLeg("9800.00", "JPY", quote.id())));
+        }
+        verify(accounts, never()).applyMovement(any(), any(), any());
+        assertEquals(1, usageRows(user));
 
+        // The event carries both legs.
+        String payload = jdbc.queryForObject("""
+                SELECT payload FROM transactions_service.event_outbox WHERE transaction_id = ?""", String.class,
+                saved.getId());
+        assertTrue(payload.contains("\"currency\":\"AUD\""), payload);
+        assertTrue(payload.contains("\"credit_amount\":\"9800\""), payload);
+        assertTrue(payload.contains("\"credit_currency\":\"JPY\""), payload);
+        assertTrue(payload.contains("\"fx_quote_id\":\"" + quote.id() + "\""), payload);
+
+        // Single use.
         var reuse = transfer(71, 72, "100.00");
         reuse.setQuoteId(quote.id());
         assertEquals("FX_QUOTE_ALREADY_USED",
                 assertThrows(CodedProblemException.class, () -> transactions.transfer(reuse, user, null)).code());
+    }
+
+    @Test
+    void anExpiredQuoteIsRefusedAndNothingMoves() {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        jdbc.update("UPDATE transactions_service.fx_quotes SET expires_at = ? WHERE id = ?",
+                java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusMinutes(1), quote.id());
+        var request = transfer(73, 74, "100.00");
+        request.setQuoteId(quote.id());
+        var failure = assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null));
+        assertEquals("FX_QUOTE_EXPIRED", failure.code());
+        verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void aLedgerRefusalOfAQuotedTransferLeavesTheQuoteAndTheLimitUntouched() {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        doThrow(new CodedProblemException(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                "FX_QUOTE_CURRENCY_MISMATCH", "ledger said no"))
+                .when(accounts).applyMovement(any(), eq(Action.RESERVE), any(), any());
+        var request = transfer(75, 76, "100.00");
+        request.setQuoteId(quote.id());
+
+        assertEquals("FX_QUOTE_CURRENCY_MISMATCH",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null)).code());
+        // The consumption rolled back with the failed reservation, so the lock is still good.
+        quotes.validate(quote.id(), user);
+        assertEquals(0, usageRows(user));
+        assertEquals(0, repository.findByUserIdOrderByCreatedAtDesc(user).size());
+    }
+
+    @Test
+    void anUnquotedCrossCurrencyTransferStillReportsCrossCurrencyUnsupported() {
+        long user = newUser();
+        doThrow(new CrossCurrencyUnsupportedException()).when(accounts)
+                .applyMovement(any(), eq(Action.RESERVE), any());
+        var failure = assertThrows(CodedProblemException.class,
+                () -> transactions.transfer(transfer(77, 72, "100.00"), user, null));
+        assertEquals("CROSS_CURRENCY_UNSUPPORTED", failure.code());
+        assertEquals(422, failure.getStatusCode().value());
+        assertEquals(0, usageRows(user));
+    }
+
+    @Test
+    void aHeldQuotedTransferConsumesItsQuoteWhenHeldAndHonoursTheRateAtRelease() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("50.00"));
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var request = transfer(78, 72, "100.00");
+        request.setQuoteId(quote.id());
+
+        var held = transactions.transfer(request, user, null);
+
+        assertEquals(TransactionStatus.HELD, held.getStatus());
+        verifyNoInteractions(accounts);
+        // Consumed when held: it cannot back a second transfer.
+        var again = transfer(78, 72, "100.00");
+        again.setQuoteId(quote.id());
+        assertEquals("FX_QUOTE_ALREADY_USED",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(again, user, null)).code());
+        // The hold outlives the 30 second lock; release still settles at the recorded rate.
+        jdbc.update("UPDATE transactions_service.fx_quotes SET expires_at = ? WHERE id = ?",
+                java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC).minusHours(1), quote.id());
+
+        assertEquals(TransactionStatus.COMPLETED, holds.release(held.getId(), ADMIN).getStatus());
+        verify(accounts).applyMovement(any(), eq(Action.RESERVE), any(), argThat(fxLeg("9800.00", "JPY", quote.id())));
+        verify(accounts).applyMovement(any(), eq(Action.COMMIT), any(), argThat(fxLeg("9800.00", "JPY", quote.id())));
+    }
+
+    @Test
+    void theCreditLegSurvivesRecoveryOfAPostThatFailedAfterTheReservation() {
+        long user = newUser();
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var request = transfer(79, 72, "100.00");
+        request.setQuoteId(quote.id());
+        doNothing().doAnswer(call -> {
+            throw io.grpc.Status.UNAVAILABLE.asRuntimeException();
+        }).when(accounts).applyMovement(any(), any(), any(), any());
+
+        var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> transactions.transfer(request, user, null));
+        assertEquals(503, failure.getStatusCode().value());
+        var decision = jdbc.queryForMap("""
+                SELECT state, fx_credit_amount, fx_credit_currency, fx_debit_currency, fx_quote_id
+                FROM transactions_service.movement_decisions WHERE user_id = ?""", user);
+        assertEquals("READY_TO_POST", decision.get("STATE"));
+        assertEquals(0, new BigDecimal("9800.00").compareTo((BigDecimal) decision.get("FX_CREDIT_AMOUNT")));
+        assertEquals("JPY", decision.get("FX_CREDIT_CURRENCY"));
+        assertEquals("AUD", decision.get("FX_DEBIT_CURRENCY"));
+
+        doNothing().when(accounts).applyMovement(any(), any(), any(), any());
+        coordinator.reconcilePendingMovements();
+        verify(accounts, atLeastOnce()).applyMovement(any(), eq(Action.COMMIT), any(),
+                argThat(fxLeg("9800.00", "JPY", quote.id())));
+        assertEquals(TransactionStatus.COMPLETED, repository.findByUserIdOrderByCreatedAtDesc(user).getFirst().getStatus());
     }
 
     @Test
@@ -287,8 +395,64 @@ class LimitsAndHoldsIntegrationTest {
         var quote = quotes.quote(user, "JPY", "AUD");
         var request = transfer(81, 82, "100.50");
         request.setQuoteId(quote.id());
-        assertEquals("FX_AMOUNT_PRECISION",
+        assertEquals("AMOUNT_PRECISION",
                 assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null)).code());
+    }
+
+    @Test
+    void anAmountWithTooManyDecimalsIsRejectedNotRounded() {
+        long user = newUser();
+        // 10.005 AUD would round to 10.01 and 1000.004 JPY to 1000.00 if anything rounded before checking.
+        var aud = transfer(78, 72, "10.005");
+        aud.setQuoteId(quotes.quote(user, "AUD", "JPY").id());
+        assertEquals("AMOUNT_PRECISION",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(aud, user, null)).code());
+        var jpy = transfer(81, 82, "1000.004");
+        jpy.setQuoteId(quotes.quote(user, "JPY", "AUD").id());
+        assertEquals("AMOUNT_PRECISION",
+                assertThrows(CodedProblemException.class, () -> transactions.transfer(jpy, user, null)).code());
+        // The same goes for a plain same-currency transfer.
+        assertEquals("AMOUNT_PRECISION", assertThrows(CodedProblemException.class,
+                () -> transactions.transfer(transfer(101, 102, "10.005"), user, null)).code());
+        verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void aHeldFxTransferIsCancelledNotSettledOnceItsLockedRateIsTooOld() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("50.00"));
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var request = transfer(78, 72, "100.00");
+        request.setQuoteId(quote.id());
+        var held = transactions.transfer(request, user, null);
+        assertEquals(TransactionStatus.HELD, held.getStatus());
+        // The default bound is 24 hours: a hold from 25 hours ago has a stale rate.
+        jdbc.update("UPDATE transactions_service.transactions SET created_at = ? WHERE id = ?",
+                java.time.LocalDateTime.now().minusHours(25), held.getId());
+
+        var failure = assertThrows(CodedProblemException.class, () -> holds.release(held.getId(), ADMIN));
+
+        assertEquals("FX_HELD_RATE_EXPIRED", failure.code());
+        assertEquals(422, failure.getStatusCode().value());
+        assertEquals(TransactionStatus.CANCELLED, repository.findById(held.getId()).orElseThrow().getStatus());
+        verifyNoInteractions(accounts);
+        // Cancelled, so it cannot be released (or released again) afterwards.
+        assertEquals("NOT_HELD",
+                assertThrows(CodedProblemException.class, () -> holds.release(held.getId(), ADMIN)).code());
+    }
+
+    @Test
+    void aHeldFxTransferWithinTheRateAgeStillReleases() {
+        long user = newUser();
+        override(user, "hold_threshold", new BigDecimal("50.00"));
+        var quote = quotes.quote(user, "AUD", "JPY");
+        var request = transfer(78, 72, "100.00");
+        request.setQuoteId(quote.id());
+        var held = transactions.transfer(request, user, null);
+        jdbc.update("UPDATE transactions_service.transactions SET created_at = ? WHERE id = ?",
+                java.time.LocalDateTime.now().minusHours(23), held.getId());
+
+        assertEquals(TransactionStatus.COMPLETED, holds.release(held.getId(), ADMIN).getStatus());
     }
 
     @Test
@@ -299,7 +463,7 @@ class LimitsAndHoldsIntegrationTest {
         request.setQuoteId(quote.id());
         assertEquals("FX_QUOTE_CURRENCY_MISMATCH",
                 assertThrows(CodedProblemException.class, () -> transactions.transfer(request, user, null)).code());
-        verify(accounts, never()).requireCrossCurrencySettlement();
+        verifyNoInteractions(accounts);
     }
 
     @Test

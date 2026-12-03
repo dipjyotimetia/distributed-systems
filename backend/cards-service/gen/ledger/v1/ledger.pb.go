@@ -270,9 +270,31 @@ type MovementRequest struct {
 	UserId        int64                  `protobuf:"varint,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	FromAccountId *int64                 `protobuf:"varint,4,opt,name=from_account_id,json=fromAccountId,proto3,oneof" json:"from_account_id,omitempty"`
 	ToAccountId   *int64                 `protobuf:"varint,5,opt,name=to_account_id,json=toAccountId,proto3,oneof" json:"to_account_id,omitempty"`
-	Amount        string                 `protobuf:"bytes,6,opt,name=amount,proto3" json:"amount,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The debit amount: what leaves the source account, in the source account's
+	// currency. Without the cross-currency fields below it is also what the
+	// destination receives, and both accounts must share one currency.
+	Amount string `protobuf:"bytes,6,opt,name=amount,proto3" json:"amount,omitempty"`
+	// Cross-currency settlement (ApplyMovement only). Either all five fields are
+	// set or none are. A movement that sets them needs both accounts, and the
+	// currencies must differ. debit_currency is the source account's currency,
+	// credit_currency the destination account's. credit_amount is what the
+	// destination receives, in credit_currency. fx_rate is the applied customer
+	// rate (credit per one unit of debit, at most 8 decimals). fx_quote_id is
+	// the transactions-service rate lock the rate came from.
+	//
+	// Both amounts are positive decimals that fit their currency's minor unit
+	// (and the 2 decimals the ledger stores). The ledger refuses with
+	// FAILED_PRECONDITION when credit_amount is not exactly amount * fx_rate
+	// rounded down to credit_currency's minor unit (FX_RATE_MISMATCH), when the
+	// currencies do not match the accounts (CURRENCY_MISMATCH), or when a scale
+	// does not fit (FX_SCALE). The HMAC covers these fields when present.
+	DebitCurrency  *string `protobuf:"bytes,7,opt,name=debit_currency,json=debitCurrency,proto3,oneof" json:"debit_currency,omitempty"`
+	CreditAmount   *string `protobuf:"bytes,8,opt,name=credit_amount,json=creditAmount,proto3,oneof" json:"credit_amount,omitempty"`
+	CreditCurrency *string `protobuf:"bytes,9,opt,name=credit_currency,json=creditCurrency,proto3,oneof" json:"credit_currency,omitempty"`
+	FxRate         *string `protobuf:"bytes,10,opt,name=fx_rate,json=fxRate,proto3,oneof" json:"fx_rate,omitempty"`
+	FxQuoteId      *string `protobuf:"bytes,11,opt,name=fx_quote_id,json=fxQuoteId,proto3,oneof" json:"fx_quote_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *MovementRequest) Reset() {
@@ -343,6 +365,41 @@ func (x *MovementRequest) GetToAccountId() int64 {
 func (x *MovementRequest) GetAmount() string {
 	if x != nil {
 		return x.Amount
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetDebitCurrency() string {
+	if x != nil && x.DebitCurrency != nil {
+		return *x.DebitCurrency
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetCreditAmount() string {
+	if x != nil && x.CreditAmount != nil {
+		return *x.CreditAmount
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetCreditCurrency() string {
+	if x != nil && x.CreditCurrency != nil {
+		return *x.CreditCurrency
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetFxRate() string {
+	if x != nil && x.FxRate != nil {
+		return *x.FxRate
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetFxQuoteId() string {
+	if x != nil && x.FxQuoteId != nil {
+		return *x.FxQuoteId
 	}
 	return ""
 }
@@ -508,16 +565,28 @@ const file_ledger_proto_rawDesc = "" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSTATUS_RESERVED\x10\x01\x12\x11\n" +
 	"\rSTATUS_POSTED\x10\x02\x12\x13\n" +
-	"\x0fSTATUS_RELEASED\x10\x03\"\xf9\x01\n" +
+	"\x0fSTATUS_RELEASED\x10\x03\"\x95\x04\n" +
 	"\x0fMovementRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x17\n" +
 	"\auser_id\x18\x03 \x01(\x03R\x06userId\x12+\n" +
 	"\x0ffrom_account_id\x18\x04 \x01(\x03H\x00R\rfromAccountId\x88\x01\x01\x12'\n" +
 	"\rto_account_id\x18\x05 \x01(\x03H\x01R\vtoAccountId\x88\x01\x01\x12\x16\n" +
-	"\x06amount\x18\x06 \x01(\tR\x06amountB\x12\n" +
+	"\x06amount\x18\x06 \x01(\tR\x06amount\x12*\n" +
+	"\x0edebit_currency\x18\a \x01(\tH\x02R\rdebitCurrency\x88\x01\x01\x12(\n" +
+	"\rcredit_amount\x18\b \x01(\tH\x03R\fcreditAmount\x88\x01\x01\x12,\n" +
+	"\x0fcredit_currency\x18\t \x01(\tH\x04R\x0ecreditCurrency\x88\x01\x01\x12\x1c\n" +
+	"\afx_rate\x18\n" +
+	" \x01(\tH\x05R\x06fxRate\x88\x01\x01\x12#\n" +
+	"\vfx_quote_id\x18\v \x01(\tH\x06R\tfxQuoteId\x88\x01\x01B\x12\n" +
 	"\x10_from_account_idB\x10\n" +
-	"\x0e_to_account_id\"\x10\n" +
+	"\x0e_to_account_idB\x11\n" +
+	"\x0f_debit_currencyB\x10\n" +
+	"\x0e_credit_amountB\x12\n" +
+	"\x10_credit_currencyB\n" +
+	"\n" +
+	"\b_fx_rateB\x0e\n" +
+	"\f_fx_quote_id\"\x10\n" +
 	"\x0eMovementResult\"2\n" +
 	"\x11GetAccountRequest\x12\x1d\n" +
 	"\n" +

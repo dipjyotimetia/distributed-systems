@@ -84,7 +84,7 @@ func TestMaybeStartAiResearch(t *testing.T) {
 	}
 	store := mustStore(t, db)
 	ctx := context.Background()
-	c, created, err := store.Create(ctx, 7, time.Now().UnixNano(), "AI research case", time.Hour)
+	c, created, err := store.Create(ctx, 7, time.Now().UnixNano(), "AI research case", time.Hour, nil)
 	if err != nil || !created {
 		t.Fatalf("create case: %+v %v", c, err)
 	}

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 generated="$(mktemp -d)"
-mkdir -p "$generated/cards" "$generated/disputes" "$generated/ai"
+mkdir -p "$generated/cards" "$generated/disputes" "$generated/ai" "$generated/kyc"
 export PATH="$(go env GOPATH)/bin:$PATH"
 
 protoc -I contracts/proto/ledger \
@@ -11,6 +11,18 @@ protoc -I contracts/proto/ledger \
   --go-grpc_out="$generated/cards" --go-grpc_opt=module=github.com/dipjyotimetia/distributed-systems/backend/cards-service \
   contracts/proto/ledger/ledger.proto
 diff -ru backend/cards-service/gen/ledger "$generated/cards/gen/ledger"
+
+protoc -I contracts/proto \
+  --go_out="$generated/cards" --go_opt=module=github.com/dipjyotimetia/distributed-systems/backend/cards-service \
+  --go-grpc_out="$generated/cards" --go-grpc_opt=module=github.com/dipjyotimetia/distributed-systems/backend/cards-service \
+  contracts/proto/cards/cards.proto
+diff -ru backend/cards-service/gen/cards "$generated/cards/gen/cards"
+
+protoc -I contracts/proto/kyc \
+  --go_out="$generated/kyc" --go_opt=module=github.com/dipjyotimetia/distributed-systems/backend/kyc-service \
+  --go-grpc_out="$generated/kyc" --go-grpc_opt=module=github.com/dipjyotimetia/distributed-systems/backend/kyc-service \
+  contracts/proto/kyc/kyc.proto
+diff -ru backend/kyc-service/gen "$generated/kyc/gen"
 
 protoc -I contracts/proto/transactions \
   --go_out="$generated/disputes" --go_opt=module=github.com/dipjyotimetia/distributed-systems/backend/disputes-service \

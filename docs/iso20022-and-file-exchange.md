@@ -187,6 +187,10 @@ kubectl -n banking-app create secret generic banking-payments-sftp \
   --from-literal=SFTP_HOST_KEY_SHA256="$(ssh-keygen -lf ./ssh_host_ed25519_key.pub | awk '{print $2}')"
 ```
 
+With External Secrets Operator, put the same values in Vault (`secret/banking/payments-sftp`: `password`,
+`host-key-sha256`, `host-key`) and use `kubernetes/overlays/payments-sftp-external-secrets`, which adds the
+`external-secrets-payments-sftp` component (see docs/security-architecture.md).
+
 The overlay layers an SFTP StatefulSet (host key mounted from the first Secret, 0600), a NetworkPolicy and the
 settings above over `payments-local`, with `SFTP_VERIFY_HOST_KEY=true`. Only the clearing simulator and the
 reconciliation CronJob receive the second Secret and create the SFTP client; `SFTP_ENABLED` sits in the ConfigMap

@@ -165,7 +165,7 @@ func TestDisputeLifecycle(t *testing.T) {
 	if duplicates := parse[casesmodel.Case](t, first); duplicates.ID != c.ID || c.Status != "OPEN" {
 		t.Fatalf("duplicate did not return the open case: %+v, %+v", c, duplicates)
 	}
-	replayed, created, err := s.Create(ctx, 7, firstTransfer, "Different reason", delay)
+	replayed, created, err := s.Create(ctx, 7, firstTransfer, "Different reason", delay, nil)
 	if err != nil || created || replayed.ID != c.ID || replayed.Reason != c.Reason {
 		t.Fatalf("database uniqueness did not preserve the initial case: %+v, %v", replayed, err)
 	}
@@ -207,7 +207,7 @@ func TestDisputeLifecycle(t *testing.T) {
 	}
 
 	for i := int64(1); i <= 20; i++ {
-		if _, _, err := s.Create(ctx, 7, firstTransfer+i, "Additional case", delay); err != nil {
+		if _, _, err := s.Create(ctx, 7, firstTransfer+i, "Additional case", delay, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -386,7 +386,7 @@ func TestWorkerDispatchesAndEscalates(t *testing.T) {
 	defer db.Close()
 	migrateTestDatabase(t, db)
 	s := mustStore(t, db)
-	item, created, err := s.Create(ctx, 7, time.Now().UnixNano(), "Check this transfer", time.Second)
+	item, created, err := s.Create(ctx, 7, time.Now().UnixNano(), "Check this transfer", time.Second, nil)
 	if err != nil || !created {
 		t.Fatalf("create case: %v", err)
 	}
@@ -584,7 +584,7 @@ func TestAiDraftInternalAPI(t *testing.T) {
 	const token = "test-internal-token"
 	a := httpapi.NewWithInternal(db, store, testKey, map[int64]bool{8: true}, nil, time.Hour, token)
 
-	c, created, err := store.Create(ctx, 7, time.Now().UnixNano(), "Need AI draft", time.Hour)
+	c, created, err := store.Create(ctx, 7, time.Now().UnixNano(), "Need AI draft", time.Hour, nil)
 	if err != nil || !created {
 		t.Fatalf("create: %+v %v", c, err)
 	}

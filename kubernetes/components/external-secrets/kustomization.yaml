@@ -54,3 +54,31 @@ patches:
       kind: Secret
       metadata:
         name: banking-service-db-credentials
+  - target: {kind: Secret, name: banking-audit-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-audit-secret
+  - target: {kind: Secret, name: banking-openbanking-internal-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-openbanking-internal-secret
+  - target: {kind: Secret, name: banking-openbanking-token-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-openbanking-token-secret
+  - target: {kind: Secret, name: banking-knowledge-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-knowledge-secret

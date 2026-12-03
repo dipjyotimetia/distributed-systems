@@ -119,6 +119,10 @@ transactions:
   fx:
     quote-ttl: 30s
     spread-bps: 50
+    # A held FX transfer keeps the rate it locked, but only this long: releasing it later cancels the hold
+    # (FX_HELD_RATE_EXPIRED) instead of settling at a stale rate.
+    held-rate-max-age: 24h
+    # Only currencies the ledger can settle (at most two decimals). KWD has three, so it has no pair here.
     rates:
       AUD:
         USD: 0.65000000
@@ -126,7 +130,6 @@ transactions:
         GBP: 0.51000000
         JPY: 98.50000000
         NZD: 1.08000000
-        KWD: 0.20000000
       USD:
         EUR: 0.92000000
         GBP: 0.78000000

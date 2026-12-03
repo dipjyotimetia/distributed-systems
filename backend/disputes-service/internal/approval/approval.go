@@ -1,17 +1,18 @@
 // Package approval holds the four-eyes policy for dispute resolutions.
 //
-// The disputes service has no authoritative transaction amount (the transactions
-// query proto carries none), and an operator-declared amount cannot be trusted to
-// route approvals: a declared low amount would bypass the control. So when
-// DISPUTES_FOUR_EYES_THRESHOLD_MINOR is set the policy fails closed: every
-// resolution needs a second operator, whatever amount is declared. The declared
-// amountMinor stays informational and is recorded in the audit trail. The
-// threshold becomes meaningful once an authoritative amount is available from the
-// transactions query (follow-up: add the amount to that proto).
+// The threshold is applied to the authoritative transaction amount: the amount the
+// transactions service reported when the dispute was opened, stored on the dispute.
+// An operator-declared amount is never used to route an approval, because a declared
+// low amount would bypass the control. When no authoritative amount is known (disputes
+// opened before the amount was recorded, or a transactions service that could not
+// state one) the policy fails closed and a second operator is required. The declared
+// amountMinor on a resolve request stays informational and is recorded in the audit
+// trail.
 package approval
 
 import (
 	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -20,12 +21,35 @@ import (
 type Policy struct {
 	Enabled        bool
 	ThresholdMinor int64
+	// Currency is the ISO 4217 code the threshold is expressed in. Empty skips the
+	// currency check (tests only); the service always sets it (DefaultCurrency).
+	Currency string
+}
+
+// DefaultCurrency matches transactions-service's limits currency default
+// (transactions.limits.currency).
+const DefaultCurrency = "AUD"
+
+var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// WithCurrency sets the currency the threshold is expressed in
+// (DISPUTES_FOUR_EYES_CURRENCY). Empty selects DefaultCurrency.
+func (p Policy) WithCurrency(code string) (Policy, error) {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "" {
+		code = DefaultCurrency
+	}
+	if !currencyCode.MatchString(code) {
+		return Policy{}, errors.New("DISPUTES_FOUR_EYES_CURRENCY must be a three-letter ISO 4217 code")
+	}
+	p.Currency = code
+	return p, nil
 }
 
 // ParseThreshold reads DISPUTES_FOUR_EYES_THRESHOLD_MINOR: an amount in minor units
-// (cents). Empty disables four-eyes. When set, every resolution needs a second
-// operator until an authoritative amount is available; the value is retained for
-// that follow-up.
+// (cents) of the disputed transaction's own currency. Empty disables four-eyes. A
+// resolution of a dispute whose authoritative amount is at or above the threshold,
+// or unknown, needs a second operator.
 func ParseThreshold(value string) (Policy, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -38,9 +62,20 @@ func ParseThreshold(value string) (Policy, error) {
 	return Policy{Enabled: true, ThresholdMinor: amount}, nil
 }
 
-// Required reports whether a resolution needs a second operator. The declared
-// amount is deliberately ignored (see the package comment): fail closed.
-func (p Policy) Required(_ *int64) bool { return p.Enabled }
+// Required reports whether a resolution needs a second operator, given the
+// authoritative transaction amount in minor units and its currency (nil when
+// unknown). A disabled policy never requires one. An unknown amount, or an amount
+// in a currency other than the threshold's, always does (fail closed): minor units
+// of different currencies are not comparable.
+func (p Policy) Required(authoritativeMinor *int64, currency *string) bool {
+	if !p.Enabled || authoritativeMinor == nil {
+		return p.Enabled
+	}
+	if p.Currency != "" && (currency == nil || *currency != p.Currency) {
+		return true
+	}
+	return *authoritativeMinor >= p.ThresholdMinor
+}
 
 // CheckApprover enforces that the approver is not the operator who proposed.
 func CheckApprover(proposer, approver int64) error {
