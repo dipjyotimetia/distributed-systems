@@ -24,6 +24,7 @@ make perf-smoke         # about a minute; exit code 99 means a threshold failed
 make perf-load          # ramping-arrival-rate, about 5 minutes
 make perf-stress        # stepped arrival rate, about 8 minutes plus the drain
 make perf-statements    # Temporal statement jobs (needs statement-worker)
+make perf-slo           # SLO journeys, 30 s (PROFILE=load for ramp/hold/ramp-down)
 make perf-stack-down
 ```
 
@@ -55,6 +56,8 @@ make perf-stress STEP_RATES=10,20,40,80 STEP_SECONDS=90
 | `DRAIN_TIMEOUT_S` | `120` | Teardown budget for the backlog to drain (stress uses at least 600) |
 | `MAX_OLDEST_SECONDS` | `120` | Limit for the two backlog gauges |
 | `READ_P95_MS`, `SUBMIT_P95_MS`, `POSTED_P95_MS`, `STATEMENT_READY_P95_MS`, `STATEMENT_CREATE_P95_MS`, `STATEMENT_DOWNLOAD_P95_MS` | see below | Latency thresholds |
+| `PROFILE`, `LOGIN_RATE`, `TOKEN_TTL_MS` | `smoke`, `1`, `600000` | slo: profile, login iterations/s, per-VU token reuse |
+| `SLO_LOGIN_P95_MS`, `SLO_READ_P95_MS`, `SLO_TRANSFER_P95_MS`, `SLO_STATEMENT_P95_MS`, `SLO_ERROR_RATE` | `1500`, `500`, `1500`, `5000`, `0.01` | slo: thresholds mirroring `docs/slos.md` |
 | `PACE_MS`, `THINK_SECONDS` | `150`, `0.5` | Constant-VU scenarios: minimum gap between a VU's requests, and think time |
 | `PERF_K6_ARGS`, `PERF_DOCKER_NETWORK`, `PERF_SERVICES` | | Make only: extra k6 flags, run on a Compose network, services for `perf-stack-up` |
 
@@ -176,6 +179,20 @@ produce a 422. No movements run in this scenario, so every statement must close 
 balance, and `opening + entries = closing` is checked on each download. `setup()` runs one job first
 and fails with a pointer to `statement-worker` if it never reaches `READY`.
 
+### `slo.ts`: SLO journeys and chaos traffic
+
+One arrival-rate scenario per journey that `docs/slos.md` sets an objective for: `login`,
+`account_read` (`GET /api/v1/accounts/{id}`), `transfer` (`POST /api/v1/transactions/transfer`,
+every fifth accepted key replayed), `movement` (`POST /api/v1/movements`, every fifth key
+replayed) and `statement_export` (`POST /api/v1/accounts/{id}/export-statement`). Thresholds
+are per journey (`http_req_duration{op:...}`, `http_req_failed{op:...}`) and mirror the SLOs
+with a margin; replays must return the original id (`idempotent_replay_matches`). `PROFILE=smoke`
+(default) runs each journey for 30 s at a trickle; `PROFILE=load` ramps over `RAMP_UP`, holds
+for `HOLD` and ramps down, and is the steady traffic for chaos experiments. Every transfer stays
+inside one user's two accounts, so teardown requires conservation as in `load.ts`. VUs re-log in
+after `TOKEN_TTL_MS` or on a 401, and teardown logs every user in again, so a long `HOLD`
+outlives the 15-minute access tokens. Full description: `docs/load-testing.md`.
+
 ## Design decisions
 
 ### Users, rate limiting and VUs
@@ -282,6 +299,9 @@ hardware, look at the real numbers, then set the `*_MS` variables or edit `lib/c
 | `dropped_iterations` | `count<10` | load | The arrival rate was not sustained |
 | `correctness_violations` | `count==0` | all | Teardown reconciliation and backlog assertions |
 | `statement_jobs_failed` | `count==0` | statements | |
+| `http_req_duration{op:...}` per journey | p95 under 1500 ms (login, transfer, movement submit), 500 ms (account read), 5000 ms (statement export) | slo | `docs/slos.md` objectives with a margin (`SLO_*` variables) |
+| `http_req_failed` overall and per journey | `rate<0.01` | slo | `SLO_ERROR_RATE` |
+| `idempotent_replay_matches` | `rate==1` | slo | |
 
 Setup, probe and teardown traffic is tagged with its own `op` values (`setup_*`, `probe`,
 `teardown*`) so it never feeds the latency thresholds. It does count toward `http_req_failed`.
@@ -366,6 +386,8 @@ only passes the variables through and does not turn either output on.
 
 ## CI
 
+The manual `Reliability` workflow (`suite: slo-smoke` or `slo-load`) starts the whole stack with
+the overlay and runs `make perf-slo`; on pull requests it runs `k6 inspect` on every scenario.
 `.github/workflows/performance.yml` runs on `workflow_dispatch` and weekly (Sundays 17:50 UTC), not
 on pull requests. It pulls and builds the services with retries, starts the data tier healthy, starts the services, waits
 on the gateway's health routes and Prometheus, runs `make perf-smoke`, uploads
@@ -376,6 +398,7 @@ on the gateway's health routes and Prometheus, runs `make perf-smoke`, uploads
 ```
 tests/performance/k6/
   smoke.ts  load.ts  stress.ts  statement-jobs.ts   scenarios (options, setup, default, teardown)
+  slo.ts                                            SLO journeys, one scenario per journey
   compose.perf.yml                                  stack overlay (compliance fixture, no error spike)
   lib/config.ts        env config, money helpers, amounts
   lib/http.ts          tagged requests, 429 counting, setup-only retry

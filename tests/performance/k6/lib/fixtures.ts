@@ -201,3 +201,22 @@ export function assertGatewayReachable(): void {
     fail(`gateway at ${config.baseUrl} is not healthy: ${response.status} ${response.error ?? ''}`);
   }
 }
+
+/**
+ * Fresh bearer tokens for every user. Access tokens live 15 minutes, so a scenario that can run
+ * longer (slo.ts with a long HOLD, for chaos experiments) calls this before its teardown.
+ */
+export function relogin(fixtures: Fixtures): Fixtures {
+  const logins = batchPost(fixtures.users, (user) => ({
+    path: '/api/v1/users/login',
+    body: { usernameOrEmail: user.username, password: config.password },
+    name: 'POST /api/v1/users/login',
+    op: 'setup_auth',
+  }));
+  const users = fixtures.users.map((user, i) => {
+    const token = logins[i].status === 200 ? json<{ token?: string }>(logins[i])?.token : undefined;
+    if (!token) fail(`re-login user ${user.idx}: ${describe(logins[i])}`);
+    return { ...user, token };
+  });
+  return { ...fixtures, users };
+}

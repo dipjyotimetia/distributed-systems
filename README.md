@@ -151,7 +151,7 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [docs/security-architecture.md](docs/security-architecture.md) | Trust boundaries, mTLS, NetworkPolicy, secrets, PII redaction, PCI scope |
 | [docs/money-movement-recovery.md](docs/money-movement-recovery.md) | Movements, outbox, recovery |
 | [docs/slos.md](docs/slos.md) | SLOs, recording rules and burn-rate alerts |
-| [docs/load-testing.md](docs/load-testing.md) | k6 load tests with SLO thresholds (`make load-smoke`) |
+| [docs/load-testing.md](docs/load-testing.md) | k6 suite overview and the SLO journeys (`make perf-slo`) |
 | [docs/chaos-testing.md](docs/chaos-testing.md) | Toxiproxy and Chaos Mesh fault injection |
 | [docs/disaster-recovery.md](docs/disaster-recovery.md) | Backups, restore drill, RPO/RTO |
 | [docs/general-ledger.md](docs/general-ledger.md) | Double-entry ledger, reconciliation, end-of-day batch |

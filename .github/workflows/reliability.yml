@@ -6,7 +6,7 @@ on:
       - 'docker-compose.yml'
       - 'config/prometheus.yml'
       - 'Makefile'
-      - 'tests/load/**'
+      - 'tests/performance/k6/**'
       - 'tests/chaos/**'
       - 'config/slo-rules.yml'
       - 'config/toxiproxy.json'
@@ -23,10 +23,10 @@ on:
       suite:
         description: 'Which live suite to run against a freshly started Compose stack'
         type: choice
-        default: load-smoke
+        default: slo-smoke
         options:
-          - load-smoke
-          - load-test
+          - slo-smoke
+          - slo-load
           - chaos
 
 concurrency:
@@ -52,7 +52,11 @@ jobs:
           docker run --rm -v "$PWD:/work:ro" --entrypoint promtool prom/prometheus:v3.16.0 \
             check rules /work/config/slo-rules.yml /work/kubernetes/observability/slo-rules.yml
       - name: k6 inspect
-        run: docker run --rm -v "$PWD:/work:ro" -w /work grafana/k6:1.8.3 inspect tests/load/banking.js
+        run: |
+          make perf-pull
+          for script in smoke load stress statement-jobs slo; do
+            docker run --rm -v "$PWD/tests/performance/k6:/k6:ro" -w /k6 "$(make -s --no-print-directory perf-image)" inspect "/k6/$script.ts" >/dev/null
+          done
       - name: Validate Toxiproxy overlay renders
         run: docker compose -f docker-compose.yml -f docker-compose.chaos.yml config --quiet
 
@@ -63,16 +67,21 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Load test against the Compose stack
+      - name: SLO journeys against the Compose stack
         if: inputs.suite != 'chaos'
+        env:
+          PROFILE: ${{ inputs.suite == 'slo-load' && 'load' || 'smoke' }}
         run: |
-          docker compose up -d --build
+          # The performance overlay points transfer screening at the local compliance fixture
+          # and turns off the error spike; without it transfers cannot post.
+          docker compose -f docker-compose.yml -f tests/performance/k6/compose.perf.yml up -d --build
           for _ in $(seq 1 120); do
             curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1 && break
             sleep 5
           done
           curl -fsS http://localhost:8080/actuator/health >/dev/null
-          make "${{ inputs.suite }}"
+          make perf-pull
+          make perf-slo
       - name: Chaos test against the Toxiproxy stack
         if: inputs.suite == 'chaos'
         run: make chaos-compose
@@ -81,7 +90,7 @@ jobs:
         with:
           name: reliability-results
           path: |
-            tests/load/results/*.json
+            tests/performance/k6/results/*.json
             tests/chaos/results/*.txt
           if-no-files-found: ignore
       - name: Collect diagnostics

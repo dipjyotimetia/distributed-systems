@@ -25,6 +25,8 @@ export interface CallOptions {
   expect?: number[];
   /** Minimum gap since this VU's previous request. Only for VUs that own a user exclusively. */
   paceMs?: number;
+  /** Request timeout (k6 default 60s). */
+  timeout?: string;
 }
 
 let lastRequestAt = 0;
@@ -45,6 +47,7 @@ export function call(method: 'GET' | 'POST', path: string, options: CallOptions)
   }
   pace(options.paceMs ?? 0);
   const params: Params = { headers, tags: { op: options.op, name: options.name } };
+  if (options.timeout) params.timeout = options.timeout;
   // Never set responseCallback to undefined: k6 then stops emitting http_req_failed for the
   // request, which would silently blind the http_req_failed threshold.
   if (options.expect) params.responseCallback = http.expectedStatuses(...options.expect);

@@ -278,6 +278,7 @@ help:
 	@echo "  replay-validation  - user-service WireMock + Postgres replay gate"
 	@echo "  replay-gate        - WireMock offline replay (SERVICE=api-gateway|user-service|accounts-service|transactions-service|notification-service|ai-service)"
 	@echo "  perf-smoke         - k6 smoke gate against a running stack (also perf-load, perf-stress, perf-statements; see tests/performance/k6/README.md)"
+	@echo "  perf-slo           - k6 SLO journeys with docs/slos.md thresholds (PROFILE=smoke|load)"
 	@echo "  perf-stack-up      - Start the Compose services the k6 suite needs, with the performance overlay"
 	@echo ""
 	@echo "Local stack:"
@@ -291,8 +292,6 @@ help:
 	@echo "  k8s-status         - Check deployment status"
 	@echo ""
 	@echo "Reliability:"
-	@echo "  load-smoke         - 30 s k6 smoke test against BASE_URL (default http://localhost:8080)"
-	@echo "  load-test          - k6 ramp/hold load test with SLO thresholds (PROFILE=load)"
 	@echo "  chaos-compose      - Toxiproxy fault injection on a Compose stack, asserts ledger/outbox invariants"
 	@echo "  check-reliability  - Static checks for SLO rules, chaos, backup and load assets"
 	@echo "  dr-restore-drill   - Restore the latest Postgres backup into a scratch DB and check integrity"
@@ -360,6 +359,7 @@ test-integration-payments-kind:
 #   make perf-load RATE=30 HOLD=10m      # ramping-arrival-rate, 60/30/10 mix
 #   make perf-stress                     # stepped arrival rate, finds the knee
 #   make perf-statements                 # Temporal statement-job throughput (needs statement-worker)
+#   make perf-slo [PROFILE=load HOLD=10m] # SLO journeys (docs/slos.md); steady traffic for chaos runs
 #
 # Results: tests/performance/k6/results/<scenario>-summary.json (gitignored).
 K6_VERSION ?= 2.4.0
@@ -387,9 +387,10 @@ PROMETHEUS_URL ?= http://$(PERF_HOST):9090
 PERF_K6_ARGS ?=
 
 # Tunables forwarded to k6 only when set in the environment or on the make command line.
-PERF_ENV_VARS := USERS VUS DURATION RATE RAMP_UP HOLD RAMP_DOWN PRE_VUS MAX_VUS STEP_RATES STEP_SECONDS \
+PERF_ENV_VARS := PROFILE USERS VUS DURATION RATE RAMP_UP HOLD RAMP_DOWN PRE_VUS MAX_VUS STEP_RATES STEP_SECONDS \
 	CURRENCY SEED_AMOUNT PASSWORD SETUP_BATCH PACE_MS THINK_SECONDS POLL_OUTCOME POLL_TIMEOUT_MS POLL_INTERVAL_MS \
 	DRAIN_TIMEOUT_S MAX_OLDEST_SECONDS REQUIRE_PROMETHEUS STATEMENT_TIMEOUT_MS STATEMENT_POLL_MS \
+	LOGIN_RATE TOKEN_TTL_MS SLO_LOGIN_P95_MS SLO_READ_P95_MS SLO_TRANSFER_P95_MS SLO_STATEMENT_P95_MS SLO_ERROR_RATE \
 	READ_P95_MS SUBMIT_P95_MS POSTED_P95_MS STATEMENT_READY_P95_MS STATEMENT_CREATE_P95_MS STATEMENT_DOWNLOAD_P95_MS \
 	K6_PROMETHEUS_RW_SERVER_URL K6_PROMETHEUS_RW_TREND_STATS K6_PROMETHEUS_RW_PUSH_INTERVAL
 PERF_ENV_FLAGS = $(foreach v,$(PERF_ENV_VARS),$(if $(filter undefined,$(origin $(v))),,-e $(v)='$($(v))'))
@@ -411,10 +412,14 @@ define perf_run
 	exit $$status
 endef
 
-.PHONY: perf-smoke perf-load perf-stress perf-statements perf-stack-up perf-stack-down perf-pull
+.PHONY: perf-smoke perf-load perf-stress perf-statements perf-slo perf-stack-up perf-stack-down perf-pull perf-image
 # Pull the pinned k6 image, retrying registry flakes (CI does this before the run).
 perf-pull:
 	bash scripts/ci/docker-pull-retry.sh $(K6_IMAGE)
+
+# Prints the pinned image reference, for workflows that run k6 directly.
+perf-image:
+	@echo $(K6_IMAGE)
 
 perf-smoke:
 	$(call perf_run,smoke)
@@ -428,6 +433,9 @@ perf-stress:
 perf-statements:
 	$(call perf_run,statement-jobs)
 
+perf-slo:
+	$(call perf_run,slo)
+
 # The overlay turns off transactions-service's error-spike filter and points transfer
 # screening at a local compliance fixture; without it transfers cannot post.
 # Add statement-worker (and its Temporal dependency) with PERF_SERVICES="... statement-worker".
@@ -437,15 +445,9 @@ perf-stack-up:
 perf-stack-down:
 	$(PERF_COMPOSE) down --volumes --remove-orphans
 
-# Reliability evidence: load tests, chaos, SLO/DR asset checks. See docs/load-testing.md,
-# docs/chaos-testing.md, docs/slos.md and docs/disaster-recovery.md.
-.PHONY: load-smoke load-test chaos-compose check-reliability dr-restore-drill
-load-smoke:
-	bash tests/load/run.sh smoke
-
-load-test:
-	bash tests/load/run.sh load
-
+# Reliability evidence: chaos, SLO/DR asset checks. Load tests are the k6 perf-* targets above.
+# See docs/chaos-testing.md, docs/slos.md and docs/disaster-recovery.md.
+.PHONY: chaos-compose check-reliability dr-restore-drill
 chaos-compose:
 	bash tests/chaos/run.sh
 

@@ -14,8 +14,11 @@ The Compose equivalent, using Toxiproxy, is `make chaos-compose`
 
 1. Start a steady stream of traffic so there is something to disturb, and keep it
    running for the whole experiment:
-   `BASE_URL=http://localhost:8080 PROFILE=load LOAD_HOLD=10m make load-test`
+   `BASE_URL=http://localhost:8080 PROMETHEUS_URL=http://localhost:9090 make perf-slo PROFILE=load HOLD=10m`
    (after `kubectl -n banking-app port-forward svc/banking-gateway 8080:80`).
+   Its `setup()` posts one transfer each way first and stops if they stay `PENDING`, so the
+   cluster needs a reachable compliance provider for transfers, for example the
+   `provider-isolation` overlay (`kubernetes/overlays/provider-isolation`).
 2. Apply one experiment: `kubectl apply -f kubernetes/chaos/<file>.yaml`.
 3. Watch the SLO dashboard (Grafana, "Banking SLOs") and the alerts in Prometheus.
 4. After the experiment's `duration` plus a recovery period, delete it and check the
@@ -44,10 +47,10 @@ Steady state, before and after every experiment:
 
 ## How each hypothesis is checked
 
-- Gateway behaviour: the load run's `journey_errors_transfer` threshold and the
+- Gateway behaviour: the load run's `http_req_failed{op:transfer}` threshold and the
   `GatewayAvailability` panel; a 5xx that is not 503/504 problem+json is a finding.
-- Idempotent retry: `tests/load/banking.js` replays every fifth accepted key and fails
-  unless the same transaction id comes back, and its `ledger_conserved` check at the end
+- Idempotent retry: `tests/performance/k6/slo.ts` replays every fifth accepted key and fails
+  unless the same transaction id comes back, and its teardown reconciliation at the end
   of the run fails if any posting was duplicated or lost across the disruption.
 - Ledger and outbox invariants: `verify-steady-state.sh`.
 - Alerts: `ALERTS{alertstate="firing"}` in Prometheus. The expected alerts per

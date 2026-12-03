@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static checks for the reliability assets (load tests, chaos, SLO rules, backup/DR).
+# Static checks for the reliability assets (chaos, SLO rules, backup/DR, the k6 SLO scenario).
 # Runs without a Docker daemon or a cluster. Optional tools (promtool, k6, kubectl,
 # shellcheck) are used when present and reported as skipped otherwise.
 set -euo pipefail
@@ -51,14 +51,15 @@ fi
 
 if bash scripts/dr/test-backup-retention.sh; then ok "backup retention logic"; else fail "backup retention logic"; fi
 
-for script in tests/load/run.sh tests/chaos/run.sh kubernetes/chaos/verify-steady-state.sh scripts/dr/restore-drill.sh kubernetes/backup/backup.sh; do
+for script in tests/chaos/run.sh kubernetes/chaos/verify-steady-state.sh scripts/dr/restore-drill.sh kubernetes/backup/backup.sh; do
   bash -n "$script" && ok "bash -n $script" || fail "bash -n $script"
 done
 python3 -m py_compile tests/chaos/chaos_test.py scripts/slo/generate-rules.py scripts/slo/validate-rules.py && ok "python compiles"
 find tests/chaos scripts/slo -name __pycache__ -prune -exec rm -rf {} +
 
+# The workflow also inspects every scenario with the pinned image; a local k6 must run TypeScript.
 if command -v k6 >/dev/null 2>&1; then
-  k6 inspect tests/load/banking.js >/dev/null && ok "k6 inspect" || fail "k6 inspect"
+  k6 inspect tests/performance/k6/slo.ts >/dev/null && ok "k6 inspect slo.ts" || fail "k6 inspect slo.ts"
 else
   skip "k6 not installed"
 fi
