@@ -87,10 +87,7 @@ public class TracePropagationFilter implements GlobalFilter, Ordered {
             Context context = parent.with(span);
 
             ServerHttpRequest forwarded = request.mutate()
-                    .headers(headers -> {
-                        TRACE_HEADERS.forEach(headers::remove);
-                        propagator.inject(context, headers, (carrier, key, value) -> carrier.set(key, value));
-                    })
+                    .headers(headers -> forwardTraceHeaders(headers, context))
                     .build();
 
             return chain.filter(exchange.mutate().request(forwarded).build())
@@ -102,6 +99,31 @@ public class TracePropagationFilter implements GlobalFilter, Ordered {
                     .doFinally(signal -> span.end())
                     .contextWrite(ctx -> ContextPropagationOperator.storeOpenTelemetryContext(ctx, context));
         });
+    }
+
+    /**
+     * Replaces the inbound trace headers with this hop's context. When the SDK is disabled
+     * ({@code OTEL_SDK_DISABLED=true}) the propagator is a no-op and injects nothing, so the caller's
+     * headers are kept: dropping them would start a new trace at the next service.
+     */
+    private void forwardTraceHeaders(HttpHeaders headers, Context context) {
+        HttpHeaders inbound = new HttpHeaders();
+        TRACE_HEADERS.forEach(name -> {
+            List<String> values = headers.get(name);
+            if (values != null) {
+                inbound.put(name, List.copyOf(values));
+            }
+            headers.remove(name);
+        });
+        propagator.inject(context, headers, (carrier, key, value) -> carrier.set(key, value));
+        if (headers.getFirst("traceparent") == null) {
+            TRACE_HEADERS.forEach(name -> {
+                List<String> values = inbound.get(name);
+                if (values != null) {
+                    headers.put(name, values);
+                }
+            });
+        }
     }
 
     /**

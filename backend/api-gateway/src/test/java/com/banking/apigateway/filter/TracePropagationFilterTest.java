@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.SpanKind;
@@ -93,5 +94,24 @@ class TracePropagationFilterTest {
         assertEquals("00f067aa0ba902b7", client.getParentSpanId());
         assertEquals("00-4bf92f3577b34da6a3ce929d0e0e4736-" + client.getSpanId() + "-01",
                 forwarded.get().getRequest().getHeaders().getFirst("traceparent"));
+    }
+
+    @Test
+    void keepsTheCallersTraceparentWhenTheSdkIsDisabled() {
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/payments")
+                .header("traceparent", traceparent)
+                .header("tracestate", "vendor=1"));
+
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+        GatewayFilterChain chain = next -> {
+            forwarded.set(next);
+            return Mono.empty();
+        };
+
+        new TracePropagationFilter(OpenTelemetry.noop()).filter(exchange, chain).block();
+
+        assertEquals(traceparent, forwarded.get().getRequest().getHeaders().getFirst("traceparent"));
+        assertEquals("vendor=1", forwarded.get().getRequest().getHeaders().getFirst("tracestate"));
     }
 }
