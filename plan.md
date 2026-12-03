@@ -89,6 +89,7 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [x] Rate limiting and CORS hardening (Redis per-user and per-IP limits, 429 problem+json, explicit CORS origins; see `docs/authentication.md`)
   - [x] JWT improvements (refresh tokens with rotation and reuse detection, `kid` and previous-key verification in user-service and the gateway; other services still verify with `JWT_SECRET` only)
   - [x] Security headers and input validation (gateway and Next.js headers, CSP, body size limits, registration rules)
+  - [ ] Post-quantum readiness: hybrid ML-KEM key exchange on every TLS/SSH hop, 256-bit symmetric key floors, PQ-ready PKI ([docs/post-quantum-cryptography.md](docs/post-quantum-cryptography.md))
 - [ ] **Observability Fine-tuning**
   - [ ] Custom business metrics and Grafana dashboards
   - [x] Performance monitoring and alerting: SLOs, recording rules, multi-window burn-rate alerts and a Banking SLOs dashboard (`docs/slos.md`)
