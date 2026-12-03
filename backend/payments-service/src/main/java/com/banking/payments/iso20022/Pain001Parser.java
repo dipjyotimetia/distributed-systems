@@ -31,6 +31,7 @@ public final class Pain001Parser {
     public static final String DESTINATION_SCHEME = "CLEARING_DEST";
     public static final int MAX_BYTES = 1_048_576;
     public static final int MAX_TRANSACTIONS = 100;
+    public static final String KEY_PREFIX = "iso:";
 
     private static final Pattern REFERENCE = Pattern.compile("[A-Za-z0-9._-]{1,35}");
     private static final Pattern DIGITS = Pattern.compile("[0-9]{1,18}");
@@ -41,10 +42,13 @@ public final class Pain001Parser {
 
     public record Transaction(String endToEndId, Instruction instruction) {}
 
-    /** msgId is validated to be usable inside an idempotency key. */
+    /**
+     * msgId is validated to be usable inside an idempotency key. Keys are {@code iso:MsgId:EndToEndId}; the
+     * JSON API refuses client keys that start with {@value #KEY_PREFIX}, so the two namespaces cannot collide.
+     */
     public record Message(String msgId, List<Transaction> transactions) {
         public String idempotencyKey(Transaction transaction) {
-            return msgId + ":" + transaction.endToEndId();
+            return KEY_PREFIX + msgId + ":" + transaction.endToEndId();
         }
     }
 

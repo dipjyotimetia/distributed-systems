@@ -29,6 +29,7 @@ import java.util.regex.Pattern;
 public class SettlementExport {
     private static final Logger LOG = LoggerFactory.getLogger(SettlementExport.class);
     private static final Pattern DIRECTORY = Pattern.compile("[A-Za-z0-9._-]+");
+    private static final int MAX_DELIVERIES_PER_CYCLE = 10;
 
     private final JdbcTemplate db;
     private final TransactionTemplate transaction;
@@ -88,6 +89,7 @@ public class SettlementExport {
         transaction.executeWithoutResult(status -> prepare());
         transaction.executeWithoutResult(status -> upload());
         if (sftp != null) {
+            deliverPending();
             try {
                 int acknowledged = sftp.collectAcknowledgements(100);
                 if (acknowledged > 0) LOG.info("Collected {} SFTP acknowledgement(s)", acknowledged);
@@ -116,8 +118,8 @@ public class SettlementExport {
                 at(calendar.end(date)), SettlementFile.MAX_RECORDS + 1);
         int sequence = db.queryForObject("SELECT nextval('clearing.settlement_sequence')", Integer.class);
         var file = new SettlementFile(date, sequence, records);
-        db.update("INSERT INTO clearing.settlement_export(business_date, sequence, payload) VALUES (?, ?, ?)",
-                date, sequence, file.encode());
+        db.update("INSERT INTO clearing.settlement_export(business_date, sequence, payload, sftp_status) VALUES (?, ?, ?, ?)",
+                date, sequence, file.encode(), sftp == null ? "SKIPPED" : "PENDING");
     }
 
     private LocalDate firstDay(LocalDate latest) {
@@ -136,8 +138,36 @@ public class SettlementExport {
         if (pending.isEmpty()) return;
         Export export = pending.getFirst();
         objects.put(export.date(), export.payload());
-        if (sftp != null) deliver(export);
         db.update("UPDATE clearing.settlement_export SET uploaded_at = clock_timestamp() WHERE business_date = ?", export.date());
+    }
+
+    /**
+     * Delivers exports that are already in S3 and still pending on SFTP, oldest first. SFTP has its own status, so
+     * an SFTP outage never delays S3 progress; the first failure ends the cycle (order is kept) and the next
+     * cycle retries. Re-sending is safe: the ledger and the remote name make a repeat a no-op.
+     */
+    private void deliverPending() {
+        for (int delivered = 0; delivered < MAX_DELIVERIES_PER_CYCLE; delivered++) {
+            try {
+                if (!Boolean.TRUE.equals(transaction.execute(status -> deliverOldest()))) return;
+            } catch (RuntimeException failure) {
+                LOG.warn("SFTP delivery of the settlement export will be retried on the next run: {}", failure.toString());
+                return;
+            }
+        }
+    }
+
+    private boolean deliverOldest() {
+        var pending = db.query("""
+                SELECT business_date, payload FROM clearing.settlement_export
+                WHERE sftp_status = 'PENDING' AND uploaded_at IS NOT NULL
+                ORDER BY business_date LIMIT 1 FOR UPDATE SKIP LOCKED
+                """, (row, index) -> new Export(row.getObject("business_date", LocalDate.class), row.getBytes("payload")));
+        if (pending.isEmpty()) return false;
+        Export export = pending.getFirst();
+        deliver(export);
+        db.update("UPDATE clearing.settlement_export SET sftp_status = 'DELIVERED' WHERE business_date = ?", export.date());
+        return true;
     }
 
     private void deliver(Export export) {
@@ -149,7 +179,8 @@ public class SettlementExport {
                 sftp.send(statementDir, "camt053-" + stem + ".xml",
                         Camt053.build(file, calendar.end(export.date()), statementAccount));
             }
-            if (exportSettlement) sftp.send(settlementDir, "settlement-" + stem + ".dat", export.payload());
+            // The fixed-width file has no acknowledgement, so it is recorded as delivered, not as awaiting one.
+            if (exportSettlement) sftp.sendWithoutAck(settlementDir, "settlement-" + stem + ".dat", export.payload());
         } catch (IOException failure) {
             throw new java.io.UncheckedIOException(failure);
         }

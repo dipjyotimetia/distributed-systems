@@ -26,6 +26,11 @@ spec:
         app: banking-payments-sftp
     spec:
       automountServiceAccountToken: false
+      volumes:
+        - name: host-key
+          secret:
+            secretName: banking-payments-sftp-hostkey
+            defaultMode: 0600
       containers:
         - name: sftp
           # atmoz/sftp only publishes floating tags; pinned by digest (linux/amd64).
@@ -35,6 +40,7 @@ spec:
             - -ec
             - |
               [ -n "$SFTP_PASSWORD" ] || { echo "banking-payments-sftp Secret needs SFTP_PASSWORD (no ':')" >&2; exit 1; }
+              [ -s /etc/ssh/ssh_host_ed25519_key ] || { echo "banking-payments-sftp-hostkey Secret needs ssh_host_ed25519_key" >&2; exit 1; }
               exec /entrypoint "$SFTP_USERNAME:$SFTP_PASSWORD:1001::inbox,outbox,acks,archive,error,settlement"
           env:
             - name: SFTP_USERNAME
@@ -50,6 +56,11 @@ spec:
           volumeMounts:
             - name: sftp-data
               mountPath: /home/bank
+            # Stable host key from a Secret created out of band, so clients can pin its fingerprint.
+            - name: host-key
+              mountPath: /etc/ssh/ssh_host_ed25519_key
+              subPath: ssh_host_ed25519_key
+              readOnly: true
           startupProbe:
             tcpSocket:
               port: sftp

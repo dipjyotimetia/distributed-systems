@@ -167,7 +167,14 @@ dev-reset: dev-down
 # Needs the overlays' required variables (BANKING_MQ_APP_PASSWORD, BANKING_PAYMENTS_*, ...). For the optional SFTP
 # server add COMPOSE_PROFILES=sftp BANKING_SFTP_ENABLED=true BANKING_SFTP_PASSWORD=... (docs/iso20022-and-file-exchange.md).
 ALL_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.payments.yml
-.PHONY: up-all down-all
+.PHONY: up-all down-all sftp-dev-hostkey
+# Dev-only SFTP host key (git-ignored, NOT for production): creates .sftp-dev/ssh_host_ed25519_key once and prints the
+# BANKING_SFTP_HOST_KEY_SHA256 line that clients pin. The sftp service mounts the key, so the fingerprint is stable.
+sftp-dev-hostkey:
+	@mkdir -p .sftp-dev
+	@[ -f .sftp-dev/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N '' -C 'banking-dev-sftp (not for production)' -f .sftp-dev/ssh_host_ed25519_key
+	@echo "export BANKING_SFTP_HOST_KEY_SHA256=$$(ssh-keygen -lf .sftp-dev/ssh_host_ed25519_key.pub | awk '{print $$2}')"
+
 up-all:
 	$(ALL_COMPOSE) up -d --build
 

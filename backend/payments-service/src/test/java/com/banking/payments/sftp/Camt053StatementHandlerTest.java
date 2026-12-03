@@ -35,7 +35,26 @@ class Camt053StatementHandlerTest {
 
     private Camt053StatementHandler handlerAt(String instant) {
         return new Camt053StatementHandler(reconciliation, calendar,
-                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
+                Clock.fixed(Instant.parse(instant), ZoneOffset.UTC), "062000-000001");
+    }
+
+    @Test
+    void rejectsAStatementForAnotherAccountOrCurrency() throws Exception {
+        var handler = handlerAt("2026-11-21T00:00:00Z");
+        String xml = new String(sample(), StandardCharsets.UTF_8);
+
+        var otherAccount = xml.replace("<Id>062000-000001</Id>", "<Id>062000-999999</Id>").getBytes(StandardCharsets.UTF_8);
+        var rejected = assertThrows(SftpInboundProcessor.InboundHandler.Rejected.class, () -> handler.handle("s.xml", otherAccount));
+        assertEquals("Statement is for a different account", rejected.getMessage());
+
+        var otherCurrency = xml.replace("<Ccy>AUD</Ccy>", "<Ccy>USD</Ccy>").getBytes(StandardCharsets.UTF_8);
+        assertThrows(Iso20022Exception.class, () -> handler.handle("s.xml", otherCurrency));
+        verify(reconciliation, never()).runCamt053(any(), any());
+
+        // Hyphens do not matter when comparing the account.
+        var plain = xml.replace("<Id>062000-000001</Id>", "<Id>062000000001</Id>").getBytes(StandardCharsets.UTF_8);
+        assertEquals(Disposition.PROCESSED, handler.handle("s.xml", plain));
+        verify(reconciliation).runCamt053(any(), any());
     }
 
     @Test

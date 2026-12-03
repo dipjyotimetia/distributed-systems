@@ -80,7 +80,7 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
             com.banking.payments.contract.model.PaymentInstruction paymentInstruction) {
         Instruction instruction = contractJson.convert(paymentInstruction, Instruction.class);
         long customer = customer(authorization());
-        if (!IDEMPOTENCY_KEY.matcher(key).matches() || instruction.accountId() < 1
+        if (!IDEMPOTENCY_KEY.matcher(key).matches() || key.startsWith(Pain001Parser.KEY_PREFIX) || instruction.accountId() < 1
                 || instruction.destination() == null || !DESTINATION.matcher(instruction.destination()).matches()
                 || instruction.amountMinor() < 1 || instruction.amountMinor() > ClearingRecord.MAX_AMOUNT_MINOR) {
             throw new ResponseStatusException(BAD_REQUEST, "Invalid outbound payment");
@@ -92,24 +92,32 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
     }
 
     /**
-     * pain.001.001.09 intake. The body is only read once the caller is authenticated, parsed with a hardened
-     * XML parser, and applied in one transaction so a message is accepted whole or not at all. Each credit
-     * transfer uses the idempotency key MsgId:EndToEndId.
+     * pain.001.001.09 intake. The body parameter is a stream that Spring does not read ahead: the caller is
+     * authenticated and the declared Content-Length is checked first, then at most {@code MAX_BYTES + 1} bytes
+     * are read (so a chunked body without a length is bounded too) and parsed with a hardened XML parser. The
+     * payments are applied in one transaction (after the body is read, so a slow sender holds no database
+     * connection) so a message is accepted whole or not at all. Each credit transfer uses the idempotency key
+     * {@code iso:MsgId:EndToEndId}.
      */
     @Override
-    @Transactional
-    public ResponseEntity<List<Pain001Payment>> initiatePaymentsFromPain001(org.springframework.core.io.Resource body) {
-        long customer = customer(authorization());
+    public ResponseEntity<List<Pain001Payment>> initiatePaymentsFromPain001(org.springframework.core.io.InputStreamResource body) {
+        var request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        long customer = customer(request.getHeader("Authorization"));
+        if (request.getContentLengthLong() > Pain001Parser.MAX_BYTES) {
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.CONTENT_TOO_LARGE, "Message too large");
+        }
         Pain001Parser.Message message;
         try (var in = body.getInputStream()) {
             message = Pain001Parser.parse(in.readNBytes(Pain001Parser.MAX_BYTES + 1));
         } catch (java.io.IOException unreadable) {
             throw new Iso20022Exception("Message could not be read", unreadable);
         }
+        var stored = store.initiateAll(customer, message.transactions().stream()
+                .map(transaction -> new PaymentStore.Keyed(message.idempotencyKey(transaction), transaction.instruction())).toList());
         var accepted = new java.util.ArrayList<Pain001Payment>();
-        for (var transaction : message.transactions()) {
-            Payment payment = store.initiate(customer, message.idempotencyKey(transaction), transaction.instruction());
-            accepted.add(new Pain001Payment(transaction.endToEndId(), payment.id(), payment.status()));
+        for (int i = 0; i < stored.size(); i++) {
+            Payment payment = stored.get(i);
+            accepted.add(new Pain001Payment(message.transactions().get(i).endToEndId(), payment.id(), payment.status()));
         }
         Span.current().setAttribute("payments.pain001.count", accepted.size());
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).body(accepted);

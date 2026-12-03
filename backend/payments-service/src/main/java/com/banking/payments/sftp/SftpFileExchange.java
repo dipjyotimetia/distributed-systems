@@ -11,6 +11,7 @@ import org.apache.sshd.sftp.common.SftpException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -35,8 +36,13 @@ import java.util.regex.Pattern;
  * <p>Uploads are atomic for readers: the bytes go to {@code name.part} and only a complete, size-checked
  * file is renamed to {@code name}. A reader therefore never sees a final name that is still being written;
  * a leftover {@code .part} from a crashed upload is ignored by listings and overwritten by the retry.
+ *
+ * <p>Only the {@code clearing} (simulator) and {@code reconciliation} (job) profiles create this bean, so the
+ * API and worker pods never need the SFTP credentials even when {@code SFTP_ENABLED} is set in a shared
+ * ConfigMap.
  */
 @Component
+@Profile("clearing | reconciliation")
 @ConditionalOnProperty(name = "sftp.enabled", havingValue = "true")
 public class SftpFileExchange implements AutoCloseable {
     public static final String NAME_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]{0,199}";
@@ -200,13 +206,21 @@ public class SftpFileExchange implements AutoCloseable {
             return UploadResult.UPLOADED;
         }
 
-        /** Moves a file into {@code targetDir}; a name already taken there gets a timestamp suffix. */
+        /**
+         * Moves a file into {@code targetDir}; a name already taken there gets a timestamp suffix. A source that
+         * is already gone (another poller moved it first) counts as done and returns {@code null}.
+         */
         public String move(String dir, String name, String targetDir) throws IOException {
             requireName(name);
             mkdirs(targetDir);
             String targetName = name;
             if (stat(targetDir + "/" + targetName) != null) targetName = name + "." + System.currentTimeMillis();
-            sftp.rename(dir + "/" + name, targetDir + "/" + targetName);
+            try {
+                sftp.rename(dir + "/" + name, targetDir + "/" + targetName);
+            } catch (SftpException failed) {
+                if (failed.getStatus() == SftpConstants.SSH_FX_NO_SUCH_FILE && stat(dir + "/" + name) == null) return null;
+                throw failed;
+            }
             return targetName;
         }
 

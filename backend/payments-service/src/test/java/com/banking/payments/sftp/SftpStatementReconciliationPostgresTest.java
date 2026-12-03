@@ -81,7 +81,7 @@ class SftpStatementReconciliationPostgresTest {
              var exchange = new SftpFileExchange(server.settings(true, server.fingerprint()))) {
             var ledger = new JdbcFileExchangeLedger(db, "payments");
             var processor = new SftpInboundProcessor(exchange, ledger, transaction, Clock.systemUTC());
-            var handler = new Camt053StatementHandler(reconciliation, calendar, Clock.systemUTC());
+            var handler = new Camt053StatementHandler(reconciliation, calendar, Clock.systemUTC(), "062000-000001");
             Path inbox = Files.createDirectories(root.resolve("inbox"));
 
             Files.write(inbox.resolve(name), statement);

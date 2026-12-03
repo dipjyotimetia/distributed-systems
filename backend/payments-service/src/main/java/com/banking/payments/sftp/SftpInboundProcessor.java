@@ -3,6 +3,8 @@ package com.banking.payments.sftp;
 import com.banking.payments.iso20022.Iso20022Exception;
 import com.banking.payments.sftp.FileExchangeLedger.Direction;
 import com.banking.payments.sftp.SftpFileExchange.RemoteFile;
+import org.apache.sshd.sftp.common.SftpConstants;
+import org.apache.sshd.sftp.common.SftpException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -26,6 +28,7 @@ import java.time.ZoneOffset;
 public final class SftpInboundProcessor {
     private static final Logger LOG = LoggerFactory.getLogger(SftpInboundProcessor.class);
     private static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
+    private static final String REJECTED_DETAIL = "Invalid message";
 
     /** Domain handler for one complete file. Runs inside the claim transaction. */
     public interface InboundHandler {
@@ -82,11 +85,14 @@ public final class SftpInboundProcessor {
                             processed++;
                         }
                         case DUPLICATE -> {
-                            finish(session, file.name(), sha, "DUPLICATE", "Already processed", true);
+                            // The ledger row holds the original outcome (PROCESSED), so the acknowledgement says what the
+                            // first one did. A redelivery after a crash, or a second pod racing the first, therefore
+                            // writes the same bytes as the original acknowledgement instead of a conflicting one.
+                            finish(session, file.name(), sha, "ACCEPTED", null, true);
                             duplicates++;
                         }
                         case REJECTED_DUPLICATE -> {
-                            finish(session, file.name(), sha, "REJECTED", "Previously rejected", false);
+                            finish(session, file.name(), sha, "REJECTED", REJECTED_DETAIL, false);
                             rejected++;
                         }
                         case CONFLICT -> {
@@ -96,7 +102,7 @@ public final class SftpInboundProcessor {
                             rejected++;
                         }
                         case REJECTED -> {
-                            finish(session, file.name(), sha, "REJECTED", "Invalid message", false);
+                            finish(session, file.name(), sha, "REJECTED", REJECTED_DETAIL, false);
                             rejected++;
                         }
                         case DEFERRED -> deferred++;
@@ -109,6 +115,12 @@ public final class SftpInboundProcessor {
                             }
                         }
                     }
+                } catch (SftpException vanished) {
+                    if (vanished.getStatus() != SftpConstants.SSH_FX_NO_SUCH_FILE) {
+                        failed++;
+                        LOG.warn("SFTP inbound file {} will be retried: {}", file.name(), vanished.toString());
+                    }
+                    // else: another poller already handled and moved the file; nothing is left to do.
                 } catch (IOException | RuntimeException failure) {
                     // Retried on the next poll; the ledger makes a repeat harmless.
                     failed++;
@@ -147,7 +159,7 @@ public final class SftpInboundProcessor {
         if (outcome == Outcome.REJECTED) {
             // Recorded after the rollback above, so the rejection survives and the file is not retried.
             transaction.executeWithoutResult(status ->
-                    ledger.claim(Direction.IN, name, sha, "REJECTED", "Invalid message"));
+                    ledger.claim(Direction.IN, name, sha, "REJECTED", REJECTED_DETAIL));
         }
         return outcome;
     }

@@ -3,7 +3,10 @@ kind: Kustomization
 
 # payments-local plus an SFTP server for ISO 20022 file exchange. Opt in with
 #   kubectl apply -k kubernetes/overlays/payments-sftp
-# after creating the `banking-payments-sftp` Secret (key SFTP_PASSWORD, no ':' in the value).
+# after creating two Secrets out of band (no key material is committed; see docs/iso20022-and-file-exchange.md):
+#   banking-payments-sftp          SFTP_PASSWORD (no ':') and SFTP_HOST_KEY_SHA256 (the SHA256:... fingerprint)
+#   banking-payments-sftp-hostkey  ssh_host_ed25519_key (the server's private host key)
+# Clients verify the server's host key against SFTP_HOST_KEY_SHA256 and refuse to start without it.
 namespace: banking-app
 
 resources:
@@ -21,9 +24,9 @@ patches:
         SFTP_HOST: banking-payments-sftp
         SFTP_PORT: "22"
         SFTP_USERNAME: bank
-        # The dev server generates a new host key per pod. Set SFTP_VERIFY_HOST_KEY to "true" and
-        # SFTP_HOST_KEY_SHA256 to the server's SHA256:... fingerprint for any server with a stable key.
-        SFTP_VERIFY_HOST_KEY: "false"
+        # The host key is stable (mounted from a Secret) and clients pin its fingerprint, which comes from the
+        # banking-payments-sftp Secret (SFTP_HOST_KEY_SHA256) next to the password.
+        SFTP_VERIFY_HOST_KEY: "true"
         RECONCILIATION_SOURCE: camt053-sftp
   # The simulator delivers camt.053 statements; the reconciliation job polls them. Both need the password.
   - target:

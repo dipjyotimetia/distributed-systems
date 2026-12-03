@@ -18,7 +18,8 @@ import java.util.regex.Pattern;
  *
  * <p>Profile:
  * <ul>
- *   <li>exactly one Stmt; its business date is the date of the closing booked balance (Bal CLBD), and
+ *   <li>exactly one Stmt for one account (Acct/Id/Othr/Id, e.g. "062000-000001"; Acct/Ccy, when given, is
+ *       AUD); its business date is the date of the closing booked balance (Bal CLBD), and
  *       ElctrncSeqNb (default 1) is the file sequence;</li>
  *   <li>a DBIT entry with Sts/Cd BOOK, AUD amount, AcctSvcrRef (the 12-character clearing reference) and
  *       NtryDtls/TxDtls/Refs/EndToEndId (the payment id as 32 hex digits) is an outbound settlement;</li>
@@ -37,8 +38,18 @@ public final class Camt053 {
 
     private Camt053() {}
 
+    /** {@code account} is Acct/Id/Othr/Id as sent; the statement currency is always AUD (checked while parsing). */
     public record Statement(String msgId, String statementId, LocalDate businessDate, int sequence,
-                            List<ClearingRecord> settlements, int ignoredEntries) {
+                            List<ClearingRecord> settlements, int ignoredEntries, String account) {
+        /** True when the statement is for the given account, ignoring hyphens, spaces and case ("062000-000001"). */
+        public boolean isForAccount(String expected) {
+            return normalise(account).equals(normalise(expected));
+        }
+
+        private static String normalise(String value) {
+            return value == null ? "" : value.replaceAll("[-\\s]", "").toUpperCase(java.util.Locale.ROOT);
+        }
+
         public SettlementFile toSettlementFile() {
             return new SettlementFile(businessDate, sequence, settlements);
         }
@@ -54,6 +65,11 @@ public final class Camt053 {
         String statementId = SecureXml.requiredText(statement, "Id");
         SecureXml.isoDateTime(SecureXml.requiredText(statement, "CreDtTm"), "Stmt/CreDtTm");
         int sequence = sequence(statement);
+        String account = SecureXml.requiredText(statement, "Acct", "Id", "Othr", "Id");
+        String accountCurrency = SecureXml.optionalText(statement, "Acct", "Ccy");
+        if (accountCurrency != null && !"AUD".equals(accountCurrency)) {
+            throw new Iso20022Exception("Only AUD statement accounts are supported");
+        }
 
         LocalDate businessDate = null;
         BigDecimal opening = null;
@@ -107,7 +123,7 @@ public final class Camt053 {
             throw new Iso20022Exception("Closing balance does not equal opening balance plus entries");
         }
         if (settlements.size() > SettlementFile.MAX_RECORDS) throw new Iso20022Exception("Too many entries");
-        return new Statement(msgId, statementId, businessDate, sequence, List.copyOf(settlements), ignored);
+        return new Statement(msgId, statementId, businessDate, sequence, List.copyOf(settlements), ignored, account);
     }
 
     private static int sequence(Element statement) {

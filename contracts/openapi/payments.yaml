@@ -120,7 +120,8 @@ paths:
       summary: Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
       description: >
         Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key
-        MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are.
+        iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are.
+        The caller is authenticated before the body is read, and a body over 1 MiB is refused.
         See docs/iso20022-and-file-exchange.md for the supported profile.
       security:
         - bearerAuth: []
@@ -150,6 +151,8 @@ paths:
           description: Sign in required
         '409':
           description: An EndToEndId was already used with different payment details
+        '413':
+          description: The message is larger than 1 MiB
   /api/v1/payments/{id}:
     get:
       tags: [payments]

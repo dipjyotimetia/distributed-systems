@@ -83,6 +83,18 @@ class Camt053Test {
     }
 
     @Test
+    void exposesTheStatementAccountAndRequiresAnAudAccount() throws Exception {
+        var statement = Camt053.parse(sample().getBytes(StandardCharsets.UTF_8));
+        assertEquals("062000-000001", statement.account());
+        assertTrue(statement.isForAccount("062000-000001"));
+        assertTrue(statement.isForAccount("062000000001"));
+        assertTrue(!statement.isForAccount("062000-000002"));
+
+        reject(sample().replace("<Id><Othr><Id>062000-000001</Id></Othr></Id>", ""));
+        reject(sample().replaceFirst("<Ccy>AUD</Ccy>", "<Ccy>USD</Ccy>"));
+    }
+
+    @Test
     void treatsTruncationAsNotWellFormedButXxeAsInvalid() throws Exception {
         String xml = sample();
         assertThrows(Iso20022Exception.NotWellFormed.class,

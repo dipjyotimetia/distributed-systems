@@ -41,7 +41,7 @@ class Pain001ParserTest {
         assertEquals(new Instruction(10, "033001654321", 2550), first.instruction());
         var second = message.transactions().get(1);
         assertEquals(new Instruction(10, "DEST00000001", 10000), second.instruction());
-        assertEquals("MSG-2026-11-20-0001:INV-1002", message.idempotencyKey(second));
+        assertEquals("iso:MSG-2026-11-20-0001:INV-1002", message.idempotencyKey(second));
     }
 
     @Test

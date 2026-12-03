@@ -39,7 +39,7 @@ Mapping onto the existing payment model:
 | `CdtrAcct/Id/Othr/Id` as `BSB-account`, e.g. `062000-123456` (hyphens optional) | `destination` = BSB + account (12 digits) |
 | or `CdtrAcct/Id/Othr` with `SchmeNm/Prtry` = `CLEARING_DEST` and a 12-character id | `destination` verbatim |
 | `Amt/InstdAmt` (AUD, max 2 decimals) | `amountMinor` |
-| `GrpHdr/MsgId` + `PmtId/EndToEndId` | idempotency key `MsgId:EndToEndId` |
+| `GrpHdr/MsgId` + `PmtId/EndToEndId` | idempotency key `iso:MsgId:EndToEndId` |
 
 Rules: `PmtMtd` is `TRF`; at most 100 transfers and 1 MiB; `NbOfTxs` (required in `GrpHdr`) and any `CtrlSum` must
 match; `MsgId` and `EndToEndId` match `[A-Za-z0-9._-]{1,35}` and `EndToEndId` is unique in the message; when
@@ -47,9 +47,20 @@ match; `MsgId` and `EndToEndId` match `[A-Za-z0-9._-]{1,35}` and `EndToEndId` is
 accounts must have a 6-digit account number; other account numbers go through `CLEARING_DEST`. `ReqdExctnDt` is
 validated but not used for scheduling: payments start immediately.
 
-The whole message is one transaction, so it is accepted whole or not at all. Re-sending a message is safe (same
-keys, same payments). Re-using `MsgId:EndToEndId` with different details is `409` and rolls the message back. The
-operation is in `contracts/openapi/payments.yaml` (tag `iso20022`).
+The idempotency key of each credit transfer is `iso:MsgId:EndToEndId`, per customer. The `iso:` prefix is its own
+namespace: the JSON endpoint refuses client `Idempotency-Key` values that start with `iso:`, so a JSON payment can
+never collide with, or replay, a pain.001 transfer.
+
+The caller is authenticated and a declared `Content-Length` over 1 MiB is refused (`413`) before any of the body is
+read; the body is streamed (never buffered by the framework), and a body without a length is still cut off at
+1 MiB while reading. The whole message is then applied in one transaction, so it is accepted whole or not at all.
+Re-sending a message is safe (same keys, same payments). Re-using `iso:MsgId:EndToEndId` with different details is
+`409` and rolls the message back. The operation is in `contracts/openapi/payments.yaml` (tag `iso20022`).
+
+Debtor accounts are not checked at intake. `DbtrAcct` is the ledger account id the payment is reserved against; an
+account that does not belong to the caller (or does not exist) is rejected later, asynchronously, when the payment
+workflow tries to `RESERVE` the funds at the accounts ledger, so the transfer shows up as accepted (`202`) and then
+fails like any JSON payment for the same account would.
 
 ## pacs.008.001.08 on the MQ transport
 
@@ -73,7 +84,9 @@ per-record outcomes, `clearing_inbox` writes, `MISSING_RECORD` detection and lat
 is stored as the evidence and hashed; the same bytes for the same date are a no-op and different evidence for a
 reconciled date fails with `Reconciliation.EvidenceChanged`. One evidence source per business date.
 
-Profile: exactly one `Stmt`; its business date is the date of the closing booked balance (`Bal` `CLBD`) and
+Profile: exactly one `Stmt`, for one account: `Acct/Id/Othr/Id` must be the configured statement account
+(`SFTP_STATEMENT_ACCOUNT`, default `062000-000001`; hyphens and case are ignored) and `Acct/Ccy`, when present, must be
+`AUD`. A statement for another account is rejected (not reconciled) and moved to `error/`. Its business date is the date of the closing booked balance (`Bal` `CLBD`) and
 `ElctrncSeqNb` (default 1) is the sequence. A `BOOK` `DBIT` entry with an AUD amount, `AcctSvcrRef` (12-character
 clearing reference) and `NtryDtls/TxDtls/Refs/EndToEndId` (payment id, 32 hex) is an outbound settlement. `CRDT` and
 non-`BOOK` entries are ignored. A reversal, an unreadable reference, a balance that does not equal opening plus
@@ -110,18 +123,24 @@ Behaviour:
   `error/` with a rejecting acknowledgement and no ledger row, so a later complete copy under the same name still
   works. A DOCTYPE or any other invalid content is rejected at once.
 * **Duplicates**: `payments.file_exchange` (and `clearing.file_exchange` for the simulator) has one row per
-  `(direction, filename)` with the SHA-256. The same name and checksum is a duplicate (acknowledged, archived,
-  not processed again); the same name with different content is a conflict (rejected, second acknowledgement name
+  `(direction, filename)` with the SHA-256 and the original outcome. The same name and checksum is a duplicate
+  (archived, not processed again) and is acknowledged with the original outcome, so a redelivery after a crash, or a
+  second poller racing the first, writes the same acknowledgement bytes instead of a conflicting `DUPLICATE`; a file
+  another poller has already moved away is not a failure; the same name with different content is a conflict (rejected, second acknowledgement name
   `<file>.<sha8>.ack`, original untouched). The ledger row and the business effect (reconciliation) commit in one
   transaction; the acknowledgement and archive move happen after the commit, so a crash in between is repaired by
   the next poll treating the file as a duplicate. A statement for a business date that has not closed is deferred.
-* **Acknowledgements**: `STATUS=ACCEPTED|DUPLICATE|REJECTED`, `FILE`, `SHA256`, optional `DETAIL`, with no
+* **Acknowledgements**: `STATUS=ACCEPTED|REJECTED` (a sender also accepts `DUPLICATE` from other receivers), `FILE`, `SHA256`, optional `DETAIL`, with no
   timestamps so a re-sent acknowledgement is byte-identical. `SftpOutboundSender` records `SENT`, then `ACKED` or
-  `ACK_REJECTED` when the acknowledgement appears.
+  `ACK_REJECTED` when the acknowledgement appears. Files that are never acknowledged (the fixed-width settlement
+  file) are recorded as `DELIVERED` and are not waited for, so they cannot crowd the camt.053 acknowledgements out
+  of the batch that is polled each cycle (100 files).
 * **Wiring**: with `SFTP_ENABLED=true` the clearing simulator also delivers each closed business date as
   `camt053-<date>-<seq>.xml` into `inbox/` and `settlement-<date>-<seq>.dat` into `settlement/`
   (`SFTP_EXPORT_FORMATS`, default `camt053,settlement`; S3 stays the system of record) and collects
-  acknowledgements; the reconciliation job polls `inbox/` when `RECONCILIATION_SOURCE=camt053-sftp`. Pacs.008
+  acknowledgements. SFTP delivery has its own state (`settlement_export.sftp_status`: `PENDING`, `DELIVERED`, or
+  `SKIPPED` for dates exported while SFTP was off) next to the S3 `uploaded_at`: an SFTP outage is logged and retried
+  every cycle and never delays the S3 upload of that or a later date; the reconciliation job polls `inbox/` when `RECONCILIATION_SOURCE=camt053-sftp`. Pacs.008
   messages are sent over MQ, not as SFTP files.
 
 Settings (all environment variables): `SFTP_ENABLED`, `SFTP_HOST`, `SFTP_PORT` (22), `SFTP_USERNAME`,
@@ -137,6 +156,8 @@ Compose (Docker). The `sftp` service is behind the `sftp` profile, and it refuse
 nothing changes for a stack that does not use it:
 
 ```bash
+make sftp-dev-hostkey                      # once: dev-only host key in .sftp-dev/ (git-ignored); prints the next line
+export BANKING_SFTP_HOST_KEY_SHA256=SHA256:...
 export BANKING_SFTP_PASSWORD=...           # no ':'; also used by the clients
 export BANKING_SFTP_ENABLED=true
 export BANKING_RECONCILIATION_SOURCE=camt053-sftp
@@ -147,16 +168,39 @@ docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.
   run --rm payments-reconciliation
 ```
 
-Dev defaults skip host key verification (`BANKING_SFTP_VERIFY_HOST_KEY=false`) because the container makes a new key
-on each start. `make up-all` and `make down-all` run the three Compose files together and only include the `sftp` service when
+Host key verification stays on (`BANKING_SFTP_VERIFY_HOST_KEY=true`): the clients pin `BANKING_SFTP_HOST_KEY_SHA256`
+and refuse to start without it. The `sftp` container mounts the key at `BANKING_SFTP_HOST_KEY_FILE` (default
+`.sftp-dev/ssh_host_ed25519_key`) so its fingerprint is stable across restarts. That generated key is for local
+development only and is not a production practice; point `BANKING_SFTP_HOST_KEY_FILE` at a real key and pin its
+fingerprint, or use your own SFTP server. `make up-all` and `make down-all` run the three Compose files together and only include the `sftp` service when
 `COMPOSE_PROFILES` says so. Switch the instruction format with `BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT=pacs008`.
 
-Kubernetes: `kubectl apply -k kubernetes/overlays/payments-sftp` after creating Secret `banking-payments-sftp`
-(`SFTP_PASSWORD`). It layers an SFTP StatefulSet, a NetworkPolicy and the settings above over `payments-local`.
+Kubernetes: `kubectl apply -k kubernetes/overlays/payments-sftp` after creating two Secrets out of band (no key
+material is committed; the private key never leaves the cluster operator's hands):
+
+```bash
+ssh-keygen -t ed25519 -N '' -f ./ssh_host_ed25519_key        # or bring your own key
+kubectl -n banking-app create secret generic banking-payments-sftp-hostkey \
+  --from-file=ssh_host_ed25519_key=./ssh_host_ed25519_key
+kubectl -n banking-app create secret generic banking-payments-sftp \
+  --from-literal=SFTP_PASSWORD='...' \
+  --from-literal=SFTP_HOST_KEY_SHA256="$(ssh-keygen -lf ./ssh_host_ed25519_key.pub | awk '{print $2}')"
+```
+
+The overlay layers an SFTP StatefulSet (host key mounted from the first Secret, 0600), a NetworkPolicy and the
+settings above over `payments-local`, with `SFTP_VERIFY_HOST_KEY=true`. Only the clearing simulator and the
+reconciliation CronJob receive the second Secret and create the SFTP client; `SFTP_ENABLED` sits in the ConfigMap
+shared by every payments workload, but the API and worker pods ignore it (the client exists only in the `clearing`
+and `reconciliation` profiles), so they start without SFTP credentials. The fingerprint is pinned from the Secret
+because it can only be known once the key exists.
 
 ## Limits
 
 * Password authentication only; no client keys. Host key by fingerprint.
+* The `atmoz/sftp` image is pinned by digest and that digest is linux/amd64 only; on arm64 hosts use an amd64
+  emulation or point the clients at another SFTP server.
+* Acknowledgements are polled for the 100 oldest files still awaiting one; a receiver that never acknowledges
+  100 camt.053 files would hold the rest back.
 * BSB accounts need 6-digit account numbers (12-character destination); no `pacs.002` replies; one statement per
   file; reversals are rejected, not processed.
 * The simulator's statement balances are synthetic (opening 0, closing the total debited).

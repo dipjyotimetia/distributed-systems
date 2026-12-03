@@ -244,5 +244,28 @@ class SftpInboundProcessorTest {
         assertEquals(List.of(), listing("inbox"));
         assertNotNull(ack("camt-9.xml.ack"));
         assertFalse(ack("camt-9.xml.ack").isEmpty());
+        // The acknowledgement repeats the original outcome; it must not say DUPLICATE for a file that was never acked.
+        String sha = SftpFileExchange.sha256("<s/>".getBytes(StandardCharsets.UTF_8));
+        assertEquals("STATUS=ACCEPTED\nFILE=camt-9.xml\nSHA256=" + sha + "\n", ack("camt-9.xml.ack"));
+    }
+
+    @Test
+    void aFileThatAnotherPollerAlreadyArchivedIsNotAFailure() throws Exception {
+        drop("camt-10.xml", "<s/>");
+        // A second pod finishes the file (ack, archive) while this one is still inside its handler.
+        InboundHandler racing = (name, content) -> {
+            try {
+                Files.createDirectories(root.resolve("archive/other"));
+                Files.move(root.resolve("inbox").resolve(name), root.resolve("archive/other").resolve(name));
+            } catch (IOException failure) {
+                throw new IllegalStateException(failure);
+            }
+            return Disposition.PROCESSED;
+        };
+
+        var summary = processor.poll(racing);
+
+        assertEquals(new SftpInboundProcessor.Summary(1, 0, 0, 0, 0, 0), summary);
+        assertEquals("STATUS=ACCEPTED", ack("camt-10.xml.ack").lines().findFirst().orElseThrow());
     }
 }

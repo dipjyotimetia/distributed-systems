@@ -88,9 +88,9 @@ services:
       SFTP_PORT: ${BANKING_SFTP_PORT:-22}
       SFTP_USERNAME: ${BANKING_SFTP_USERNAME:-bank}
       SFTP_PASSWORD: ${BANKING_SFTP_PASSWORD:-}
-      # Dev default: the atmoz/sftp container makes a new host key on each start. Set to true and give
-      # BANKING_SFTP_HOST_KEY_SHA256 (SHA256:...) for any server whose key is stable.
-      SFTP_VERIFY_HOST_KEY: ${BANKING_SFTP_VERIFY_HOST_KEY:-false}
+      # The host key is verified by fingerprint: set BANKING_SFTP_HOST_KEY_SHA256 (SHA256:...). For the bundled
+      # sftp service, `make sftp-dev-hostkey` creates a dev-only key and prints it.
+      SFTP_VERIFY_HOST_KEY: ${BANKING_SFTP_VERIFY_HOST_KEY:-true}
       SFTP_HOST_KEY_SHA256: ${BANKING_SFTP_HOST_KEY_SHA256:-}
     depends_on:
       payments-postgres:
@@ -110,8 +110,12 @@ services:
       - -ec
       - |
         [ -n "$$SFTP_PASSWORD" ] || { echo "Set BANKING_SFTP_PASSWORD (must not contain ':')" >&2; exit 1; }
+        [ -f /run/sftp/ssh_host_ed25519_key ] || { echo "Run 'make sftp-dev-hostkey' (or set BANKING_SFTP_HOST_KEY_FILE) first" >&2; exit 1; }
+        install -m 600 -o root -g root /run/sftp/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key
         exec /entrypoint "$$SFTP_USERNAME:$$SFTP_PASSWORD:1001::inbox,outbox,acks,archive,error,settlement"
     volumes:
+      # Stable host key so clients can pin its fingerprint. The default is the dev-only key from `make sftp-dev-hostkey`.
+      - ${BANKING_SFTP_HOST_KEY_FILE:-./.sftp-dev/ssh_host_ed25519_key}:/run/sftp/ssh_host_ed25519_key:ro
       - payments_sftp_data:/home/${BANKING_SFTP_USERNAME:-bank}
     networks: [banking-network]
     healthcheck:

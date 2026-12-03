@@ -59,6 +59,10 @@ openApiGenerate {
     outputDir.set(layout.buildDirectory.dir("generated/openapi").get().asFile.absolutePath)
     apiPackage.set("com.banking.payments.contract")
     modelPackage.set("com.banking.payments.contract.model")
+    // Binary request bodies arrive as a stream: a plain Resource parameter is read fully into memory by Spring
+    // before the controller (and its authentication check) runs.
+    typeMappings.set(mapOf("file" to "InputStreamResource"))
+    importMappings.set(mapOf("InputStreamResource" to "org.springframework.core.io.InputStreamResource"))
     configOptions.set(mapOf(
         "interfaceOnly" to "true",
         "useSpringBoot3" to "true",

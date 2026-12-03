@@ -33,13 +33,27 @@ public final class SftpOutboundSender {
         this.clock = clock;
     }
 
-    /** @throws SftpFileExchange.FileConflictException when the name was already used for different content */
+    /**
+     * Sends a file whose receiver writes an acknowledgement; the ledger row stays {@code SENT} until
+     * {@link #collectAcknowledgements} sees it.
+     *
+     * @throws SftpFileExchange.FileConflictException when the name was already used for different content
+     */
     public Result send(String dir, String name, byte[] content) throws IOException {
+        return send(dir, name, content, "SENT");
+    }
+
+    /** Sends a file that is never acknowledged; the ledger row is {@code DELIVERED} and is not polled for an ack. */
+    public Result sendWithoutAck(String dir, String name, byte[] content) throws IOException {
+        return send(dir, name, content, "DELIVERED");
+    }
+
+    private Result send(String dir, String name, byte[] content, String recordedStatus) throws IOException {
         String sha = SftpFileExchange.sha256(content);
         // The name identifies the file across directories, so the ledger key is the bare name.
         try {
             return transaction.execute(status -> {
-                if (!ledger.claim(Direction.OUT, name, sha, "SENT", dir)) {
+                if (!ledger.claim(Direction.OUT, name, sha, recordedStatus, dir)) {
                     var existing = ledger.find(Direction.OUT, name).orElseThrow();
                     if (!existing.sha256().equals(sha)) {
                         throw new IllegalStateException(new SftpFileExchange.FileConflictException(

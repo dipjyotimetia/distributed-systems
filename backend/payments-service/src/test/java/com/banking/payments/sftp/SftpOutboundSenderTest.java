@@ -57,6 +57,19 @@ class SftpOutboundSenderTest {
     }
 
     @Test
+    void filesWithoutAnAcknowledgementAreNeverAwaited() throws Exception {
+        assertEquals(Result.SENT, sender.sendWithoutAck("settlement", "settlement-1.dat", bytes("one")));
+        assertEquals(Result.DUPLICATE, sender.sendWithoutAck("settlement", "settlement-1.dat", bytes("one")));
+        sender.send("inbox", "camt053-1.xml", bytes("<s/>"));
+
+        assertEquals("DELIVERED", ledger.row(Direction.OUT, "settlement-1.dat").status());
+        assertEquals(List.of("camt053-1.xml"), ledger.awaitingAck(100));
+        // Many unacknowledged settlement files cannot crowd the camt.053 acknowledgement out of the batch.
+        for (int i = 2; i < 150; i++) ledger.claim(Direction.OUT, "settlement-" + i + ".dat", "0".repeat(64), "DELIVERED", "settlement");
+        assertEquals(List.of("camt053-1.xml"), ledger.awaitingAck(100));
+    }
+
+    @Test
     void refusesToReuseANameForDifferentContent() throws Exception {
         sender.send("outbox", "settlement-1.dat", bytes("one"));
 

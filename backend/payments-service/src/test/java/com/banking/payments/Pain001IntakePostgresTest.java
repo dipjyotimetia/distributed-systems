@@ -68,10 +68,10 @@ class Pain001IntakePostgresTest {
             assertEquals(2, db.queryForObject("SELECT count(*) FROM payments.payment WHERE customer_id = ?", Integer.class, customer));
             assertEquals(2550L, db.queryForObject("""
                     SELECT amount_minor FROM payments.payment WHERE customer_id = ? AND idempotency_key = ?
-                    """, Long.class, customer, "M-" + run + ":INV-1001"));
+                    """, Long.class, customer, "iso:M-" + run + ":INV-1001"));
             assertEquals("033001654321", db.queryForObject("""
                     SELECT destination FROM payments.payment WHERE customer_id = ? AND idempotency_key = ?
-                    """, String.class, customer, "M-" + run + ":INV-1001"));
+                    """, String.class, customer, "iso:M-" + run + ":INV-1001"));
 
             // Re-sending the same message is safe: same payments, nothing new.
             var again = client.send(xml(server, token, message), HttpResponse.BodyHandlers.ofString());
@@ -88,8 +88,35 @@ class Pain001IntakePostgresTest {
                     .replace("<CtrlSum>125.50</CtrlSum>", "<CtrlSum>126.50</CtrlSum>");
             assertEquals(409, client.send(xml(server, token, partial), HttpResponse.BodyHandlers.ofString()).statusCode());
             assertEquals(0, db.queryForObject("SELECT count(*) FROM payments.payment WHERE customer_id = ? AND idempotency_key = ?",
-                    Integer.class, customer, "M-" + run + ":INV-NEW"));
+                    Integer.class, customer, "iso:M-" + run + ":INV-NEW"));
             assertEquals(2, db.queryForObject("SELECT count(*) FROM payments.payment WHERE customer_id = ?", Integer.class, customer));
+        }
+    }
+
+    @Test
+    void authenticatesBeforeReadingAndRefusesOversizeBodiesAndForgedNamespaceKeys() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET).properties("JWT_SECRET=" + SECRET, "server.port=0").run();
+             var client = HttpClient.newHttpClient()) {
+            URI server = URI.create("http://127.0.0.1:" + context.getWebServer().getPort());
+            String huge = "<a>" + "x".repeat(2 * 1024 * 1024) + "</a>";
+            assertEquals(401, client.send(xml(server, null, huge), HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertEquals(401, client.send(xml(server, "not-a-jwt", huge), HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertEquals(413, client.send(xml(server, token(9_100_000L), huge), HttpResponse.BodyHandlers.ofString()).statusCode());
+
+            // A chunked body carries no Content-Length; it is still bounded while reading.
+            var chunked = HttpRequest.newBuilder(server.resolve("/api/v1/payments/iso20022/pain001"))
+                    .header("Content-Type", "application/xml").header("Authorization", "Bearer " + token(9_100_000L))
+                    .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(huge.getBytes(StandardCharsets.UTF_8))))
+                    .build();
+            assertEquals(400, client.send(chunked, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+            // JSON clients cannot claim keys in the pain.001 namespace.
+            var json = HttpRequest.newBuilder(server.resolve("/api/v1/payments"))
+                    .header("Content-Type", "application/json").header("Authorization", "Bearer " + token(9_100_000L))
+                    .header("Idempotency-Key", "iso:MSG-1:INV-1")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"accountId\":1,\"destination\":\"033001654321\",\"amountMinor\":100}")).build();
+            assertEquals(400, client.send(json, HttpResponse.BodyHandlers.ofString()).statusCode());
         }
     }
 
