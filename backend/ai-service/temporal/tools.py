@@ -31,7 +31,7 @@ ACCOUNTS_URL = os.environ.get("ACCOUNTS_SERVICE_URL", "http://accounts-service:8
 TRANSACTIONS_URL = os.environ.get("TRANSACTIONS_SERVICE_URL", "http://transactions-service:8080").rstrip("/")
 DISPUTES_URL = os.environ.get("DISPUTES_SERVICE_URL", "http://disputes-service:8080").rstrip("/")
 KNOWLEDGE_URL = os.environ.get("KNOWLEDGE_SERVICE_URL", "http://knowledge-service:8080").rstrip("/")
-KNOWLEDGE_INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal")
+KNOWLEDGE_INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789")
 KYC_HTTP_URL = os.environ.get("KYC_STATUS_URL", "").rstrip("/")  # optional HTTP facade
 FRONTEND_KYC_URL = os.environ.get("KYC_PROXY_URL", "").rstrip("/")
 

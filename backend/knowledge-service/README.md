@@ -28,7 +28,7 @@ With the HTTP API already running:
 
 ```bash
 KNOWLEDGE_SERVICE_URL=http://127.0.0.1:8093 \
-  KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal \
+  KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789 \
   uv run python -m mcp_server
 
 # or via the SDK CLI
