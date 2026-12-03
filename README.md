@@ -31,6 +31,7 @@ If the gateway exits on an OpenTelemetry `ContainerAttributes` error, see [TROUB
 | Kubernetes base / local | Core banking + AI + notifications + simulation (no disputes workers by default) |
 | Kubernetes full overlay | Base + disputes/statement/KYC/AI workers + Temporal |
 | Payments overlay | Optional outbound AUD payments (Temporal, Artemis, settlement) |
+| All-in-one (`make up-all`) | Default Compose + `docker-compose.mq.yml` + `docker-compose.payments.yml`; optional ISO 20022 / SFTP file exchange via the `sftp` profile (needs `make sftp-dev-hostkey`; the SFTP image is linux/amd64 only; [guide](docs/iso20022-and-file-exchange.md)) |
 | Temporal integration | Isolated journey scenarios ([tests/integration/README.md](tests/integration/README.md)) |
 
 Cluster setup: [kubernetes/README.md](kubernetes/README.md).

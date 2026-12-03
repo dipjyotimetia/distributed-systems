@@ -47,6 +47,7 @@ dependencies {
     implementation("com.google.protobuf:protobuf-java:4.36.2")
     testImplementation("org.mockito:mockito-core")
     implementation("software.amazon.awssdk:s3:2.59.8")
+    implementation("org.apache.sshd:sshd-sftp:2.20.1")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.34.0")
     avroTools("org.apache.avro:avro-tools:1.12.2") { isTransitive = false }
@@ -58,6 +59,10 @@ openApiGenerate {
     outputDir.set(layout.buildDirectory.dir("generated/openapi").get().asFile.absolutePath)
     apiPackage.set("com.banking.payments.contract")
     modelPackage.set("com.banking.payments.contract.model")
+    // Binary request bodies arrive as a stream: a plain Resource parameter is read fully into memory by Spring
+    // before the controller (and its authentication check) runs.
+    typeMappings.set(mapOf("file" to "InputStreamResource"))
+    importMappings.set(mapOf("InputStreamResource" to "org.springframework.core.io.InputStreamResource"))
     configOptions.set(mapOf(
         "interfaceOnly" to "true",
         "useSpringBoot3" to "true",

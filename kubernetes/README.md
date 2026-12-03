@@ -151,3 +151,9 @@ Optional outbox knobs: `TRANSACTIONS_OUTBOX_MAX_ATTEMPTS`,
 kubectl apply -k kubernetes/overlays/payments-local
 kubectl -n banking-app port-forward svc/banking-frontend 3000:80
 ```
+
+`overlays/payments-sftp` is `payments-local` plus an SFTP server, with the simulator delivering camt.053
+statements and the reconciliation job polling them. Create the `banking-payments-sftp` Secret (`SFTP_PASSWORD`,
+no `:`, and the pinned `SFTP_HOST_KEY_SHA256`) and the `banking-payments-sftp-hostkey` Secret (the server's private
+host key) first; no key material is committed. The SFTP image digest is linux/amd64 only. See
+[ISO 20022 and file exchange](../docs/iso20022-and-file-exchange.md).

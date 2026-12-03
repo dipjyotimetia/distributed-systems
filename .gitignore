@@ -131,3 +131,6 @@ thoughts/
 site/diagrams/
 .hallmark/
 _site/
+
+# Dev-only SFTP host key from `make sftp-dev-hostkey`
+.sftp-dev/
