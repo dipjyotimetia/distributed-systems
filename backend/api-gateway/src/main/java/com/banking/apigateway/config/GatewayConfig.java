@@ -188,7 +188,9 @@ public class GatewayConfig {
                                 "/api/v2/accounts/*/statement-jobs/*/download")
                         .filters(f -> protectedRoute("accounts-statements", f))
                         .uri(accountsServiceUrl))
-                .route("accounts-service", r -> r.path("/api/v1/accounts/**", "/api/v2/accounts/**")
+                // /api/v1/admin/ledger/** is ROLE_ADMIN; accounts-service enforces the role, the gateway the JWT.
+                .route("accounts-service", r -> r.path("/api/v1/accounts/**", "/api/v2/accounts/**",
+                                "/api/v1/admin/ledger/**")
                         .filters(f -> protectedRoute("accounts-service", f))
                         .uri(accountsServiceUrl))
                 .route("transactions-service", r -> r.path("/api/v1/transactions/**", "/api/v1/movements", "/api/v1/movements/**")
