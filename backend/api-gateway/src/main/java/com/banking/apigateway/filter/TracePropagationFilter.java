@@ -7,6 +7,7 @@ import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.api.trace.Tracer;
 import io.opentelemetry.context.Context;
+import io.opentelemetry.context.propagation.TextMapGetter;
 import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.opentelemetry.instrumentation.reactor.v3_1.ContextPropagationOperator;
 import java.net.URI;
@@ -18,11 +19,13 @@ import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.cloud.gateway.route.Route;
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils;
 import org.springframework.core.Ordered;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
+import reactor.util.context.ContextView;
 
 /**
  * Makes the gateway a real hop in the distributed trace.
@@ -58,8 +61,8 @@ public class TracePropagationFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         return Mono.deferContextual(view -> {
-            Context parent = ContextPropagationOperator.getOpenTelemetryContextFromContextView(view, Context.current());
             ServerHttpRequest request = exchange.getRequest();
+            Context parent = parentContext(view, request);
             String method = request.getMethod().name();
             Route route = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
             URI target = exchange.getAttribute(ServerWebExchangeUtils.GATEWAY_REQUEST_URL_ATTR);
@@ -100,6 +103,31 @@ public class TracePropagationFilter implements GlobalFilter, Ordered {
                     .contextWrite(ctx -> ContextPropagationOperator.storeOpenTelemetryContext(ctx, context));
         });
     }
+
+    /**
+     * The gateway's server span when the WebFlux instrumentation exposes it in the Reactor context;
+     * otherwise the caller's {@code traceparent}. Without that fallback the client span would start a
+     * new trace and drop the caller's trace id, splitting one request into two traces.
+     */
+    private Context parentContext(ContextView view, ServerHttpRequest request) {
+        Context fromReactor = ContextPropagationOperator.getOpenTelemetryContextFromContextView(view, Context.current());
+        if (Span.fromContext(fromReactor).getSpanContext().isValid()) {
+            return fromReactor;
+        }
+        return propagator.extract(fromReactor, request.getHeaders(), HEADER_GETTER);
+    }
+
+    private static final TextMapGetter<HttpHeaders> HEADER_GETTER = new TextMapGetter<>() {
+        @Override
+        public Iterable<String> keys(HttpHeaders carrier) {
+            return carrier.headerNames();
+        }
+
+        @Override
+        public String get(HttpHeaders carrier, String key) {
+            return carrier == null ? null : carrier.getFirst(key);
+        }
+    };
 
     private static void recordStatus(Span span, HttpStatusCode status) {
         if (status == null) {
