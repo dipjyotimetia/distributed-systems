@@ -23,6 +23,8 @@ from temporal.llm import llm_complete
 from temporal.mandate_tools import execute_mandate_payment, get_mandate, list_mandates, payment_settings
 from temporal.payment_workflow import AgentPaymentWorkflow
 from temporal.research_workflow import DisputeResearchWorkflow
+from temporal.ops_activities import find_error_logs, find_error_traces, query_prometheus
+from temporal.ops_triage_workflow import OpsIncidentTriageWorkflow
 from temporal.tools import (
     execute_tool,
     get_balance,
@@ -81,6 +83,7 @@ async def run_worker() -> None:
             DisputeResearchWorkflow,
             HeldTransferReviewWorkflow,
             AgentPaymentWorkflow,
+            OpsIncidentTriageWorkflow,
         ],
         activities=[
             llm_complete,
@@ -102,6 +105,9 @@ async def run_worker() -> None:
             list_mandates,
             execute_mandate_payment,
             payment_settings,
+            query_prometheus,
+            find_error_traces,
+            find_error_logs,
         ],
         activity_executor=ThreadPoolExecutor(max_workers=8),
     )

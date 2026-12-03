@@ -47,6 +47,13 @@ spec:
               value: http://banking-knowledge
             - name: KNOWLEDGE_INTERNAL_TOKEN
               value: local-knowledge-internal
+            # Read-only evidence sources for opsIncidentTriageV1 (GET only).
+            - name: PROMETHEUS_URL
+              value: http://prometheus.observability:9090
+            - name: JAEGER_QUERY_URL
+              value: http://jaeger.observability:16686
+            - name: LOKI_URL
+              value: http://loki.observability:3100
             - name: CLAIM_CHECK_DIR
               value: /tmp/ai-claim-check
             - name: OTEL_SERVICE_NAME
