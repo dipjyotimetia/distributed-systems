@@ -30,3 +30,7 @@ AI_PROVIDER_MODE=fixture uv run pytest
 ```bash
 AI_MODE=worker AI_PROVIDER_MODE=fixture uv run python -m temporal.worker
 ```
+
+## Agent payments
+
+Mandate-bound payments (`agentPaymentV1`, tools `list_mandates` / `propose_payment`, endpoints under `/api/v1/agent/payments`) are on by default; set `AGENT_PAYMENTS_ENABLED=false` on ai-service and ai-worker to remove the tools and make the endpoints return 503. `AGENT_PAYMENT_CONFIRM_TIMEOUT_SECONDS` (ai-worker, default 900) bounds the customer step-up wait. ai-service verifies the caller JWT itself (`JWT_SECRET`, optional `JWT_SECRET_PREVIOUS`). Spec: `docs/specs/ai-agents/design.md` section 1.4.

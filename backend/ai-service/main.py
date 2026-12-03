@@ -16,6 +16,8 @@ from ai_contract.apis.ai_api import router as contract_router
 from ai_contract.apis.ai_api_base import BaseAiApi
 from ai_contract.models.health import Health as ContractHealth
 
+from agent_payments_api import router as agent_payments_router
+from caller_identity import user_id_from_authorization
 from delivery import prepare_for_delivery
 from telemetry import init_telemetry
 
@@ -35,6 +37,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(contract_router)
+app.include_router(agent_payments_router)
 
 # Match the Spring Boot Micrometer metric name + label set the banking-app dashboards use,
 # so /api/v1/chat shows up in the cross-service "Errors by Endpoint" / "Status Codes by Service"
@@ -332,6 +335,7 @@ async def agent_chat(req: AgentChatRequest, authorization: str = ""):
                 account_id=req.accountId,
                 locale=req.locale,
                 conversation_claim=req.conversationClaim,
+                user_id=user_id_from_authorization(auth),
             ),
             wait=req.wait,
         )

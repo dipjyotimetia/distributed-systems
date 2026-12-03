@@ -20,6 +20,15 @@ with workflow.unsafe.imports_passed_through():
         ToolCall,
         ToolResult,
     )
+    from temporal.payment_models import AgentPaymentInput
+    from temporal.payment_rules import (
+        PAYMENT_WORKFLOW,
+        PROPOSE_PAYMENT_TOOL,
+        SUBMITTED,
+        parse_account_id,
+        parse_amount,
+        normalize_amount,
+    )
 
 AGENT_WORKFLOW = "bankingAgentV1"
 
@@ -36,7 +45,14 @@ class BankingAgentWorkflow:
                 content=(
                     "You are Apex Banking's durable assistant. "
                     "Use read-only tools for live data. "
-                    "Never transfer money, approve KYC, or resolve disputes."
+                    "Never transfer money, approve KYC, or resolve disputes. "
+                    "You can never move money yourself. If the customer asks you to pay someone, call "
+                    "list_mandates to find a mandate (a scoped, revocable permission the customer "
+                    "granted for specific payees and limits), then propose_payment citing that mandate. "
+                    "That only submits a proposal: the mandate rules decide whether it is allowed and, "
+                    "above the mandate's threshold, the customer must confirm it themselves in the app. "
+                    "Never say a payment was made; say it was submitted and what the customer should do next. "
+                    "If no mandate covers the payment, say so and do not propose it."
                 ),
             )
         ]
@@ -136,18 +152,21 @@ class BankingAgentWorkflow:
                         block_reason=tool_verdict.hard_rule or tool_verdict.reason,
                     )
 
-                result = await workflow.execute_activity(
-                    "executeTool",
-                    {
-                        "name": call.name,
-                        "arguments": call.arguments,
-                        "call_id": call.call_id,
-                        "auth_token": inp.auth_token,
-                    },
-                    result_type=ToolResult,
-                    start_to_close_timeout=timedelta(seconds=20),
-                    retry_policy=RetryPolicy(maximum_attempts=3),
-                )
+                if call.name == PROPOSE_PAYMENT_TOOL:
+                    result = await self._propose_payment(inp, call)
+                else:
+                    result = await workflow.execute_activity(
+                        "executeTool",
+                        {
+                            "name": call.name,
+                            "arguments": call.arguments,
+                            "call_id": call.call_id,
+                            "auth_token": inp.auth_token,
+                        },
+                        result_type=ToolResult,
+                        start_to_close_timeout=timedelta(seconds=20),
+                        retry_policy=RetryPolicy(maximum_attempts=3),
+                    )
                 tool_trace.append(
                     {
                         "tool": result.name,
@@ -184,4 +203,46 @@ class BankingAgentWorkflow:
             model=model,
             tool_trace=tool_trace,
             conversation_claim=claim,
+        )
+
+    async def _propose_payment(self, inp: AgentInput, call: ToolCall) -> ToolResult:
+        """Start agentPaymentV1 for a (guardrail-validated) proposal. Never moves money itself."""
+        if not inp.user_id:
+            return ToolResult(
+                name=call.name,
+                call_id=call.call_id,
+                content="",
+                error="Payments are unavailable: the caller could not be identified.",
+            )
+        args = call.arguments
+        amount = parse_amount(args.get("amount"))
+        to_account_id = parse_account_id(args.get("to_account_id"))
+        if amount is None or to_account_id is None:
+            return ToolResult(name=call.name, call_id=call.call_id, content="", error="Invalid payment arguments.")
+        workflow_id = f"agent-pay-u{inp.user_id}-{workflow.uuid4()}"
+        await workflow.start_child_workflow(
+            PAYMENT_WORKFLOW,
+            AgentPaymentInput(
+                user_id=inp.user_id,
+                mandate_id=str(args["mandate_id"]),
+                to_account_id=to_account_id,
+                amount=normalize_amount(amount),
+                currency=str(args["currency"]),
+                description=args.get("description"),
+                auth_token=inp.auth_token,
+            ),
+            id=workflow_id,
+            task_queue=workflow.info().task_queue,
+            parent_close_policy=workflow.ParentClosePolicy.ABANDON,
+        )
+        return ToolResult(
+            name=call.name,
+            call_id=call.call_id,
+            content=json.dumps(
+                {
+                    "workflowId": workflow_id,
+                    "status": SUBMITTED,
+                    "note": "Proposal submitted. The mandate rules decide; the customer may need to confirm.",
+                }
+            ),
         )

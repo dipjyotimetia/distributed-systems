@@ -20,6 +20,8 @@ from temporal.held_review_activities import get_held_review_context, save_held_a
 from temporal.held_review_consumer import start_held_review_consumer
 from temporal.held_review_workflow import HeldTransferReviewWorkflow
 from temporal.llm import llm_complete
+from temporal.mandate_tools import execute_mandate_payment, get_mandate, list_mandates, payment_settings
+from temporal.payment_workflow import AgentPaymentWorkflow
 from temporal.research_workflow import DisputeResearchWorkflow
 from temporal.tools import (
     execute_tool,
@@ -74,7 +76,12 @@ async def run_worker() -> None:
     worker = Worker(
         _client,
         task_queue=TASK_QUEUE,
-        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow, HeldTransferReviewWorkflow],
+        workflows=[
+            BankingAgentWorkflow,
+            DisputeResearchWorkflow,
+            HeldTransferReviewWorkflow,
+            AgentPaymentWorkflow,
+        ],
         activities=[
             llm_complete,
             guardrail_check,
@@ -91,6 +98,10 @@ async def run_worker() -> None:
             claim_check_get,
             get_held_review_context,
             save_held_ai_review,
+            get_mandate,
+            list_mandates,
+            execute_mandate_payment,
+            payment_settings,
         ],
         activity_executor=ThreadPoolExecutor(max_workers=8),
     )

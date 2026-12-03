@@ -10,6 +10,12 @@ from typing import Any
 from temporalio import activity
 
 from temporal.models import GuardrailVerdict, ToolCall
+from temporal.payment_rules import (
+    PAYMENT_TOOLS,
+    PROPOSE_PAYMENT_TOOL,
+    payments_enabled,
+    validate_propose_payment_args,
+)
 
 # Tools the agent may invoke. Anything else is blocked by hard rule.
 ALLOWED_TOOLS = frozenset(
@@ -20,6 +26,9 @@ ALLOWED_TOOLS = frozenset(
         "get_dispute_status",
         "search_knowledge",
         "get_document_excerpt",
+        # Mandate-bound payments: proposals only, never a direct transfer (see payment_rules).
+        "list_mandates",
+        "propose_payment",
     }
 )
 
@@ -126,6 +135,27 @@ def evaluate_tool_call(call: ToolCall | dict[str, Any]) -> GuardrailVerdict:
             reason=f"Tool '{name}' is not in the allow-list",
             hard_rule="unknown_tool",
         )
+
+    if name in PAYMENT_TOOLS:
+        if not payments_enabled():
+            return GuardrailVerdict(
+                allowed=False,
+                overridden=True,
+                reason=f"Tool '{name}' is disabled (AGENT_PAYMENTS_ENABLED=false)",
+                hard_rule="payments_disabled",
+            )
+        if name == PROPOSE_PAYMENT_TOOL:
+            problem = validate_propose_payment_args(arguments if isinstance(arguments, dict) else {})
+            if problem:
+                return GuardrailVerdict(
+                    allowed=False,
+                    overridden=True,
+                    reason=f"Invalid propose_payment arguments: {problem}",
+                    hard_rule="invalid_payment_args",
+                )
+            # Strictly validated above; the free-text blob scan below would false-positive on
+            # ordinary descriptions ("shopping" contains "pin").
+            return GuardrailVerdict(allowed=True, overridden=False, reason="passed")
 
     # Read-only tools must not smuggle transfer instructions in arguments.
     blob = json.dumps(arguments, default=str).lower()

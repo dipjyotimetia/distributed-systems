@@ -62,6 +62,8 @@ class AgentInput:
     locale: str = "en-US"
     conversation_claim: str | None = None
     max_turns: int = 6
+    # Authenticated caller id (from the verified JWT); needed for propose_payment.
+    user_id: str | None = None
 
 
 @dataclass

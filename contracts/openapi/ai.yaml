@@ -107,7 +107,110 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/v1/agent/payments:
+    get:
+      tags: [agent-payments]
+      operationId: listAgentPayments
+      summary: The caller's agent payments, running ones first
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+      responses:
+        '200':
+          description: Agent payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentPaymentStatus'
+        '401':
+          description: Missing or invalid bearer token
+        '503':
+          description: Agent payments disabled (AGENT_PAYMENTS_ENABLED=false) or workflow service unavailable
+  /api/v1/agent/payments/{workflowId}:
+    get:
+      tags: [agent-payments]
+      operationId: getAgentPayment
+      summary: Status of one agent payment
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/AgentPaymentWorkflowId'
+      responses:
+        '200':
+          description: Agent payment status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPaymentStatus'
+        '401':
+          description: Missing or invalid bearer token
+        '404':
+          description: Not found, or not agent-pay-u{callerId}-*
+        '503':
+          description: Agent payments disabled or workflow service unavailable
+  /api/v1/agent/payments/{workflowId}/confirm:
+    post:
+      tags: [agent-payments]
+      operationId: confirmAgentPayment
+      summary: Customer step-up confirmation
+      description: >
+        Calls transactions-service POST /mandates/{id}/confirmations with the caller's JWT, then
+        signals confirmPaymentV1 with the token and that JWT.
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/AgentPaymentWorkflowId'
+      responses:
+        '202':
+          description: Confirmation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPaymentStatus'
+        '401':
+          description: Missing or invalid bearer token
+        '404':
+          description: Not found, or not agent-pay-u{callerId}-*
+        '409':
+          description: Not awaiting confirmation
+        '503':
+          description: Agent payments disabled or workflow service unavailable
+  /api/v1/agent/payments/{workflowId}/reject:
+    post:
+      tags: [agent-payments]
+      operationId: rejectAgentPayment
+      summary: Customer rejects a payment awaiting confirmation
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationHeader'
+        - $ref: '#/components/parameters/AgentPaymentWorkflowId'
+      responses:
+        '202':
+          description: Rejection accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPaymentStatus'
+        '401':
+          description: Missing or invalid bearer token
+        '404':
+          description: Not found, or not agent-pay-u{callerId}-*
+        '409':
+          description: Not awaiting confirmation
+        '503':
+          description: Agent payments disabled or workflow service unavailable
 components:
+  parameters:
+    AuthorizationHeader:
+      name: Authorization
+      in: header
+      required: true
+      schema:
+        type: string
+    AgentPaymentWorkflowId:
+      name: workflowId
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
     ChatRequest:
       type: object
@@ -195,3 +298,36 @@ components:
           type: string
         temporalQueue:
           type: string
+    AgentPaymentStatus:
+      type: object
+      required: [workflowId, status]
+      properties:
+        workflowId:
+          type: string
+        status:
+          type: string
+          enum: [SUBMITTED, CHECKING, AWAITING_CONFIRMATION, EXECUTING, EXECUTED, HELD, REFUSED, REJECTED_BY_CUSTOMER, EXPIRED, FAILED]
+        mandateId:
+          type: string
+          format: uuid
+        toAccountId:
+          type: integer
+          format: int64
+        amount:
+          type: string
+        currency:
+          type: string
+        description:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+          description: Refusal code (for example MANDATE_PAYEE_NOT_ALLOWED) or CONFIRMATION_TIMEOUT / CUSTOMER_REJECTED
+        transactionId:
+          type: integer
+          format: int64
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
