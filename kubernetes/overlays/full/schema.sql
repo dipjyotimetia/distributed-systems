@@ -43,6 +43,14 @@ ALTER TABLE disputes.cases
     ADD COLUMN IF NOT EXISTS pending_by bigint,
     ADD COLUMN IF NOT EXISTS pending_at timestamptz;
 
+-- Authoritative transaction amount, copied from the transactions query when the dispute is
+-- opened (integer minor units of `currency`). NULL on disputes opened before this column
+-- existed and when the transactions service could not state an amount; the four-eyes
+-- policy treats NULL as "unknown" and requires a second operator.
+ALTER TABLE disputes.cases
+    ADD COLUMN IF NOT EXISTS amount_minor bigint CHECK (amount_minor IS NULL OR amount_minor > 0),
+    ADD COLUMN IF NOT EXISTS currency text;
+
 -- Tamper-evident audit log of operator actions (see docs/audit-and-approvals.md).
 -- Mirrored by backend/disputes-service/internal/audit and kept in step with the kyc
 -- schema's audit tables.

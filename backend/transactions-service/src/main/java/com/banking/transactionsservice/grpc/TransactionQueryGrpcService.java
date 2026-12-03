@@ -28,12 +28,15 @@ public class TransactionQueryGrpcService extends TransactionQueryGrpc.Transactio
             return;
         }
         try {
-            var transaction = transactions.getTransaction(request.getId(), jwt.getUserIdFromToken(authorization.substring(7)));
+            var transaction = transactions.getOwnedTransaction(request.getId(), jwt.getUserIdFromToken(authorization.substring(7)));
+            var amount = TransactionAmounts.of(transaction, transactions.defaultCurrency());
             response.onNext(TransactionView.newBuilder()
                     .setId(transaction.getId())
                     .setUserId(transaction.getUserId())
                     .setType(transaction.getType().name())
                     .setStatus(transaction.getStatus().name())
+                    .setAmountMinor(amount.minorUnits())
+                    .setCurrency(amount.currency())
                     .build());
             response.onCompleted();
         } catch (ResponseStatusException missing) {

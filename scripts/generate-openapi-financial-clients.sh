@@ -16,7 +16,7 @@ if [[ ! -f "$jar" ]]; then
   mv "$jar.partial" "$jar"
 fi
 cp "$jar" "$generated/$artifact"
-for spec in transactions accounts payments; do
+for spec in transactions accounts payments disputes; do
   java -jar "$generated/$artifact" generate \
     -i "contracts/openapi/$spec.yaml" -g typescript-fetch -o "$generated/$spec" \
     --additional-properties="withoutRuntimeChecks=true,supportsES6=true,npmName=$spec-openapi,npmVersion=1.0.0" \

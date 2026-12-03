@@ -227,6 +227,17 @@ public class TransactionService {
         return convertToResponse(transaction);
     }
 
+    /** The caller's own transaction entity, for internal read APIs that need the exact stored amount. */
+    @Transactional(readOnly = true)
+    public Transaction getOwnedTransaction(Long id, Long userId) {
+        return requireOwnedTransaction(id, userId);
+    }
+
+    /** Currency a transaction without a recorded source currency is stated in. */
+    public String defaultCurrency() {
+        return limitService.limitCurrency();
+    }
+
     private Transaction requireOwnedTransaction(Long id, Long userId) {
         return transactionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));

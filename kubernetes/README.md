@@ -90,8 +90,8 @@ keep their passwords, so credential rotation requires updating PostgreSQL
 as well as the Secret. An optional `banking-workflow-config` ConfigMap key
 `disputes-operator-ids` configures the comma-separated operator allowlist.
 Further optional keys in that ConfigMap: `disputes-four-eyes-threshold-minor`
-(any non-negative integer turns on four-eyes, so every dispute resolution needs a
-second operator) and `kyc-four-eyes-references` (comma-separated document
+(a non-negative integer in minor units turns on four-eyes: a dispute resolution
+needs a second operator when the transaction amount is at or above it, or unknown) and `kyc-four-eyes-references` (comma-separated document
 references whose KYC approval needs a second operator). Both are off when unset.
 The audit hash chains in kyc-service and disputes-service are keyed by the
 `banking-audit-secret` Secret (`hmac-key`, at least 32 bytes); replace the dev

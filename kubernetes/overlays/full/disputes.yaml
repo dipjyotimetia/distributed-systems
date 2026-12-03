@@ -111,9 +111,10 @@ spec:
                 secretKeyRef:
                   name: banking-audit-secret
                   key: hmac-key
-            # Four-eyes for dispute resolutions. Unset/empty = off. When set (any
-            # non-negative integer), every resolution needs a second operator; the
-            # declared amount is not trusted for routing. Set it through the optional
+            # Four-eyes for dispute resolutions. Unset/empty = off. When set (a
+            # non-negative integer, minor units), disputes whose authoritative transaction
+            # amount is at or above it, or unknown, need a second operator; the declared
+            # amount is not trusted for routing. Set it through the optional
             # banking-workflow-config ConfigMap key disputes-four-eyes-threshold-minor.
             - name: DISPUTES_FOUR_EYES_THRESHOLD_MINOR
               valueFrom:

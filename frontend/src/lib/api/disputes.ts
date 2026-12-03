@@ -1,4 +1,7 @@
 import { apiFetch } from '@/lib/api/fetch';
+import { Configuration, DisputesApi, ResponseError, type PendingResolution } from '@/gen/openapi/disputes/src';
+
+export type { PendingResolution };
 
 export interface Dispute {
   id: number;
@@ -8,7 +11,12 @@ export interface Dispute {
   createdAt: string;
   resolution?: string;
   evidenceEnabled: boolean;
-  investigationStage: 'OPERATOR_REVIEW' | 'WAITING_FOR_EVIDENCE' | 'CLOSED';
+  investigationStage: 'OPERATOR_REVIEW' | 'WAITING_FOR_EVIDENCE' | 'AWAITING_APPROVAL' | 'CLOSED';
+  /** Authoritative transaction amount (integer minor units of `currency`); absent on older disputes. */
+  amountMinor?: number;
+  currency?: string;
+  /** Operators only: a resolution proposed by one operator that waits for a different one. */
+  pendingResolution?: PendingResolution;
   evidenceRequest?: {
     id: string;
     prompt: string;
@@ -35,4 +43,67 @@ export async function requestDisputes<T>(path: string, body?: object, signal?: A
     throw new Error(payload?.message || 'Could not access disputes');
   }
   return payload;
+}
+
+export type ResolutionDecision = 'approve' | 'reject';
+
+/** A refused or failed approve/reject call. `status` is the HTTP status, or 0 when the server was unreachable. */
+export class ResolutionDecisionError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ResolutionDecisionError';
+  }
+}
+
+const operationsApi = new DisputesApi(new Configuration({ basePath: '', fetchApi: apiFetch }));
+
+/**
+ * Approves (a different operator) or rejects a pending resolution. The proposer's own reject
+ * withdraws the proposal; the proposer's approve is refused by the server with 403.
+ */
+export async function decideResolution(id: number, decision: ResolutionDecision): Promise<Dispute> {
+  try {
+    const result = decision === 'approve'
+      ? await operationsApi.approveDisputeResolution({ id })
+      : await operationsApi.rejectDisputeResolution({ id });
+    return result as unknown as Dispute;
+  } catch (error) {
+    if (error instanceof ResponseError) {
+      const body = await error.response.json().catch(() => null) as { message?: unknown } | null;
+      throw new ResolutionDecisionError(typeof body?.message === 'string' ? body.message : '', error.response.status);
+    }
+    throw new ResolutionDecisionError('', 0);
+  }
+}
+
+/** The message to show an operator for a failed decision. */
+export function decisionErrorMessage(error: unknown, decision: ResolutionDecision): string {
+  if (!(error instanceof ResolutionDecisionError) || error.status === 0) {
+    return 'Could not reach the disputes service. Nothing was changed; try again.';
+  }
+  switch (error.status) {
+    case 403:
+      return /different operator/i.test(error.message)
+        ? 'You proposed this resolution, so a different operator must approve it. You can withdraw it instead.'
+        : 'Operations access is required to approve or reject resolutions.';
+    case 404:
+      return 'This dispute no longer exists.';
+    case 409:
+      return 'This resolution is no longer waiting for approval. Someone else may have already acted on it.';
+    case 401:
+      return 'Your session has expired. Sign in again to continue.';
+    default:
+      return `Could not ${decision === 'approve' ? 'approve' : 'reject'} the resolution. Try again.`;
+  }
+}
+
+/** Formats integer minor units in the currency's own exponent (JPY 0, AUD 2, KWD 3). */
+export function formatMinor(minor: number, currency: string): string {
+  try {
+    const format = new Intl.NumberFormat('en-AU', { style: 'currency', currency });
+    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+    return format.format(minor / 10 ** digits);
+  } catch {
+    return `${minor} ${currency} (minor units)`;
+  }
 }

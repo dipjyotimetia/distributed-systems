@@ -1,13 +1,13 @@
 // Package approval holds the four-eyes policy for dispute resolutions.
 //
-// The disputes service has no authoritative transaction amount (the transactions
-// query proto carries none), and an operator-declared amount cannot be trusted to
-// route approvals: a declared low amount would bypass the control. So when
-// DISPUTES_FOUR_EYES_THRESHOLD_MINOR is set the policy fails closed: every
-// resolution needs a second operator, whatever amount is declared. The declared
-// amountMinor stays informational and is recorded in the audit trail. The
-// threshold becomes meaningful once an authoritative amount is available from the
-// transactions query (follow-up: add the amount to that proto).
+// The threshold is applied to the authoritative transaction amount: the amount the
+// transactions service reported when the dispute was opened, stored on the dispute.
+// An operator-declared amount is never used to route an approval, because a declared
+// low amount would bypass the control. When no authoritative amount is known (disputes
+// opened before the amount was recorded, or a transactions service that could not
+// state one) the policy fails closed and a second operator is required. The declared
+// amountMinor on a resolve request stays informational and is recorded in the audit
+// trail.
 package approval
 
 import (
@@ -23,9 +23,9 @@ type Policy struct {
 }
 
 // ParseThreshold reads DISPUTES_FOUR_EYES_THRESHOLD_MINOR: an amount in minor units
-// (cents). Empty disables four-eyes. When set, every resolution needs a second
-// operator until an authoritative amount is available; the value is retained for
-// that follow-up.
+// (cents) of the disputed transaction's own currency. Empty disables four-eyes. A
+// resolution of a dispute whose authoritative amount is at or above the threshold,
+// or unknown, needs a second operator.
 func ParseThreshold(value string) (Policy, error) {
 	value = strings.TrimSpace(value)
 	if value == "" {
@@ -38,9 +38,15 @@ func ParseThreshold(value string) (Policy, error) {
 	return Policy{Enabled: true, ThresholdMinor: amount}, nil
 }
 
-// Required reports whether a resolution needs a second operator. The declared
-// amount is deliberately ignored (see the package comment): fail closed.
-func (p Policy) Required(_ *int64) bool { return p.Enabled }
+// Required reports whether a resolution needs a second operator, given the
+// authoritative transaction amount in minor units (nil when unknown). A disabled
+// policy never requires one; an unknown amount always does (fail closed).
+func (p Policy) Required(authoritativeMinor *int64) bool {
+	if !p.Enabled {
+		return false
+	}
+	return authoritativeMinor == nil || *authoritativeMinor >= p.ThresholdMinor
+}
 
 // CheckApprover enforces that the approver is not the operator who proposed.
 func CheckApprover(proposer, approver int64) error {

@@ -65,6 +65,47 @@ test('operations dispute updates forward JSON and reject unsupported paths and b
   expect(upstream).toHaveBeenCalledTimes(1);
 });
 
+test('four-eyes decisions are proxied without a body to operators only', async () => {
+  const upstream = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ status: 'RESOLVED' }));
+  const operator = disputeProxy(true);
+  const customer = disputeProxy(false);
+  const decide = (path: string) => new NextRequest(`http://localhost${path}`, {
+    method: 'POST', body: '{"ignored":true}', headers: { authorization: 'Bearer fixture' },
+  });
+  for (const action of ['approve', 'reject']) {
+    const response = await operator(decide(''), disputeParams(['7', 'resolution', action]));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  }
+  expect(upstream.mock.calls.map(call => call[0])).toEqual([
+    expect.stringContaining('/api/v1/operations/disputes/7/resolution/approve'),
+    expect.stringContaining('/api/v1/operations/disputes/7/resolution/reject'),
+  ]);
+  for (const [, init] of upstream.mock.calls) {
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBeUndefined();
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture');
+  }
+  // Upstream refusals (self-approval, no pending proposal) reach the browser unchanged.
+  upstream.mockImplementation(async () => Response.json({ message: 'A different operator must approve this resolution' }, { status: 403 }));
+  const refused = await operator(decide(''), disputeParams(['7', 'resolution', 'approve']));
+  expect(refused.status).toBe(403);
+  expect(await refused.json()).toEqual({ message: 'A different operator must approve this resolution' });
+  const calls = upstream.mock.calls.length;
+  // Customers cannot reach the decision routes, and malformed paths are not proxied.
+  for (const [proxy, path] of [
+    [customer, ['7', 'resolution', 'approve']],
+    [operator, ['7', 'resolution', 'withdraw']],
+    [operator, ['7', 'resolution']],
+    [operator, ['x', 'resolution', 'approve']],
+    [operator, ['7', 'resolution', 'approve', 'extra']],
+  ] as const) {
+    expect((await proxy(decide(''), disputeParams([...path]))).status).toBe(404);
+  }
+  await expect(operator(new NextRequest('http://localhost', { method: 'GET' }), disputeParams(['7', 'resolution', 'approve']))).resolves.toHaveProperty('status', 404);
+  expect(upstream.mock.calls).toHaveLength(calls);
+});
+
 test('session cookies remain HttpOnly and use Secure when served behind HTTPS', () => {
   expect(sessionCookieOptions(new NextRequest('http://localhost'))).toEqual({
     httpOnly: true, sameSite: 'lax', secure: false, path: '/',

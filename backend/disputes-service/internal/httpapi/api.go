@@ -28,7 +28,7 @@ type caseStore interface {
 	ByTransfer(context.Context, int64, int64) (cases.Case, error)
 	ByID(context.Context, int64, int64) (cases.Case, error)
 	ByIDInternal(context.Context, int64) (cases.Case, error)
-	Create(context.Context, int64, int64, string, time.Duration) (cases.Case, bool, error)
+	Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount) (cases.Case, bool, error)
 	CustomerCases(context.Context, int64) ([]cases.Case, error)
 	OperationsQueue(context.Context, int64, int64) ([]cases.Case, error)
 	Resolve(ctx context.Context, id int64, actor audit.Actor, summary string, requireApproval bool, amountMinor *int64) (cases.Case, error)
@@ -46,6 +46,10 @@ type TransferView struct {
 	UserID int64
 	Type   string
 	Status string
+	// AmountMinor and Currency are the authoritative amount (integer minor units).
+	// Zero / empty means the transactions service did not state one.
+	AmountMinor int64
+	Currency    string
 }
 
 type TransferLookup interface {
@@ -62,7 +66,7 @@ func (q Query) Lookup(ctx context.Context, authorization string, id int64) (Tran
 	if err != nil {
 		return TransferView{}, err
 	}
-	return TransferView{ID: view.Id, UserID: view.UserId, Type: view.Type, Status: view.Status}, nil
+	return TransferView{ID: view.Id, UserID: view.UserId, Type: view.Type, Status: view.Status, AmountMinor: view.AmountMinor, Currency: view.Currency}, nil
 }
 
 type API struct {
@@ -89,8 +93,9 @@ func (a API) WithVerifyInterval(d time.Duration) API {
 	return a
 }
 
-// WithFourEyes returns the API with a dispute four-eyes policy: resolutions above
-// the policy threshold are proposed by one operator and approved by another.
+// WithFourEyes returns the API with a dispute four-eyes policy: resolutions of
+// disputes whose authoritative transaction amount is at or above the threshold (or
+// unknown) are proposed by one operator and approved by another.
 func (a API) WithFourEyes(policy approval.Policy) API {
 	a.policy = policy
 	return a
@@ -254,7 +259,8 @@ func (a API) file(w http.ResponseWriter, r *http.Request, customer int64) {
 		storeError(w, err)
 		return
 	}
-	if status := a.eligible(ctx, r.Header.Get("Authorization"), customer, input.TransferID); status != 200 {
+	transfer, status := a.eligible(ctx, r.Header.Get("Authorization"), customer, input.TransferID)
+	if status != 200 {
 		switch status {
 		case 404:
 			fail(w, status, "Transfer not found")
@@ -265,7 +271,11 @@ func (a API) file(w http.ResponseWriter, r *http.Request, customer int64) {
 		}
 		return
 	}
-	c, created, err := a.Create(ctx, customer, input.TransferID, reason, a.delay)
+	var amount *cases.Amount
+	if transfer.AmountMinor > 0 && transfer.Currency != "" {
+		amount = &cases.Amount{MinorUnits: transfer.AmountMinor, Currency: transfer.Currency}
+	}
+	c, created, err := a.Create(ctx, customer, input.TransferID, reason, a.delay, amount)
 	if err != nil {
 		storeError(w, err)
 		return
@@ -277,29 +287,31 @@ func (a API) file(w http.ResponseWriter, r *http.Request, customer int64) {
 	respond(w, 200, c)
 }
 
-func (a API) eligible(ctx context.Context, auth string, customer, id int64) int {
+// eligible looks the transfer up and returns it with an HTTP status: 200 when the
+// customer may dispute it, otherwise the status to answer with.
+func (a API) eligible(ctx context.Context, auth string, customer, id int64) (TransferView, int) {
 	if a.transfers == nil {
-		return 502
+		return TransferView{}, 502
 	}
 	transfer, err := a.transfers.Lookup(ctx, auth, id)
 	if err != nil {
 		switch status.Code(err) {
 		case codes.NotFound, codes.PermissionDenied:
-			return 404
+			return TransferView{}, 404
 		default:
-			return 502
+			return TransferView{}, 502
 		}
 	}
 	if transfer.ID != id {
-		return 502
+		return TransferView{}, 502
 	}
 	if transfer.UserID != customer {
-		return 404
+		return TransferView{}, 404
 	}
 	if transfer.Type != "TRANSFER" || transfer.Status != "COMPLETED" {
-		return 422
+		return TransferView{}, 422
 	}
-	return 200
+	return transfer, 200
 }
 
 func (a API) customerList(w http.ResponseWriter, r *http.Request, customer int64) {
@@ -358,7 +370,8 @@ func (a API) resolveCase(w http.ResponseWriter, r *http.Request, operator int64)
 		return
 	}
 	var input struct {
-		Resolution  string `json:"resolution"`
+		Resolution string `json:"resolution"`
+		// Declared by the operator: informational and audited, never used for routing.
 		AmountMinor *int64 `json:"amountMinor"`
 	}
 	if !decode(w, r, &input) {
@@ -374,7 +387,14 @@ func (a API) resolveCase(w http.ResponseWriter, r *http.Request, operator int64)
 		fail(w, 400, "amountMinor must not be negative")
 		return
 	}
-	c, err := a.Resolve(r.Context(), id, a.actor(r, operator), summary, a.policy.Required(input.AmountMinor), input.AmountMinor)
+	// The four-eyes decision uses the authoritative amount stored on the dispute, never
+	// the declared one. The amount is immutable after the dispute is opened.
+	current, err := a.ByIDInternal(r.Context(), id)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	c, err := a.Resolve(r.Context(), id, a.actor(r, operator), summary, a.policy.Required(current.AmountMinor), input.AmountMinor)
 	if err != nil {
 		storeError(w, err)
 		return

@@ -75,24 +75,29 @@ func TestResolveAppliesFourEyesPolicy(t *testing.T) {
 	amount := func(v int64) *int64 { return &v }
 	policy := approval.Policy{Enabled: true, ThresholdMinor: 1000}
 	for _, tc := range []struct {
-		name    string
-		policy  approval.Policy
-		body    string
-		require bool
-		amount  *int64
+		name          string
+		policy        approval.Policy
+		authoritative *int64
+		body          string
+		require       bool
+		declared      *int64
 	}{
-		{"disabled policy", approval.Policy{}, `{"resolution":"ok","amountMinor":999999}`, false, amount(999999)},
-		{"below threshold still needs two operators", policy, `{"resolution":"ok","amountMinor":1}`, true, amount(1)},
-		{"above", policy, `{"resolution":"ok","amountMinor":1001}`, true, amount(1001)},
-		{"undeclared fails closed", policy, `{"resolution":"ok"}`, true, nil},
+		{"disabled policy", approval.Policy{}, amount(5000), `{"resolution":"ok","amountMinor":999999}`, false, amount(999999)},
+		{"below threshold needs one operator", policy, amount(999), `{"resolution":"ok"}`, false, nil},
+		{"at threshold needs two", policy, amount(1000), `{"resolution":"ok"}`, true, nil},
+		{"above threshold needs two", policy, amount(5000), `{"resolution":"ok"}`, true, nil},
+		{"declared low amount cannot bypass a high authoritative amount", policy, amount(5000), `{"resolution":"ok","amountMinor":1}`, true, amount(1)},
+		{"declared high amount cannot force approval of a small dispute", policy, amount(10), `{"resolution":"ok","amountMinor":999999}`, false, amount(999999)},
+		{"unknown authoritative amount fails closed", policy, nil, `{"resolution":"ok","amountMinor":1}`, true, amount(1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &approvalStore{resolveCase: cases.Case{ID: 3, Status: "OPEN"}}
+			store.item = cases.Case{ID: 3, Status: "OPEN", AmountMinor: tc.authoritative}
 			routes := approvalRoutes(store, tc.policy)
 			request := call(routes, "POST", "/api/v1/operations/disputes/3/resolve", signed(t, "8"), tc.body)
 			expect(t, request, 200)
-			if store.requireApproval != tc.require || (tc.amount == nil) != (store.amount == nil) || (tc.amount != nil && *tc.amount != *store.amount) {
-				t.Fatalf("require=%v amount=%v", store.requireApproval, store.amount)
+			if store.requireApproval != tc.require || (tc.declared == nil) != (store.amount == nil) || (tc.declared != nil && *tc.declared != *store.amount) {
+				t.Fatalf("require=%v declared=%v", store.requireApproval, store.amount)
 			}
 			if store.actor.ID != 8 || len(store.actor.Roles) != 1 || store.actor.Roles[0] != "operator" {
 				t.Fatalf("actor %+v", store.actor)
@@ -102,6 +107,11 @@ func TestResolveAppliesFourEyesPolicy(t *testing.T) {
 	store := &approvalStore{}
 	routes := approvalRoutes(store, policy)
 	expect(t, call(routes, "POST", "/api/v1/operations/disputes/3/resolve", signed(t, "8"), `{"resolution":"ok","amountMinor":-5}`), 400)
+
+	// A dispute that does not exist is a 404 before any resolution is attempted.
+	missing := &approvalStore{}
+	missing.err = sql.ErrNoRows
+	expect(t, call(approvalRoutes(missing, policy), "POST", "/api/v1/operations/disputes/3/resolve", signed(t, "8"), `{"resolution":"ok"}`), 404)
 }
 
 func TestPendingResolutionIsAccepted(t *testing.T) {

@@ -16,12 +16,17 @@ import (
 
 // AuditEvent defines model for AuditEvent.
 type AuditEvent struct {
-	Action      string    `json:"action"`
-	ActorId     int64     `json:"actorId"`
-	ActorRoles  []string  `json:"actorRoles"`
-	After       any       `json:"after"`
+	Action     string   `json:"action"`
+	ActorId    int64    `json:"actorId"`
+	ActorRoles []string `json:"actorRoles"`
+
+	// After Subject state after the action (any JSON), or null
+	After any `json:"after"`
+
+	// Before Subject state before the action (any JSON), or null
 	Before      any       `json:"before"`
 	Hash        string    `json:"hash"`
+	HashAlg     string    `json:"hashAlg"`
 	OccurredAt  time.Time `json:"occurredAt"`
 	PrevHash    string    `json:"prevHash"`
 	RequestId   string    `json:"requestId"`
@@ -38,20 +43,40 @@ type AuditEventPage struct {
 
 // AuditVerifyReport defines model for AuditVerifyReport.
 type AuditVerifyReport struct {
-	Checked        int64   `json:"checked"`
-	FirstBrokenSeq *int64  `json:"firstBrokenSeq,omitempty"`
-	Ok             bool    `json:"ok"`
-	Reason         *string `json:"reason,omitempty"`
+	// Checked Number of events verified
+	Checked int64 `json:"checked"`
+
+	// FirstBrokenSeq Present only when ok is false
+	FirstBrokenSeq *int64 `json:"firstBrokenSeq,omitempty"`
+	Ok             bool   `json:"ok"`
+
+	// Reason Present only when ok is false
+	Reason *string `json:"reason,omitempty"`
+
+	// VerifiedAt When the chain was actually checked (may predate the request, see the cache note)
+	VerifiedAt time.Time `json:"verifiedAt"`
 }
 
 // DisputeCase defines model for DisputeCase.
 type DisputeCase struct {
-	AiDraft            any                `json:"aiDraft"`
-	CreatedAt          *time.Time         `json:"createdAt,omitempty"`
-	EscalatedAt        *time.Time         `json:"escalatedAt,omitempty"`
-	EvidenceEnabled    *bool              `json:"evidenceEnabled,omitempty"`
-	EvidenceRequest    *EvidenceRequest   `json:"evidenceRequest,omitempty"`
-	Id                 *int64             `json:"id,omitempty"`
+	AiDraft any `json:"aiDraft"`
+
+	// AmountMinor Authoritative amount of the disputed transaction, in integer minor units of
+	// `currency`, copied from the transactions service when the dispute was opened.
+	// This is the amount the four-eyes threshold is applied to. Absent for disputes
+	// opened before it was recorded, or when the transactions service could not state
+	// one; the four-eyes policy then requires a second operator.
+	AmountMinor *int64     `json:"amountMinor,omitempty"`
+	CreatedAt   *time.Time `json:"createdAt,omitempty"`
+
+	// Currency ISO 4217 code of `amountMinor`. Present exactly when `amountMinor` is.
+	Currency        *string          `json:"currency,omitempty"`
+	EscalatedAt     *time.Time       `json:"escalatedAt,omitempty"`
+	EvidenceEnabled *bool            `json:"evidenceEnabled,omitempty"`
+	EvidenceRequest *EvidenceRequest `json:"evidenceRequest,omitempty"`
+	Id              *int64           `json:"id,omitempty"`
+
+	// InvestigationStage OPERATOR_REVIEW, WAITING_FOR_EVIDENCE, CLOSED, or (operators only) AWAITING_APPROVAL
 	InvestigationStage *string            `json:"investigationStage,omitempty"`
 	PendingResolution  *PendingResolution `json:"pendingResolution,omitempty"`
 	Reason             *string            `json:"reason,omitempty"`
@@ -98,6 +123,7 @@ type FileDisputeRequest struct {
 
 // PendingResolution defines model for PendingResolution.
 type PendingResolution struct {
+	// AmountMinor Amount the proposing operator declared. Informational and audited only; never used to route the approval.
 	AmountMinor *int64    `json:"amountMinor,omitempty"`
 	ProposedAt  time.Time `json:"proposedAt"`
 	ProposedBy  int64     `json:"proposedBy"`
@@ -133,7 +159,11 @@ type OperationsQueueParams struct {
 type ListAuditEventsParams struct {
 	SubjectType string `form:"subjectType" json:"subjectType"`
 	SubjectId   string `form:"subjectId" json:"subjectId"`
-	Limit       *int   `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Limit Integer from 1 to 500, default 100. Declared as a string so that the
+	// handler, not generated parameter binding, rejects bad values (400) after
+	// authentication, and so that an empty `limit=` means the default.
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // RequestEvidenceParams defines parameters for RequestEvidence.
@@ -386,7 +416,7 @@ func (siw *ServerInterfaceWrapper) ListAuditEvents(w http.ResponseWriter, r *htt
 
 	// ------------- Optional query parameter "limit" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {

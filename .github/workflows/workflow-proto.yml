@@ -151,7 +151,7 @@ jobs:
         run: |
           generated="$(mktemp -d)"
           bash scripts/generate-openapi-financial-clients.sh "$generated"
-          for spec in transactions accounts payments; do
+          for spec in transactions accounts payments disputes; do
             diff -ru "frontend/src/gen/openapi/$spec/src" "$generated/$spec/src"
           done
       - name: Check financial HTTP compatibility with PR base

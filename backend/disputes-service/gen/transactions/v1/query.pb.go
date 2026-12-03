@@ -66,11 +66,20 @@ func (x *GetTransactionRequest) GetId() int64 {
 }
 
 type TransactionView struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	UserId        int64                  `protobuf:"varint,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
-	Status        string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Id     int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	UserId int64                  `protobuf:"varint,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Type   string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
+	Status string                 `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`
+	// Authoritative amount of the transaction's source leg, in the minor unit of
+	// `currency` (ISO 4217 exponent: 2 for AUD, 0 for JPY, 3 for KWD). Integer
+	// minor units, never floating point. 0 means the server could not state an
+	// amount (older server, or an amount that does not fit the currency's minor
+	// unit); real transactions are always positive, so consumers must treat 0 as
+	// unknown rather than as a free transaction.
+	AmountMinor int64 `protobuf:"varint,5,opt,name=amount_minor,json=amountMinor,proto3" json:"amount_minor,omitempty"`
+	// ISO 4217 code the amount is expressed in. Empty when amount_minor is 0.
+	Currency      string `protobuf:"bytes,6,opt,name=currency,proto3" json:"currency,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -133,18 +142,34 @@ func (x *TransactionView) GetStatus() string {
 	return ""
 }
 
+func (x *TransactionView) GetAmountMinor() int64 {
+	if x != nil {
+		return x.AmountMinor
+	}
+	return 0
+}
+
+func (x *TransactionView) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
 var File_query_proto protoreflect.FileDescriptor
 
 const file_query_proto_rawDesc = "" +
 	"\n" +
 	"\vquery.proto\x12\x0ftransactions.v1\"'\n" +
 	"\x15GetTransactionRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\"f\n" +
+	"\x02id\x18\x01 \x01(\x03R\x02id\"\xa5\x01\n" +
 	"\x0fTransactionView\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\x03R\x06userId\x12\x12\n" +
 	"\x04type\x18\x03 \x01(\tR\x04type\x12\x16\n" +
-	"\x06status\x18\x04 \x01(\tR\x06status2n\n" +
+	"\x06status\x18\x04 \x01(\tR\x06status\x12!\n" +
+	"\famount_minor\x18\x05 \x01(\x03R\vamountMinor\x12\x1a\n" +
+	"\bcurrency\x18\x06 \x01(\tR\bcurrency2n\n" +
 	"\x10TransactionQuery\x12Z\n" +
 	"\x0eGetTransaction\x12&.transactions.v1.GetTransactionRequest\x1a .transactions.v1.TransactionViewB}\n" +
 	"\x0ftransactions.v1P\x01Zhgithub.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/transactions/v1;transactionsv1b\x06proto3"
