@@ -627,7 +627,7 @@ services:
       - banking-network
 
   rustfs:
-    image: rustfs/rustfs:1.0.6
+    image: rustfs/rustfs:1.0.7
     container_name: banking-rustfs
     depends_on:
       rustfs-volume-init:
@@ -827,7 +827,7 @@ services:
   # Collector applies the same actuator/Spring Security span filters as
   # kubernetes/observability/otel-collector.yaml, then forwards to Jaeger.
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.165.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: banking-otel-collector
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
@@ -863,7 +863,7 @@ services:
       - banking-network
 
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.3.2
     container_name: banking-grafana
     ports:
       - "3001:3000"
