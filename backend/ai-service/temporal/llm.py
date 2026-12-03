@@ -148,6 +148,21 @@ def _fixture_reply(req: LlmRequest) -> LlmResponse:
                     "policy_notes": "Fixture policy summary",
                 }
             )
+        elif schema_name == "held_review_summary":
+            fields = {
+                line.split(": ", 1)[0]: line.split(": ", 1)[1]
+                for line in last_user.splitlines()
+                if ": " in line and not line.startswith("-")
+            }
+            content = json.dumps(
+                {
+                    "summary": (
+                        f"Fixture held-transfer review: {fields.get('Risk level', 'UNKNOWN')} risk, "
+                        f"indicators {fields.get('Indicators', 'NONE')}, "
+                        f"suggested action {fields.get('Recommendation', 'ESCALATE')}."
+                    )
+                }
+            )
         elif schema_name == "agent_tool_plan":
             content = json.dumps(
                 {

@@ -761,6 +761,8 @@ services:
         condition: service_healthy
       knowledge-service:
         condition: service_healthy
+      redpanda:
+        condition: service_healthy
     environment:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=worker
@@ -776,6 +778,10 @@ services:
       - OTEL_SERVICE_NAME=ai-worker
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
+      # Held-transfer review agent (docs/specs/ai-agents/design.md section 2.3)
+      - AI_HELD_REVIEW_ENABLED=true
+      - KAFKA_BOOTSTRAP_SERVERS=redpanda:9092
+      - KAFKA_VALUE_FORMAT=avro
     ports:
       - "8085:8080"
     healthcheck:
