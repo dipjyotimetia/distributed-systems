@@ -82,7 +82,9 @@ jobs:
         ./gradlew \
           :accounts-service:test --tests "*MovementReservationsPostgresTest" --tests "*StatementJobsPostgresTest" \
           --tests "*GeneralLedgerPostgresTest" --tests "*GeneralLedgerMigrationPostgresTest" \
-          :transactions-service:test --tests "*CustomerMovementsPostgresTest" --tests "*TransactionEventOutboxLeasePostgresTest"
+          --tests "*CrossCurrencyPostgresTest" \
+          :transactions-service:test --tests "*CustomerMovementsPostgresTest" --tests "*TransactionEventOutboxLeasePostgresTest" \
+          --tests "*CrossCurrencyQuotePostgresTest"
 
   test-frontend:
     runs-on: ubuntu-latest

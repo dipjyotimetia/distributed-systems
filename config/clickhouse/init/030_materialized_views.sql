@@ -12,7 +12,12 @@ SELECT
     amount,
     transaction_type,
     status,
-    parseDateTime64BestEffort(timestamp, 3, 'UTC') AS occurred_at
+    parseDateTime64BestEffort(timestamp, 3, 'UTC') AS occurred_at,
+    currency,
+    credit_amount,
+    credit_currency,
+    fx_rate,
+    fx_quote_id
 FROM analytics.kafka_transaction_events;
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS analytics.mv_movement_lifecycle

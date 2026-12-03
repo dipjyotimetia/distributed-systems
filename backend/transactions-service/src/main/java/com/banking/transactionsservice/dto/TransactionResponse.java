@@ -16,6 +16,12 @@ public class TransactionResponse {
     private Transaction.TransactionStatus status;
     private LocalDateTime createdAt;
     private LocalDateTime processedAt;
+    // Cross-currency transfers only: amount is the debit leg in fxSourceCurrency.
+    private String fxQuoteId;
+    private String fxRate;
+    private String fxSourceCurrency;
+    private String fxTargetCurrency;
+    private String fxConvertedAmount;
     
     public TransactionResponse() {}
     
@@ -107,6 +113,37 @@ public class TransactionResponse {
         this.processedAt = processedAt;
     }
     
+    public String getFxQuoteId() {
+        return fxQuoteId;
+    }
+
+    public String getFxRate() {
+        return fxRate;
+    }
+
+    public String getFxSourceCurrency() {
+        return fxSourceCurrency;
+    }
+
+    public String getFxTargetCurrency() {
+        return fxTargetCurrency;
+    }
+
+    public String getFxConvertedAmount() {
+        return fxConvertedAmount;
+    }
+
+    /** Both legs of a cross-currency transfer: the debit is {@code amount}, the credit the converted amount. */
+    public TransactionResponse withFx(String quoteId, String rate, String sourceCurrency, String targetCurrency,
+                                      String convertedAmount) {
+        this.fxQuoteId = quoteId;
+        this.fxRate = rate;
+        this.fxSourceCurrency = sourceCurrency;
+        this.fxTargetCurrency = targetCurrency;
+        this.fxConvertedAmount = convertedAmount;
+        return this;
+    }
+
     public Long getUserId() {
         return userId;
     }

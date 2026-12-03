@@ -15,6 +15,8 @@ alongside it a double-entry journal that explains every change to that column. M
 | `OPENING_BALANCE_EQUITY` | EQUITY | Offset for balances that existed when V7 ran, or that were written without a journal (`GL_CONVERSION` entries). |
 | `INTEREST_EXPENSE` | EXPENSE | Interest credited to customers at month end. |
 | `FEE_INCOME` | INCOME | Monthly maintenance fees. |
+| `FX_POSITION_BOUGHT` | LIABILITY | Cross-currency movements: credited with the source-currency amount the bank received from the customer (V8). |
+| `FX_POSITION_SOLD` | ASSET | Cross-currency movements: debited with the destination-currency amount the bank paid out to the customer (V8). |
 
 All account types (CHECKING, SAVINGS, CREDIT, INVESTMENT) map to the one deposits control. `CREDIT` accounts
 still carry non-negative balances in this system, so they are not modelled as receivables. The set of
@@ -38,6 +40,7 @@ Which journal each path writes (all in the transaction that changes the balance)
 |---|---|
 | Account opening with funds (`OPENING`) | Dr `CLEARING_NOSTRO`, Cr customer |
 | Committed movement between accounts (`MOVEMENT`) | Dr source, Cr destination (one entry for both legs) |
+| Committed cross-currency movement (`FX_MOVEMENT`) | Dr source (source currency), Cr `FX_POSITION_BOUGHT` (source currency), Dr `FX_POSITION_SOLD` (destination currency), Cr destination (destination currency); one entry, balanced in each currency |
 | Committed one-sided movement (`OUTBOUND_PAYMENT`, or inbound) | Dr customer, Cr `CLEARING_NOSTRO` (reversed for inbound) |
 | Admin balance overwrite (`MANUAL_ADJUSTMENT`) | delta > 0: Dr `SUSPENSE`, Cr customer; delta < 0: the reverse |
 | Month-end interest (`INTEREST`) | Dr `INTEREST_EXPENSE`, Cr customer |
@@ -244,7 +247,9 @@ needed.
   keep it in step with V7. Trigger behaviour is covered by the Postgres tests below.
 - Postgres (set `MICROSVC_ACCOUNTS_POSTGRES_URL`; CI runs these in the env-gated Postgres step):
   `GeneralLedgerPostgresTest` (balance, same-transaction and append-only triggers, the gl_code CHECK, reversal,
-  repair, EOD SQL with a pinned clock) and `GeneralLedgerMigrationPostgresTest` (V6 to V7 upgrade).
+  repair, EOD SQL with a pinned clock), `GeneralLedgerMigrationPostgresTest` (V6 to V7 upgrade) and
+  `CrossCurrencyPostgresTest` (V8 posting, per-currency balance trigger, per-currency trial balance, idempotency).
+- H2: `CrossCurrencySettlementTest` (cross-currency reserve/commit/compensate, validation, replay).
 
 ## Known limits
 
@@ -253,6 +258,18 @@ needed.
   `/api/v1/admin/ledger/**` to accounts-service on the accounts route; it checks the JWT and accounts-service
   enforces ROLE_ADMIN. A long EOD catch-up can exceed the accounts route timeout; it keeps running server-side
   and `GET .../eod/runs/{date}` shows the outcome.
-- Multi-currency journals are balanced per currency, and the GL has no revaluation or FX accounts.
+- Multi-currency journals are balanced per currency. Cross-currency movements post through `FX_POSITION_BOUGHT` and
+  `FX_POSITION_SOLD`; per currency, their net is the bank's open FX position. The GL does not revalue it and does not
+  book the spread as income separately (it sits in the position). Currencies with three decimals (KWD) are not
+  supported by the 2-decimal journal column.
 - `account_postings.balance_after` before V7 is not backfilled into journals.
 - Closing dates out of order is not supported by the incremental reconciliation (see above).
+
+## Cross-currency movements
+
+`MovementRequest` carries optional `debit_currency`, `credit_amount`, `credit_currency`, `fx_rate` and `fx_quote_id`
+(`amount` stays the debit leg). They are all set or all unset, are part of the HMAC canonical string and are stored
+on the reservation (V8; V9 validates the extended `gl_code` CHECK in its own transaction), so a replay, commit or compensate uses exactly what was reserved. The ledger rejects a
+movement whose currencies do not match the accounts, whose amounts do not fit the currency scale, or whose
+`credit_amount` is not exactly `amount * fx_rate` rounded DOWN to the credit currency's minor unit (no tolerance; the bank's favour, so a round trip cannot gain). A credit that rounds to zero is refused as `FX_AMOUNT_TOO_SMALL`. Held funds on the
+source are checked in the source currency, and an operation id is idempotent as for same-currency movements.

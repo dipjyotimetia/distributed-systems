@@ -14,6 +14,13 @@ CREATE TABLE IF NOT EXISTS analytics.transaction_events_fact
     transaction_type LowCardinality(String),
     status           LowCardinality(String),
     occurred_at      DateTime64(3, 'UTC'),
+    -- Cross-currency transfers only (NULL otherwise): amount is the debit leg in currency, credit_amount the
+    -- credit leg in credit_currency. Existing deployments need the columns added (ALTER TABLE ... ADD COLUMN).
+    currency         Nullable(String),
+    credit_amount    Nullable(String),
+    credit_currency  Nullable(String),
+    fx_rate          Nullable(String),
+    fx_quote_id      Nullable(String),
     ingested_at      DateTime DEFAULT now()
 )
 ENGINE = ReplacingMergeTree(ingested_at)

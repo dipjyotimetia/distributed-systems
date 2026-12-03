@@ -16,7 +16,12 @@ CREATE TABLE IF NOT EXISTS analytics.kafka_transaction_events
     amount           Float64,
     transaction_type String,
     status           String,
-    timestamp        String
+    timestamp        String,
+    currency         Nullable(String),
+    credit_amount    Nullable(String),
+    credit_currency  Nullable(String),
+    fx_rate          Nullable(String),
+    fx_quote_id      Nullable(String)
 )
 ENGINE = Kafka
 SETTINGS

@@ -11,9 +11,11 @@ import ledger.v1.ExactMovementOutcome;
 import ledger.v1.MovementScope;
 import ledger.v1.GetAccountRequest;
 import ledger.v1.MovementRequest;
+import com.banking.transactionsservice.service.CodedProblemException;
 import com.banking.transactionsservice.service.CrossCurrencyUnsupportedException;
 import com.banking.transactionsservice.service.InsufficientFundsException;
 import com.banking.transactionsservice.service.MovementCoordinator.Action;
+import com.banking.transactionsservice.service.MovementCoordinator.Fx;
 import com.banking.transactionsservice.service.MovementCoordinator.Movement;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
@@ -51,8 +54,17 @@ public class AccountsServiceClient {
     }
 
     public void applyMovement(UUID operation, Action action, Movement movement) {
+        applyMovement(operation, action, movement, null);
+    }
+
+    /**
+     * Same-currency movement when {@code fx} is null; otherwise a cross-currency one: the debit leg is
+     * {@code movement.amount()} in the source currency and {@code fx} carries the credit leg, the applied rate
+     * and the quote. The HMAC covers the credit leg, rate and quote.
+     */
+    public void applyMovement(UUID operation, Action action, Movement movement, Fx fx) {
         Metadata headers = new Metadata();
-        headers.put(SIGNATURE, sign("account-movement:v1:", operation, action, movement, movementSecret));
+        headers.put(SIGNATURE, sign("account-movement:v1:", operation, action, movement, fx, movementSecret));
         MovementRequest.Builder request = MovementRequest.newBuilder()
                 .setOperationId(operation.toString())
                 .setAction(action.name())
@@ -64,12 +76,38 @@ public class AccountsServiceClient {
         if (movement.toAccountId() != null) {
             request.setToAccountId(movement.toAccountId());
         }
+        if (fx != null) {
+            request.setDebitCurrency(fx.debitCurrency())
+                    .setCreditAmount(creditAmount(fx))
+                    .setCreditCurrency(fx.creditCurrency())
+                    .setFxRate(rate(fx))
+                    .setFxQuoteId(fx.quoteId().toString());
+        }
         try {
             ledger.withDeadlineAfter(4, TimeUnit.SECONDS).withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers)).applyMovement(request.build());
         } catch (StatusRuntimeException e) {
             if (action == Action.RESERVE && e.getStatus().getCode() == Status.Code.FAILED_PRECONDITION) {
-                if ("CURRENCY_MISMATCH".equals(e.getStatus().getDescription())) {
+                String reason = e.getStatus().getDescription();
+                if ("CURRENCY_MISMATCH".equals(reason)) {
+                    if (fx != null) {
+                        throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_QUOTE_CURRENCY_MISMATCH",
+                                "The quote's currencies do not match the accounts' currencies", e);
+                    }
+                    // No quote: the ledger will not move money between two currencies at par.
                     throw new CrossCurrencyUnsupportedException();
+                }
+                if (fx != null && "FX_SCALE".equals(reason)) {
+                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_PRECISION",
+                            "An amount has more decimals than its currency allows", e);
+                }
+                if (fx != null && "FX_RATE_MISMATCH".equals(reason)) {
+                    // The ledger recomputed amount * rate (rounded down) and got a different credit than the quote.
+                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_RATE_MISMATCH",
+                            "The converted amount does not match the quoted rate", e);
+                }
+                if (fx != null && "FX_AMOUNT_TOO_SMALL".equals(reason)) {
+                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_TOO_SMALL",
+                            "The amount converts to less than the smallest unit of the destination currency", e);
                 }
                 throw new InsufficientFundsException("Insufficient balance for movement");
             }
@@ -79,18 +117,18 @@ public class AccountsServiceClient {
             if (e.getStatus().getCode() == Status.Code.ABORTED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Account movement rejected");
             }
+            if (e.getStatus().getCode() == Status.Code.INVALID_ARGUMENT) {
+                throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "MOVEMENT_INVALID",
+                        "The ledger rejected the movement as malformed", e);
+            }
+            if (e.getStatus().getCode() == Status.Code.PERMISSION_DENIED) {
+                // Our signature was refused: a deployment problem (mismatched MOVEMENT_SECRET), not the caller's.
+                logger.error("Ledger refused the movement signature for operation {}", operation);
+                throw new CodedProblemException(HttpStatus.BAD_GATEWAY, "LEDGER_REFUSED_REQUEST",
+                        "The ledger refused this service's request", e);
+            }
             throw e;
         }
-    }
-
-    /**
-     * Seam for FX-quoted transfers. {@code MovementRequest} carries a single amount and the ledger
-     * debits and credits that same amount, so a transfer with separate source and target legs cannot
-     * settle; letting it through would move the source amount 1:1 between the accounts. Remove this
-     * guard once the ledger accepts per-leg amounts and currencies (see docs/limits-and-fx.md).
-     */
-    public void requireCrossCurrencySettlement() {
-        throw new CrossCurrencyUnsupportedException();
     }
 
     public void applyExact(UUID operation, Action action, Movement movement, String currency) {
@@ -129,12 +167,28 @@ public class AccountsServiceClient {
         }
     }
 
+    private static String creditAmount(Fx fx) {
+        return fx.creditAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    private static String rate(Fx fx) {
+        return fx.rate().setScale(8, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
     private String sign(String scope, UUID operation, Action action, Movement movement, String key) {
+        return sign(scope, operation, action, movement, null, key);
+    }
+
+    private String sign(String scope, UUID operation, Action action, Movement movement, Fx fx, String key) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             String data = scope + operation + ":" + action + ":" + movement.userId()
                     + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
+            if (fx != null) {
+                data += ":fx:" + fx.debitCurrency() + ":" + creditAmount(fx) + ":" + fx.creditCurrency()
+                        + ":" + rate(fx) + ":" + fx.quoteId();
+            }
             return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Unable to sign movement request", e);

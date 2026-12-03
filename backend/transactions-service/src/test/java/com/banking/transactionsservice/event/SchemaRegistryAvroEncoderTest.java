@@ -67,4 +67,76 @@ class SchemaRegistryAvroEncoderTest {
     void avroIsEnabledByDefaultWhenRegistryConfigured() {
         assertTrue(new SchemaRegistryAvroEncoder("http://banking-kafka:8081", "avro").enabled());
     }
+
+    /** A registry that hands out schema id 7 for any subject, so the Avro path can be exercised offline. */
+    private static com.sun.net.httpserver.HttpServer registry() throws java.io.IOException {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] body = "{\"id\":7}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
+
+    private static TransactionEvent decode(byte[] wire) throws Exception {
+        assertEquals(0, wire[0]);
+        assertEquals(7, ByteBuffer.wrap(wire, 1, 4).getInt());
+        var decoder = org.apache.avro.io.DecoderFactory.get().binaryDecoder(wire, 5, wire.length - 5, null);
+        return new org.apache.avro.specific.SpecificDatumReader<>(TransactionEvent.class).read(null, decoder);
+    }
+
+    @Test
+    void aCrossCurrencyTransferEventCarriesBothLegs() throws Exception {
+        SchemaRegistryAvroEncoder.trustGeneratedEventClasses();
+        var server = registry();
+        try {
+            var encoder = new SchemaRegistryAvroEncoder("http://127.0.0.1:" + server.getAddress().getPort(), "avro");
+            String json = "{\"transaction_id\":5,\"account_id\":61,\"user_id\":3,\"amount\":100.00,"
+                    + "\"transaction_type\":\"TRANSFER\",\"status\":\"COMPLETED\",\"timestamp\":\"2026-12-01T00:00:00Z\","
+                    + "\"currency\":\"AUD\",\"credit_amount\":\"9801\",\"credit_currency\":\"JPY\","
+                    + "\"fx_rate\":\"98.01000000\",\"fx_quote_id\":\"6f1c0c9e-5a35-4cde-9f0e-0c7f4c1d6a11\"}";
+            TransactionEvent event = decode(encoder.encode("transaction-events", json));
+            assertEquals("AUD", event.getCurrency().toString());
+            assertEquals("9801", event.getCreditAmount().toString());
+            assertEquals("JPY", event.getCreditCurrency().toString());
+            assertEquals("98.01000000", event.getFxRate().toString());
+            assertEquals("6f1c0c9e-5a35-4cde-9f0e-0c7f4c1d6a11", event.getFxQuoteId().toString());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aSameCurrencyEventLeavesTheFxFieldsNull() throws Exception {
+        SchemaRegistryAvroEncoder.trustGeneratedEventClasses();
+        var server = registry();
+        try {
+            var encoder = new SchemaRegistryAvroEncoder("http://127.0.0.1:" + server.getAddress().getPort(), "avro");
+            TransactionEvent event = decode(encoder.encode("transaction-events",
+                    "{\"transaction_id\":5,\"account_id\":61,\"user_id\":3,\"amount\":10.5,"
+                            + "\"transaction_type\":\"DEPOSIT\",\"status\":\"COMPLETED\",\"timestamp\":\"2026-12-01T00:00:00Z\"}"));
+            assertNull(event.getCurrency());
+            assertNull(event.getCreditAmount());
+            assertNull(event.getFxQuoteId());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void theNewSchemaCanReadEventsWrittenWithTheOldOne() {
+        var previous = new org.apache.avro.Schema.Parser().parse("""
+                {"type":"record","name":"TransactionEvent","namespace":"com.banking.events","fields":[
+                 {"name":"transaction_id","type":"long"},{"name":"account_id","type":["null","long"],"default":null},
+                 {"name":"user_id","type":"long"},{"name":"amount","type":"double"},
+                 {"name":"transaction_type","type":"string"},{"name":"status","type":"string"},
+                 {"name":"timestamp","type":"string"}]}""");
+        var result = org.apache.avro.SchemaCompatibility.checkReaderWriterCompatibility(
+                TransactionEvent.getClassSchema(), previous);
+        assertEquals(org.apache.avro.SchemaCompatibility.SchemaCompatibilityType.COMPATIBLE,
+                result.getType(), result.getDescription());
+    }
 }

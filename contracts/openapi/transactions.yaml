@@ -432,8 +432,14 @@ paths:
       description: >
         Returns a single-use rate lock that expires after a short time (30 seconds by default).
         The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer
-        endpoint to use it. Cross-currency transfers are priced and validated, but settlement is
-        rejected with CROSS_CURRENCY_UNSUPPORTED until the ledger supports per-leg amounts.
+        endpoint to use it: the ledger debits the source account the transfer amount and credits the
+        destination account the converted amount in its own currency, rounded down to the currency's minor unit
+        (never up, so converting back and forth cannot gain). A transfer between accounts in different
+        currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the
+        amount is checked before a quote is issued: more decimals than the source currency allows is rejected
+        with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422
+        FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with
+        422 FX_CURRENCY_UNSUPPORTED.
       security:
       - bearerAuth: []
       requestBody:
@@ -463,7 +469,9 @@ paths:
       summary: Release a HELD transfer (ADMIN role)
       description: >
         Claims the held transfer and runs it as a normal movement. Limits are evaluated at release
-        time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+        time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer
+        keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later
+        release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
       security:
       - bearerAuth: []
       responses:
@@ -571,9 +579,16 @@ components:
         problem+json with a stable machine-readable code. Limit rejections use code LIMIT_EXCEEDED and
         name the limit in "limit" (PER_TRANSACTION, DAILY or VELOCITY). Other codes: LIMIT_CURRENCY_UNSUPPORTED,
         FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED, FX_RATE_UNAVAILABLE, FX_SAME_CURRENCY,
-        FX_INVALID_CURRENCY, FX_AMOUNT_PRECISION, FX_QUOTE_CURRENCY_MISMATCH, CROSS_CURRENCY_UNSUPPORTED
-        (also returned instead of INSUFFICIENT_FUNDS when the ledger reports CURRENCY_MISMATCH, which the legacy
-        endpoints used to report as a 400 insufficient-funds rejection), NOT_HELD, NOT_FOUND. Retryable 503 codes:
+        FX_INVALID_CURRENCY, FX_AMOUNT_PRECISION (also when the converted amount needs more decimals than the
+        ledger stores, such as KWD), FX_QUOTE_CURRENCY_MISMATCH, CROSS_CURRENCY_UNSUPPORTED (a transfer between
+        accounts in different currencies sent without a quoteId; the legacy endpoints used to report the ledger's
+        CURRENCY_MISMATCH as a 400 insufficient-funds rejection), FX_AMOUNT_TOO_SMALL (the credit rounds down to
+        zero), FX_CURRENCY_UNSUPPORTED (a currency with more than two decimals), FX_RATE_MISMATCH (the ledger's
+        recomputed credit differs from the quote), FX_HELD_RATE_EXPIRED (a held FX transfer was released after
+        transactions.fx.held-rate-max-age and was cancelled), AMOUNT_PRECISION (a transfer amount with more
+        decimals than the source currency allows), MOVEMENT_INVALID (the ledger rejected the movement as
+        malformed, 422), LEDGER_REFUSED_REQUEST (the ledger refused this service's signed request, 502),
+        NOT_HELD, NOT_FOUND. Retryable 503 codes:
         LIMIT_CHECK_BUSY (another movement for the customer holds the limit lock) and ACCOUNT_CURRENCY_UNAVAILABLE.
       content:
         application/problem+json:
@@ -813,6 +828,27 @@ components:
         timestamp:
           type: string
           format: date-time
+        fxQuoteId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Cross-currency transfers only. The quote the transfer consumed.
+        fxRate:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. The applied customer rate (target per one unit of source).
+        fxSourceCurrency:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. Currency of amount, the debit leg.
+        fxTargetCurrency:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. Currency of the destination account.
+        fxConvertedAmount:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
     DepositRequest:
       type: object
       required:
@@ -859,7 +895,13 @@ components:
         quoteId:
           type: string
           format: uuid
-          description: Optional FX rate lock for a cross-currency transfer. Single use; expires quickly.
+          description: >
+            FX rate lock for a transfer between accounts in different currencies. Required for those; a
+            cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the
+            caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and
+            match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the
+            movement, or when the transfer is held for review, and single use. The destination is credited the
+            quoted converted amount in its own currency.
     Problem:
       type: object
       required: [code]
@@ -914,7 +956,7 @@ components:
           type: string
         rate:
           type: string
-          description: Customer rate (mid less spread). Target amount = source amount * rate, rounded HALF_EVEN to the target currency's ISO 4217 minor unit.
+          description: Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
         midRate:
           type: string
         spreadBps:

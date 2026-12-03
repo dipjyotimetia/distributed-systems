@@ -110,6 +110,31 @@ public class GeneralLedger {
     }
 
     /**
+     * Journal for a cross-currency movement between two customer accounts. One entry, balanced in each
+     * currency on its own:
+     * <pre>
+     *   Dr customer(from)        debitCurrency  debitAmount
+     *   Cr FX_POSITION_BOUGHT    debitCurrency  debitAmount
+     *   Dr FX_POSITION_SOLD      creditCurrency creditAmount
+     *   Cr customer(to)          creditCurrency creditAmount
+     * </pre>
+     * Per currency, the net of the two FX position accounts is the bank's open position from conversions.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long postFxMovement(UUID operationId, String source, long fromAccountId, long toAccountId,
+                               String debitCurrency, BigDecimal debitAmount,
+                               String creditCurrency, BigDecimal creditAmount) {
+        if (debitCurrency.equals(creditCurrency)) {
+            throw new IllegalArgumentException("A cross-currency movement needs two currencies");
+        }
+        return post(new JournalDraft(operationId, source, null, businessDate(), List.of(
+                JournalLine.customer(fromAccountId, Side.DEBIT, debitCurrency, debitAmount),
+                JournalLine.gl(GlAccount.FX_POSITION_BOUGHT, Side.CREDIT, debitCurrency, debitAmount),
+                JournalLine.gl(GlAccount.FX_POSITION_SOLD, Side.DEBIT, creditCurrency, creditAmount),
+                JournalLine.customer(toAccountId, Side.CREDIT, creditCurrency, creditAmount))));
+    }
+
+    /**
      * Journal for a one-account balance change against a GL counter-account. A positive delta credits the
      * customer (and debits the counter-account); a negative delta debits the customer.
      */

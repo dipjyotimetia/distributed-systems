@@ -80,7 +80,7 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+     * Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
      * Release a HELD transfer (ADMIN role)
      */
     async releaseHeldTransferRaw(requestParameters: ReleaseHeldTransferRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
@@ -118,7 +118,7 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+     * Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
      * Release a HELD transfer (ADMIN role)
      */
     async releaseHeldTransfer(requestParameters: ReleaseHeldTransferRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TransactionResponse> {
