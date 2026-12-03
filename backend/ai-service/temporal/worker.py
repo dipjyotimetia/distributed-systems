@@ -16,6 +16,9 @@ from temporal import TASK_QUEUE
 from temporal.agent_workflow import BankingAgentWorkflow
 from temporal.claim_check import claim_check_get, claim_check_put
 from temporal.guardrails import guardrail_check
+from temporal.held_review_activities import get_held_review_context, save_held_ai_review
+from temporal.held_review_consumer import start_held_review_consumer
+from temporal.held_review_workflow import HeldTransferReviewWorkflow
 from temporal.llm import llm_complete
 from temporal.research_workflow import DisputeResearchWorkflow
 from temporal.tools import (
@@ -71,7 +74,7 @@ async def run_worker() -> None:
     worker = Worker(
         _client,
         task_queue=TASK_QUEUE,
-        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow],
+        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow, HeldTransferReviewWorkflow],
         activities=[
             llm_complete,
             guardrail_check,
@@ -86,11 +89,18 @@ async def run_worker() -> None:
             save_dispute_ai_draft,
             claim_check_put,
             claim_check_get,
+            get_held_review_context,
+            save_held_ai_review,
         ],
         activity_executor=ThreadPoolExecutor(max_workers=8),
     )
     logger.info("ai-worker listening on %s", TASK_QUEUE)
-    await worker.run()
+    consumer_task = start_held_review_consumer(_client)
+    try:
+        await worker.run()
+    finally:
+        if consumer_task is not None:
+            consumer_task.cancel()
 
 
 def main() -> None:

@@ -51,6 +51,12 @@ spec:
               value: /tmp/ai-claim-check
             - name: OTEL_SERVICE_NAME
               value: ai-worker
+            - name: AI_HELD_REVIEW_ENABLED
+              value: "true"
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: banking-kafka:9092
+            - name: KAFKA_VALUE_FORMAT
+              value: avro
           startupProbe:
             httpGet:
               path: /api/v1/health

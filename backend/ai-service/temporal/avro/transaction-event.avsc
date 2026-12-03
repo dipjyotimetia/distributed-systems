@@ -1,0 +1,20 @@
+{
+  "type": "record",
+  "name": "TransactionEvent",
+  "namespace": "com.banking.events",
+  "doc": "Legacy ledger completion event on topic transaction-events",
+  "fields": [
+    {"name": "transaction_id", "type": "long"},
+    {"name": "account_id", "type": ["null", "long"], "default": null},
+    {"name": "user_id", "type": "long"},
+    {"name": "amount", "type": "double"},
+    {"name": "transaction_type", "type": "string"},
+    {"name": "status", "type": "string"},
+    {"name": "timestamp", "type": "string", "doc": "ISO-8601 instant, historically LocalDateTime + Z"},
+    {"name": "currency", "type": ["null", "string"], "default": null, "doc": "Currency of amount (the debit leg). Set on cross-currency transfers."},
+    {"name": "credit_amount", "type": ["null", "string"], "default": null, "doc": "Cross-currency transfers: amount credited to the destination account, exact decimal in credit_currency."},
+    {"name": "credit_currency", "type": ["null", "string"], "default": null, "doc": "Cross-currency transfers: currency of the destination account."},
+    {"name": "fx_rate", "type": ["null", "string"], "default": null, "doc": "Cross-currency transfers: applied customer rate, credit per one unit of debit."},
+    {"name": "fx_quote_id", "type": ["null", "string"], "default": null, "doc": "Cross-currency transfers: the FX quote (rate lock) the transfer consumed."}
+  ]
+}
