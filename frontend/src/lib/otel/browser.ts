@@ -23,6 +23,7 @@ export async function registerBrowserOtel() {
     { ZoneContextManager },
     { registerInstrumentations },
     { FetchInstrumentation },
+    { XMLHttpRequestInstrumentation },
     { W3CTraceContextPropagator },
     api,
   ] = await Promise.all([
@@ -33,6 +34,7 @@ export async function registerBrowserOtel() {
     import('@opentelemetry/context-zone'),
     import('@opentelemetry/instrumentation'),
     import('@opentelemetry/instrumentation-fetch'),
+    import('@opentelemetry/instrumentation-xml-http-request'),
     import('@opentelemetry/core'),
     import('@opentelemetry/api'),
   ]);
@@ -57,6 +59,13 @@ export async function registerBrowserOtel() {
       new FetchInstrumentation({
         propagateTraceHeaderCorsUrls: [/.*/],
         clearTimingResources: true,
+      }),
+      // axios (lib/api/client.ts) uses XHR, not fetch: without this those calls had no browser
+      // span and sent no traceparent, so they started a fresh trace on the server.
+      new XMLHttpRequestInstrumentation({
+        propagateTraceHeaderCorsUrls: [/.*/],
+        clearTimingResources: true,
+        ignoreUrls: [/\/api\/otel/],
       }),
     ],
   });

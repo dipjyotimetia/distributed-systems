@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS disputes.workflow_outbox (
     deadline timestamptz NOT NULL
 );
 
+-- W3C traceparent of the request that opened the case, so the dispatcher starts the
+-- workflow inside the same distributed trace. NULL for rows queued without one.
+ALTER TABLE disputes.workflow_outbox ADD COLUMN IF NOT EXISTS trace_parent text;
+
 -- A null escalation deadline identifies cases started by the legacy workflow.
 ALTER TABLE disputes.cases
     ADD COLUMN IF NOT EXISTS escalation_deadline timestamptz,

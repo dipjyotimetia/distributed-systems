@@ -6,13 +6,7 @@ import time
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from opentelemetry import trace
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Histogram, generate_latest
 from prometheus_client.process_collector import ProcessCollector
 from prometheus_client.platform_collector import PlatformCollector
@@ -23,27 +17,14 @@ from ai_contract.apis.ai_api_base import BaseAiApi
 from ai_contract.models.health import Health as ContractHealth
 
 from delivery import prepare_for_delivery
+from telemetry import init_telemetry
 
-logging.basicConfig(level=logging.INFO)
+
+# OpenTelemetry — spans go to the otel-collector (OTEL_EXPORTER_OTLP_ENDPOINT, http/protobuf on
+# :4318) so ai-service shows up in Jaeger alongside the Java services; httpx/urllib3/gRPC clients
+# propagate traceparent and logs are JSON with trace_id/span_id. See telemetry.py.
+init_telemetry("ai-service")
 logger = logging.getLogger(__name__)
-
-# OpenTelemetry — feed spans to the cluster otel-collector so ai-service shows
-# up in Jaeger alongside the Java services. The collector address comes from
-# OTEL_EXPORTER_OTLP_ENDPOINT (banking-ai-config ConfigMap, http/protobuf on
-# :4318 — same as the frontend Node service uses).
-_otel_endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "http://otel-collector.observability:4318")
-_otel_service_name = os.environ.get("OTEL_SERVICE_NAME", "ai-service")
-_otel_resource_attributes = {
-    key.strip(): value.strip()
-    for item in os.environ.get("OTEL_RESOURCE_ATTRIBUTES", "service.namespace=banking-app").split(",")
-    if "=" in item
-    for key, value in [item.split("=", 1)]
-}
-_otel_resource_attributes["service.name"] = _otel_service_name
-_tracer_provider = TracerProvider(resource=Resource.create(_otel_resource_attributes))
-_tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{_otel_endpoint.rstrip('/')}/v1/traces")))
-trace.set_tracer_provider(_tracer_provider)
-HTTPXClientInstrumentor().instrument()
 
 app = FastAPI(title="AI Service")
 FastAPIInstrumentor.instrument_app(app)

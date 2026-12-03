@@ -1,4 +1,6 @@
+const { context } = require('@opentelemetry/api');
 const logger = require('../utils/logger');
+const { startSessionSpan } = require('../utils/tracing');
 const config = require('../config');
 const User = require('../models/User');
 const { getQuestionsForLocale } = require('../models/personas');
@@ -9,7 +11,22 @@ class UserWorkflow {
     this.isRunning = false;
   }
 
+  // Every request a simulated user makes runs under one session span, so the gateway and
+  // backend spans of a session land in one trace instead of one root trace per request.
   async executeUserSession(user) {
+    const session = startSessionSpan('simulation.user_session', {
+      'simulation.user.pre_existing': Boolean(user.isPreExisting),
+    });
+    try {
+      await context.with(session.context, () => this.runUserSession(user));
+      session.end();
+    } catch (error) {
+      session.end(error);
+      throw error;
+    }
+  }
+
+  async runUserSession(user) {
     try {
       user.startSession();
       logger.info('Starting user session', { user: user.toLogData() });

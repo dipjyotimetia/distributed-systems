@@ -29,6 +29,9 @@ dependencies {
     runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.34.0")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
+    // Reactor context helpers used by TracePropagationFilter (already a starter dependency).
+    implementation("io.opentelemetry.instrumentation:opentelemetry-reactor-3.1:2.34.0-alpha")
+    testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     implementation("io.micrometer:micrometer-registry-prometheus")
     developmentOnly("org.springframework.boot:spring-boot-devtools")
     testImplementation("org.springframework.boot:spring-boot-starter-test")

@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using OpenTelemetry.Logs;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 using Prometheus;
@@ -7,6 +9,18 @@ using UserServiceDotnet.Data;
 using UserServiceDotnet.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Structured logs: one JSON object per line, with the current Activity's TraceId/SpanId in the
+// scope so a log line can be matched to its Jaeger trace (the plain console formatter dropped both).
+builder.Logging.ClearProviders();
+builder.Logging.Configure(options =>
+    options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId | ActivityTrackingOptions.SpanId);
+builder.Logging.AddJsonConsole(options =>
+{
+    options.IncludeScopes = true;
+    options.UseUtcTimestamp = true;
+    options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ ";
+});
 
 var dbHost = Environment.GetEnvironmentVariable("DB_HOST") ?? "banking-postgres";
 var dbPort = Environment.GetEnvironmentVariable("DB_PORT") ?? "5432";
@@ -43,16 +57,30 @@ builder.Services.AddControllers()
 if (!string.Equals(Environment.GetEnvironmentVariable("OTEL_SDK_DISABLED"), "true", StringComparison.OrdinalIgnoreCase))
 {
     var serviceName = Environment.GetEnvironmentVariable("OTEL_SERVICE_NAME") ?? "user-service";
+    var serviceNamespace = Environment.GetEnvironmentVariable("OTEL_RESOURCE_ATTRIBUTES")
+        ?.Split(',').Select(part => part.Split('=', 2))
+        .FirstOrDefault(parts => parts.Length == 2 && parts[0].Trim() == "service.namespace")?[1].Trim()
+        ?? "banking-app";
     builder.Services.AddOpenTelemetry()
-        .ConfigureResource(resource => resource.AddService(serviceName: serviceName,
-            serviceNamespace: Environment.GetEnvironmentVariable("OTEL_RESOURCE_ATTRIBUTES")
-                ?.Split(',').Select(part => part.Split('=', 2))
-                .FirstOrDefault(parts => parts.Length == 2 && parts[0].Trim() == "service.namespace")?[1].Trim()
-                ?? "banking-app"))
+        .ConfigureResource(resource => resource.AddService(serviceName: serviceName, serviceNamespace: serviceNamespace))
         .WithTracing(tracing => tracing
             .AddAspNetCoreInstrumentation()
             .AddHttpClientInstrumentation()
+            // Database spans (EF Core runs on Npgsql), so slow logins/registrations show the query.
+            .AddNpgsql()
             .AddOtlpExporter());
+    // Ship ILogger records over OTLP too (the collector forwards them to Loki with trace_id/span_id),
+    // unless OTEL_LOGS_EXPORTER=none.
+    if (!string.Equals(Environment.GetEnvironmentVariable("OTEL_LOGS_EXPORTER"), "none", StringComparison.OrdinalIgnoreCase))
+    {
+        builder.Logging.AddOpenTelemetry(logging =>
+        {
+            logging.IncludeScopes = true;
+            logging.IncludeFormattedMessage = true;
+            logging.SetResourceBuilder(ResourceBuilder.CreateDefault().AddService(serviceName: serviceName, serviceNamespace: serviceNamespace));
+            logging.AddOtlpExporter();
+        });
+    }
 }
 
 var app = builder.Build();

@@ -44,6 +44,7 @@ dependencies {
     implementation("io.grpc:grpc-netty-shaded:1.86.0")
     implementation("io.grpc:grpc-protobuf:1.86.0")
     implementation("io.grpc:grpc-stub:1.86.0")
+    implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.34.0-alpha")
     implementation("com.google.protobuf:protobuf-java:4.36.2")
     testImplementation("org.mockito:mockito-core")
     implementation("software.amazon.awssdk:s3:2.59.8")

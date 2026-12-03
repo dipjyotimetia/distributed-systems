@@ -8,6 +8,7 @@ from typing import Any
 
 from temporalio.client import Client
 
+from telemetry import temporal_interceptors
 from temporal import AGENT_WORKFLOW, RESEARCH_WORKFLOW, TASK_QUEUE
 from temporal.models import AgentInput, AgentResult, DisputeResearchInput, DisputeResearchResult
 
@@ -19,7 +20,9 @@ async def get_client() -> Client:
     if _client is None:
         address = os.environ.get("TEMPORAL_ADDRESS", "localhost:7233")
         namespace = os.environ.get("TEMPORAL_NAMESPACE", "default")
-        _client = await Client.connect(address, namespace=namespace)
+        # TracingInterceptor puts the request's span into the workflow start header, so the
+        # worker's workflow and activity spans join the /agent or /dispute-research trace.
+        _client = await Client.connect(address, namespace=namespace, interceptors=temporal_interceptors())
     return _client
 
 

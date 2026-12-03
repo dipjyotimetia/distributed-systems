@@ -8,6 +8,7 @@ import io.grpc.ServerBuilder;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
+import io.opentelemetry.instrumentation.grpc.v1_6.GrpcTelemetry;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
@@ -22,10 +23,13 @@ public class TransactionQueryGrpcServer {
     static final Context.Key<Metadata> HEADERS = Context.key("transaction-query-headers");
     private final Server server;
 
-    public TransactionQueryGrpcServer(TransactionQueryGrpcService service,
+    public TransactionQueryGrpcServer(TransactionQueryGrpcService service, GrpcTelemetry grpcTelemetry,
                                       @Value("${transactions.grpc.port:9095}") int port) throws IOException {
         this.server = ServerBuilder.forPort(port)
                 .intercept(new HeaderInterceptor())
+                // Added last so it runs first: the server span (child of the caller's traceparent)
+                // is current while the header interceptor and the service run.
+                .intercept(grpcTelemetry.createServerInterceptor())
                 .addService(service)
                 .build()
                 .start();

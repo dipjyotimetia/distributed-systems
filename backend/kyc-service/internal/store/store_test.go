@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"testing"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 func TestApplyAndDecision(t *testing.T) {
@@ -37,11 +39,11 @@ func TestClaimLeasesUntilStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	claims := func() bool {
-		ids, err := db.Claim(ctx)
+		claimed, err := db.Claim(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return slices.Contains(ids, item.ID)
+		return slices.ContainsFunc(claimed, func(c Claimed) bool { return c.ID == item.ID })
 	}
 	if !claims() {
 		t.Fatal("fresh row was not claimed")
@@ -72,4 +74,34 @@ func TestClaimLeasesUntilStarted(t *testing.T) {
 	if claims() {
 		t.Fatal("started row was claimed again")
 	}
+}
+
+// The traceparent of the applying request is kept with the outbox row, so the worker
+// can start the review workflow inside the same trace.
+func TestOutboxKeepsTraceParent(t *testing.T) {
+	db := testStore(t, 8)
+	sc := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    trace.TraceID{0xa, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+		SpanID:     trace.SpanID{0xb, 1, 2, 3, 4, 5, 6, 7},
+		TraceFlags: trace.FlagsSampled,
+	})
+	ctx := trace.ContextWithSpanContext(context.Background(), sc)
+	item, err := db.Apply(ctx, 8, "Ada", "TRACE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := db.Claim(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "00-" + sc.TraceID().String() + "-" + sc.SpanID().String() + "-01"
+	for _, c := range claimed {
+		if c.ID == item.ID {
+			if c.TraceParent != want {
+				t.Fatalf("trace parent = %q, want %q", c.TraceParent, want)
+			}
+			return
+		}
+	}
+	t.Fatal("row was not claimed")
 }

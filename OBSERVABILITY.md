@@ -6,8 +6,14 @@ This document covers the observability stack for the Banking Microservices Appli
 
 The application implements the three pillars of observability:
 - **Traces**: OpenTelemetry with Jaeger
-- **Metrics**: Micrometer with Prometheus and Grafana
-- **Logs**: Centralized logging with structured output
+- **Metrics**: Micrometer and Go/Python `/metrics` scraped by Prometheus, plus RED and
+  service-graph metrics derived from spans in the OTel Collector
+- **Logs**: Loki. Services that export OTLP logs (Java services, user-service) go through the
+  collector; every other container's stdout is shipped by Grafana Alloy. Each line carries
+  `trace_id`/`span_id`, so a log line links to its trace.
+
+All three are shown together in the **Banking — Service Observability** Grafana dashboard
+(see [Grafana Dashboards](#grafana-dashboards)).
 
 ## Architecture
 
@@ -55,7 +61,10 @@ the Java/.NET path above is not a special case.
 How trace data moves from code to storage:
 
 1. **SDK** — Auto-instrumentation and manual spans run in-process; `tracecontext` propagates IDs across HTTP calls; the sampler decides whether to record; spans are batched (for example `BatchSpanProcessor` with queue and export intervals in Spring config) and exported over **OTLP** (gRPC on `:4317` for Java services, HTTP/protobuf on `:4318` for the frontend where configured).
-2. **Collector** — Compose uses [`config/otel-collector.yaml`](config/otel-collector.yaml); Kubernetes uses [`kubernetes/observability/otel-collector.yaml`](kubernetes/observability/otel-collector.yaml). Both traces pipelines are `otlp → filter → otlp` (to Jaeger). Compose adds a `batch` processor; Kubernetes also exports logs to Loki.
+2. **Collector** — Compose uses [`config/otel-collector.yaml`](config/otel-collector.yaml); Kubernetes uses [`kubernetes/observability/otel-collector.yaml`](kubernetes/observability/otel-collector.yaml). The two configs have the same pipelines:
+   - **traces**: `otlp → filter → PII scrubbing → batch`, exported to Jaeger and to the `spanmetrics` and `servicegraph` connectors.
+   - **metrics**: OTLP SDK metrics plus the connector output, exposed for Prometheus on `:8889` (scrape job `otel-collector`). The series are `traces_span_metrics_calls_total`, `traces_span_metrics_duration_seconds_*`, `traces_service_graph_request_total`, `traces_service_graph_request_failed_total` and `traces_service_graph_request_server_seconds_*`. They keep `job="otel-collector"`, so filter by `service_name`.
+   - **logs**: `otlp → PII scrubbing → batch`, exported to Loki's OTLP endpoint (`/otlp`).
 3. **Jaeger** — receives filtered OTLP from the collector (`jaeger:4317` on the Compose/K8s network). Host OTLP ports `:4317` / `:4318` are published on the collector in Compose.
 
 ```mermaid
@@ -81,28 +90,47 @@ flowchart TB
 ```mermaid
 flowchart LR
   subgraph svc["Services"]
-    S[Micrometer / app logs]
+    M[Micrometer / Go and Python /metrics]
+    O[OTLP spans and logs]
+    L[JSON / text stdout]
   end
+  col[otel-collector<br/>spanmetrics + servicegraph]
+  alloy[grafana alloy]
   prom[prometheus]
+  loki[loki]
+  jaeger[jaeger]
   graf[grafana]
-  logs[Docker Compose logs]
 
-  S --> prom
+  M --> prom
+  O --> col
+  col -- traces --> jaeger
+  col -- ":8889 metrics" --> prom
+  col -- logs --> loki
+  L --> alloy --> loki
   prom --> graf
-  S --> logs
+  loki --> graf
 ```
+
+Alloy ([`config/alloy/config.alloy`](config/alloy/config.alloy) in Compose,
+[`kubernetes/observability/promtail.yaml`](kubernetes/observability/promtail.yaml) in K8s) reads
+`trace_id`/`span_id` from JSON lines and from the Java `[trace_id=… span_id=…]` pattern, and stores
+them as Loki structured metadata. It also sets a `level` label. Compose containers labelled
+`banking.logs: otlp` already export OTLP logs, so Alloy skips their stdout and those logs are not
+stored twice.
 
 ## Quick Start
 
 ### Starting the Observability Stack
 ```bash
 # Start monitoring services (collector filters traces, then exports to Jaeger)
-docker compose up -d prometheus grafana jaeger otel-collector
+docker compose up -d prometheus grafana jaeger loki alloy otel-collector
 
 # Verify services are running
 curl http://localhost:9090/api/v1/targets  # Prometheus targets
 curl http://localhost:16686/api/v3/services   # Jaeger services
 curl http://localhost:13133                # Collector health
+curl http://localhost:3100/ready           # Loki
+curl -s 'http://localhost:9090/api/v1/query?query=sum(traces_span_metrics_calls_total)'  # span metrics
 curl http://localhost:3001                 # Grafana
 ```
 
@@ -112,6 +140,8 @@ curl http://localhost:3001                 # Grafana
 - **Grafana**: http://localhost:3001 - Dashboards and visualization
 - **OTLP (Compose collector)**: localhost:4317 (gRPC) and localhost:4318 (HTTP)
 - **Collector health**: http://localhost:13133
+- **Loki**: http://localhost:3100 (query it through Grafana → Explore → Loki)
+- **Alloy UI**: http://localhost:12345 (log pipeline status)
 
 ## Distributed Tracing
 
@@ -137,13 +167,16 @@ Kafka / Temporal.
 
 | Surface | Notes |
 |---|---|
-| Frontend browser | Web SDK + fetch instrumentation; OTLP via same-origin `/api/otel` |
+| Frontend browser | Web SDK with fetch and XMLHttpRequest instrumentation; OTLP via same-origin `/api/otel` |
 | Frontend Node | `BatchSpanProcessor`, W3C propagator; all `/api/v1/*` proxies inject context |
-| Java services | OTel Spring starter; ledger gRPC uses `GrpcTelemetry`; Kafka outbox stores `trace_parent` |
-| Go services | `otelgrpc` / `otelhttp`; notification extracts Kafka `traceparent` |
-| .NET user-service | ASP.NET Core + OTLP exporter (honors existing `OTEL_*` env) |
-| Temporal | Go: SDK contrib interceptor; Java workers: OpenTracing shim over OTel |
-| Simulation client | Node OTLP HTTP + axios/`create()` header injection |
+| api-gateway | The starter instruments the WebFlux server but not the Reactor Netty client. `TracePropagationFilter` starts a CLIENT span per proxied call and forwards *its* `traceparent`, so backend spans are children of the gateway rather than siblings. |
+| Java services | OTel Spring starter. Ledger and transactions-query gRPC servers, and the transactions → ledger / fraud and payments → ledger / fraud clients, use `GrpcTelemetry` interceptors. The Kafka outbox stores `trace_parent`, and the relay publishes under a PRODUCER span parented to it. |
+| Go services | `otelgrpc` / `otelhttp` (including outbound vendor, provider and schema-registry HTTP clients); W3C tracecontext + baggage propagator. notification extracts Kafka `traceparent`. |
+| Go outboxes | `kyc.outbox` and `disputes.workflow_outbox` store the request's `trace_parent`. The dispatcher starts the Temporal workflow under a PRODUCER span in that trace. |
+| Python ai-service | OTLP tracer provider, httpx / urllib3 / gRPC client instrumentation, Temporal `TracingInterceptor` on client and worker |
+| .NET user-service | ASP.NET Core, HttpClient and Npgsql tracing; OTLP traces and logs |
+| Temporal | Go: SDK contrib interceptor on the client (the worker inherits it). Python: `temporalio.contrib.opentelemetry`. Java workers: OpenTracing shim over OTel. |
+| Simulation client | Node OTLP HTTP; one session span per simulated user, and a CLIENT span per axios request with header injection |
 
 Verify connected traces with `tests/integration/verify-banking-trace.py` against Jaeger.
 
@@ -295,12 +328,35 @@ hikaricp_connections_active{pool="banking_app"}
 
 ## Grafana Dashboards
 
-### Pre-built Dashboards
+### Banking — Service Observability
 
-1. **JVM Dashboard**: JVM metrics for all Java services
-2. **HTTP Dashboard**: Request rates, latencies, error rates
-3. **Database Dashboard**: Connection pools, query metrics
-4. **Business Metrics**: Custom business KPIs
+[`config/grafana/provisioning/dashboards/banking-observability.json`](config/grafana/provisioning/dashboards/banking-observability.json)
+is provisioned in Compose. An identical copy in `kubernetes/observability/dashboards/` is loaded in
+Kubernetes. It is built from span metrics, so every instrumented service appears whatever its
+language. Rows:
+
+| Row | Source | What it shows |
+|---|---|---|
+| Golden signals | spanmetrics, Loki | request rate, error ratio and p95 of SERVER/CONSUMER spans; services reporting; log and error-log rate |
+| RED per service | spanmetrics | rate / error ratio / p95 per `service_name` |
+| Service dependencies | servicegraph | caller → callee edges with rate, failure %, p95 |
+| Operations | spanmetrics | busiest and slowest span names |
+| Logs | Loki | volume by service and level; errors/warnings; all logs filtered by the *Log search* regex |
+| Traces | Loki, Jaeger UI | trace ids that logged errors (click to open in Jaeger) and Jaeger search links for *Trace service* |
+
+Correlations, provisioned in the Grafana datasources:
+- **Loki → Jaeger**: expand a log line; the `TraceID` field opens the trace.
+- **Prometheus exemplar → Jaeger**: span-metric exemplars carry `trace_id`.
+- **Trace → logs**: paste the trace id into *Log search* to see every line of that request.
+
+> **Jaeger v2 and Grafana.** `jaegertracing/jaeger:2.x` serves only its `/api/v3` query API.
+> Grafana's bundled Jaeger plugin calls the removed `/api/services` and `/api/traces` routes and
+> gets 404, so querying the *Jaeger* datasource from Grafana (Explore, trace panels) does not work.
+> Trace links therefore open the Jaeger UI at `http://localhost:16686`. In Kubernetes, run
+> `kubectl -n observability port-forward svc/jaeger 16686:16686` first.
+
+Other dashboards: `banking-slos.json` (SLOs) and, in Kubernetes, the `banking-app-*` health,
+architecture, errors, performance and infrastructure dashboards.
 
 ### Creating Custom Dashboards
 
@@ -340,7 +396,17 @@ groups:
 
 ### Structured Logging
 
-All services use structured JSON logging:
+Every log line carries the active span's `trace_id` and `span_id`:
+
+| Runtime | Format |
+|---|---|
+| Go (fraud, kyc, cards, disputes, notification, openbanking) | `slog` JSON to stdout via `otelsetup.InitLogging` / `telemetry.InitLogging`. `LOG_LEVEL` sets the level, and the stdlib `log` package is routed through the same handler. |
+| Python (ai-service, knowledge-service) | One JSON object per line (`telemetry.configure_logging`, `log_format.py`), uvicorn included |
+| Java | logback pattern `[trace_id=… span_id=…]` on stdout, plus OTLP logs via the starter |
+| .NET user-service | JSON console with TraceId/SpanId, plus OTLP logs (`OTEL_LOGS_EXPORTER=none` turns them off) |
+| Next.js | `lib/logger.ts` JSON entries include `trace_id`/`span_id` |
+
+Example:
 
 ```json
 {
@@ -377,7 +443,14 @@ curl -X POST "http://localhost:8081/actuator/loggers/com.banking.userservice" \
 
 ### Centralized Logging
 
-**View logs across all services**:
+Logs are stored in Loki. In Grafana use Explore → Loki, or the dashboard's Logs row:
+
+```logql
+{service_name="kyc-service"} | detected_level="error"
+{service_name=~".+"} | trace_id="4bf92f3577b34da6a3ce929d0e0e4736"
+```
+
+**Raw container output**:
 ```bash
 # All services
 docker compose logs -f
@@ -510,7 +583,7 @@ histogram_quantile(0.95,
 
 2. **Verify OTLP Collector**:
    ```bash
-   curl -fsS http://localhost:16686/api/services
+   curl -fsS http://localhost:16686/api/v3/services
    docker compose logs otel-collector
    ```
 
@@ -544,6 +617,21 @@ histogram_quantile(0.95,
 2. **Query Validation**: Test PromQL queries in Prometheus UI
 3. **Time Range**: Verify dashboard time range settings
 4. **Variable Values**: Check dashboard variable configurations
+
+## Known tracing gaps
+
+These were found in the telemetry review and are not yet fixed:
+
+- **notification-service**: the delivery worker runs detached from the Kafka consume span, so
+  provider calls start a new trace.
+- **Go services** do not flush spans on SIGTERM (no graceful `TracerProvider.Shutdown` on signal).
+- **No DB spans** in the Go services or knowledge-service (Java uses JDBC instrumentation; .NET uses Npgsql).
+- **Java Temporal clients** (statement exports, payments) have no client tracing interceptor. A
+  statement export's workflow is not parented to the HTTP request that started it.
+- **`java.net.http.HttpClient`** calls are not instrumented by the Spring starter.
+- **payments-service** sets `OTEL_LOGS_EXPORTER=none`, so its logs reach Loki only through stdout.
+- **LiteLLM** calls from ai-service go over aiohttp, which is not instrumented.
+- **Grafana ↔ Jaeger v2**: see the note under [Grafana Dashboards](#grafana-dashboards).
 
 ## Production Considerations
 

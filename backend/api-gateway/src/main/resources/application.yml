@@ -161,8 +161,8 @@ logging:
     org.springframework.cloud.gateway: DEBUG
     org.springframework.boot.actuate.endpoint.web: WARN
   pattern:
-    console: "%d{HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n"
-    file: "%d{HH:mm:ss.SSS} [%thread] %-5level [%X{traceId},%X{spanId}] %logger{36} - %msg%n"
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level [trace_id=%X{trace_id:-} span_id=%X{span_id:-}] %logger{36} - %msg%n"
+    file: "%d{HH:mm:ss.SSS} [%thread] %-5level [trace_id=%X{trace_id:-} span_id=%X{span_id:-}] %logger{36} - %msg%n"
 # Disabled file logging for containerized deployment
 #  file:
 #    name: logs/api-gateway.log

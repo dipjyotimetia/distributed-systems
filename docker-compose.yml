@@ -106,6 +106,8 @@ services:
       DISPUTES_INTERNAL_TOKEN: local-disputes-internal
       OTEL_SERVICE_NAME: disputes-service
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
     healthcheck:
       test: ["CMD", "disputes-service", "healthcheck"]
       interval: 5s
@@ -128,6 +130,8 @@ services:
       TEMPORAL_ADDRESS: disputes-temporal:7233
       OTEL_SERVICE_NAME: disputes-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_PROPAGATORS: tracecontext,baggage
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
     healthcheck:
       test: ["CMD", "disputes-service", "healthcheck"]
       interval: 5s
@@ -154,6 +158,8 @@ services:
       context: ./backend/user-service
       dockerfile: Dockerfile
     container_name: banking-user-service
+    labels:
+      banking.logs: otlp
     depends_on:
       - postgres
     environment:
@@ -186,6 +192,8 @@ services:
       context: .
       dockerfile: backend/accounts-service/Dockerfile
     container_name: banking-accounts-service
+    labels:
+      banking.logs: otlp
     depends_on:
       - postgres
     environment:
@@ -222,6 +230,8 @@ services:
     build:
       context: .
       dockerfile: backend/accounts-service/Dockerfile
+    labels:
+      banking.logs: otlp
     depends_on:
       accounts-service:
         condition: service_started
@@ -280,6 +290,8 @@ services:
       context: .
       dockerfile: backend/transactions-service/Dockerfile
     container_name: banking-transactions-service
+    labels:
+      banking.logs: otlp
     depends_on:
       postgres:
         condition: service_started
@@ -394,6 +406,8 @@ services:
       context: .
       dockerfile: backend/api-gateway/Dockerfile
     container_name: banking-api-gateway
+    labels:
+      banking.logs: otlp
     depends_on:
       - user-service
       - accounts-service
@@ -829,7 +843,8 @@ services:
 
   # Observability Stack
   # Collector applies the same actuator/Spring Security span filters as
-  # kubernetes/observability/otel-collector.yaml, then forwards to Jaeger.
+  # kubernetes/observability/otel-collector.yaml, then forwards traces to Jaeger, logs to
+  # Loki, and SDK metrics plus span-derived RED / service-graph metrics to Prometheus (:8889).
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: banking-otel-collector
@@ -842,6 +857,38 @@ services:
       - "13133:13133"
     depends_on:
       - jaeger
+      - loki
+    networks:
+      - banking-network
+
+  # Log store. OTLP logs arrive from the collector (Java + .NET services); Alloy ships every
+  # other container's stdout. Both carry service_name and trace_id for trace <-> log links.
+  loki:
+    image: grafana/loki:3.7.10
+    container_name: banking-loki
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./config/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "3100:3100"
+    networks:
+      - banking-network
+
+  # Tails container stdout through the Docker API (JSON logs from the Go, Python and Next.js
+  # services, plus infrastructure) and pushes it to Loki. Containers labelled
+  # banking.logs=otlp are skipped because their logs already arrive over OTLP.
+  alloy:
+    image: grafana/alloy:v1.22.0
+    container_name: banking-alloy
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./config/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - "12345:12345"
+    depends_on:
+      - loki
     networks:
       - banking-network
 
@@ -876,6 +923,10 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./config/grafana/provisioning:/etc/grafana/provisioning
+    depends_on:
+      - prometheus
+      - loki
+      - jaeger
     networks:
       - banking-network
 
@@ -883,6 +934,7 @@ volumes:
   postgres_data_19:
   disputes_temporal_data:
   grafana_data:
+  loki_data:
   mongodb_data:
   rustfs_data:
   mtls_certs:

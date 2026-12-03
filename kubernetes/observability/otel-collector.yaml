@@ -102,6 +102,31 @@ data:
             - 'name == "authorize exchange"'
             - 'name == "secured request"'
 
+    connectors:
+      # RED metrics per service/span from the (already filtered and scrubbed) trace stream.
+      # Exposed as traces_span_metrics_calls_total / traces_span_metrics_duration_seconds_*.
+      spanmetrics:
+        namespace: traces.span.metrics
+        histogram:
+          unit: s
+          explicit:
+            buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s]
+        dimensions:
+          - name: http.request.method
+          - name: http.response.status_code
+          - name: rpc.grpc.status_code
+        exemplars:
+          enabled: true
+        metrics_flush_interval: 15s
+      # Edges between services (client span -> server span, producer -> consumer).
+      # Exposed as traces_service_graph_request_total / _failed_total / _server_seconds_*.
+      servicegraph:
+        latency_histogram_buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s]
+        store:
+          ttl: 10s
+          max_items: 10000
+        virtual_node_peer_attributes: [db.system, db.system.name, messaging.system, rpc.service, server.address]
+
     exporters:
       otlp:
         endpoint: "jaeger:4317"
@@ -109,6 +134,11 @@ data:
           insecure: true
       otlphttp/loki:
         endpoint: http://loki:3100/otlp
+      prometheus:
+        endpoint: 0.0.0.0:8889
+        enable_open_metrics: true
+        resource_to_telemetry_conversion:
+          enabled: false
       debug:
         verbosity: basic
 
@@ -122,7 +152,13 @@ data:
         traces:
           receivers: [otlp]
           processors: [filter, attributes/pii, redaction/pii, transform/pii, batch]
-          exporters: [otlp]
+          exporters: [otlp, spanmetrics, servicegraph]
+        # SDK metrics sent over OTLP plus the span-metrics / service-graph connector output,
+        # scraped by Prometheus from :8889 (job otel-collector).
+        metrics:
+          receivers: [otlp, spanmetrics, servicegraph]
+          processors: [attributes/pii, redaction/pii, transform/pii, batch]
+          exporters: [prometheus]
         logs:
           receivers: [otlp]
           processors: [attributes/pii, redaction/pii, transform/pii, batch]
@@ -163,6 +199,8 @@ spec:
               containerPort: 4318
             - name: health
               containerPort: 13133
+            - name: prom-metrics
+              containerPort: 8889
           resources:
             requests:
               cpu: 100m
@@ -195,3 +233,6 @@ spec:
     - name: otlp-http
       port: 4318
       targetPort: 4318
+    - name: prom-metrics
+      port: 8889
+      targetPort: 8889

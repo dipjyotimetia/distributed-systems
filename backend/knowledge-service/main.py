@@ -44,7 +44,9 @@ from prometheus_client import (
 from prometheus_client.platform_collector import PlatformCollector
 from prometheus_client.process_collector import ProcessCollector
 
-logging.basicConfig(level=logging.INFO)
+from log_format import configure_logging  # noqa: E402
+
+configure_logging(os.environ.get("OTEL_SERVICE_NAME", "knowledge-service"))
 logger = logging.getLogger(__name__)
 
 _otel_endpoint = os.environ.get(

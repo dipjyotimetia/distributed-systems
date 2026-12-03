@@ -27,6 +27,51 @@ data:
         expression = "simulation-client|provider-fixtures|wait-for-.*|istio-.*"
       }
 
+      // Same trace correlation as config/alloy/config.alloy in Compose: trace_id/span_id become
+      // Loki structured metadata (Grafana links them to Jaeger) and level becomes a label.
+      // JSON lines: slog (Go), telemetry.py (Python), lib/logger.ts (Next.js), .NET JSON console.
+      stage.json {
+        expressions = {
+          trace_id = "trace_id",
+          span_id  = "span_id",
+          level    = "level",
+          severity = "severity",
+        }
+      }
+
+      // Text lines from the Java logback pattern: "... [trace_id=<id> span_id=<id>] ...".
+      stage.regex {
+        expression = "trace_id=(?P<trace_id>[0-9a-f]{32}) span_id=(?P<span_id>[0-9a-f]{16})"
+      }
+
+      stage.template {
+        source   = "level"
+        template = "{{ if .level }}{{ ToLower .level }}{{ else if .severity }}{{ ToLower .severity }}{{ end }}"
+      }
+
+      stage.labels {
+        values = { level = "" }
+      }
+
+      stage.structured_metadata {
+        values = {
+          trace_id = "",
+          span_id  = "",
+        }
+      }
+
+      // service_name (the label OTLP logs carry and the Banking — Service Observability dashboard
+      // filters on) for containers that only log to stdout. accounts, transactions, api-gateway and
+      // user-service also export OTLP logs, so their stdout streams keep only container/pod labels
+      // and are not counted twice.
+      stage.match {
+        selector = "{container!~\"accounts-service|transactions-service|api-gateway|user-service\"}"
+
+        stage.labels {
+          values = { service_name = "container" }
+        }
+      }
+
       stage.match {
         selector = "{namespace=\"banking-app\"}"
 

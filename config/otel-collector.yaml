@@ -1,8 +1,11 @@
 # Compose OpenTelemetry Collector — traces pipeline mirrors the Kubernetes
 # filter rules in kubernetes/observability/otel-collector.yaml (actuator + Spring
-# Security noise dropped before Jaeger). Metrics/logs pipelines beyond traces are
-# not exported here; Compose keeps Prometheus/Grafana separate. PII and card data are
-# scrubbed from span attributes before export (see the PII / PCI block below).
+# Security noise dropped before Jaeger). Pipelines:
+#   traces  -> Jaeger, plus the spanmetrics / servicegraph connectors (RED metrics and
+#              the service dependency graph for every instrumented service, any language)
+#   metrics -> Prometheus exporter on :8889 (OTLP metrics from the SDKs + connector output)
+#   logs    -> Loki (OTLP), queried from Grafana with trace_id <-> Jaeger links
+# PII and card data are scrubbed before export (see the PII / PCI block below).
 
 receivers:
   otlp:
@@ -96,11 +99,43 @@ processors:
 
   batch: {}
 
+connectors:
+  # RED metrics per service/span from the (already filtered and scrubbed) trace stream.
+  # Exposed as traces_span_metrics_calls_total / traces_span_metrics_duration_seconds_*.
+  spanmetrics:
+    namespace: traces.span.metrics
+    histogram:
+      unit: s
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s]
+    dimensions:
+      - name: http.request.method
+      - name: http.response.status_code
+      - name: rpc.grpc.status_code
+    exemplars:
+      enabled: true
+    metrics_flush_interval: 15s
+  # Edges between services (client span -> server span, producer -> consumer).
+  # Exposed as traces_service_graph_request_total / _failed_total / _server_seconds_*.
+  servicegraph:
+    latency_histogram_buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s]
+    store:
+      ttl: 10s
+      max_items: 10000
+    virtual_node_peer_attributes: [db.system, db.system.name, messaging.system, rpc.service, server.address]
+
 exporters:
   otlp:
     endpoint: jaeger:4317
     tls:
       insecure: true
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    enable_open_metrics: true
+    resource_to_telemetry_conversion:
+      enabled: false
   debug:
     verbosity: basic
 
@@ -111,13 +146,17 @@ extensions:
 service:
   extensions: [health_check]
   pipelines:
-    # Log records are only counted here (debug exporter, basic verbosity); the scrubbing
-    # runs first so adding a real log exporter later cannot leak PII.
+    # Scrubbing runs before every exporter, so nothing reaches Loki/Prometheus/Jaeger unmasked.
     logs:
       receivers: [otlp]
       processors: [attributes/pii, redaction/pii, transform/pii, batch]
-      exporters: [debug]
+      exporters: [otlphttp/loki]
     traces:
       receivers: [otlp]
       processors: [filter, attributes/pii, redaction/pii, transform/pii, batch]
-      exporters: [otlp]
+      exporters: [otlp, spanmetrics, servicegraph]
+    # SDK metrics (Java/.NET/Node set OTEL_METRICS_EXPORTER=otlp) plus connector output.
+    metrics:
+      receivers: [otlp, spanmetrics, servicegraph]
+      processors: [attributes/pii, redaction/pii, transform/pii, batch]
+      exporters: [prometheus]

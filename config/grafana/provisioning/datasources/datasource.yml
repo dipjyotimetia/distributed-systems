@@ -1,9 +1,46 @@
 apiVersion: 1
 
+# Correlations:
+#   Loki log line       -> Jaeger trace  (derived field on the trace_id structured metadata / label)
+#   Prometheus exemplar -> Jaeger trace  (span-metrics exemplars carry trace_id)
+#
+# Jaeger v2 serves only its /api/v3 query API. Grafana's bundled Jaeger plugin calls the removed
+# legacy /api/services and /api/traces routes (404 on jaegertracing/jaeger:2.x), so trace links open
+# the Jaeger UI directly on the host port (http://localhost:16686, Compose or a kubectl port-forward)
+# instead of a Grafana trace view.
 datasources:
   - name: Prometheus
+    uid: prometheus
     type: prometheus
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+    editable: true
+    jsonData:
+      timeInterval: 15s
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          url: 'http://localhost:16686/trace/$${__value.raw}'
+          urlDisplayLabel: View trace in Jaeger
+
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: true
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: TraceID
+          matcherType: label
+          matcherRegex: trace_id
+          url: 'http://localhost:16686/trace/$${__value.raw}'
+          urlDisplayLabel: View trace in Jaeger
+
+  - name: Jaeger
+    uid: jaeger
+    type: jaeger
+    access: proxy
+    url: http://jaeger:16686
     editable: true

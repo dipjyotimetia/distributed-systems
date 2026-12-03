@@ -1,6 +1,7 @@
 package com.banking.payments;
 
 import io.grpc.ChannelCredentials;
+import io.grpc.ClientInterceptor;
 import io.grpc.Grpc;
 import io.grpc.InsecureChannelCredentials;
 import io.grpc.ManagedChannel;
@@ -20,8 +21,8 @@ final class FraudChannel {
     private FraudChannel() {
     }
 
-    static ManagedChannel build(String target) {
-        return Grpc.newChannelBuilder(target, credentials(System.getenv())).build();
+    static ManagedChannel build(String target, ClientInterceptor... interceptors) {
+        return Grpc.newChannelBuilder(target, credentials(System.getenv())).intercept(interceptors).build();
     }
 
     static ChannelCredentials credentials(Map<String, String> env) {

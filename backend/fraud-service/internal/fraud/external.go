@@ -15,6 +15,7 @@ import (
 
 	fraudv1 "github.com/dipjyotimetia/distributed-systems/backend/fraud-service/gen/fraud/v1"
 	"github.com/dipjyotimetia/distributed-systems/backend/fraud-service/internal/metrics"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 func envOrDefault(key, def string) string {
@@ -24,7 +25,8 @@ func envOrDefault(key, def string) string {
 	return def
 }
 
-var externalClient = &http.Client{Timeout: 5 * time.Second}
+// externalClient injects traceparent and records a client span for each vendor call.
+var externalClient = &http.Client{Timeout: 5 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}
 
 type ExternalResult struct {
 	Provider string

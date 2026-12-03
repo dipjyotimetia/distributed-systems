@@ -12,6 +12,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/approval"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at, amount_minor, currency"
@@ -66,6 +67,13 @@ func (s *Store) ByID(ctx context.Context, customer, id int64) (cases.Case, error
 	return c.CustomerView(), err
 }
 
+// TraceParent returns the W3C traceparent of the span in ctx, or "" without one.
+func TraceParent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	return carrier.Get("traceparent")
+}
+
 // Create opens a dispute. amount is the authoritative transaction amount from the
 // transactions service, or nil when it could not state one.
 func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount) (cases.Case, bool, error) {
@@ -89,7 +97,8 @@ func (s *Store) Create(ctx context.Context, customer, transfer int64, reason str
 	if err != nil {
 		return c, false, err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO disputes.workflow_outbox (case_id, deadline) VALUES ($1,$2)", c.ID, c.CreatedAt.Add(delay))
+	_, err = tx.ExecContext(ctx, "INSERT INTO disputes.workflow_outbox (case_id, deadline, trace_parent) VALUES ($1,$2,NULLIF($3,''))",
+		c.ID, c.CreatedAt.Add(delay), TraceParent(ctx))
 	if err != nil {
 		return c, false, err
 	}
