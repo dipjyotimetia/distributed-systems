@@ -51,10 +51,13 @@ jobs:
         "
         createdb -h localhost -U postgres microsvc_accounts_test
         createdb -h localhost -U postgres microsvc_transactions_test
+        createdb -h localhost -U postgres payments_clearing_test
+        psql -h localhost -U postgres -d payments_clearing_test -c "CREATE SCHEMA IF NOT EXISTS clearing;"
 
     - name: Test Backend Services
       env:
         PAYMENTS_DB_URL: jdbc:postgresql://localhost:5432/banking_test
+        PAYMENTS_TEST_CLEARING_DB_URL: jdbc:postgresql://localhost:5432/payments_clearing_test
         PAYMENTS_DB_USER: postgres
         PAYMENTS_DB_PASSWORD: password
       run: make test-backend
