@@ -14,8 +14,11 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/backup/postgres"
 touch "$work/backup/postgres/banking_app-20300101T000000Z.dump"
 
-day() { date -u -d "-$1 days" +%Y-%m-%dT%H:%M:%S+00:00; }
-stamp() { date -u -d "-$1 days" +%Y%m%dT%H%M%SZ; }
+# Fix "now" once: recomputing it per call let a second boundary between building the
+# listing and checking the log make the stamps differ (seen in CI as a false case 1 failure).
+now="$(date -u +%s)"
+day() { date -u -d "@$((now - $1 * 86400))" +%Y-%m-%dT%H:%M:%S+00:00; }
+stamp() { date -u -d "@$((now - $1 * 86400))" +%Y%m%dT%H%M%SZ; }
 
 cat >"$work/bin/aws" <<'STUB'
 #!/bin/sh
