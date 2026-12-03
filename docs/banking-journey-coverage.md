@@ -45,7 +45,7 @@ cards rows are Next.js HTTP adapters over the Buf clients generated from
 | GET and POST `/api/v1/disputes/[[...casePath]]` | File and read owned disputes and respond to evidence requests | Playwright and integration | `disputes.real-backend.spec.ts` and the disputes scenario |
 | POST `/api/v1/kyc` | Store a KYC application and return the pending case | Service | `kyc-service` store and workflow tests |
 | GET `/api/v1/kyc` | Return the customer's latest KYC status | Service | `GetStatus` is gated by the same JWT as Apply |
-| GET and POST `/api/v1/operations/kyc` | List review cases and record an operator decision | Service | `Queue` and `Decide` require `KYC_OPERATOR_IDS` |
+| GET and POST `/api/v1/operations/kyc` | List review cases (including proposals awaiting a second operator, with proposer and time) and record an operator decision, approve, reject or withdraw | Service | `Queue` and `Decide` require `KYC_OPERATOR_IDS`; the page is `/operations/kyc` |
 | POST `/api/v1/cards` | Issue a virtual card after KYC approval | Service | `TestIssueRequiresKycAndAuthorizeIsIdempotent` |
 | POST `/api/v1/cards/authorize` | Authorize a purchase once for an idempotency key | Service | The same cards test covers replay and `DECLINE` |
 | GET and POST `/api/v1/operations/disputes/[[...casePath]]` | List disputes, request evidence, and resolve cases for allowlisted operators | Playwright and integration | `disputes.real-backend.spec.ts` and the disputes scenario |

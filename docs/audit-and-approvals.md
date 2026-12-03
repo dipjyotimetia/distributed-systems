@@ -160,7 +160,43 @@ Kubernetes. The API and the worker must have the same value.
    (`kyc.decision.proposal_withdrawn`); the case returns to `PENDING`.
 
 Rejections never need a second operator. `PENDING_APPROVAL` cases appear in the
-operator `Queue`; customers see them as `PENDING`. The decision, the pending
+operator `Queue`; customers see them as `PENDING`.
+
+**Operator UI.** The KYC queue (`/operations/kyc`) lists proposals in their own
+"Awaiting second approval" section with an "Awaiting second approval" badge, the
+proposing operator and the proposal time. Other cases stay under "Awaiting review".
+The page compares `proposedBy` with the signed-in user's id:
+
+- a different operator sees **Approve** and **Reject proposal** (`Decide` with
+  `action = APPROVE_PROPOSAL / REJECT_PROPOSAL`);
+- the proposer sees **Withdraw** instead of Approve (`action = WITHDRAW_PROPOSAL`,
+  which returns the case to `PENDING`);
+- if a self-approval still reaches the server, the `PERMISSION_DENIED` answer (HTTP
+  403 from the BFF) on a proposal approval is shown as "You proposed this approval,
+  so a different operator must approve it.";
+- a stale screen is refused with `FAILED_PRECONDITION` (HTTP 409 from the BFF); the
+  page shows "This case changed since you loaded it" and reloads the queue. Any
+  other error shows the server's message and also reloads the queue.
+
+**Explicit intent.** The legacy `approve` flag alone is ambiguous: `approve = false`
+on a `PENDING` case finalizes `REJECTED`, so a stale Withdraw could reject a
+customer. `DecideRequest` therefore has `action` (`DecideAction`) and an optional
+`expected_proposed_by`. With a non-zero action `approve` is ignored and the action
+is checked against the locked case row: `APPROVE` / `REJECT` need `PENDING`;
+`WITHDRAW_PROPOSAL` needs `PENDING_APPROVAL` with the caller as proposer;
+`APPROVE_PROPOSAL` / `REJECT_PROPOSAL` need `PENDING_APPROVAL` (and the proposer
+named in `expected_proposed_by`, when set). A mismatch is `FAILED_PRECONDITION` and
+writes nothing. `DECIDE_ACTION_UNSPECIFIED` keeps the legacy behaviour for existing
+callers. The operator UI always sends an action.
+
+The data comes from additive fields on `kyc.v1.Case` (`pending_approval`,
+`proposed_by`, `proposed_decision`, `proposed_at`), filled by `Queue` and `Decide`
+only: `Apply` and `GetStatus` never set them (and the customer BFF routes strip them),
+so customers cannot see proposals. They are set only while the case is
+`PENDING_APPROVAL`.
+`Queue` reads them with one `LEFT JOIN` on the `kyc.pending_approvals` primary key.
+The proposed decision is always `APPROVE`, because only approvals need a second
+operator. The decision, the pending
 row, the status change and the audit event are one transaction, with the case
 row locked.
 
@@ -238,7 +274,7 @@ wires the key from `banking-audit-secret` and the four-eyes values from optional
   regeneration, which was out of scope here.
 - Key rotation for the audit HMAC, a separate owner role, and external anchoring
   of the chain head (see Limits).
-- Frontend operator routes do not call the approve/reject routes or show
-  `PENDING_APPROVAL` / `pendingResolution` yet.
+- The disputes operator page does not call the approve/reject routes or show
+  `pendingResolution` yet (the KYC queue has a four-eyes UI).
 - Route the audit endpoints through the api-gateway if operators need them from
   outside the cluster.
