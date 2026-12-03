@@ -88,9 +88,29 @@ func TestDecideSignalsOnlyAfterFinalApproval(t *testing.T) {
 	if err != nil || proposed.Status != store.StatusPendingApproval || len(temporal.signals) != 0 {
 		t.Fatalf("%v %v signals=%v", proposed, err, temporal.signals)
 	}
-	// The applicant keeps seeing an ordinary pending review.
-	if got, err := server.GetStatus(applicant, &kycv1.GetStatusRequest{}); err != nil || got.Status != "PENDING" || got.Latest.Status != "PENDING" {
+	if !proposed.PendingApproval || proposed.ProposedBy != 8 || proposed.ProposedDecision != "APPROVE" || proposed.ProposedAt == "" {
+		t.Fatalf("decide response lacks the proposal: %v", proposed)
+	}
+	// The applicant keeps seeing an ordinary pending review, without proposal details.
+	if got, err := server.GetStatus(applicant, &kycv1.GetStatusRequest{}); err != nil || got.Status != "PENDING" || got.Latest.Status != "PENDING" ||
+		got.Latest.PendingApproval || got.Latest.ProposedBy != 0 || got.Latest.ProposedAt != "" {
 		t.Fatalf("%v %v", got, err)
+	}
+	queue, err := server.Queue(asUser(t, "9"), &kycv1.QueueRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, queued := range queue.Cases {
+		if queued.Id == item.Id {
+			found = true
+			if !queued.PendingApproval || queued.ProposedBy != 8 || queued.ProposedDecision != "APPROVE" || queued.ProposedAt == "" || queued.Status != store.StatusPendingApproval {
+				t.Fatalf("queue entry lacks the proposal: %v", queued)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("proposal missing from the queue")
 	}
 	if _, err := server.Decide(asUser(t, "8"), &kycv1.DecideRequest{CaseId: item.Id, Approve: true}); status.Code(err) != codes.PermissionDenied || len(temporal.signals) != 0 {
 		t.Fatalf("same operator: %v signals=%v", err, temporal.signals)

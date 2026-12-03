@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/gen/kyc/v1"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
@@ -70,7 +71,7 @@ func (s *Server) Queue(ctx context.Context, _ *kycv1.QueueRequest) (*kycv1.Queue
 	}
 	response := &kycv1.QueueResponse{}
 	for _, item := range items {
-		response.Cases = append(response.Cases, toProto(item))
+		response.Cases = append(response.Cases, operatorView(item))
 	}
 	return response, nil
 }
@@ -100,7 +101,7 @@ func (s *Server) Decide(ctx context.Context, request *kycv1.DecideRequest) (*kyc
 			log.Printf("kyc decision signal for case %s failed; workflow will pick it up on recheck: %v", request.GetCaseId(), err)
 		}
 	}
-	return toProto(result.Case), nil
+	return operatorView(result.Case), nil
 }
 
 func (s *Server) operator(ctx context.Context) (int64, error) {
@@ -131,6 +132,18 @@ func customerFacing(item store.Case) store.Case {
 }
 
 func customerView(item store.Case) *kycv1.Case { return toProto(customerFacing(item)) }
+
+// operatorView adds the pending four-eyes proposal; customer views never use it.
+func operatorView(item store.Case) *kycv1.Case {
+	view := toProto(item)
+	if item.PendingApproval {
+		view.PendingApproval = true
+		view.ProposedBy = item.ProposedBy
+		view.ProposedDecision = "APPROVE"
+		view.ProposedAt = item.ProposedAt.UTC().Format(time.RFC3339)
+	}
+	return view
+}
 
 func toProto(item store.Case) *kycv1.Case {
 	return &kycv1.Case{Id: item.ID, CustomerId: item.CustomerID, FullName: item.FullName, DocumentReference: item.DocumentReference, Status: item.Status}

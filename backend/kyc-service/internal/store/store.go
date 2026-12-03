@@ -16,6 +16,29 @@ import (
 type Case struct {
 	ID, FullName, DocumentReference, Status string
 	CustomerID                              int64
+	// Pending four-eyes proposal, filled by Queue and RecordDecision only (operator
+	// reads). ProposedBy is 0 and ProposedAt is the zero time when none is pending.
+	PendingApproval bool
+	ProposedBy      int64
+	ProposedAt      time.Time
+}
+
+// operatorColumns reads a case together with its pending proposal. The join is on
+// the pending_approvals primary key, so the queue stays one indexed query.
+const operatorColumns = `SELECT c.id, c.customer_id, c.full_name, c.document_reference, c.status, p.proposed_by, p.proposed_at
+	FROM kyc.cases c LEFT JOIN kyc.pending_approvals p ON p.case_id = c.id`
+
+func scanOperatorCase(row interface{ Scan(...any) error }) (Case, error) {
+	var item Case
+	var by sql.NullInt64
+	var at sql.NullTime
+	if err := row.Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status, &by, &at); err != nil {
+		return Case{}, err
+	}
+	if by.Valid {
+		item.PendingApproval, item.ProposedBy, item.ProposedAt = true, by.Int64, at.Time.UTC()
+	}
+	return item, nil
 }
 
 // StatusPendingApproval marks a high-risk approval that still needs a second operator.
@@ -141,18 +164,18 @@ func (s *Store) latest(ctx context.Context, customer int64) (Case, error) {
 // Queue lists cases waiting for an operator: screener REVIEW cases, high-risk
 // references (which are always routed to review) and proposals awaiting approval.
 func (s *Store) Queue(ctx context.Context) ([]Case, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, customer_id, full_name, document_reference, status FROM kyc.cases
-		WHERE (status='PENDING' AND (upper(document_reference)='REVIEW' OR upper(document_reference)=ANY($1)))
-			OR status='PENDING_APPROVAL'
-		ORDER BY created_at LIMIT 50`, pq(s.FourEyes.References()))
+	rows, err := s.db.QueryContext(ctx, operatorColumns+`
+		WHERE (c.status='PENDING' AND (upper(c.document_reference)='REVIEW' OR upper(c.document_reference)=ANY($1)))
+			OR c.status='PENDING_APPROVAL'
+		ORDER BY c.created_at LIMIT 50`, pq(s.FourEyes.References()))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var items []Case
 	for rows.Next() {
-		var item Case
-		if err := rows.Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status); err != nil {
+		item, err := scanOperatorCase(rows)
+		if err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -278,9 +301,8 @@ func (s *Store) audited(ctx context.Context, tx *sql.Tx, id string, final bool, 
 	if _, err := s.audit.Append(ctx, tx, entry); err != nil {
 		return DecisionResult{}, err
 	}
-	var item Case
-	if err := tx.QueryRowContext(ctx, `SELECT id, customer_id, full_name, document_reference, status FROM kyc.cases WHERE id=$1`, id).
-		Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status); err != nil {
+	item, err := scanOperatorCase(tx.QueryRowContext(ctx, operatorColumns+` WHERE c.id=$1`, id))
+	if err != nil {
 		return DecisionResult{}, err
 	}
 	return DecisionResult{Case: item, Final: final}, nil

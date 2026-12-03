@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file kyc/kyc.proto.
  */
 export const file_kyc_kyc: GenFile = /*@__PURE__*/
-  fileDesc("Cg1reWMva3ljLnByb3RvEgZreWMudjEiPQoMQXBwbHlSZXF1ZXN0EhEKCWZ1bGxfbmFtZRgBIAEoCRIaChJkb2N1bWVudF9yZWZlcmVuY2UYAiABKAkiEgoQR2V0U3RhdHVzUmVxdWVzdCIOCgxRdWV1ZVJlcXVlc3QiMQoNRGVjaWRlUmVxdWVzdBIPCgdjYXNlX2lkGAEgASgJEg8KB2FwcHJvdmUYAiABKAgiZgoEQ2FzZRIKCgJpZBgBIAEoCRITCgtjdXN0b21lcl9pZBgCIAEoAxIRCglmdWxsX25hbWUYAyABKAkSGgoSZG9jdW1lbnRfcmVmZXJlbmNlGAQgASgJEg4KBnN0YXR1cxgFIAEoCSI2CgZTdGF0dXMSDgoGc3RhdHVzGAEgASgJEhwKBmxhdGVzdBgCIAEoCzIMLmt5Yy52MS5DYXNlIiwKDVF1ZXVlUmVzcG9uc2USGwoFY2FzZXMYASADKAsyDC5reWMudjEuQ2FzZTLOAQoDS3ljEisKBUFwcGx5EhQua3ljLnYxLkFwcGx5UmVxdWVzdBoMLmt5Yy52MS5DYXNlEjUKCUdldFN0YXR1cxIYLmt5Yy52MS5HZXRTdGF0dXNSZXF1ZXN0Gg4ua3ljLnYxLlN0YXR1cxI0CgVRdWV1ZRIULmt5Yy52MS5RdWV1ZVJlcXVlc3QaFS5reWMudjEuUXVldWVSZXNwb25zZRItCgZEZWNpZGUSFS5reWMudjEuRGVjaWRlUmVxdWVzdBoMLmt5Yy52MS5DYXNlQlNaUWdpdGh1Yi5jb20vZGlwanlvdGltZXRpYS9kaXN0cmlidXRlZC1zeXN0ZW1zL2JhY2tlbmQva3ljLXNlcnZpY2UvZ2VuL2t5Yy92MTtreWN2MWIGcHJvdG8z");
+  fileDesc("Cg1reWMva3ljLnByb3RvEgZreWMudjEiPQoMQXBwbHlSZXF1ZXN0EhEKCWZ1bGxfbmFtZRgBIAEoCRIaChJkb2N1bWVudF9yZWZlcmVuY2UYAiABKAkiEgoQR2V0U3RhdHVzUmVxdWVzdCIOCgxRdWV1ZVJlcXVlc3QiMQoNRGVjaWRlUmVxdWVzdBIPCgdjYXNlX2lkGAEgASgJEg8KB2FwcHJvdmUYAiABKAgixQEKBENhc2USCgoCaWQYASABKAkSEwoLY3VzdG9tZXJfaWQYAiABKAMSEQoJZnVsbF9uYW1lGAMgASgJEhoKEmRvY3VtZW50X3JlZmVyZW5jZRgEIAEoCRIOCgZzdGF0dXMYBSABKAkSGAoQcGVuZGluZ19hcHByb3ZhbBgGIAEoCBITCgtwcm9wb3NlZF9ieRgHIAEoAxIZChFwcm9wb3NlZF9kZWNpc2lvbhgIIAEoCRITCgtwcm9wb3NlZF9hdBgJIAEoCSI2CgZTdGF0dXMSDgoGc3RhdHVzGAEgASgJEhwKBmxhdGVzdBgCIAEoCzIMLmt5Yy52MS5DYXNlIiwKDVF1ZXVlUmVzcG9uc2USGwoFY2FzZXMYASADKAsyDC5reWMudjEuQ2FzZTLOAQoDS3ljEisKBUFwcGx5EhQua3ljLnYxLkFwcGx5UmVxdWVzdBoMLmt5Yy52MS5DYXNlEjUKCUdldFN0YXR1cxIYLmt5Yy52MS5HZXRTdGF0dXNSZXF1ZXN0Gg4ua3ljLnYxLlN0YXR1cxI0CgVRdWV1ZRIULmt5Yy52MS5RdWV1ZVJlcXVlc3QaFS5reWMudjEuUXVldWVSZXNwb25zZRItCgZEZWNpZGUSFS5reWMudjEuRGVjaWRlUmVxdWVzdBoMLmt5Yy52MS5DYXNlQlNaUWdpdGh1Yi5jb20vZGlwanlvdGltZXRpYS9kaXN0cmlidXRlZC1zeXN0ZW1zL2JhY2tlbmQva3ljLXNlcnZpY2UvZ2VuL2t5Yy92MTtreWN2MWIGcHJvdG8z");
 
 /**
  * @generated from message kyc.v1.ApplyRequest
@@ -110,6 +110,36 @@ export type Case = Message<"kyc.v1.Case"> & {
    * @generated from field: string status = 5;
    */
   status: string;
+
+  /**
+   * Four-eyes approval state. Only operator RPCs (Queue, Decide) fill these in;
+   * customer-facing RPCs (Apply, GetStatus) leave them at their zero values.
+   * True while a first operator's approval waits for a second operator.
+   *
+   * @generated from field: bool pending_approval = 6;
+   */
+  pendingApproval: boolean;
+
+  /**
+   * Id of the operator who proposed the approval (0 when none is pending).
+   *
+   * @generated from field: int64 proposed_by = 7;
+   */
+  proposedBy: bigint;
+
+  /**
+   * The proposed decision: "APPROVE" while pending, empty otherwise.
+   *
+   * @generated from field: string proposed_decision = 8;
+   */
+  proposedDecision: string;
+
+  /**
+   * When the proposal was made, RFC 3339 UTC (empty when none is pending).
+   *
+   * @generated from field: string proposed_at = 9;
+   */
+  proposedAt: string;
 };
 
 /**

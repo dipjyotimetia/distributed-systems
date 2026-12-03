@@ -32,6 +32,16 @@ message Case {
   string full_name = 3;
   string document_reference = 4;
   string status = 5;
+  // Four-eyes approval state. Only operator RPCs (Queue, Decide) fill these in;
+  // customer-facing RPCs (Apply, GetStatus) leave them at their zero values.
+  // True while a first operator's approval waits for a second operator.
+  bool pending_approval = 6;
+  // Id of the operator who proposed the approval (0 when none is pending).
+  int64 proposed_by = 7;
+  // The proposed decision: "APPROVE" while pending, empty otherwise.
+  string proposed_decision = 8;
+  // When the proposal was made, RFC 3339 UTC (empty when none is pending).
+  string proposed_at = 9;
 }
 
 message Status {

@@ -160,7 +160,28 @@ Kubernetes. The API and the worker must have the same value.
    (`kyc.decision.proposal_withdrawn`); the case returns to `PENDING`.
 
 Rejections never need a second operator. `PENDING_APPROVAL` cases appear in the
-operator `Queue`; customers see them as `PENDING`. The decision, the pending
+operator `Queue`; customers see them as `PENDING`.
+
+**Operator UI.** The KYC queue (`/operations/kyc`) lists proposals in their own
+"Awaiting second approval" section with an "Awaiting second approval" badge, the
+proposing operator and the proposal time. Other cases stay under "Awaiting review".
+The page compares `proposedBy` with the signed-in user's id:
+
+- a different operator sees **Approve** and **Reject** (`Decide` with
+  `approve = true / false`);
+- the proposer sees **Withdraw** instead of Approve (`Decide` with
+  `approve = false`, which returns the case to `PENDING`);
+- if a self-approval still reaches the server (for example from a stale page), the
+  `PERMISSION_DENIED` answer (HTTP 403 from the BFF) is shown as "You proposed this
+  approval, so a different operator must approve it." Other errors show the
+  server's message.
+
+The data comes from additive fields on `kyc.v1.Case` (`pending_approval`,
+`proposed_by`, `proposed_decision`, `proposed_at`), filled by `Queue` and `Decide`
+only: `Apply` and `GetStatus` never set them, so customers cannot see proposals.
+`Queue` reads them with one `LEFT JOIN` on the `kyc.pending_approvals` primary key.
+The proposed decision is always `APPROVE`, because only approvals need a second
+operator. The decision, the pending
 row, the status change and the audit event are one transaction, with the case
 row locked.
 
@@ -238,7 +259,7 @@ wires the key from `banking-audit-secret` and the four-eyes values from optional
   regeneration, which was out of scope here.
 - Key rotation for the audit HMAC, a separate owner role, and external anchoring
   of the chain head (see Limits).
-- Frontend operator routes do not call the approve/reject routes or show
-  `PENDING_APPROVAL` / `pendingResolution` yet.
+- The disputes operator page does not call the approve/reject routes or show
+  `pendingResolution` yet (the KYC queue has a four-eyes UI).
 - Route the audit endpoints through the api-gateway if operators need them from
   outside the cluster.
