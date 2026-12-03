@@ -40,6 +40,10 @@ jobs:
       - name: Test harness
         working-directory: tests/integration/temporal
         run: go test ./...
+      # cmd/provider-fixtures is a separate module, so the step above skips it.
+      - name: Test provider fixtures
+        working-directory: tests/integration/temporal/cmd/provider-fixtures
+        run: go test ./...
       - uses: ./.github/actions/setup-node-playwright
       - name: Run banking journeys and browser session check
         env:

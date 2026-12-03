@@ -95,7 +95,23 @@ func LedgerJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, error
 	if err := workflow.ExecuteActivity(writes, a.VerifyAccountLifecycle, input, lifecycleID).Get(ctx, &lifecycle); err != nil {
 		return nil, err
 	}
-	return []BoundaryEvidence{accounts, ledger, payments, enrichment, cancellation, update, lifecycle}, nil
+	// movement-lifecycle-v1 is published only by the /api/v1/movements flow, so it gets its own accounts.
+	var lifecycleSource, lifecycleDestination int64
+	if err := workflow.ExecuteActivity(writes, a.CreateAccount, input, "CHECKING", 40).Get(ctx, &lifecycleSource); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.CreateAccount, input, "SAVINGS", 0).Get(ctx, &lifecycleDestination); err != nil {
+		return nil, err
+	}
+	var movements []movementRecord
+	if err := workflow.ExecuteActivity(writes, a.SubmitLifecycleMovements, input, lifecycleSource, lifecycleDestination).Get(ctx, &movements); err != nil {
+		return nil, err
+	}
+	var events BoundaryEvidence
+	if err := workflow.ExecuteActivity(reads, a.VerifyMovementLifecycleEvents, movements).Get(ctx, &events); err != nil {
+		return nil, err
+	}
+	return []BoundaryEvidence{accounts, ledger, payments, enrichment, cancellation, update, lifecycle, events}, nil
 }
 
 func (a *Activities) MoveFunds(ctx context.Context, input Input, accountID int64, movement ledgerMovement) (ledgerEntry, error) {

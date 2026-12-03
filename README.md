@@ -126,6 +126,7 @@ make test-integration-temporal-ui       # Temporal UI hold
 | Integration / recovery | [tests/integration/README.md](tests/integration/README.md) |
 | Outbound payments | [Compose](docs/banking-journey-coverage.md#activemq-artemis-development-components) · [K8s](kubernetes/README.md#hybrid-outbound-payments) · [acceptance](tests/integration/README.md#outbound-payment-acceptance) |
 | Offline WireMock replay | [`tests/replay/`](tests/replay/) · `make replay-gate` |
+| Performance (Grafana k6) | [`tests/performance/k6/`](tests/performance/k6/README.md) · `make perf-smoke` · weekly [workflow](.github/workflows/performance.yml) |
 | Provider isolation (no third-party egress) | `make provider-isolation-deploy` · [overlay](kubernetes/overlays/provider-isolation/) |
 
 ## Versioning
@@ -150,7 +151,7 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [docs/security-architecture.md](docs/security-architecture.md) | Trust boundaries, mTLS, NetworkPolicy, secrets, PII redaction, PCI scope |
 | [docs/money-movement-recovery.md](docs/money-movement-recovery.md) | Movements, outbox, recovery |
 | [docs/slos.md](docs/slos.md) | SLOs, recording rules and burn-rate alerts |
-| [docs/load-testing.md](docs/load-testing.md) | k6 load tests with SLO thresholds (`make load-smoke`) |
+| [docs/load-testing.md](docs/load-testing.md) | k6 suite overview and the SLO journeys (`make perf-slo`) |
 | [docs/chaos-testing.md](docs/chaos-testing.md) | Toxiproxy and Chaos Mesh fault injection |
 | [docs/disaster-recovery.md](docs/disaster-recovery.md) | Backups, restore drill, RPO/RTO |
 | [docs/general-ledger.md](docs/general-ledger.md) | Double-entry ledger, reconciliation, end-of-day batch |

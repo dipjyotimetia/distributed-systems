@@ -37,10 +37,18 @@ backup_completed="$(date +%s)"
 image="$(docker inspect -f '{{.Image}}' "$banking")"
 # Isolate the restore network and use local socket access only.
 docker run --detach --network none --name "$restore" -e POSTGRES_HOST_AUTH_METHOD=trust "$image" >/dev/null
+restore_ready=0
 for ((attempt = 0; attempt < 60; attempt++)); do
-  if docker exec "$restore" pg_isready --host localhost --username postgres --quiet; then break; fi
+  if docker exec "$restore" pg_isready --host localhost --username postgres --quiet; then
+    restore_ready=1
+    break
+  fi
   sleep 1
 done
+if [[ "$restore_ready" != 1 ]]; then
+  echo "Restore database $restore was not ready after 60 seconds" >&2
+  exit 1
+fi
 for database in banking_app payments; do
   docker exec "$restore" createdb -U postgres "$database"
   input="$work/payments.dump"
@@ -123,8 +131,26 @@ if [[ -n "$broker" ]]; then
   cmp "$work/events" "$work/replayed"
 fi
 
+audit="${report%.json}-legacy-audit.json"
 docker exec -i "$restore" psql -qAt -v ON_ERROR_STOP=1 -U postgres -d banking_app \
-  < "$(dirname "$0")/legacy-ledger-audit.sql" > "${report%.json}-legacy-audit.json"
+  < "$(dirname "$0")/legacy-ledger-audit.sql" > "$audit"
+# A disposable acceptance project has no pre-coverage ledger rows, so any amount
+# mismatch or completed transaction without an exact decision is a failure.
+# Nonzero historical baselines stay in the audit file for manual review.
+python3 - "$audit" <<'AUDIT'
+import json
+import sys
+
+with open(sys.argv[1]) as audit_file:
+    audit = json.load(audit_file)
+failures = {
+    key: audit[key]
+    for key in ("legacyAmountMismatches", "legacyTransactionsWithoutExactDecision")
+    if audit[key]
+}
+if failures:
+    sys.exit("Legacy ledger audit failed: " + json.dumps(failures))
+AUDIT
 
 completed="$(date +%s)"
 printf '{"backup_restore_seconds":%s,"restore_seconds":%s,"lost_compared_rows":0,"settled_payments_reconciled":%s,"event_payloads_replayed":%s}\n' \

@@ -63,7 +63,8 @@ func Journey(ctx workflow.Context, input Input) (Transfer, error) {
 	if err := workflow.ExecuteActivity(writes, a.AssertFraudRejections, input, transfer).Get(ctx, nil); err != nil {
 		return transfer, err
 	}
-	if err := workflow.ExecuteActivity(reads, a.Verify, input, transfer).Get(ctx, nil); err != nil {
+	var ledger BoundaryEvidence
+	if err := workflow.ExecuteActivity(reads, a.Verify, input, transfer).Get(ctx, &ledger); err != nil {
 		return transfer, err
 	}
 	var fraud BoundaryEvidence
@@ -71,7 +72,7 @@ func Journey(ctx workflow.Context, input Input) (Transfer, error) {
 		return transfer, err
 	}
 	boundaries := []BoundaryEvidence{
-		{"Frontend ledger", "one USD 25 transfer with balances USD 75 and USD 45", "owned balances and ledger matched before and after rejected transfers"},
+		ledger,
 		fraud,
 	}
 	for _, probe := range []any{a.VerifyKafka, a.VerifyMongo, a.VerifyDeliveries} {

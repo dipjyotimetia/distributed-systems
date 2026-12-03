@@ -90,10 +90,10 @@ func (a *Activities) VerifyFinancialEnrichment(ctx context.Context) (BoundaryEvi
 		}
 		for _, observed := range attempts[path] {
 			if observed != status {
-				return BoundaryEvidence{}, fmt.Errorf("wrong financial enrichment fixture status")
+				return BoundaryEvidence{}, fmt.Errorf("financial enrichment request to %s was answered %d, want %d (malformed request or wrong status)", path, observed, status)
 			}
 		}
 	}
 	return BoundaryEvidence{"Financial enrichment", "Plaid and exchange rate requests succeed while ratings fail",
-		"fixture received all enrichment requests and the frontend balance and ledger remained correct"}, nil
+		"fixture received well-formed Plaid token, balance, exchange rate and ratings requests; each was answered with its expected status"}, nil
 }

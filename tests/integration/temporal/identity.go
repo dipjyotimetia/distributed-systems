@@ -31,8 +31,25 @@ func IdentityJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 	if err := workflow.ExecuteActivity(ctx, a.AssertIdentityConflicts, input).Get(ctx, nil); err != nil {
 		return nil, err
 	}
+	// Gateway edge checks. The second user's account is the foreign resource for the spoofing check.
+	var foreignAccountID int64
+	if err := workflow.ExecuteActivity(ctx, a.CreateAccount, Input{User: input.User + "b"}, "CHECKING", 10).Get(ctx, &foreignAccountID); err != nil {
+		return nil, err
+	}
+	var authentication, boundary, limit BoundaryEvidence
+	if err := workflow.ExecuteActivity(ctx, a.AssertGatewayAuthentication, input).Get(ctx, &authentication); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(ctx, a.AssertGatewayIdentityBoundary, input, foreignAccountID).Get(ctx, &boundary); err != nil {
+		return nil, err
+	}
+	// The burst runs last: it drains the user's token bucket.
+	if err := workflow.ExecuteActivity(ctx, a.AssertGatewayRateLimit, input).Get(ctx, &limit); err != nil {
+		return nil, err
+	}
 	return []BoundaryEvidence{{"Frontend identity", "unique registrations, scoped profiles, conflicts and invalid credentials",
-		"both users registered, availability changed, profiles matched each authenticated identity, duplicate registrations returned 409 and invalid login returned 401"}}, nil
+		"both users registered, availability changed, profiles matched each authenticated identity, duplicate registrations returned 409 and invalid login returned 401"},
+		authentication, boundary, limit}, nil
 }
 
 func (a *Activities) AssertAvailability(ctx context.Context, input Input, available bool) error {

@@ -277,6 +277,9 @@ help:
 	@echo "  test-all           - Run all tests (backend, frontend, e2e)"
 	@echo "  replay-validation  - user-service WireMock + Postgres replay gate"
 	@echo "  replay-gate        - WireMock offline replay (SERVICE=api-gateway|user-service|accounts-service|transactions-service|notification-service|ai-service)"
+	@echo "  perf-smoke         - k6 smoke gate against a running stack (also perf-load, perf-stress, perf-statements; see tests/performance/k6/README.md)"
+	@echo "  perf-slo           - k6 SLO journeys with docs/slos.md thresholds (PROFILE=smoke|load)"
+	@echo "  perf-stack-up      - Start the Compose services the k6 suite needs, with the performance overlay"
 	@echo ""
 	@echo "Local stack:"
 	@echo "  up-all             - Default stack + MQ clearing + payments overlays (down-all stops it)"
@@ -289,8 +292,6 @@ help:
 	@echo "  k8s-status         - Check deployment status"
 	@echo ""
 	@echo "Reliability:"
-	@echo "  load-smoke         - 30 s k6 smoke test against BASE_URL (default http://localhost:8080)"
-	@echo "  load-test          - k6 ramp/hold load test with SLO thresholds (PROFILE=load)"
 	@echo "  chaos-compose      - Toxiproxy fault injection on a Compose stack, asserts ledger/outbox invariants"
 	@echo "  check-reliability  - Static checks for SLO rules, chaos, backup and load assets"
 	@echo "  dr-restore-drill   - Restore the latest Postgres backup into a scratch DB and check integrity"
@@ -349,15 +350,104 @@ test-integration-payments:
 test-integration-payments-kind:
 	bash tests/integration/temporal/run-payments-kind.sh
 
-# Reliability evidence: load tests, chaos, SLO/DR asset checks. See docs/load-testing.md,
-# docs/chaos-testing.md, docs/slos.md and docs/disaster-recovery.md.
-.PHONY: load-smoke load-test chaos-compose check-reliability dr-restore-drill
-load-smoke:
-	bash tests/load/run.sh smoke
+# --- Performance tests (Grafana k6) ------------------------------------------------------
+# Runs the TypeScript suite in tests/performance/k6 through the pinned grafana/k6 image, so
+# nothing needs installing. Start the stack first (make perf-stack-up). Details and thresholds:
+# tests/performance/k6/README.md
+#
+#   make perf-smoke                      # 1-2 VUs, about a minute: the CI gate
+#   make perf-load RATE=30 HOLD=10m      # ramping-arrival-rate, 60/30/10 mix
+#   make perf-stress                     # stepped arrival rate, finds the knee
+#   make perf-statements                 # Temporal statement-job throughput (needs statement-worker)
+#   make perf-slo [PROFILE=load HOLD=10m] # SLO journeys (docs/slos.md); steady traffic for chaos runs
+#
+# Results: tests/performance/k6/results/<scenario>-summary.json (gitignored).
+K6_VERSION ?= 2.4.0
+K6_DIGEST ?= sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+K6_IMAGE ?= grafana/k6:$(K6_VERSION)@$(K6_DIGEST)
+PERF_DIR := tests/performance/k6
+PERF_COMPOSE := docker compose -f docker-compose.yml -f $(PERF_DIR)/compose.perf.yml
+# Services the suite exercises (Compose adds their dependencies: postgres, redis, redpanda).
+PERF_SERVICES ?= user-service accounts-service transactions-service fraud-service api-gateway provider-fixtures prometheus grafana
 
-load-test:
-	bash tests/load/run.sh load
+# Docker Desktop (macOS) runs containers in a VM, where --network host is the VM's network and
+# not the Mac's, so reach the published ports through host.docker.internal. On Linux, host
+# networking makes localhost work. To run on the Compose network instead, set
+# PERF_DOCKER_NETWORK=<project>_banking-network BASE_URL=http://api-gateway:8080 PROMETHEUS_URL=http://prometheus:9090
+ifeq ($(shell uname -s),Darwin)
+PERF_HOST ?= host.docker.internal
+PERF_NETWORK_FLAGS ?= $(if $(PERF_DOCKER_NETWORK),--network $(PERF_DOCKER_NETWORK),)
+else
+PERF_HOST ?= localhost
+PERF_NETWORK_FLAGS ?= $(if $(PERF_DOCKER_NETWORK),--network $(PERF_DOCKER_NETWORK),--network host)
+endif
+BASE_URL ?= http://$(PERF_HOST):8080
+PROMETHEUS_URL ?= http://$(PERF_HOST):9090
+# Extra k6 flags, e.g. PERF_K6_ARGS="--out experimental-prometheus-rw" (see the README).
+PERF_K6_ARGS ?=
 
+# Tunables forwarded to k6 only when set in the environment or on the make command line.
+PERF_ENV_VARS := PROFILE USERS VUS DURATION RATE RAMP_UP HOLD RAMP_DOWN PRE_VUS MAX_VUS STEP_RATES STEP_SECONDS \
+	CURRENCY SEED_AMOUNT PASSWORD SETUP_BATCH PACE_MS THINK_SECONDS POLL_OUTCOME POLL_TIMEOUT_MS POLL_INTERVAL_MS \
+	DRAIN_TIMEOUT_S MAX_OLDEST_SECONDS REQUIRE_PROMETHEUS STATEMENT_TIMEOUT_MS STATEMENT_POLL_MS \
+	LOGIN_RATE TOKEN_TTL_MS SLO_LOGIN_P95_MS SLO_READ_P95_MS SLO_TRANSFER_P95_MS SLO_STATEMENT_P95_MS SLO_ERROR_RATE \
+	READ_P95_MS SUBMIT_P95_MS POSTED_P95_MS STATEMENT_READY_P95_MS STATEMENT_CREATE_P95_MS STATEMENT_DOWNLOAD_P95_MS \
+	K6_PROMETHEUS_RW_SERVER_URL K6_PROMETHEUS_RW_TREND_STATS K6_PROMETHEUS_RW_PUSH_INTERVAL
+PERF_ENV_FLAGS = $(foreach v,$(PERF_ENV_VARS),$(if $(filter undefined,$(origin $(v))),,-e $(v)='$($(v))'))
+
+# $(1) = script name without extension. --user keeps result files owned by the caller on Linux.
+# k6's JSON summary embeds setup() data, which here is the test users' bearer tokens, so the
+# export is stripped of it afterwards. k6's exit code (99 = a threshold failed) is preserved.
+define perf_run
+	@mkdir -p $(PERF_DIR)/results
+	@status=0; \
+	docker run --rm $(PERF_NETWORK_FLAGS) --user "$$(id -u):$$(id -g)" \
+		-v "$(CURDIR)/$(PERF_DIR):/k6:ro" -v "$(CURDIR)/$(PERF_DIR)/results:/k6/results" -w /k6 \
+		-e BASE_URL='$(BASE_URL)' -e PROMETHEUS_URL='$(PROMETHEUS_URL)' $(PERF_ENV_FLAGS) \
+		$(K6_IMAGE) run --summary-export=/k6/results/$(1)-summary.json $(PERF_K6_ARGS) /k6/$(1).ts || status=$$?; \
+	if [ -f "$(PERF_DIR)/results/$(1)-summary.json" ]; then \
+		python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.pop("setup_data",None); json.dump(d,open(p,"w"),indent=2)' \
+			"$(PERF_DIR)/results/$(1)-summary.json" || echo "warning: could not strip setup_data (bearer tokens) from $(1)-summary.json" >&2; \
+	fi; \
+	exit $$status
+endef
+
+.PHONY: perf-smoke perf-load perf-stress perf-statements perf-slo perf-stack-up perf-stack-down perf-pull perf-image
+# Pull the pinned k6 image, retrying registry flakes (CI does this before the run).
+perf-pull:
+	bash scripts/ci/docker-pull-retry.sh $(K6_IMAGE)
+
+# Prints the pinned image reference, for workflows that run k6 directly.
+perf-image:
+	@echo $(K6_IMAGE)
+
+perf-smoke:
+	$(call perf_run,smoke)
+
+perf-load:
+	$(call perf_run,load)
+
+perf-stress:
+	$(call perf_run,stress)
+
+perf-statements:
+	$(call perf_run,statement-jobs)
+
+perf-slo:
+	$(call perf_run,slo)
+
+# The overlay turns off transactions-service's error-spike filter and points transfer
+# screening at a local compliance fixture; without it transfers cannot post.
+# Add statement-worker (and its Temporal dependency) with PERF_SERVICES="... statement-worker".
+perf-stack-up:
+	$(PERF_COMPOSE) up -d --build $(PERF_SERVICES)
+
+perf-stack-down:
+	$(PERF_COMPOSE) down --volumes --remove-orphans
+
+# Reliability evidence: chaos, SLO/DR asset checks. Load tests are the k6 perf-* targets above.
+# See docs/chaos-testing.md, docs/slos.md and docs/disaster-recovery.md.
+.PHONY: chaos-compose check-reliability dr-restore-drill
 chaos-compose:
 	bash tests/chaos/run.sh
 

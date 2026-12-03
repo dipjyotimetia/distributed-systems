@@ -1,0 +1,30 @@
+# Compose overlay for the k6 performance suite. Use it on top of the default stack:
+#
+#   docker compose -f docker-compose.yml -f tests/performance/k6/compose.perf.yml up -d --build
+#
+# It changes only what would otherwise make measurements meaningless on the default stack:
+#
+# 1. TRANSFER movements call a compliance provider (PaymentComplianceService, POST /searches)
+#    from the movement worker. The default stack leaves that at api.complyadvantage.com with a
+#    dummy key, so transfers stay PENDING/SCREENING_UNAVAILABLE and retry every 30 s. The
+#    provider-fixtures server from the Temporal integration suite answers the search locally
+#    (risk low, no matches), as the integration harness does.
+# 2. transactions-service ships an ErrorSpikeFilter that is on by default: at minutes :10-:11
+#    and :40-:41 of every hour it answers 30% of requests with 503. A run overlapping those
+#    windows would measure the injected errors, so it is switched off, as in the integration
+#    stack.
+services:
+  provider-fixtures:
+    build:
+      context: .
+      dockerfile: tests/integration/temporal/stack/Dockerfile
+    networks:
+      - banking-network
+
+  transactions-service:
+    environment:
+      ERROR_SPIKE_ENABLED: "false"
+      PAYMENT_COMPLY_BASE_URL: http://provider-fixtures:8081
+    depends_on:
+      provider-fixtures:
+        condition: service_started

@@ -1,0 +1,114 @@
+name: Performance
+
+# Grafana k6 smoke gate against the Compose stack. Not a pull request check: it builds the
+# services and runs for several minutes, so it is dispatched by hand and runs weekly. See
+# tests/performance/k6/README.md.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '50 17 * * 0'
+
+concurrency:
+  group: performance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  k6-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The overlay switches off transactions-service's error-spike filter and points transfer
+      # screening at the local compliance fixture. Without it transfers cannot post.
+      PERF_COMPOSE: docker compose -f docker-compose.yml -f tests/performance/k6/compose.perf.yml
+      PERF_SERVICES: user-service accounts-service transactions-service fraud-service api-gateway provider-fixtures prometheus
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Pull infrastructure images and the pinned k6 image
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if $PERF_COMPOSE pull --ignore-buildable --include-deps $PERF_SERVICES; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              exit 1
+            fi
+            echo "Image pull failed (attempt $attempt); retrying..." >&2
+            sleep $((attempt * 10))
+          done
+          make perf-pull
+
+      - name: Build the services
+        run: |
+          for attempt in 1 2 3; do
+            if $PERF_COMPOSE build $PERF_SERVICES; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Compose image build failed (attempt $attempt); retrying..." >&2
+            sleep $((attempt * 15))
+          done
+
+      - name: Start the stack and wait until it answers
+        run: |
+          # The Java and .NET services have no restart policy and only wait for Postgres to
+          # start, so bring the data tier up healthy first.
+          $PERF_COMPOSE up -d --wait postgres redis redpanda
+          $PERF_COMPOSE up -d $PERF_SERVICES
+          # Compose only waits for the containers to start. Poll each service through the
+          # gateway (no auth on these routes), and Prometheus, which the teardown queries.
+          urls="
+            http://localhost:8080/actuator/health
+            http://localhost:8080/api/v1/user-service/health
+            http://localhost:8080/api/v1/accounts-service/health
+            http://localhost:8080/api/v1/transactions-service/health
+            http://localhost:9090/-/ready"
+          for attempt in 1 2; do
+            healthy=1
+            for url in $urls; do
+              echo "waiting for $url"
+              if ! curl -fsS --retry 36 --retry-all-errors --retry-delay 5 --max-time 5 -o /dev/null "$url"; then
+                healthy=0
+                break
+              fi
+            done
+            if [ "$healthy" -eq 1 ]; then
+              break
+            fi
+            if [ "$attempt" -eq 2 ]; then
+              echo "stack never became healthy" >&2
+              exit 1
+            fi
+            echo "stack not healthy after 3 minutes; starting any service that exited" >&2
+            $PERF_COMPOSE up -d $PERF_SERVICES
+          done
+
+      - name: Run the k6 smoke test
+        run: make perf-smoke
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: k6-smoke-summary
+          path: tests/performance/k6/results/*.json
+          if-no-files-found: ignore
+
+      - name: Collect stack diagnostics
+        if: failure()
+        continue-on-error: true
+        run: |
+          $PERF_COMPOSE ps --all
+          for service in api-gateway user-service accounts-service transactions-service fraud-service provider-fixtures; do
+            echo "::group::$service"
+            $PERF_COMPOSE logs --no-color --tail=120 "$service" || true
+            echo "::endgroup::"
+          done
+
+      - name: Tear down the stack
+        if: always()
+        run: $PERF_COMPOSE down -v --remove-orphans

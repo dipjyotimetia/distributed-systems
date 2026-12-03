@@ -98,7 +98,7 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [ ] Performance optimizations (caching, database tuning)
 - [ ] API documentation and security audit
 - [ ] Load testing and production validation
-  - [x] k6 load tests with SLO thresholds (`make load-smoke`, `make load-test`) and chaos experiments (`make chaos-compose`, `kubernetes/chaos`)
+  - [x] k6 load tests with SLO thresholds (`make perf-slo`, `PROFILE=load`) and chaos experiments (`make chaos-compose`, `kubernetes/chaos`)
   - [ ] Run the load and chaos suites against the production cluster and record the results
 
 ## Phase 12: Platform depth

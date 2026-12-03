@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -22,6 +23,7 @@ type Activities struct {
 	Deliveries                                                            string
 	BrokerContainer, MongoContainer, ConsumerContainer, PostgresContainer string
 	FailedProvider                                                        string
+	StatementWorkerContainer                                              string
 }
 
 var apiClient = &http.Client{Timeout: 7 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -176,10 +178,10 @@ func (a *Activities) transfer(ctx context.Context, token string, body transactio
 	return result, nil
 }
 
-func (a *Activities) Verify(ctx context.Context, input Input, t Transfer) error {
+func (a *Activities) Verify(ctx context.Context, input Input, t Transfer) (BoundaryEvidence, error) {
 	token, err := a.login(ctx, input)
 	if err != nil {
-		return err
+		return BoundaryEvidence{}, err
 	}
 	return a.verify(ctx, token, t)
 }
@@ -196,40 +198,44 @@ func (a *Activities) Reject(ctx context.Context, input Input, t Transfer) error 
 	return rejectionError("transfer", result.StatusCode(), result.Body, result.JSON400)
 }
 
-func (a *Activities) verify(ctx context.Context, token string, t Transfer) error {
+func (a *Activities) verify(ctx context.Context, token string, t Transfer) (BoundaryEvidence, error) {
 	accountsClient, err := a.accountsAPI()
 	if err != nil {
-		return err
+		return BoundaryEvidence{}, err
 	}
 	editor := accounts.RequestEditorFn(bearer(token))
+	var observed []string
 	for _, account := range []struct {
 		id      int64
 		balance int
 	}{{t.From, 75}, {t.To, 45}} {
 		result, err := accountsClient.GetAccountBalanceWithResponse(ctx, account.id, editor)
 		if err != nil {
-			return fmt.Errorf("GET /api/v1/accounts/%d/balance request failed", account.id)
+			return BoundaryEvidence{}, fmt.Errorf("GET /api/v1/accounts/%d/balance request failed", account.id)
 		}
 		if result.StatusCode() != http.StatusOK {
-			return unexpectedStatus(http.MethodGet, fmt.Sprintf("/api/v1/accounts/%d/balance", account.id), result.StatusCode(), http.StatusOK)
+			return BoundaryEvidence{}, unexpectedStatus(http.MethodGet, fmt.Sprintf("/api/v1/accounts/%d/balance", account.id), result.StatusCode(), http.StatusOK)
 		}
 		if result.JSON200 == nil || result.JSON200.Balance == nil || float64(*result.JSON200.Balance) != float64(account.balance) {
-			return fmt.Errorf("account %d expected balance %d", account.id, account.balance)
+			return BoundaryEvidence{}, fmt.Errorf("account %d expected balance %d", account.id, account.balance)
 		}
+		observed = append(observed, fmt.Sprintf("account %d balance USD %v", account.id, *result.JSON200.Balance))
 	}
 	history, err := a.transactionList(ctx, token, nil)
 	if err != nil {
-		return err
+		return BoundaryEvidence{}, err
 	}
 	if len(history) != 1 {
-		return fmt.Errorf("expected one transaction, got %d", len(history))
+		return BoundaryEvidence{}, fmt.Errorf("expected one transaction, got %d", len(history))
 	}
 	entry := ledgerFrom(history[0])
 	if entry.ID != t.ID || entry.FromAccountID != t.From || entry.ToAccountID != t.To ||
 		entry.Amount != 25 || entry.Type != "TRANSFER" || entry.Status != "COMPLETED" {
-		return fmt.Errorf("transaction history did not match committed transfer %d", t.ID)
+		return BoundaryEvidence{}, fmt.Errorf("transaction history did not match committed transfer %d", t.ID)
 	}
-	return nil
+	return BoundaryEvidence{"Frontend ledger", "one USD 25 transfer with balances USD 75 and USD 45",
+		fmt.Sprintf("read %s; ledger holds one %s %s of USD %v (entry %d)", strings.Join(observed, " and "),
+			strings.ToLower(entry.Status), strings.ToLower(entry.Type), entry.Amount, entry.ID)}, nil
 }
 
 func (a *Activities) transactionList(ctx context.Context, token string, params *transactions.ListTransactionsParams) (transactions.TransactionList, error) {

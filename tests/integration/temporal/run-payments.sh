@@ -93,10 +93,18 @@ jaeger="http://$("${compose[@]}" port jaeger 16686)"
 python3 tests/integration/verify-payment-trace.py "$jaeger" "$MICROSVC_PAYMENT_EVIDENCE"
 
 file_url="$fixtures/settlements-test/settlement/aud/$BANKING_SETTLEMENT_BUSINESS_DATE.dat"
+settlement_file_ready=0
 for ((attempt = 0; attempt < 90; attempt++)); do
-  if curl -fsS -o /dev/null "$file_url" 2>/dev/null; then break; fi
+  if curl -fsS -o /dev/null "$file_url" 2>/dev/null; then
+    settlement_file_ready=1
+    break
+  fi
   sleep 2
 done
+if [[ "$settlement_file_ready" != 1 ]]; then
+  echo "Settlement file $file_url was not published within 180 seconds" >&2
+  exit 1
+fi
 curl -fsS "$file_url" | python3 tests/integration/verify-payment-settlement.py "$evidence"
 "${compose[@]}" run --rm payments-reconciliation
 "${compose[@]}" run --rm payments-reconciliation

@@ -132,10 +132,18 @@ timeout 30 kubectl -n banking-app exec deployment/banking-kafka -- rpk topic con
 python3 tests/integration/verify-payment-trace.py "$jaeger" "$MICROSVC_PAYMENT_EVIDENCE"
 
 object="$fixtures/settlements-test/settlement/aud/$date.dat"
+object_ready=0
 for ((attempt = 0; attempt < 90; attempt++)); do
-  if curl -fsS -o /dev/null "$object" 2>/dev/null; then break; fi
+  if curl -fsS -o /dev/null "$object" 2>/dev/null; then
+    object_ready=1
+    break
+  fi
   sleep 2
 done
+if [[ "$object_ready" != 1 ]]; then
+  echo "Settlement file $object was not published within 180 seconds" >&2
+  exit 1
+fi
 curl -fsS "$object" | python3 tests/integration/verify-payment-settlement.py "$MICROSVC_PAYMENT_EVIDENCE"
 for run in original replay; do
   job="payment-reconciliation-$run"

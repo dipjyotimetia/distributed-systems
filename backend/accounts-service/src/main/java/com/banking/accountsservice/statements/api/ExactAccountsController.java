@@ -14,9 +14,11 @@ import com.banking.accountsservice.statements.persistence.StatementJobStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -106,6 +108,13 @@ public class ExactAccountsController implements ExactAccountsApi {
         } catch (IOException corrupted) {
             throw new IllegalStateException("Stored period statement is invalid", corrupted);
         }
+    }
+
+    // Answer here instead of through sendError: the container's /error dispatch skips the
+    // JWT filter, so an unhandled 404/409/410 would reach the client as 401.
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<ProblemDetail> statusError(ResponseStatusException error) {
+        return ResponseEntity.status(error.getStatusCode()).cacheControl(CacheControl.noStore()).body(error.getBody());
     }
 
     private static long customer() {
