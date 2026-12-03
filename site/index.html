@@ -23,6 +23,7 @@
         <li><a href="events.html">Events</a></li>
         <li><a href="workflows.html">Workflows</a></li>
         <li><a href="platform.html">Platform</a></li>
+        <li><a href="maturity.html">Maturity</a></li>
         <li><a href="tradeoffs.html">Trade-offs</a></li>
       </ul>
     </nav>
@@ -160,6 +161,22 @@ flowchart LR
     </div>
   </section>
 
+  <section class="section">
+    <div class="container">
+      <h2>Built past <em>the happy path</em></h2>
+      <p>A demo stops when the transfer works. This codebase keeps going: what happens when the broker restarts mid-publish, when a worker dies after a ledger commit, when a vendor schema changes, when a region is lost. Each of those has a test, an alert or a runbook in the repository.</p>
+      <dl class="evidence">
+        <div><dt>Automated tests</dt><dd class="num">1,000+</dd><p>JUnit, Go, pytest, xUnit, Jest and Playwright across every service.</p></div>
+        <div><dt>Versioned contracts</dt><dd class="num">22</dd><p>8 gRPC, 11 OpenAPI and 3 Avro; CI fails on generated-code drift.</p></div>
+        <div><dt>Alert rules</dt><dd class="num">40+</dd><p>Multi-window burn-rate SLO alerts and money-movement alerts, generated and checked with <code>promtool</code>.</p></div>
+        <div><dt>CI workflows</dt><dd class="num">8</dd><p>Unit, replay, Temporal journeys, reliability, performance, payments acceptance.</p></div>
+        <div><dt>Replay suites</dt><dd class="num">6</dd><p>Recorded vendor traffic replayed through WireMock, no keys needed.</p></div>
+        <div><dt>Kustomize overlays</dt><dd class="num">13</dd><p>mTLS, Kafka SASL, canary, external secrets, provider isolation and more.</p></div>
+      </dl>
+      <div class="actions"><a class="btn" href="maturity.html">See the depth chapter</a></div>
+    </div>
+  </section>
+
   <section class="section" id="chapters">
     <div class="container">
       <h2>Chapters</h2>
@@ -169,7 +186,8 @@ flowchart LR
         <li><a href="events.html"><span class="num">03</span><span class="t">Events and Kafka</span><span class="d">Topics, Avro contracts, at-least-once delivery and how consumers stay correct.</span></a></li>
         <li><a href="workflows.html"><span class="num">04</span><span class="t">Durable workflows</span><span class="d">Temporal task queues and the store-then-start pattern behind disputes and KYC.</span></a></li>
         <li><a href="platform.html"><span class="num">05</span><span class="t">Data, observability, deployment</span><span class="d">Schema per service, traces and metrics, Compose and Kustomize overlays.</span></a></li>
-        <li><a href="tradeoffs.html"><span class="num">06</span><span class="t">Trade-offs and exercises</span><span class="d">Where the code takes shortcuts, what production would need, and things to try.</span></a></li>
+        <li><a href="maturity.html"><span class="num">06</span><span class="t">Depth and maturity</span><span class="d">SLOs and error budgets, a double-entry general ledger, four-eyes approvals, disaster recovery, chaos and load testing, and the CI gates that hold it together.</span></a></li>
+        <li><a href="tradeoffs.html"><span class="num">07</span><span class="t">Trade-offs and exercises</span><span class="d">Where the code takes shortcuts, what production would need, and things to try.</span></a></li>
       </ol>
     </div>
   </section>
