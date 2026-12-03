@@ -27,6 +27,8 @@ import java.util.UUID;
 @Component
 public class MandateSigner {
     static final String DOMAIN = "agent-mandate-v1";
+    /** Minimum MOVEMENT_SECRET length: the HMAC-SHA256 key should carry at least 256 bits. */
+    static final int MIN_SECRET_BYTES = 32;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final SecretKeySpec key;
@@ -35,7 +37,12 @@ public class MandateSigner {
         if (movementSecret == null || movementSecret.isBlank()) {
             throw new IllegalStateException("MOVEMENT_SECRET is required to sign agent mandates");
         }
-        this.key = new SecretKeySpec(hmac(new SecretKeySpec(movementSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"),
+        byte[] secretBytes = movementSecret.getBytes(StandardCharsets.UTF_8);
+        if (secretBytes.length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("MOVEMENT_SECRET must be at least " + MIN_SECRET_BYTES
+                    + " bytes (UTF-8) to sign agent mandates; got " + secretBytes.length);
+        }
+        this.key = new SecretKeySpec(hmac(new SecretKeySpec(secretBytes, "HmacSHA256"),
                 DOMAIN.getBytes(StandardCharsets.UTF_8)), "HmacSHA256");
     }
 

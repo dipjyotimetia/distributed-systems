@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.SpanKind;
@@ -72,5 +73,45 @@ class TracePropagationFilterTest {
         assertEquals("00-" + client.getTraceId() + "-" + client.getSpanId() + "-01", traceparent);
         assertNotEquals("00-0af7651916cd43dd8448eb211c80319c-00f067aa0ba902b7-01", traceparent);
         assertNull(forwarded.get().getRequest().getHeaders().getFirst("tracestate"));
+    }
+    @Test
+    void continuesTheCallersTraceWhenNoServerSpanIsInTheReactorContext() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/payments")
+                .header("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
+        exchange.getAttributes().put(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR,
+                Route.async().id("payments-service").uri("http://payments-service:8080").predicate(e -> true).build());
+
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+        GatewayFilterChain chain = next -> {
+            forwarded.set(next);
+            return Mono.empty();
+        };
+
+        new TracePropagationFilter(otel.getOpenTelemetry()).filter(exchange, chain).block();
+
+        SpanData client = otel.getSpans().get(0);
+        assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", client.getTraceId());
+        assertEquals("00f067aa0ba902b7", client.getParentSpanId());
+        assertEquals("00-4bf92f3577b34da6a3ce929d0e0e4736-" + client.getSpanId() + "-01",
+                forwarded.get().getRequest().getHeaders().getFirst("traceparent"));
+    }
+
+    @Test
+    void keepsTheCallersTraceparentWhenTheSdkIsDisabled() {
+        String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.post("/api/v1/payments")
+                .header("traceparent", traceparent)
+                .header("tracestate", "vendor=1"));
+
+        AtomicReference<ServerWebExchange> forwarded = new AtomicReference<>();
+        GatewayFilterChain chain = next -> {
+            forwarded.set(next);
+            return Mono.empty();
+        };
+
+        new TracePropagationFilter(OpenTelemetry.noop()).filter(exchange, chain).block();
+
+        assertEquals(traceparent, forwarded.get().getRequest().getHeaders().getFirst("traceparent"));
+        assertEquals("vendor=1", forwarded.get().getRequest().getHeaders().getFirst("tracestate"));
     }
 }

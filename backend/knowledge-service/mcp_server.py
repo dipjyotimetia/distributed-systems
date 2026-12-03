@@ -24,7 +24,7 @@ from mcp.server import MCPServer
 KNOWLEDGE_URL = os.environ.get("KNOWLEDGE_SERVICE_URL", "http://127.0.0.1:8080").rstrip(
     "/"
 )
-INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal")
+INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789")
 
 DocType = Literal["POLICY", "KYC_EVIDENCE", "DISPUTE_EVIDENCE", "STATEMENT", "OTHER"]
 

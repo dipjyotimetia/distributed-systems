@@ -17,14 +17,15 @@ Compose defaults are not production material (see [Known gaps](#known-gaps)).
                                                         └──▶ fraud-service :8080
  transactions-service ─gRPC + mTLS──▶ fraud-service
  payments-worker      ─gRPC + mTLS──▶ fraud-service            (payments overlay)
- transactions/cards   ─gRPC + HMAC──▶ accounts-service ledger  (MOVEMENT_SECRET, plaintext on the wire)
+ transactions/cards   ─gRPC + mTLS + HMAC──▶ accounts-service ledger :9092 (MOVEMENT_SECRET)
+ payments-worker      ─gRPC + mTLS + HMAC──▶ accounts-service ledger      (payments overlay)
 ```
 
 | Boundary | Who may cross | Control |
 |---|---|---|
 | Internet to frontend / gateway | anyone | HTTPS at the ingress (production), JWT in an HttpOnly cookie, gateway JWT validation and rate limits |
 | Frontend / cards to kyc, cards, fraud (gRPC) | named callers only | mutual TLS with a per-service certificate and a client-identity allowlist (Compose); NetworkPolicy and optional Linkerd mesh mTLS (Kubernetes) |
-| Services to the ledger | signed movements only | HMAC `MOVEMENT_SECRET`, separate from `JWT_SECRET` |
+| Services to the ledger | named callers, signed movements only | mutual TLS with a client-identity allowlist, plus HMAC `MOVEMENT_SECRET` (at least 32 bytes), separate from `JWT_SECRET` |
 | Service to its database | its own schema only | one Postgres role per service; never read another service's tables |
 | Telemetry out of a service | scrubbed | OTel Collector attribute redaction, Java log masking |
 
@@ -54,8 +55,10 @@ run time; the base tag `alpine:3.24.4` matches the other images and is not diges
   CA, or expiring within 30 days (leaves last 90 days). The CA (365 days) is kept until it expires within
   30 days, then the CA and every leaf are replaced in one run; services pick up new files on restart.
 - Leaf identities (CN and SAN DNS name equal the service name; the SAN also lists the Kubernetes Service
-  name such as `banking-fraud`): `fraud-service`, `kyc-service`, `cards-service`, `frontend`,
+  name such as `banking-fraud`): `fraud-service`, `kyc-service`, `cards-service`, `accounts-service`, `frontend`,
   `transactions-service`, `payments-worker`.
+- Key algorithm: ECDSA P-256 by default (`DEV_CA_KEY_ALG`, also `rsa:3072` or `rsa:2048`). Changing it rotates the
+  CA and every leaf on the next run, like an expiry.
 - Rotate on demand: `docker compose down && docker volume rm <project>_mtls_certs <project>_mtls_ca && docker compose up -d`.
 
 | Server | Port | `MTLS_ALLOWED_CLIENTS` |
@@ -63,9 +66,11 @@ run time; the base tag `alpine:3.24.4` matches the other images and is not diges
 | fraud-service | 8080 | `transactions-service,cards-service,payments-worker` |
 | kyc-service | 8091 | `frontend,cards-service` |
 | cards-service | 8092 | `frontend` |
+| accounts-service (ledger) | 9092 | `transactions-service,cards-service,payments-worker` |
 
 The Go servers (`backend/{fraud,kyc,cards}-service/internal/mtls`, three identical copies because each
-service is its own module) use `tls.RequireAndVerifyClientCert` against `MTLS_CA`, minimum TLS 1.2, and,
+service is its own module) use `tls.RequireAndVerifyClientCert` against `MTLS_CA`, minimum TLS 1.3 (hybrid post-quantum key exchange,
+see [post-quantum-cryptography.md](post-quantum-cryptography.md)), and,
 when `MTLS_ALLOWED_CLIENTS` is set, a `VerifyConnection` hook that rejects any client whose certificate CN or
 DNS SAN is not listed. A certificate signed by the CA but off the list is refused during the handshake,
 including on resumed sessions. With the variable empty, any CA-signed client is accepted.
@@ -75,9 +80,15 @@ Callers: the frontend (`frontend/src/lib/grpc/banking.ts`, Node `https` options)
 (`mtls.DialOption`), transactions-service to fraud (Spring profile `mtls`,
 `application-mtls.yml`, an SSL bundle with the service's certificate), payments-worker to fraud
 (`FraudChannel`, gRPC `TlsChannelCredentials`). The server name used for verification is the service name,
-which is a SAN on every leaf. The accounts ledger hop (cards and transactions to accounts-service
-`:9092`) is **not** mTLS: the ledger server is plaintext and has no certificate, so cards-service dials it
-without TLS and relies on the HMAC movement signature.
+which is a SAN on every leaf.
+
+The accounts ledger server (`:9092`, `LedgerGrpcServer`/`LedgerMtls` in accounts-service) is mTLS under the
+Spring profile `mtls`: TLS 1.3 only, client certificate required, and a server interceptor that rejects any
+caller whose certificate CN or DNS SAN is not in `MTLS_ALLOWED_CLIENTS`. Unlike the Go servers, an empty
+allowlist fails startup. Callers: transactions-service (SSL bundle `ledger-mtls` on the `accounts-ledger`
+channel), cards-service (`mtls.DialOption("accounts-service")`) and payments-worker (`PaymentChecks`, same
+credentials as `FraudChannel`). The HMAC movement signature is unchanged: TLS protects the wire, the signature
+authorises the movement.
 
 **Opt-out** (tests or debugging only): `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off docker compose up -d`.
 The first variable switches the Go, Node and payments clients and servers to plaintext, the second drops the
@@ -131,14 +142,17 @@ The base manifests keep gRPC plaintext inside the pod network and rely on two la
 
 3. **Application mTLS on Kubernetes** through `kubernetes/overlays/mtls`, for clusters without a mesh. It covers
    every internal gRPC hop that Compose does (frontend to kyc and cards, cards to kyc and fraud, transactions to
-   fraud) and mounts one Secret per workload (`banking-mtls-<service>` with `ca.crt`, `tls.crt`, `tls.key`),
+   fraud, transactions and cards to the accounts ledger) and mounts one Secret per workload (`banking-mtls-<service>` with `ca.crt`, `tls.crt`, `tls.key`),
    created from the per-service directories `dev-ca.sh` writes (commands are in the overlay header). The
-   ledger hop stays plaintext plus HMAC. Use it instead of Linkerd, not with it. The full-overlay NetworkPolicy
+   ledger hop keeps its HMAC signature on top of mTLS. Use it instead of Linkerd, not with it. The full-overlay NetworkPolicy
    also admits the Linkerd proxy admin port 4191 from the `linkerd-viz` namespace so dashboards keep working.
 
 ## Secrets
 
 Compose and the base manifests carry **dev-only** values (JWT secret, movement secret, database passwords).
+Every shared signing or MAC secret must be at least 32 bytes (256 bits); the services refuse to start otherwise.
+They stay symmetric on purpose: HMAC-SHA256 with a 256-bit key is not weakened by quantum attacks (see
+[post-quantum-cryptography.md](post-quantum-cryptography.md)).
 `MOVEMENT_SECRET` and `JWT_SECRET` are separate on purpose: a service that can verify customer tokens must
 not be able to sign ledger movements.
 
@@ -265,6 +279,8 @@ values, and fraud-service and transactions-service only handle amounts, merchant
 |---|---|
 | Go mTLS (accept, reject off-allowlist, reject plaintext, reject foreign CA) | `cd backend/<fraud\|kyc\|cards>-service && go test ./internal/mtls/` |
 | Cards PCI tripwire | `cd backend/cards-service && go test ./internal/service/` |
+| Ledger mTLS (allowlist, TLS 1.3, foreign CA, plaintext) | `./gradlew :accounts-service:test --tests '*LedgerMtls*' --tests '*AccountsMtlsProfileTest'` |
+| Post-quantum guard | `make check-pqc` (runs `tests/pqc/check-pqc-test.sh` and `scripts/check-pqc.sh`) |
 | Certificate script idempotence | `d=$(mktemp -d); sh scripts/certs/dev-ca.sh $d; sh scripts/certs/dev-ca.sh $d` (second run prints no `issued`) |
 | Compose renders | `docker compose config` |
 | Kubernetes renders | `kubectl kustomize kubernetes/overlays/full`, `.../payments-shared`, `.../external-secrets` |
@@ -273,8 +289,6 @@ values, and fraud-service and transactions-service only handle amounts, merchant
 
 ## Known gaps
 
-- The ledger gRPC hop (transactions/cards to accounts, `:9092`) is plaintext in Compose and protected only by the
-  HMAC movement signature. Extend `MTLS_*` to accounts-service the same way as fraud.
 - The dev CA is a single local CA with long-lived-enough leaves; certificates are read at start, so rotation
   needs a restart. Production needs a real CA or the mesh, short-lived certificates and live reload. The `certs-init`
   base image is tag-pinned, not digest-pinned.

@@ -47,8 +47,13 @@ dependencies {
     implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.34.0-alpha")
     implementation("com.google.protobuf:protobuf-java:4.36.2")
     testImplementation("org.mockito:mockito-core")
+    // Test-only: a TLS 1.3 server that can be pinned to X25519MLKEM768, to prove the JDK client negotiates the hybrid group.
+    testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    testImplementation("org.bouncycastle:bctls-jdk18on:1.87")
     implementation("software.amazon.awssdk:s3:2.59.8")
     implementation("org.apache.sshd:sshd-sftp:2.20.1")
+    // Optional in MINA SSHD, but required for its hybrid post-quantum KEX (ML-KEM, sntrup761).
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.34.0")
     avroTools("org.apache.avro:avro-tools:1.12.2") { isTransitive = false }

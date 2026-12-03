@@ -8,6 +8,7 @@ import com.banking.accountsservice.service.MovementReservations.Action;
 import com.banking.accountsservice.service.MovementReservations.Fx;
 import com.banking.accountsservice.service.MovementReservations.Movement;
 import io.grpc.Context;
+import jakarta.annotation.PostConstruct;
 import io.grpc.Metadata;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
@@ -59,13 +60,27 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
 
     public LedgerGrpcService(MovementReservations reservations, AccountService accounts, JwtTokenUtil jwt,
                              @Value("${movement.secret}") String secret) {
-        if (secret == null || secret.isBlank()) {
-            throw new IllegalStateException("MOVEMENT_SECRET (movement.secret) must be set for the ledger gRPC service");
-        }
+        requireStrong("MOVEMENT_SECRET (movement.secret)", secret);
         this.reservations = reservations;
         this.accounts = accounts;
         this.jwt = jwt;
         this.secret = secret;
+    }
+
+    /** HMAC-SHA256 keys shorter than this are refused at startup; there is no fallback. */
+    static final int MIN_SECRET_BYTES = 32;
+
+    static void requireStrong(String name, String value) {
+        if (value == null || value.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(name + " must be set to at least " + MIN_SECRET_BYTES
+                    + " bytes for the ledger gRPC service");
+        }
+    }
+
+    @PostConstruct
+    void validateExactSecrets() {
+        requireStrong("movement.exact-internal-secret", exactInternalSecret);
+        requireStrong("movement.exact-outbound-secret", exactOutboundSecret);
     }
 
     @Override

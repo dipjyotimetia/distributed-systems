@@ -541,7 +541,7 @@ func (a *Activities) AssertAuthorizationReplay(ctx context.Context, input Input,
 		if err != nil {
 			return err
 		}
-		if err := rejectedCall("POST /api/v1/cards/authorize with a reused key", res, http.StatusBadGateway, messageKeyReused); err != nil {
+		if err := rejectedCall("POST /api/v1/cards/authorize with a reused key", res, http.StatusConflict, messageKeyReused); err != nil {
 			return err
 		}
 	}
@@ -591,7 +591,7 @@ func (a *Activities) AssertDecideConflict(ctx context.Context, operator Input, c
 			if err != nil {
 				return err
 			}
-			if err := rejectedCall("POST /api/v1/operations/kyc on a decided case", res, http.StatusBadGateway, messageNotPending); err != nil {
+			if err := rejectedCall("POST /api/v1/operations/kyc on a decided case", res, http.StatusConflict, messageNotPending); err != nil {
 				return err
 			}
 		}

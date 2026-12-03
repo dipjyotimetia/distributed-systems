@@ -111,6 +111,17 @@ replay-validation:
 replay-gate:
 	./scripts/replay/replay-service.sh $(or $(SERVICE),api-gateway)
 
+# Post-quantum hygiene guard (TLS 1.3 floor, hybrid curves, no sub-3072 RSA) plus its self-test.
+.PHONY: check-pqc
+check-pqc:
+	bash tests/pqc/check-pqc-test.sh
+	bash scripts/check-pqc.sh
+
+# Manual ML-DSA-65 mTLS experiment (needs OpenSSL >= 3.5; skips with a message otherwise).
+.PHONY: pqc-mldsa-spike
+pqc-mldsa-spike:
+	sh scripts/certs/mldsa-spike.sh
+
 # Enable the tracked pre-commit hook (runs offline replay for changed services with suites).
 .PHONY: install-git-hooks
 install-git-hooks:

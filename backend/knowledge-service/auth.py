@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 from typing import Annotated
 
@@ -13,7 +14,12 @@ JWT_SECRET = os.environ.get(
     "JWT_SECRET",
     "banking-app-super-secret-key-change-this-in-production-256-bit",
 )
-INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal")
+MIN_INTERNAL_TOKEN_BYTES = 32
+INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789")
+if len(INTERNAL_TOKEN.encode("utf-8")) < MIN_INTERNAL_TOKEN_BYTES:
+    raise RuntimeError(
+        f"KNOWLEDGE_INTERNAL_TOKEN must be at least {MIN_INTERNAL_TOKEN_BYTES} bytes"
+    )
 
 
 class Principal:
@@ -51,7 +57,9 @@ def require_user_or_internal(
     authorization: Annotated[str | None, Header()] = None,
     x_internal_token: Annotated[str | None, Header(alias="X-Internal-Token")] = None,
 ) -> Principal:
-    if x_internal_token and x_internal_token == INTERNAL_TOKEN:
+    if x_internal_token and hmac.compare_digest(
+        x_internal_token.encode("utf-8"), INTERNAL_TOKEN.encode("utf-8")
+    ):
         return Principal(user_id=None, internal=True)
     return Principal(user_id=_parse_bearer(authorization), internal=False)
 

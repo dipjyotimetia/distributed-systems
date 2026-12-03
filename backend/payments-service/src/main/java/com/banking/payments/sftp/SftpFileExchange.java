@@ -4,10 +4,14 @@ import jakarta.annotation.PreDestroy;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.kex.KexProposalOption;
+import org.apache.sshd.common.kex.KeyExchangeFactory;
 import org.apache.sshd.sftp.client.SftpClient;
 import org.apache.sshd.sftp.client.SftpClientFactory;
 import org.apache.sshd.sftp.common.SftpConstants;
 import org.apache.sshd.sftp.common.SftpException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -48,6 +52,7 @@ public class SftpFileExchange implements AutoCloseable {
     public static final String NAME_PATTERN = "[A-Za-z0-9][A-Za-z0-9._-]{0,199}";
     private static final Pattern NAME = Pattern.compile(NAME_PATTERN);
     private static final String PART = ".part";
+    private static final Logger LOG = LoggerFactory.getLogger(SftpFileExchange.class);
 
     private final SftpSettings settings;
     private final SshClient client;
@@ -65,9 +70,10 @@ public class SftpFileExchange implements AutoCloseable {
                             @Value("${SFTP_OUTBOX_DIR:outbox}") String outbox,
                             @Value("${SFTP_ACK_DIR:acks}") String acks,
                             @Value("${SFTP_ARCHIVE_DIR:archive}") String archive,
-                            @Value("${SFTP_ERROR_DIR:error}") String error) {
+                            @Value("${SFTP_ERROR_DIR:error}") String error,
+                            @Value("${SFTP_KEX_ALGORITHMS:}") String kexAlgorithms) {
         this(new SftpSettings(host, port, username, password, hostKey, verifyHostKey, Duration.ofSeconds(15),
-                minFileAge, incompleteGrace, inbox, outbox, acks, archive, error));
+                minFileAge, incompleteGrace, inbox, outbox, acks, archive, error, kexAlgorithms));
     }
 
     public SftpFileExchange(SftpSettings settings) {
@@ -75,7 +81,16 @@ public class SftpFileExchange implements AutoCloseable {
         this.client = SshClient.setUpDefaultClient();
         client.setServerKeyVerifier((session, address, key) ->
                 !settings.verifyHostKey() || fingerprintMatches(KeyUtils.getFingerPrint(key), settings.hostKeySha256()));
+        client.setKeyExchangeFactories(SftpKex.factories(settings.kexAlgorithms()));
+        if (offeredKex().stream().noneMatch(SftpKex::isPostQuantum)) {
+            LOG.warn("SFTP client offers no post-quantum key exchange (check SFTP_KEX_ALGORITHMS and that BouncyCastle is on the classpath)");
+        }
         client.start();
+    }
+
+    /** The key-exchange algorithm names this client offers, in preference order. */
+    List<String> offeredKex() {
+        return client.getKeyExchangeFactories().stream().map(KeyExchangeFactory::getName).toList();
     }
 
     public SftpSettings settings() {
@@ -97,6 +112,12 @@ public class SftpFileExchange implements AutoCloseable {
         try {
             session.addPasswordIdentity(settings.password());
             session.auth().verify(settings.timeout());
+            String kex = session.getNegotiatedKexParameter(KexProposalOption.ALGORITHMS);
+            if (SftpKex.isPostQuantum(kex)) {
+                LOG.info("SFTP {}:{} negotiated post-quantum hybrid key exchange {}", settings.host(), settings.port(), kex);
+            } else {
+                LOG.info("SFTP {}:{} negotiated classical (not post-quantum) key exchange {}", settings.host(), settings.port(), kex);
+            }
             return new Session(session, SftpClientFactory.instance().createSftpClient(session));
         } catch (IOException | RuntimeException failure) {
             session.close(true);
@@ -139,6 +160,11 @@ public class SftpFileExchange implements AutoCloseable {
         private Session(ClientSession session, SftpClient sftp) {
             this.session = session;
             this.sftp = sftp;
+        }
+
+        /** The key-exchange algorithm this connection negotiated. */
+        public String negotiatedKex() {
+            return session.getNegotiatedKexParameter(KexProposalOption.ALGORITHMS);
         }
 
         /** Complete-looking regular files only: {@code .part}/{@code .tmp}, hidden and oddly named files are skipped. */

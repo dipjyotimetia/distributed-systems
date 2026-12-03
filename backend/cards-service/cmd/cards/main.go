@@ -19,8 +19,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
+
+// minMovementSecretBytes is the shortest ledger movement HMAC key accepted.
+const minMovementSecretBytes = 32
 
 func main() {
 	ctx := context.Background()
@@ -42,8 +44,8 @@ func main() {
 		log.Fatal(err)
 	}
 	defer kycConn.Close()
-	// The accounts ledger gRPC server is plaintext (HMAC-signed movements); it has no mTLS identity yet.
-	accountsConn, err := dialPlain(env("ACCOUNTS_GRPC_ADDRESS", "accounts-service:9092"))
+	// Mutual TLS to the ledger (accounts-service allowlists cards-service); movements are also HMAC-signed.
+	accountsConn, err := dial(env("ACCOUNTS_GRPC_ADDRESS", "accounts-service:9092"), "accounts-service")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -65,8 +67,8 @@ func main() {
 	secret := env("JWT_SECRET", "")
 	// Ledger movements are signed with their own key, never the JWT key.
 	movementSecret := env("MOVEMENT_SECRET", "")
-	if movementSecret == "" {
-		log.Fatal("MOVEMENT_SECRET must be set to sign ledger movements")
+	if len(movementSecret) < minMovementSecretBytes {
+		log.Fatalf("MOVEMENT_SECRET must be at least %d bytes to sign ledger movements", minMovementSecretBytes)
 	}
 	cardsv1.RegisterCardsServer(server, &service.Server{
 		Repo: db, Secret: []byte(secret),
@@ -94,10 +96,6 @@ func dial(address, serverName string) (*grpc.ClientConn, error) {
 		return nil, err
 	}
 	return grpc.NewClient(address, option, grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
-}
-
-func dialPlain(address string) (*grpc.ClientConn, error) {
-	return grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithStatsHandler(otelgrpc.NewClientHandler()))
 }
 
 func env(key, fallback string) string {

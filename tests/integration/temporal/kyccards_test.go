@@ -104,7 +104,7 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		item := f.cases[fmt.Sprint(body["caseId"])]
 		if item == nil || item.Status != "PENDING" {
-			fakeError(w, http.StatusBadGateway, messageNotPending)
+			fakeError(w, http.StatusConflict, messageNotPending)
 			return
 		}
 		item.Status = map[bool]string{true: "APPROVED", false: "REJECTED"}[body["approve"] == true]
@@ -136,7 +136,7 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if prior, ok := f.auths[key]; ok {
 			if prior.Amount != amount || prior.Merchant != merchant {
-				fakeError(w, http.StatusBadGateway, messageKeyReused)
+				fakeError(w, http.StatusConflict, messageKeyReused)
 				return
 			}
 			fakeReply(w, http.StatusOK, prior)

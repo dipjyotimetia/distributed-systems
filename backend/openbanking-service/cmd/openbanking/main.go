@@ -22,6 +22,9 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
+// minSecretBytes is the HS256 key floor (256 bits) for the signing secrets.
+const minSecretBytes = 32
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -35,6 +38,11 @@ func main() {
 	jwtSecret := required("JWT_SECRET")
 	tokenSecret := required("OPENBANKING_TOKEN_SECRET")
 	internalSecret := required("OPENBANKING_INTERNAL_SECRET")
+	for key, value := range map[string]string{"OPENBANKING_TOKEN_SECRET": tokenSecret, "OPENBANKING_INTERNAL_SECRET": internalSecret} {
+		if len(value) < minSecretBytes {
+			log.Fatalf("%s must be at least %d bytes (got %d)", key, minSecretBytes, len(value))
+		}
+	}
 	if jwtSecret == tokenSecret || jwtSecret == internalSecret || tokenSecret == internalSecret {
 		log.Fatal("JWT_SECRET, OPENBANKING_TOKEN_SECRET and OPENBANKING_INTERNAL_SECRET must all differ")
 	}

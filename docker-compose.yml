@@ -5,6 +5,8 @@ services:
   # (volume subpath). The CA key lives in mtls_ca, which only this service mounts.
   # Idempotent: the CA and leaves are kept until they near expiry. Opt out for a run with
   # `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off`. See docs/security-architecture.md. DEV ONLY.
+  # The Go servers and the frontend also require hybrid post-quantum key exchange (X25519MLKEM768);
+  # relax that alone with MTLS_PQ_REQUIRED=false. See docs/post-quantum-cryptography.md.
   certs-init:
     build:
       context: ./scripts/certs
@@ -195,11 +197,20 @@ services:
     labels:
       banking.logs: otlp
     depends_on:
-      - postgres
+      postgres:
+        condition: service_started
+      certs-init:
+        condition: service_completed_successfully
     environment:
       # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
       - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
-      - SPRING_PROFILES_ACTIVE=docker
+      # `mtls` puts mutual TLS on the ledger gRPC server (:9092, application-mtls.yml): callers
+      # need a dev-CA certificate and an identity in MTLS_ALLOWED_CLIENTS. MTLS_SPRING_PROFILE=off opts out.
+      - SPRING_PROFILES_ACTIVE=docker,${MTLS_SPRING_PROFILE:-mtls}
+      - MTLS_CA=/certs/ca.crt
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
+      - MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -223,6 +234,13 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
     ports:
       - "8082:8080"
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: accounts-service
     networks:
       - banking-network
 
@@ -370,6 +388,7 @@ services:
       # mTLS is on by default: callers must present a certificate signed by the dev CA
       # and be one of the allowed identities. Opt out with MTLS_ENABLED=false.
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
+      - MTLS_PQ_REQUIRED=${MTLS_PQ_REQUIRED:-true}
       - MTLS_CA=/certs/ca.crt
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key
@@ -471,6 +490,7 @@ services:
       TEMPORAL_ADDRESS: disputes-temporal:7233
       KYC_OPERATOR_IDS: ${KYC_OPERATOR_IDS:-}
       MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_PQ_REQUIRED: ${MTLS_PQ_REQUIRED:-true}
       MTLS_CA: /certs/ca.crt
       MTLS_CERT: /certs/tls.crt
       MTLS_KEY: /certs/tls.key
@@ -605,6 +625,7 @@ services:
       KYC_GRPC_ADDR: kyc-service:8091
       FRAUD_GRPC_ADDR: fraud-service:8080
       MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_PQ_REQUIRED: ${MTLS_PQ_REQUIRED:-true}
       MTLS_CA: /certs/ca.crt
       MTLS_CERT: /certs/tls.crt
       MTLS_KEY: /certs/tls.key
@@ -706,7 +727,7 @@ services:
       - AWS_SECRET_ACCESS_KEY=rustfsadmin
       - AWS_REGION=us-east-1
       - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
-      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
+      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789
       - OTEL_SERVICE_NAME=knowledge-service
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
@@ -742,7 +763,7 @@ services:
       - ACCOUNTS_SERVICE_URL=http://accounts-service:8080
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
-      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
+      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789
       - CLAIM_CHECK_DIR=/tmp/ai-claim-check
       - OTEL_SERVICE_NAME=ai-service
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
@@ -785,7 +806,7 @@ services:
       - ACCOUNTS_SERVICE_URL=http://accounts-service:8080
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
-      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
+      - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal-token-0123456789
       - CLAIM_CHECK_DIR=/tmp/ai-claim-check
       # Signs the short-lived held-transfer review tokens sent to transactions-service.
       - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
@@ -828,6 +849,7 @@ services:
       - KYC_GRPC_ADDR=kyc-service:8091
       - CARDS_GRPC_ADDR=cards-service:8092
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
+      - MTLS_PQ_REQUIRED=${MTLS_PQ_REQUIRED:-true}
       - MTLS_CA=/certs/ca.crt
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key

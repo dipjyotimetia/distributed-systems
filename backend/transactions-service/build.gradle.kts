@@ -64,6 +64,9 @@ dependencies {
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    // Test-only: a TLS 1.3 server that can be pinned to X25519MLKEM768, to prove the JDK client negotiates the hybrid group.
+    testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    testImplementation("org.bouncycastle:bctls-jdk18on:1.87")
 }
 
 tasks.jar { enabled = false }

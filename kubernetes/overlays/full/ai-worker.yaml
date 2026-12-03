@@ -46,7 +46,7 @@ spec:
             - name: KNOWLEDGE_SERVICE_URL
               value: http://banking-knowledge
             - name: KNOWLEDGE_INTERNAL_TOKEN
-              value: local-knowledge-internal
+              value: local-knowledge-internal-token-0123456789
             # Read-only evidence sources for opsIncidentTriageV1 (GET only).
             - name: PROMETHEUS_URL
               value: http://prometheus.observability:9090
