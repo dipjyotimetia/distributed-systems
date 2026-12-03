@@ -433,8 +433,13 @@ paths:
         Returns a single-use rate lock that expires after a short time (30 seconds by default).
         The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer
         endpoint to use it: the ledger debits the source account the transfer amount and credits the
-        destination account the converted amount in its own currency. A transfer between accounts in different
-        currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+        destination account the converted amount in its own currency, rounded down to the currency's minor unit
+        (never up, so converting back and forth cannot gain). A transfer between accounts in different
+        currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the
+        amount is checked before a quote is issued: more decimals than the source currency allows is rejected
+        with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422
+        FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with
+        422 FX_CURRENCY_UNSUPPORTED.
       security:
       - bearerAuth: []
       requestBody:
@@ -464,7 +469,9 @@ paths:
       summary: Release a HELD transfer (ADMIN role)
       description: >
         Claims the held transfer and runs it as a normal movement. Limits are evaluated at release
-        time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+        time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer
+        keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later
+        release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
       security:
       - bearerAuth: []
       responses:
@@ -575,7 +582,13 @@ components:
         FX_INVALID_CURRENCY, FX_AMOUNT_PRECISION (also when the converted amount needs more decimals than the
         ledger stores, such as KWD), FX_QUOTE_CURRENCY_MISMATCH, CROSS_CURRENCY_UNSUPPORTED (a transfer between
         accounts in different currencies sent without a quoteId; the legacy endpoints used to report the ledger's
-        CURRENCY_MISMATCH as a 400 insufficient-funds rejection), NOT_HELD, NOT_FOUND. Retryable 503 codes:
+        CURRENCY_MISMATCH as a 400 insufficient-funds rejection), FX_AMOUNT_TOO_SMALL (the credit rounds down to
+        zero), FX_CURRENCY_UNSUPPORTED (a currency with more than two decimals), FX_RATE_MISMATCH (the ledger's
+        recomputed credit differs from the quote), FX_HELD_RATE_EXPIRED (a held FX transfer was released after
+        transactions.fx.held-rate-max-age and was cancelled), AMOUNT_PRECISION (a transfer amount with more
+        decimals than the source currency allows), MOVEMENT_INVALID (the ledger rejected the movement as
+        malformed, 422), LEDGER_REFUSED_REQUEST (the ledger refused this service's signed request, 502),
+        NOT_HELD, NOT_FOUND. Retryable 503 codes:
         LIMIT_CHECK_BUSY (another movement for the customer holds the limit lock) and ACCOUNT_CURRENCY_UNAVAILABLE.
       content:
         application/problem+json:
@@ -943,7 +956,7 @@ components:
           type: string
         rate:
           type: string
-          description: Customer rate (mid less spread). Target amount = source amount * rate, rounded HALF_EVEN to the target currency's ISO 4217 minor unit.
+          description: Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
         midRate:
           type: string
         spreadBps:

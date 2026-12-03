@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
 import type { Account } from '@/lib/api/accounts';
 import {
+  currencyDecimals,
   describeFxFailure,
+  isValidAmount,
   quoteTtlMs,
   requestFxQuote,
   submitQuotedTransfer,
@@ -33,8 +35,6 @@ interface ActiveQuote {
   /** One idempotency key per quote, so a retried confirmation replays instead of consuming another quote. */
   key: string;
 }
-
-const AMOUNT = /^(0|[1-9][0-9]*)([.][0-9]+)?$/;
 
 function money(value: string | number, currency: string): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(
@@ -72,7 +72,10 @@ const FxTransferPanel: React.FC<Props> = ({
     return () => clearInterval(timer);
   }, [active]);
 
-  const validAmount = AMOUNT.test(amount) && /[1-9]/.test(amount);
+  const validAmount = isValidAmount(amount, from.currency);
+  const tooPrecise =
+    /^[0-9]+[.][0-9]+$/.test(amount) &&
+    amount.split('.')[1].length > currencyDecimals(from.currency);
   const secondsLeft = active
     ? Math.max(0, Math.ceil((active.deadline - now) / 1000))
     : 0;
@@ -112,7 +115,7 @@ const FxTransferPanel: React.FC<Props> = ({
       const response = await submitQuotedTransfer({
         fromAccountId: from.id,
         toAccountId: to.id,
-        amount: Number(amount),
+        amount,
         description: description.trim() || undefined,
         quoteId: active.quote.quoteId,
         idempotencyKey: active.key,
@@ -121,7 +124,9 @@ const FxTransferPanel: React.FC<Props> = ({
       setActive(null);
       onSettled?.();
     } catch (error) {
-      const described = await describeFxFailure(error);
+      const described = await describeFxFailure(error, {
+        idempotencyKeySent: true,
+      });
       if (ticket !== request.current) return;
       setFailure(described);
       if (described.requote) setActive(null);
@@ -166,6 +171,16 @@ const FxTransferPanel: React.FC<Props> = ({
         {from.currency} to {to.currency}: these accounts hold different
         currencies, so the transfer needs an exchange rate quote.
       </p>
+
+      {tooPrecise && (
+        <p
+          role='alert'
+          className='rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800'
+        >
+          {from.currency} amounts can have at most{' '}
+          {currencyDecimals(from.currency)} decimal places.
+        </p>
+      )}
 
       {failure && (
         <p

@@ -3,6 +3,7 @@ package com.banking.transactionsservice.service;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
 import com.banking.transactionsservice.event.TransactionEventOutbox;
+import com.banking.transactionsservice.fx.FxProperties;
 import com.banking.transactionsservice.fx.FxQuoteService;
 import com.banking.transactionsservice.repository.TransactionRepository;
 import io.opentelemetry.api.metrics.DoubleHistogram;
@@ -11,7 +12,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 
@@ -36,12 +39,17 @@ public class TransferHoldService {
     private final JdbcTemplate jdbc;
     private final DoubleHistogram transferAmountHistogram;
     private final FxQuoteService fxQuotes;
+    private final FxProperties fxProperties;
+    private final TransactionTemplate transactionTemplate;
 
     public TransferHoldService(TransactionRepository transactions, MovementCoordinator coordinator,
                                PaymentComplianceService compliance, TransactionEventOutbox outbox,
                                JdbcTemplate jdbc, DoubleHistogram transferAmountHistogram,
-                               FxQuoteService fxQuotes) {
+                               FxQuoteService fxQuotes, FxProperties fxProperties,
+                               PlatformTransactionManager transactionManager) {
         this.fxQuotes = fxQuotes;
+        this.fxProperties = fxProperties;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactions = transactions;
         this.coordinator = coordinator;
         this.compliance = compliance;
@@ -69,6 +77,9 @@ public class TransferHoldService {
     /** Not transactional: the movement runs its own durable transactions. */
     public Transaction release(long id, long adminId) {
         Transaction held = require(id);
+        if (held.getStatus() == TransactionStatus.HELD && held.getFxQuoteId() != null && rateTooOld(held)) {
+            expireHeldRate(held, adminId);
+        }
         if (held.getStatus() != TransactionStatus.HELD
                 || transactions.claimHeld(id, adminId, TransactionStatus.HELD, TransactionStatus.PENDING) != 1) {
             throw notHeld();
@@ -88,6 +99,37 @@ public class TransferHoldService {
         compliance.fanOutPaymentAndCompliance(settled.getId(), settled.getType().name(), settled.getAmount().doubleValue());
         logger.info("Held transaction {} released by {}", id, adminId);
         return settled;
+    }
+
+    /** The locked rate is measured from when the hold was recorded, which is when its quote was consumed. */
+    private boolean rateTooOld(Transaction held) {
+        LocalDateTime lockedAt = held.getCreatedAt();
+        return lockedAt != null && lockedAt.plus(fxProperties.heldRateMaxAge()).isBefore(LocalDateTime.now());
+    }
+
+    /**
+     * A held FX transfer is a free option on the rate if it can be released any time later. Past
+     * {@code transactions.fx.held-rate-max-age} the hold is cancelled (a CANCELLED event is published) and the
+     * release fails; the customer has to transfer again at a fresh rate. Nothing moved, so there is nothing to
+     * reverse.
+     */
+    private void expireHeldRate(Transaction held, long adminId) {
+        Boolean cancelled = transactionTemplate.execute(status -> {
+            if (transactions.rejectHeld(held.getId(), adminId, TransactionStatus.HELD, TransactionStatus.CANCELLED,
+                    LocalDateTime.now()) != 1) {
+                return false;
+            }
+            outbox.enqueue(require(held.getId()));
+            return true;
+        });
+        if (Boolean.TRUE.equals(cancelled)) {
+            logger.info("Held FX transaction {} cancelled: locked rate older than {}", held.getId(),
+                    fxProperties.heldRateMaxAge());
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_HELD_RATE_EXPIRED",
+                    "The locked exchange rate is older than " + fxProperties.heldRateMaxAge()
+                            + "; the held transfer was cancelled. Submit a new transfer with a new quote.");
+        }
+        throw notHeld();
     }
 
     @Transactional

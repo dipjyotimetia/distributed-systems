@@ -151,11 +151,31 @@ class CrossCurrencySettlementTest {
     void refusesAnAmountThatDoesNotFollowFromTheRate() {
         long usd = account("100.00", "USD"), eur = account("0.00", "EUR");
         Movement movement = movement(usd, eur, "50.00");
-        // 50 * 0.92 = 46.00; 46.01 is one minor unit off (accepted), 46.02 is two (refused).
-        reservations.apply(UUID.randomUUID(), Action.RESERVE, movement, usdToEur("46.01", "0.92"));
-        assertEquals("FX_RATE_MISMATCH", refusal(Action.RESERVE, UUID.randomUUID(), movement, usdToEur("46.02", "0.92")));
-        assertEquals("FX_RATE_MISMATCH", refusal(Action.RESERVE, UUID.randomUUID(), movement, usdToEur("45.98", "0.92")));
+        // 50 * 0.92 = 46.00 exactly. There is no tolerance: one minor unit either way is refused.
+        reservations.apply(UUID.randomUUID(), Action.RESERVE, movement, usdToEur("46.00", "0.92"));
+        assertEquals("FX_RATE_MISMATCH", refusal(Action.RESERVE, UUID.randomUUID(), movement, usdToEur("46.01", "0.92")));
+        assertEquals("FX_RATE_MISMATCH", refusal(Action.RESERVE, UUID.randomUUID(), movement, usdToEur("45.99", "0.92")));
         assertEquals("FX_RATE_MISMATCH", refusal(Action.RESERVE, UUID.randomUUID(), movement, usdToEur("50.00", "0.92")));
+    }
+
+    @Test
+    void theCreditIsTheProductRoundedDownNotToNearest() {
+        long usd = account("100.00", "USD"), eur = account("0.00", "EUR");
+        // 10.00 * 0.92899 = 9.2899: to nearest that is 9.29, but the bank rounds down, so 9.28 is the credit.
+        Movement movement = movement(usd, eur, "10.00");
+        assertEquals("FX_RATE_MISMATCH", refusal(Action.RESERVE, UUID.randomUUID(), movement, usdToEur("9.29", "0.92899")));
+        reservations.apply(UUID.randomUUID(), Action.RESERVE, movement, usdToEur("9.28", "0.92899"));
+    }
+
+    @Test
+    void refusesAnAmountThatConvertsToNothing() {
+        long jpy = account("1000", "JPY"), usd = account("0.00", "USD");
+        // 1 JPY * 0.0066 = 0.0066 USD, which rounds down to 0.00: nothing to credit.
+        Movement movement = movement(jpy, usd, "1.00");
+        assertEquals("FX_AMOUNT_TOO_SMALL", refusal(Action.RESERVE, UUID.randomUUID(), movement,
+                fx("JPY", "0.01", "USD", "0.00660000", UUID.randomUUID())));
+        // A zero credit is not even a valid command (the Fx record rejects it as INVALID_ARGUMENT upstream).
+        assertThrows(IllegalArgumentException.class, () -> fx("JPY", "0.00", "USD", "0.00660000", UUID.randomUUID()));
     }
 
     @Test

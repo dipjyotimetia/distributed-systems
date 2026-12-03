@@ -105,7 +105,7 @@ export interface FxQuote {
      */
     targetCurrency: string;
     /**
-     * Customer rate (mid less spread). Target amount = source amount * rate, rounded HALF_EVEN to the target currency's ISO 4217 minor unit.
+     * Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
      * @type {string}
      * @memberof FxQuote
      */

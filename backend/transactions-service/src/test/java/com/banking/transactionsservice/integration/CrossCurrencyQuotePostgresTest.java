@@ -117,7 +117,7 @@ class CrossCurrencyQuotePostgresTest {
                 FROM transactions_service.movement_decisions WHERE user_id = ? AND state = 'COMMITTED'""", user);
         assertEquals("COMMITTED", decision.get("state"));
         assertEquals(Boolean.TRUE, decision.get("finalized"));
-        assertEquals(0, new BigDecimal("9801.00").compareTo((BigDecimal) decision.get("fx_credit_amount")));
+        assertEquals(0, new BigDecimal("9800.00").compareTo((BigDecimal) decision.get("fx_credit_amount")));
         assertEquals("JPY", decision.get("fx_credit_currency"));
         assertEquals("AUD", decision.get("fx_debit_currency"));
         assertEquals(quote.id(), decision.get("fx_quote_id"));

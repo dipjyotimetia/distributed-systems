@@ -101,8 +101,13 @@ public class AccountsServiceClient {
                             "An amount has more decimals than its currency allows", e);
                 }
                 if (fx != null && "FX_RATE_MISMATCH".equals(reason)) {
-                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_RATE_UNAVAILABLE",
-                            "The ledger could not apply the quoted rate to this amount", e);
+                    // The ledger recomputed amount * rate (rounded down) and got a different credit than the quote.
+                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_RATE_MISMATCH",
+                            "The converted amount does not match the quoted rate", e);
+                }
+                if (fx != null && "FX_AMOUNT_TOO_SMALL".equals(reason)) {
+                    throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_TOO_SMALL",
+                            "The amount converts to less than the smallest unit of the destination currency", e);
                 }
                 throw new InsufficientFundsException("Insufficient balance for movement");
             }
@@ -111,6 +116,16 @@ public class AccountsServiceClient {
             }
             if (e.getStatus().getCode() == Status.Code.ABORTED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Account movement rejected");
+            }
+            if (e.getStatus().getCode() == Status.Code.INVALID_ARGUMENT) {
+                throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "MOVEMENT_INVALID",
+                        "The ledger rejected the movement as malformed", e);
+            }
+            if (e.getStatus().getCode() == Status.Code.PERMISSION_DENIED) {
+                // Our signature was refused: a deployment problem (mismatched MOVEMENT_SECRET), not the caller's.
+                logger.error("Ledger refused the movement signature for operation {}", operation);
+                throw new CodedProblemException(HttpStatus.BAD_GATEWAY, "LEDGER_REFUSED_REQUEST",
+                        "The ledger refused this service's request", e);
             }
             throw e;
         }

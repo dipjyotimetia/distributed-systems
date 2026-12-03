@@ -24,6 +24,28 @@ export type FxFailureKind =
   | 'unavailable'
   | 'unknown';
 
+/** Decimal places a currency allows (ISO 4217), e.g. 0 for JPY and 2 for AUD. */
+export function currencyDecimals(currency: string): number {
+  try {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+    }).resolvedOptions().maximumFractionDigits!;
+  } catch {
+    return 2;
+  }
+}
+
+/**
+ * True for a positive plain decimal with no more decimals than the currency allows. The amount is never rounded
+ * to fit: 10.005 AUD and 1000.004 JPY are refused, as the server refuses them.
+ */
+export function isValidAmount(amount: string, currency: string): boolean {
+  const match = /^(0|[1-9][0-9]*)(?:[.]([0-9]+))?$/.exec(amount);
+  if (!match || !/[1-9]/.test(amount)) return false;
+  return (match[2] ?? '').length <= currencyDecimals(currency);
+}
+
 export interface FxFailure {
   kind: FxFailureKind;
   message: string;
@@ -62,6 +84,29 @@ const BY_CODE: Record<string, { kind: FxFailureKind; message: string }> = {
     message:
       'That amount has more decimals than the currency allows, or converts to an amount that cannot be settled.',
   },
+  AMOUNT_PRECISION: {
+    kind: 'precision',
+    message: 'That amount has more decimals than the currency allows.',
+  },
+  FX_AMOUNT_TOO_SMALL: {
+    kind: 'precision',
+    message:
+      'That amount converts to less than the smallest unit of the other currency. Enter a larger amount.',
+  },
+  FX_CURRENCY_UNSUPPORTED: {
+    kind: 'rate_unavailable',
+    message: 'Transfers in one of these currencies are not supported yet.',
+  },
+  FX_RATE_MISMATCH: {
+    kind: 'rate_unavailable',
+    message:
+      'The converted amount no longer matches the quoted rate. Get a new quote to continue.',
+  },
+  FX_HELD_RATE_EXPIRED: {
+    kind: 'expired',
+    message:
+      'The locked rate on this held transfer is too old, so it was cancelled. Submit the transfer again with a new quote.',
+  },
   FX_RATE_UNAVAILABLE: {
     kind: 'rate_unavailable',
     message: 'No exchange rate is available for these currencies right now.',
@@ -85,8 +130,17 @@ const BY_CODE: Record<string, { kind: FxFailureKind; message: string }> = {
   },
 };
 
-/** Turns a failed quote or transfer call into a message the customer can act on. */
-export async function describeFxFailure(error: unknown): Promise<FxFailure> {
+/**
+ * Turns a failed quote or transfer call into a message the customer can act on.
+ *
+ * @param options.idempotencyKeySent true for a transfer that carried an Idempotency-Key. A quote reported as
+ *        already used may then be this very transfer's earlier attempt (a retry that raced the first request), so
+ *        it must not be thrown away: retrying with the same key returns the first attempt's result.
+ */
+export async function describeFxFailure(
+  error: unknown,
+  options: { idempotencyKeySent?: boolean } = {},
+): Promise<FxFailure> {
   if (error instanceof ResponseError) {
     let code: string | undefined;
     try {
@@ -102,6 +156,14 @@ export async function describeFxFailure(error: unknown): Promise<FxFailure> {
       // A body that is not JSON carries no code.
     }
     const known = code ? BY_CODE[code] : undefined;
+    if (known?.kind === 'used' && options.idempotencyKeySent) {
+      return {
+        kind: 'used',
+        message:
+          'This quote was already used, possibly by an earlier attempt of this same transfer. Check your transactions before trying again, or confirm again to see the result of that attempt.',
+        requote: false,
+      };
+    }
     if (known) return { ...known, requote: REQUOTE.includes(known.kind) };
     if (error.response.status >= 500) {
       return {
@@ -137,19 +199,32 @@ export function requestFxQuote(params: {
 /**
  * Sends the transfer with the quote id. The idempotency key belongs to the quote: retrying the same confirmation
  * after a lost response replays the first result instead of consuming another quote.
+ *
+ * `amount` is the decimal text the customer typed. It goes on the wire as that exact number literal (no float
+ * round trip) where the browser supports `JSON.rawJSON`; it was validated as a plain decimal beforehand.
  */
 export function submitQuotedTransfer(params: {
   fromAccountId: number;
   toAccountId: number;
-  amount: number;
+  amount: string;
   description?: string;
   quoteId: string;
   idempotencyKey: string;
 }): Promise<TransactionResponse> {
-  const { idempotencyKey, ...transferRequest } = params;
+  const { idempotencyKey, amount, ...rest } = params;
+  const rawJSON = (JSON as unknown as { rawJSON?: (text: string) => unknown })
+    .rawJSON;
   return transactionsApi.transfer(
-    { transferRequest },
-    { headers: { 'Idempotency-Key': idempotencyKey } },
+    { transferRequest: { ...rest, amount: Number(amount) } },
+    async ({ init }) => ({
+      headers: {
+        ...(init.headers as Record<string, string>),
+        'Idempotency-Key': idempotencyKey,
+      },
+      ...(rawJSON && /^(0|[1-9][0-9]*)([.][0-9]+)?$/.test(amount)
+        ? { body: { ...rest, amount: rawJSON(amount) } as unknown as BodyInit }
+        : {}),
+    }),
   );
 }
 

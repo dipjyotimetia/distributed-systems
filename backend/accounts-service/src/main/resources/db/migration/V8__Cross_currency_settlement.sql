@@ -4,7 +4,8 @@
 --    own: the source currency against FX_POSITION_BOUGHT (credit) and the destination currency against
 --    FX_POSITION_SOLD (debit). Per currency, the net of the two accounts is the bank's open position.
 -- 2. The journal_line_gl_code CHECK accepts them. The new set is a superset of the old one, so existing rows
---    satisfy it; it is added NOT VALID and then validated to keep the lock short on a large journal.
+--    satisfy it. It is added NOT VALID here (new rows are checked at once, with only a brief lock) and validated
+--    against the existing journal by V9, in its own transaction, so the full scan does not extend this lock.
 -- 3. movement_reservations carries the credit leg, so a reservation is replayed, committed or released with
 --    exactly the amounts, rate and quote it was made with.
 
@@ -16,7 +17,6 @@ ALTER TABLE accounts_service.journal_lines DROP CONSTRAINT journal_line_gl_code;
 ALTER TABLE accounts_service.journal_lines ADD CONSTRAINT journal_line_gl_code CHECK (gl_code IN (
     'CLEARING_NOSTRO', 'CUSTOMER_DEPOSITS', 'SUSPENSE', 'OPENING_BALANCE_EQUITY', 'FEE_INCOME', 'INTEREST_EXPENSE',
     'FX_POSITION_BOUGHT', 'FX_POSITION_SOLD')) NOT VALID;
-ALTER TABLE accounts_service.journal_lines VALIDATE CONSTRAINT journal_line_gl_code;
 
 -- amount stays the debit leg, in the source account's currency.
 ALTER TABLE accounts_service.movement_reservations ADD COLUMN debit_currency VARCHAR(3);

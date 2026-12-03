@@ -269,7 +269,7 @@ needed.
 
 `MovementRequest` carries optional `debit_currency`, `credit_amount`, `credit_currency`, `fx_rate` and `fx_quote_id`
 (`amount` stays the debit leg). They are all set or all unset, are part of the HMAC canonical string and are stored
-on the reservation (V8), so a replay, commit or compensate uses exactly what was reserved. The ledger rejects a
+on the reservation (V8; V9 validates the extended `gl_code` CHECK in its own transaction), so a replay, commit or compensate uses exactly what was reserved. The ledger rejects a
 movement whose currencies do not match the accounts, whose amounts do not fit the currency scale, or whose
-`amount * fx_rate` differs from `credit_amount` by more than one minor unit of the credit currency. Held funds on the
+`credit_amount` is not exactly `amount * fx_rate` rounded DOWN to the credit currency's minor unit (no tolerance; the bank's favour, so a round trip cannot gain). A credit that rounds to zero is refused as `FX_AMOUNT_TOO_SMALL`. Held funds on the
 source are checked in the source currency, and an operation id is idempotent as for same-currency movements.

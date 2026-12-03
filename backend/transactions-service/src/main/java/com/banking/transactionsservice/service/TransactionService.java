@@ -303,6 +303,8 @@ public class TransactionService {
     public TransactionResponse transfer(TransferRequest request, Long userId, HttpServletRequest httpRequest) {
         logger.info("Processing transfer for user: {}, from: {}, to: {}, amount: {}",
                    userId, request.getFromAccountId(), request.getToAccountId(), request.getAmount());
+        // Before the idempotency lookup, whose fingerprint rounds to two decimals and would hide excess precision.
+        requireAmountPrecision(request.getAmount(), null);
 
         Transaction draft = new Transaction(userId, request.getFromAccountId(), request.getToAccountId(),
                 request.getAmount(), Transaction.TransactionType.TRANSFER, request.getDescription());
@@ -313,6 +315,7 @@ public class TransactionService {
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
         draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getFromAccountId(), httpRequest));
+        requireAmountPrecision(request.getAmount(), draft.getSourceCurrency());
         if (request.getQuoteId() != null) {
             priceFxTransfer(draft, userId, httpRequest);
         }
@@ -358,17 +361,29 @@ public class TransactionService {
             throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_QUOTE_CURRENCY_MISMATCH",
                     "The quote's currencies do not match the accounts' currencies");
         }
-        if (draft.getAmount().stripTrailingZeros().scale() > CurrencyMath.exponent(lock.sourceCurrency())) {
-            throw new CodedProblemException(HttpStatus.BAD_REQUEST, "FX_AMOUNT_PRECISION",
-                    "Amount has more decimals than " + lock.sourceCurrency() + " allows");
-        }
-        var converted = lock.convert(draft.getAmount());
+        // The raw request amount, before any rounding: 10.005 AUD or 1000.004 JPY is refused, not rounded.
+        var converted = FxQuoteService.checkAmount(draft.getAmount(), lock.sourceCurrency(), lock.targetCurrency(),
+                lock.rate());
         if (converted.stripTrailingZeros().scale() > 2) {
             // The ledger stores two decimals; a three-decimal target (KWD) cannot be credited exactly.
             throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_PRECISION",
                     "The converted amount has more decimals than the ledger can settle in " + lock.targetCurrency());
         }
         draft.setFx(lock.id(), lock.rate(), lock.sourceCurrency(), lock.targetCurrency(), converted);
+    }
+
+    /**
+     * Refuses an amount with more decimals than the source currency allows (two when the currency is unknown).
+     * It runs on the raw request value: {@code Transaction}'s constructor rounds to two decimals (HALF_UP), which
+     * would otherwise turn 10.005 into 10.01 and 1000.004 into 1000.00 unnoticed.
+     */
+    private static void requireAmountPrecision(Double raw, String currency) {
+        int allowed = currency == null ? 2 : CurrencyMath.exponent(currency);
+        // Double.toString gives the shortest text that identifies the double, i.e. what the caller typed.
+        if (raw != null && java.math.BigDecimal.valueOf(raw).stripTrailingZeros().scale() > allowed) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "AMOUNT_PRECISION",
+                    "Amount has more decimals than " + (currency == null ? "the ledger" : currency) + " allows");
+        }
     }
 
     private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,

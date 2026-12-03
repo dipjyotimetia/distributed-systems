@@ -230,9 +230,13 @@ public class MovementReservations {
                 || fx.creditAmount().stripTrailingZeros().scale() > creditScale) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_SCALE");
         }
-        BigDecimal expected = movement.amount().multiply(fx.rate());
-        BigDecimal tolerance = BigDecimal.ONE.movePointLeft(creditScale);
-        if (fx.creditAmount().subtract(expected).abs().compareTo(tolerance) > 0) {
+        // The credit is the debit times the rate, rounded DOWN to the credit currency's minor unit (in the bank's
+        // favour, so converting back and forth cannot gain). It must match exactly, with no tolerance.
+        BigDecimal expected = movement.amount().multiply(fx.rate()).setScale(creditScale, RoundingMode.DOWN);
+        if (expected.signum() == 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_AMOUNT_TOO_SMALL");
+        }
+        if (fx.creditAmount().compareTo(expected) != 0) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_RATE_MISMATCH");
         }
     }

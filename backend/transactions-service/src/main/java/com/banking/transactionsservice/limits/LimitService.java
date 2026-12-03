@@ -92,7 +92,7 @@ public class LimitService {
         if (currency == null || currency.equals(properties.currency())) return amount;
         BigDecimal rate = rates.midRate(currency, properties.currency())
                 .orElseThrow(() -> LimitExceededException.currencyUnsupported(currency));
-        return CurrencyMath.convert(amount, rate, properties.currency());
+        return CurrencyMath.convertNearest(amount, rate, properties.currency());
     }
 
     /** Rejects an amount above the per-transaction maximum without locking or recording anything. */

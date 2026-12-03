@@ -42,17 +42,31 @@ public class FxQuoteService {
     }
 
     public RateLock quote(long userId, String source, String target) {
+        return quote(userId, source, target, null);
+    }
+
+    /**
+     * @param sourceAmount optional amount the customer intends to send. It is checked before a quote is issued:
+     *        no more decimals than the source currency allows (nothing is rounded to make it fit), and a
+     *        converted amount that is not zero after rounding down.
+     */
+    public RateLock quote(long userId, String source, String target, BigDecimal sourceAmount) {
         validateCurrency(source);
         validateCurrency(target);
         if (source.equals(target)) {
             throw new CodedProblemException(HttpStatus.BAD_REQUEST, "FX_SAME_CURRENCY",
                     "Source and target currency must differ");
         }
+        requireSettleable(source);
+        requireSettleable(target);
         BigDecimal mid = rates.midRate(source, target).orElseThrow(() -> new CodedProblemException(
                 HttpStatus.UNPROCESSABLE_ENTITY, "FX_RATE_UNAVAILABLE", "No rate for " + source + "/" + target));
         BigDecimal spread = properties.spreadBps();
         BigDecimal rate = mid.multiply(BigDecimal.ONE.subtract(spread.divide(TEN_THOUSAND, 10, RoundingMode.HALF_EVEN)))
                 .setScale(ConfiguredFxRateProvider.RATE_SCALE, RoundingMode.HALF_EVEN);
+        if (sourceAmount != null) {
+            checkAmount(sourceAmount, source, target, rate);
+        }
         Instant now = clock.instant();
         var lock = new RateLock(UUID.randomUUID(), userId, source, target, mid, rate, spread,
                 now, now.plus(properties.quoteTtl()));
@@ -124,6 +138,36 @@ public class FxQuoteService {
     private boolean isConsumed(UUID quoteId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT consumed_at IS NOT NULL FROM transactions_service.fx_quotes WHERE id = ?", Boolean.class, quoteId));
+    }
+
+    /**
+     * The amount checks shared by quoting and transfers: positive, at most the source currency's decimals as sent,
+     * and a credit that is still positive after rounding down to the target currency's minor unit.
+     *
+     * @return the amount the customer would receive
+     */
+    public static BigDecimal checkAmount(BigDecimal sourceAmount, String source, String target, BigDecimal rate) {
+        if (sourceAmount.signum() <= 0) {
+            throw new CodedProblemException(HttpStatus.BAD_REQUEST, "INVALID_INPUT", "Amount must be positive");
+        }
+        if (!CurrencyMath.fitsMinorUnit(sourceAmount, source)) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_PRECISION",
+                    "Amount has more decimals than " + source + " allows");
+        }
+        BigDecimal credit = CurrencyMath.convert(sourceAmount, rate, target);
+        if (credit.signum() == 0) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_TOO_SMALL",
+                    "The amount converts to less than the smallest unit of " + target);
+        }
+        return credit;
+    }
+
+    /** The ledger stores two decimals, so a currency with a three-decimal minor unit (KWD) cannot be settled. */
+    private static void requireSettleable(String code) {
+        if (CurrencyMath.exponent(code) > 2) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_CURRENCY_UNSUPPORTED",
+                    code + " cannot be settled: the ledger stores at most two decimals");
+        }
     }
 
     private static void validateCurrency(String code) {

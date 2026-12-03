@@ -134,7 +134,7 @@ type FxQuote struct {
 	MidRate   string             `json:"midRate"`
 	QuoteId   openapi_types.UUID `json:"quoteId"`
 
-	// Rate Customer rate (mid less spread). Target amount = source amount * rate, rounded HALF_EVEN to the target currency's ISO 4217 minor unit.
+	// Rate Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
 	Rate           string `json:"rate"`
 	SourceCurrency string `json:"sourceCurrency"`
 	SpreadBps      string `json:"spreadBps"`
@@ -877,7 +877,7 @@ type ClientInterface interface {
 
 	// ReleaseHeldTransfer Release a HELD transfer (ADMIN role)
 	//
-	// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+	// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
 	//
 	// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
 	ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -912,7 +912,7 @@ type ClientInterface interface {
 
 	// CreateFxQuoteWithBody Lock an FX rate for a cross-currency transfer
 	//
-	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -921,7 +921,7 @@ type ClientInterface interface {
 
 	// CreateFxQuote Lock an FX rate for a cross-currency transfer
 	//
-	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1069,7 +1069,7 @@ func (c *Client) RejectHeldTransfer(ctx context.Context, id TransactionId, reqEd
 
 // ReleaseHeldTransfer Release a HELD transfer (ADMIN role)
 //
-// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
 //
 // Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
 func (c *Client) ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1154,7 +1154,7 @@ func (c *Client) Deposit(ctx context.Context, body DepositJSONRequestBody, reqEd
 
 // CreateFxQuoteWithBody Lock an FX rate for a cross-currency transfer
 //
-// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1173,7 +1173,7 @@ func (c *Client) CreateFxQuoteWithBody(ctx context.Context, contentType string, 
 
 // CreateFxQuote Lock an FX rate for a cross-currency transfer
 //
-// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2311,7 +2311,7 @@ type ClientWithResponsesInterface interface {
 
 	// ReleaseHeldTransferWithResponse Release a HELD transfer (ADMIN role)
 	//
-	// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+	// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2348,7 +2348,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateFxQuoteWithBodyWithResponse Lock an FX rate for a cross-currency transfer
 	//
-	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2357,7 +2357,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateFxQuoteWithResponse Lock an FX rate for a cross-currency transfer
 	//
-	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -3291,7 +3291,7 @@ func (c *ClientWithResponses) RejectHeldTransferWithResponse(ctx context.Context
 
 // ReleaseHeldTransferWithResponse Release a HELD transfer (ADMIN role)
 //
-// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD.
+// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3358,7 +3358,7 @@ func (c *ClientWithResponses) DepositWithResponse(ctx context.Context, body Depo
 
 // CreateFxQuoteWithBodyWithResponse Lock an FX rate for a cross-currency transfer
 //
-// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3373,7 +3373,7 @@ func (c *ClientWithResponses) CreateFxQuoteWithBodyWithResponse(ctx context.Cont
 
 // CreateFxQuoteWithResponse Lock an FX rate for a cross-currency transfer
 //
-// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
