@@ -11,6 +11,7 @@ import ledger.v1.ExactMovementOutcome;
 import ledger.v1.MovementScope;
 import ledger.v1.GetAccountRequest;
 import ledger.v1.MovementRequest;
+import com.banking.transactionsservice.service.CrossCurrencyUnsupportedException;
 import com.banking.transactionsservice.service.InsufficientFundsException;
 import com.banking.transactionsservice.service.MovementCoordinator.Action;
 import com.banking.transactionsservice.service.MovementCoordinator.Movement;
@@ -67,6 +68,9 @@ public class AccountsServiceClient {
             ledger.withDeadlineAfter(4, TimeUnit.SECONDS).withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers)).applyMovement(request.build());
         } catch (StatusRuntimeException e) {
             if (action == Action.RESERVE && e.getStatus().getCode() == Status.Code.FAILED_PRECONDITION) {
+                if ("CURRENCY_MISMATCH".equals(e.getStatus().getDescription())) {
+                    throw new CrossCurrencyUnsupportedException();
+                }
                 throw new InsufficientFundsException("Insufficient balance for movement");
             }
             if (e.getStatus().getCode() == Status.Code.NOT_FOUND) {
@@ -77,6 +81,16 @@ public class AccountsServiceClient {
             }
             throw e;
         }
+    }
+
+    /**
+     * Seam for FX-quoted transfers. {@code MovementRequest} carries a single amount and the ledger
+     * debits and credits that same amount, so a transfer with separate source and target legs cannot
+     * settle; letting it through would move the source amount 1:1 between the accounts. Remove this
+     * guard once the ledger accepts per-leg amounts and currencies (see docs/limits-and-fx.md).
+     */
+    public void requireCrossCurrencySettlement() {
+        throw new CrossCurrencyUnsupportedException();
     }
 
     public void applyExact(UUID operation, Action action, Movement movement, String currency) {

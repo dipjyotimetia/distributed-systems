@@ -23,6 +23,15 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
+func mustStore(t testing.TB, db *sql.DB) *postgres.Store {
+	t.Helper()
+	s, err := postgres.New(db, []byte("synthetic-audit-hmac-key-0123456789"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func TestInvestigationSignalAndEvidenceDeadline(t *testing.T) {
 	var suite testsuite.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
@@ -73,7 +82,7 @@ func TestMaybeStartAiResearch(t *testing.T) {
 	if _, err := db.Exec("CREATE SCHEMA IF NOT EXISTS disputes;" + string(schema)); err != nil {
 		t.Fatal(err)
 	}
-	store := postgres.New(db)
+	store := mustStore(t, db)
 	ctx := context.Background()
 	c, created, err := store.Create(ctx, 7, time.Now().UnixNano(), "AI research case", time.Hour)
 	if err != nil || !created {

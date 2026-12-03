@@ -119,6 +119,11 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 	item := Authorization{ID: uuid.NewString(), CardToken: card.Token, Key: request.GetIdempotencyKey(), Amount: amount, Merchant: request.GetMerchant(), Approved: approved, Reason: reason}
 	if approved {
 		if err := s.Ledger.Withdraw(ctx, customer, card.AccountID, amount, item.ID); err != nil {
+			if ledgerUnavailable(err) {
+				// A transport or server failure says nothing about the balance. Do not record a
+				// decline: nothing is stored, so the caller can retry with the same idempotency key.
+				return nil, status.Error(codes.Unavailable, "ledger unavailable")
+			}
 			item.Approved, item.Reason = false, "insufficient funds"
 		}
 	}
@@ -126,6 +131,17 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 		return nil, status.Error(codes.Internal, "could not store the authorization")
 	}
 	return toProto(item), nil
+}
+
+// ledgerUnavailable reports whether a Withdraw error is an infrastructure failure rather than a
+// business refusal (the ledger answers refusals with 4xx-style codes: invalid argument,
+// permission denied, not found, aborted, failed precondition).
+func ledgerUnavailable(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded, codes.Internal, codes.Unknown, codes.Canceled:
+		return true
+	}
+	return false
 }
 
 func (s *Server) requireApproved(ctx context.Context, authorization string) error {

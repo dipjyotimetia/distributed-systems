@@ -30,9 +30,11 @@ Client → Frontend Service → API Gateway → Backend Services
 
 `contracts/proto/` is the protobuf contract for gRPC APIs, next to the OpenAPI files in `contracts/openapi/`. KYC is `contracts/proto/kyc/kyc.proto` and cards is `contracts/proto/cards/cards.proto`. `scripts/frontend-proto.sh` writes the checked-in TypeScript under `frontend/src/gen` with Buf 1.75.0 and `protoc-gen-es` 2.17.0. Next.js route handlers import those stubs and call the Go servers with the gRPC protocol. The browser uses the HTTP routes. Those routes forward the incoming `Authorization` header as gRPC metadata.
 
+`openbanking-service` (Go, HTTP `:8097`, own `openbanking` schema) is the consent-based third-party read API: customers grant and revoke consents, recipients read accounts and transactions from CDR-shaped endpoints, and the service fetches the data from accounts-service and transactions-service over HTTP with a one-minute read-only token for the consenting customer, signed with a key (`OPENBANKING_INTERNAL_SECRET`) that those services accept only for allowlisted GETs (see [docs/open-banking.md](docs/open-banking.md)).
+
 Kafka event shapes live under [`contracts/avro/`](contracts/avro/README.md) (not protobuf). Producers and notification-service use Confluent wire-format Avro via Redpanda Schema Registry (`SCHEMA_REGISTRY_URL`, default `http://banking-kafka:8081`).
 
-KYC stores the case and starts a Temporal review on the `kyc-review` task queue. Cards calls `fraud-service` over gRPC and the accounts ledger over gRPC (`ACCOUNTS_GRPC_ADDRESS`, default `accounts-service:9092`) before it issues a card. `docker-compose.mtls.yml` is the optional mutual TLS overlay for the frontend, KYC, cards, and fraud clients.
+KYC stores the case and starts a Temporal review on the `kyc-review` task queue. Cards calls `fraud-service` over gRPC and the accounts ledger over gRPC (`ACCOUNTS_GRPC_ADDRESS`, default `accounts-service:9092`) before it issues a card. Mutual TLS between the frontend, KYC, cards, fraud and their callers is on by default in Compose (the `certs-init` service issues a dev CA and leaf certificates); see [docs/security-architecture.md](docs/security-architecture.md).
 
 ## Application services and infrastructure
 
@@ -130,6 +132,21 @@ Accounts-service stores statement jobs and workflow starts together in
 PostgreSQL. A separate Java process runs export workflows on a dedicated task
 queue. Activity results carry the expiry timestamp, while the generated
 JSON stays in PostgreSQL. Downloads check ownership and expiry on each call.
+
+### General ledger and end-of-day (accounts-service)
+
+Every balance change in accounts-service also writes a balanced, append-only
+double-entry journal in the same database transaction as the account posting.
+Customer accounts are the sub-ledger of a `CUSTOMER_DEPOSITS` liability control
+account; opening deposits and one-sided payments settle against a clearing/nostro
+account, admin balance overwrites against suspense, and interest and fees against
+interest-expense and fee-income. Postgres enforces the invariants (deferred
+balance trigger per currency, append-only triggers), and a reconciliation check
+compares `accounts.balance` with the journal and exports drift as a metric. An
+idempotent, restartable end-of-day batch (admin endpoint or optional cron)
+accrues daily interest, posts it with the monthly maintenance fee on the last
+business day of the month, and snapshots balances. Details:
+[`docs/general-ledger.md`](docs/general-ledger.md).
 
 ## Architecture Principles
 

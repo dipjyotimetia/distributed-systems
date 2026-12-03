@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sessionCookieName, sessionCookieOptions } from '@/lib/auth/session';
+import { writeSessionCookies } from '@/lib/auth/session';
 import { withTraceparent } from '@/lib/api/trace-proxy';
+import { clientForwardingHeaders } from '@/lib/api/forwarded';
 
 export const runtime = 'nodejs';
 
@@ -9,6 +10,7 @@ const API_GATEWAY_URL = process.env.API_GATEWAY_URL || 'http://localhost:8080';
 export async function POST(request: NextRequest) {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    ...clientForwardingHeaders(request),
   };
   const proxy = withTraceparent(request, headers, 'proxy users login');
   try {
@@ -24,7 +26,16 @@ export async function POST(request: NextRequest) {
     proxy.end(response.status);
 
     if (response.ok && request.headers.get('x-banking-session') === 'cookie') {
-      const { token, ...profile } = data;
+      // Neither token is ever returned to the browser: the access token goes into the
+      // session cookie and the refresh token into its own path-scoped cookie.
+      const {
+        token,
+        refreshToken,
+        refreshExpiresIn,
+        expiresIn: _expiresIn,
+        ...profile
+      } = data;
+      void _expiresIn;
       if (typeof token !== 'string' || !token) {
         return NextResponse.json(
           { message: 'Missing session token' },
@@ -34,11 +45,12 @@ export async function POST(request: NextRequest) {
       const session = NextResponse.json(profile, {
         headers: { 'Cache-Control': 'no-store' },
       });
-      session.cookies.set(
-        sessionCookieName,
-        token,
-        sessionCookieOptions(request),
-      );
+      writeSessionCookies(session.cookies, request, {
+        accessToken: token,
+        refreshToken: typeof refreshToken === 'string' ? refreshToken : undefined,
+        refreshExpiresIn:
+          typeof refreshExpiresIn === 'number' ? refreshExpiresIn : undefined,
+      });
       return session;
     }
     return NextResponse.json(data, {

@@ -1,0 +1,24 @@
+# Argo Rollouts canary for api-gateway and transactions-service.
+#
+# Each Rollout adopts the existing base Deployment through workloadRef (pod
+# template, selector and image tag stay owned by the Deployment, which CI keeps
+# current), and the patch below scales that Deployment to zero so only the
+# Rollout runs pods. Requires the Argo Rollouts controller and CRDs.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - analysis-templates.yaml
+  - rollout-gateway.yaml
+  - rollout-transactions.yaml
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: banking-(gateway|transactions)
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0

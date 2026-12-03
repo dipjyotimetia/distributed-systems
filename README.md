@@ -18,7 +18,8 @@ Register a user, sign in, and create an account. Demo scripts:
 |---|---|
 | [`scripts/demo/walkthrough.sh`](scripts/demo/walkthrough.sh) | Transfer, dispute, statement, KYC, card, fixture AI chat |
 | [`scripts/demo/failure-scenarios.sh`](scripts/demo/failure-scenarios.sh) | Kafka pause, fraud stop, Grafana outbox panel |
-| [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `docker-compose.mtls.yml` | Optional mTLS for KYC / cards / fraud |
+| [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `certs-init` in `docker-compose.yml` | Dev CA and leaf certificates; mTLS for KYC / cards / fraud is on by default (`MTLS_ENABLED=false` opts out) |
+| `docker-compose.analytics.yml` | Optional ClickHouse analytics fed from the Avro Kafka topics (`-f docker-compose.yml -f docker-compose.analytics.yml`; DDL in `config/clickhouse/init`) |
 
 If the gateway exits on an OpenTelemetry `ContainerAttributes` error, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#gateway-exits-during-opentelemetry-startup).
 
@@ -30,6 +31,7 @@ If the gateway exits on an OpenTelemetry `ContainerAttributes` error, see [TROUB
 | Kubernetes base / local | Core banking + AI + notifications + simulation (no disputes workers by default) |
 | Kubernetes full overlay | Base + disputes/statement/KYC/AI workers + Temporal |
 | Payments overlay | Optional outbound AUD payments (Temporal, Artemis, settlement) |
+| All-in-one (`make up-all`) | Default Compose + `docker-compose.mq.yml` + `docker-compose.payments.yml`; optional ISO 20022 / SFTP file exchange via the `sftp` profile (needs `make sftp-dev-hostkey`; the SFTP image is linux/amd64 only; [guide](docs/iso20022-and-file-exchange.md)) |
 | Temporal integration | Isolated journey scenarios ([tests/integration/README.md](tests/integration/README.md)) |
 
 Cluster setup: [kubernetes/README.md](kubernetes/README.md).
@@ -47,6 +49,7 @@ Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-sys
 | `fraud-service` | Go gRPC `:8080` | Risk scoring |
 | `kyc-service` | Go gRPC `:8091` | Identity review (+ Temporal worker) |
 | `cards-service` | Go gRPC `:8092` | Virtual cards |
+| `openbanking-service` | Go HTTP `:8097` | Consent-based third-party read API, CDR-style ([docs](docs/open-banking.md)) |
 | `disputes-service` | Go | Dispute intake and Temporal escalation |
 | `notification-service` | Go | Kafka → Slack / SendGrid / Twilio |
 | `ai-service` / `ai-worker` | Python | Chat + Temporal banking agent |
@@ -102,7 +105,7 @@ curl -fsS http://localhost:8082/actuator/health   # accounts
 curl -fsS http://localhost:8083/actuator/health   # transactions
 ```
 
-Host port `8081` is shared by user-service and Schema Registry — prefer in-network checks (`redpanda:8081`, or `docker compose exec user-service …`). Fraud gRPC is on host `8086`; KYC `8091`; cards `8092`.
+Host port `8081` is user-service; the Schema Registry is published on host port `18082` (`curl http://localhost:18082/subjects`) and stays `redpanda:8081` inside the network. Fraud gRPC is on host `8086`; KYC `8091`; cards `8092`.
 
 ## Testing
 
@@ -144,7 +147,13 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Tracing, metrics, dashboards |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Debugging runbook |
 | [docs/add-a-service.md](docs/add-a-service.md) | Adding a service |
+| [docs/security-architecture.md](docs/security-architecture.md) | Trust boundaries, mTLS, NetworkPolicy, secrets, PII redaction, PCI scope |
 | [docs/money-movement-recovery.md](docs/money-movement-recovery.md) | Movements, outbox, recovery |
+| [docs/slos.md](docs/slos.md) | SLOs, recording rules and burn-rate alerts |
+| [docs/load-testing.md](docs/load-testing.md) | k6 load tests with SLO thresholds (`make load-smoke`) |
+| [docs/chaos-testing.md](docs/chaos-testing.md) | Toxiproxy and Chaos Mesh fault injection |
+| [docs/disaster-recovery.md](docs/disaster-recovery.md) | Backups, restore drill, RPO/RTO |
+| [docs/general-ledger.md](docs/general-ledger.md) | Double-entry ledger, reconciliation, end-of-day batch |
 | [AGENTS.md](AGENTS.md) | Guidance for automated agents |
 | [docs/dependency-upgrade.md](docs/dependency-upgrade.md) | Dependency baseline and held versions |
 | [`.github/dependabot.yml`](.github/dependabot.yml) | Weekly grouped dependency updates |

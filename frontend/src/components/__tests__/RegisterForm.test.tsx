@@ -79,8 +79,8 @@ describe('RegisterForm', () => {
     // Fill in form fields
     await user.type(screen.getByLabelText(/username/i), 'testuser');
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
+    await user.type(screen.getByLabelText(/confirm password/i), 'Password123');
     
     // Check terms agreement
     const termsCheckbox = screen.getByLabelText(/agree to the terms/i);
@@ -94,7 +94,7 @@ describe('RegisterForm', () => {
       expect(mockAuth.register).toHaveBeenCalledWith({
         username: 'testuser',
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Password123',
         seedAccountData: false,
       });
     });
@@ -122,8 +122,8 @@ describe('RegisterForm', () => {
     // Fill in form fields
     await user.type(screen.getByLabelText(/username/i), 'existinguser');
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
+    await user.type(screen.getByLabelText(/confirm password/i), 'Password123');
     
     // Check terms agreement
     const termsCheckbox = screen.getByLabelText(/agree to the terms/i);
@@ -148,8 +148,8 @@ describe('RegisterForm', () => {
     // Fill in form fields
     await user.type(screen.getByLabelText(/username/i), 'testuser');
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
+    await user.type(screen.getByLabelText(/confirm password/i), 'Password123');
     
     // Check terms agreement
     const termsCheckbox = screen.getByLabelText(/agree to the terms/i);
@@ -174,8 +174,8 @@ describe('RegisterForm', () => {
     // Fill in form fields
     await user.type(screen.getByLabelText(/username/i), 'testuser');
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
+    await user.type(screen.getByLabelText(/confirm password/i), 'Password123');
     
     const seedDataCheckbox = screen.getByLabelText(/create sample accounts/i);
     await user.click(seedDataCheckbox);
@@ -192,7 +192,7 @@ describe('RegisterForm', () => {
       expect(mockAuth.register).toHaveBeenCalledWith({
         username: 'testuser',
         email: 'test@example.com',
-        password: 'password123',
+        password: 'Password123',
         seedAccountData: true,
       });
     });
@@ -212,8 +212,8 @@ describe('RegisterForm', () => {
     // Fill in form fields
     await user.type(screen.getByLabelText(/username/i), 'testuser');
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'password123');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
+    await user.type(screen.getByLabelText(/confirm password/i), 'Password123');
     
     // Check terms agreement
     const termsCheckbox = screen.getByLabelText(/agree to the terms/i);
@@ -242,7 +242,7 @@ describe('RegisterForm', () => {
     // Fill in form fields with mismatched passwords
     await user.type(screen.getByLabelText(/username/i), 'testuser');
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'password123');
+    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
     await user.type(screen.getByLabelText(/confirm password/i), 'differentpassword');
     
     // Check terms agreement

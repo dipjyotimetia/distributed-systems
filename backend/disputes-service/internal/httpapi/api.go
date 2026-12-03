@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	transactionsv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/transactions/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 	"github.com/golang-jwt/jwt/v5"
 	"google.golang.org/grpc/codes"
@@ -29,8 +31,12 @@ type caseStore interface {
 	Create(context.Context, int64, int64, string, time.Duration) (cases.Case, bool, error)
 	CustomerCases(context.Context, int64) ([]cases.Case, error)
 	OperationsQueue(context.Context, int64, int64) ([]cases.Case, error)
-	Resolve(context.Context, int64, int64, string) (cases.Case, error)
-	RequestEvidence(context.Context, int64, int64, string, string) (cases.Case, error)
+	Resolve(ctx context.Context, id int64, actor audit.Actor, summary string, requireApproval bool, amountMinor *int64) (cases.Case, error)
+	ApproveResolution(context.Context, int64, audit.Actor) (cases.Case, error)
+	RejectResolution(context.Context, int64, audit.Actor) (cases.Case, error)
+	RequestEvidence(context.Context, int64, audit.Actor, string, string) (cases.Case, error)
+	Audit(ctx context.Context, subjectType, subjectID string, limit int) ([]audit.Event, error)
+	VerifyAudit(context.Context) (audit.Report, error)
 	RespondToEvidence(context.Context, int64, int64, string, string, string) (cases.Case, error)
 	SaveAiDraft(context.Context, int64, json.RawMessage) (cases.Case, error)
 }
@@ -67,6 +73,36 @@ type API struct {
 	transfers     TransferLookup
 	delay         time.Duration
 	internalToken string
+	policy        approval.Policy
+	verify        *audit.Cache
+}
+
+// VerifyInterval is how long a full audit verification result is reused, so the
+// endpoint cannot be used to force repeated full-table scans. The report carries
+// its verifiedAt timestamp.
+const VerifyInterval = 10 * time.Second
+
+// WithVerifyInterval overrides the audit verification cache lifetime; zero
+// disables caching.
+func (a API) WithVerifyInterval(d time.Duration) API {
+	a.verify = audit.NewCache(d)
+	return a
+}
+
+// WithFourEyes returns the API with a dispute four-eyes policy: resolutions above
+// the policy threshold are proposed by one operator and approved by another.
+func (a API) WithFourEyes(policy approval.Policy) API {
+	a.policy = policy
+	return a
+}
+
+// actor describes the authenticated operator for the audit log.
+func (a API) actor(r *http.Request, operator int64) audit.Actor {
+	requestID := strings.TrimSpace(r.Header.Get("X-Request-Id"))
+	if !validText(requestID, 128) {
+		requestID = ""
+	}
+	return audit.Operator(operator, requestID, audit.TraceID(r.Context()))
 }
 
 var ErrInternalAuth = errors.New("internal token required")
@@ -163,6 +199,8 @@ func storeError(w http.ResponseWriter, err error) {
 		fail(w, 404, "Dispute not found")
 	case errors.Is(err, cases.ErrConflict):
 		fail(w, 409, "Dispute command conflicts with the current case")
+	case errors.Is(err, approval.ErrSameOperator):
+		fail(w, 403, "A different operator must approve this resolution")
 	default:
 		slog.Error("Dispute database operation failed", "error", err)
 		fail(w, 500, "Could not access disputes")
@@ -320,7 +358,8 @@ func (a API) resolveCase(w http.ResponseWriter, r *http.Request, operator int64)
 		return
 	}
 	var input struct {
-		Resolution string `json:"resolution"`
+		Resolution  string `json:"resolution"`
+		AmountMinor *int64 `json:"amountMinor"`
 	}
 	if !decode(w, r, &input) {
 		fail(w, 400, "Invalid resolution request")
@@ -331,12 +370,95 @@ func (a API) resolveCase(w http.ResponseWriter, r *http.Request, operator int64)
 		fail(w, 400, "A resolution summary of 1 to 2000 characters is required")
 		return
 	}
-	c, err := a.Resolve(r.Context(), id, operator, summary)
+	if input.AmountMinor != nil && *input.AmountMinor < 0 {
+		fail(w, 400, "amountMinor must not be negative")
+		return
+	}
+	c, err := a.Resolve(r.Context(), id, a.actor(r, operator), summary, a.policy.Required(input.AmountMinor), input.AmountMinor)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	respondResolution(w, c)
+}
+
+// respondResolution answers 200 for a resolved dispute and 202 while the
+// resolution waits for a second operator.
+func respondResolution(w http.ResponseWriter, c cases.Case) {
+	if c.Pending != nil && c.Status != "RESOLVED" {
+		respond(w, 202, c)
+		return
+	}
+	respond(w, 200, c)
+}
+
+func (a API) approveResolution(w http.ResponseWriter, r *http.Request, operator int64) {
+	id, err := positiveID(r.PathValue("id"))
+	if err != nil {
+		storeError(w, sql.ErrNoRows)
+		return
+	}
+	c, err := a.ApproveResolution(r.Context(), id, a.actor(r, operator))
 	if err != nil {
 		storeError(w, err)
 		return
 	}
 	respond(w, 200, c)
+}
+
+func (a API) rejectResolution(w http.ResponseWriter, r *http.Request, operator int64) {
+	id, err := positiveID(r.PathValue("id"))
+	if err != nil {
+		storeError(w, sql.ErrNoRows)
+		return
+	}
+	c, err := a.RejectResolution(r.Context(), id, a.actor(r, operator))
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	respond(w, 200, c)
+}
+
+func (a API) auditEvents(w http.ResponseWriter, r *http.Request, _ int64) {
+	query := r.URL.Query()
+	subjectType, subjectID := query.Get("subjectType"), query.Get("subjectId")
+	if !validText(subjectType, 64) || !validText(subjectID, 128) {
+		fail(w, 400, "subjectType and subjectId are required")
+		return
+	}
+	limit := 100
+	if value := query.Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 || parsed > 500 {
+			fail(w, 400, "limit must be between 1 and 500")
+			return
+		}
+		limit = parsed
+	}
+	events, err := a.Audit(r.Context(), subjectType, subjectID, limit)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	respond(w, 200, struct {
+		Items []audit.Event `json:"items"`
+	}{events})
+}
+
+// auditVerify answers 200 when the hash chain is intact and 409 with the first
+// broken link when it is not, so a plain probe can alert on the status code.
+func (a API) auditVerify(w http.ResponseWriter, r *http.Request, _ int64) {
+	report, err := a.verify.Verify(r.Context(), a.VerifyAudit)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if !report.OK {
+		respond(w, 409, report)
+		return
+	}
+	respond(w, 200, report)
 }
 func HealthRoutes(db *sql.DB) *http.ServeMux {
 	mux := http.NewServeMux()
@@ -372,7 +494,7 @@ func New(db *sql.DB, store caseStore, secret []byte, operators map[int64]bool, t
 }
 
 func NewWithInternal(db *sql.DB, store caseStore, secret []byte, operators map[int64]bool, transfers TransferLookup, delay time.Duration, internalToken string) API {
-	return API{caseStore: store, db: db, secret: secret, operators: operators, transfers: transfers, delay: delay, internalToken: internalToken}
+	return API{caseStore: store, db: db, secret: secret, operators: operators, transfers: transfers, delay: delay, internalToken: internalToken, verify: audit.NewCache(VerifyInterval)}
 }
 
 func (a API) evidence(w http.ResponseWriter, r *http.Request, actor int64) {
@@ -397,7 +519,7 @@ func (a API) evidence(w http.ResponseWriter, r *http.Request, actor int64) {
 	if requestID := r.PathValue("requestId"); requestID != "" {
 		c, err = a.RespondToEvidence(r.Context(), id, actor, requestID, key, strings.TrimSpace(input.Text))
 	} else {
-		c, err = a.RequestEvidence(r.Context(), id, actor, key, strings.TrimSpace(input.Text))
+		c, err = a.RequestEvidence(r.Context(), id, a.actor(r, actor), key, strings.TrimSpace(input.Text))
 	}
 	if err != nil {
 		storeError(w, err)

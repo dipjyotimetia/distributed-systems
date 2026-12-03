@@ -19,6 +19,11 @@ def _b64url_json(obj) -> str:
     return _b64url(json.dumps(obj, separators=(",", ":"), sort_keys=False).encode())
 
 
+def key_id(key: str) -> str:
+    """Matches JwtUtil.keyId (gateway) and JwtTokenService.KeyId (user-service)."""
+    return "k" + hmac.new(key.encode(), b"jwt-kid", hashlib.sha256).hexdigest()[:8]
+
+
 def resign(token: str, key: str) -> str:
     parts = token.split(".")
     if len(parts) != 3:
@@ -36,6 +41,16 @@ def resign(token: str, key: str) -> str:
     now = int(time.time())
     payload["iat"] = now
     payload["exp"] = now + 3600
+    # The captured header may carry the kid of the key it was recorded with. Recompute it for
+    # the replay key the same way user-service and the gateway do, so it names the signing key.
+    # A suite header without a kid stays without one (the gateway tries its keys in turn).
+    try:
+        header = json.loads(base64.urlsafe_b64decode(header_b64 + "=" * (-len(header_b64) % 4)))
+    except Exception:
+        return token
+    if "kid" in header:
+        header["kid"] = key_id(key)
+        header_b64 = _b64url_json(header)
     signing_input = f"{header_b64}.{_b64url_json(payload)}".encode()
     new_sig = hmac.new(key.encode(), signing_input, hashlib.sha256).digest()
     return f"{header_b64}.{_b64url_json(payload)}.{_b64url(new_sig)}"

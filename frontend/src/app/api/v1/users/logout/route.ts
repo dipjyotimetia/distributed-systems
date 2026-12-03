@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { sessionCookieName, sessionCookieOptions } from '@/lib/auth/session';
+import { clearSessionCookies } from '@/lib/auth/session';
 
+// Clears the access and refresh cookies. The refresh cookie is only sent to the refresh
+// route, so revoking the token upstream is done by DELETE /api/v1/users/refresh.
 export function POST(request: NextRequest) {
   const response = new NextResponse(null, { status: 204 });
-  response.cookies.set(sessionCookieName, '', {
-    ...sessionCookieOptions(request),
-    maxAge: 0,
-  });
+  clearSessionCookies(response.cookies, request);
   return response;
 }

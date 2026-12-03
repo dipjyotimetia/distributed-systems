@@ -9,6 +9,9 @@ Run these commands from the repository root with the target cluster selected.
 | `kubernetes/observability` | Collector, Jaeger, Prometheus, Grafana and Loki |
 | `kubernetes/overlays/provider-isolation` | Base and observability with `provider-fixtures` third-party mocks |
 | `kubernetes/overlays/kafka-sasl` | [Redpanda SASL testing](overlays/kafka-sasl/README.md) |
+| `kubernetes/overlays/canary` | Full overlay plus Argo Rollouts canaries for api-gateway and transactions-service ([GitOps README](gitops/README.md)) |
+| `kubernetes/overlays/analytics` | Add-on: ClickHouse fed from the Avro Kafka topics (`kubectl apply -k kubernetes/overlays/analytics`; DDL in `config/clickhouse/init`; assumes plaintext Kafka, so not compatible with `kafka-sasl`) |
+| `kubernetes/gitops` | Argo CD AppProjects, Applications and sync waves ([README](gitops/README.md)) |
 
 The local and provider-isolation overlays omit the disputes service and both
 Temporal workers. Use Compose or the [integration stack](../tests/integration/README.md)
@@ -52,6 +55,11 @@ them out of band for any shared cluster.
 | `banking-movement-secret` | `MOVEMENT_SECRET` | accounts (verifies), transactions and cards (sign ledger movements); deliberately separate from the JWT key |
 | `banking-service-db-credentials` | `kyc-password`, `cards-password` | kyc-service, kyc-worker, cards-service |
 
+To source these Secrets from Vault instead, apply `kubernetes/overlays/external-secrets`
+(External Secrets Operator); to restrict who can reach fraud, kyc and cards, the base ships
+NetworkPolicies and the full overlay carries a Linkerd injection annotation. See
+[docs/security-architecture.md](../docs/security-architecture.md).
+
 The `banking-service-db-bootstrap-v1` Job runs
 `database/kyc-bootstrap.sql` and `database/cards-bootstrap.sql`. They create
 `kyc_service_user` and `cards_service_user`, which own only their own schema and
@@ -81,6 +89,13 @@ The bootstrap Job creates the roles and disputes schema. Existing roles
 keep their passwords, so credential rotation requires updating PostgreSQL
 as well as the Secret. An optional `banking-workflow-config` ConfigMap key
 `disputes-operator-ids` configures the comma-separated operator allowlist.
+Further optional keys in that ConfigMap: `disputes-four-eyes-threshold-minor`
+(any non-negative integer turns on four-eyes, so every dispute resolution needs a
+second operator) and `kyc-four-eyes-references` (comma-separated document
+references whose KYC approval needs a second operator). Both are off when unset.
+The audit hash chains in kyc-service and disputes-service are keyed by the
+`banking-audit-secret` Secret (`hmac-key`, at least 32 bytes); replace the dev
+value out-of-band. See `docs/audit-and-approvals.md`.
 
 ```bash
 kubectl apply -k kubernetes/overlays/full
@@ -136,3 +151,9 @@ Optional outbox knobs: `TRANSACTIONS_OUTBOX_MAX_ATTEMPTS`,
 kubectl apply -k kubernetes/overlays/payments-local
 kubectl -n banking-app port-forward svc/banking-frontend 3000:80
 ```
+
+`overlays/payments-sftp` is `payments-local` plus an SFTP server, with the simulator delivering camt.053
+statements and the reconciliation job polling them. Create the `banking-payments-sftp` Secret (`SFTP_PASSWORD`,
+no `:`, and the pinned `SFTP_HOST_KEY_SHA256`) and the `banking-payments-sftp-hostkey` Secret (the server's private
+host key) first; no key material is committed. The SFTP image digest is linux/amd64 only. See
+[ISO 20022 and file exchange](../docs/iso20022-and-file-exchange.md).

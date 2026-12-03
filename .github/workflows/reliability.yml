@@ -1,0 +1,90 @@
+name: Reliability
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/reliability.yml'
+      - 'docker-compose.yml'
+      - 'config/prometheus.yml'
+      - 'Makefile'
+      - 'tests/load/**'
+      - 'tests/chaos/**'
+      - 'config/slo-rules.yml'
+      - 'config/toxiproxy.json'
+      - 'config/grafana/provisioning/dashboards/**'
+      - 'scripts/slo/**'
+      - 'scripts/dr/**'
+      - 'scripts/ci/check-reliability-assets.sh'
+      - 'kubernetes/observability/**'
+      - 'kubernetes/chaos/**'
+      - 'kubernetes/backup/**'
+      - 'docker-compose.chaos.yml'
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Which live suite to run against a freshly started Compose stack'
+        type: choice
+        default: load-smoke
+        options:
+          - load-smoke
+          - load-test
+          - chaos
+
+concurrency:
+  group: reliability-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+      - name: Check SLO rules, dashboards, manifests and scripts
+        run: uv run --no-project --with pyyaml==6.0.2 --with promql-parser==0.12.0 make check-reliability
+      - name: promtool check rules
+        run: |
+          docker run --rm -v "$PWD:/work:ro" --entrypoint promtool prom/prometheus:v3.16.0 \
+            check rules /work/config/slo-rules.yml /work/kubernetes/observability/slo-rules.yml
+      - name: k6 inspect
+        run: docker run --rm -v "$PWD:/work:ro" -w /work grafana/k6:1.8.3 inspect tests/load/banking.js
+      - name: Validate Toxiproxy overlay renders
+        run: docker compose -f docker-compose.yml -f docker-compose.chaos.yml config --quiet
+
+  # Starts the whole Compose stack: manual only, because it builds every image.
+  live-suite:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Load test against the Compose stack
+        if: inputs.suite != 'chaos'
+        run: |
+          docker compose up -d --build
+          for _ in $(seq 1 120); do
+            curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1 && break
+            sleep 5
+          done
+          curl -fsS http://localhost:8080/actuator/health >/dev/null
+          make "${{ inputs.suite }}"
+      - name: Chaos test against the Toxiproxy stack
+        if: inputs.suite == 'chaos'
+        run: make chaos-compose
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: reliability-results
+          path: |
+            tests/load/results/*.json
+            tests/chaos/results/*.txt
+          if-no-files-found: ignore
+      - name: Collect diagnostics
+        if: failure()
+        continue-on-error: true
+        run: docker compose ps -a && docker compose logs --tail=80 api-gateway transactions-service accounts-service

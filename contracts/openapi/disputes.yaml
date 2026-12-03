@@ -215,6 +215,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
+        '202':
+          description: Resolution recorded and waiting for a second operator to approve it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeCase'
         '400':
           description: Invalid resolution
           content:
@@ -298,6 +304,168 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
+  /api/v1/operations/disputes/{id}/resolution/approve:
+    post:
+      tags: [disputes]
+      operationId: approveDisputeResolution
+      summary: Approve a pending resolution as a second operator
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Resolved dispute
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeCase'
+        '401':
+          description: Sign in required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '403':
+          description: Operations access is required, or the approver proposed the resolution
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '404':
+          description: Dispute not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '409':
+          description: No resolution is waiting for approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  /api/v1/operations/disputes/{id}/resolution/reject:
+    post:
+      tags: [disputes]
+      operationId: rejectDisputeResolution
+      summary: Reject (or, for the proposer, withdraw) a pending resolution
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Dispute that stays open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeCase'
+        '401':
+          description: Sign in required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '403':
+          description: Operations access is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '404':
+          description: Dispute not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '409':
+          description: No resolution is waiting for approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  /api/v1/operations/disputes/audit/events:
+    get:
+      tags: [audit]
+      operationId: listAuditEvents
+      summary: List audit events for a subject
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subjectType
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: subjectId
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: Audit events, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '400':
+          description: Invalid query
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '401':
+          description: Sign in required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '403':
+          description: Operations access is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  /api/v1/operations/disputes/audit/verify:
+    get:
+      tags: [audit]
+      operationId: verifyAuditLog
+      summary: Recompute the audit hash chain
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The chain is intact
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyReport'
+        '401':
+          description: Sign in required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '403':
+          description: Operations access is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '409':
+          description: The chain is broken; the body names the first broken link
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyReport'
 components:
   securitySchemes:
     bearerAuth:
@@ -352,6 +520,82 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 0
+    PendingResolution:
+      type: object
+      required: [resolution, proposedBy, proposedAt]
+      properties:
+        resolution:
+          type: string
+        proposedBy:
+          type: integer
+          format: int64
+        proposedAt:
+          type: string
+          format: date-time
+        amountMinor:
+          type: integer
+          format: int64
+    AuditEvent:
+      type: object
+      required: [seq, actorId, actorRoles, action, subjectType, subjectId, before, after, requestId, traceId, occurredAt, prevHash, hash]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        actorId:
+          type: integer
+          format: int64
+        actorRoles:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        before:
+          nullable: true
+        after:
+          nullable: true
+        requestId:
+          type: string
+        traceId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        prevHash:
+          type: string
+        hash:
+          type: string
+    AuditEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+    AuditVerifyReport:
+      type: object
+      required: [ok, checked]
+      properties:
+        ok:
+          type: boolean
+        checked:
+          type: integer
+          format: int64
+        firstBrokenSeq:
+          type: integer
+          format: int64
+        reason:
+          type: string
     ErrorMessage:
       type: object
       required: [message]
@@ -427,3 +671,5 @@ components:
           type: string
         aiDraft:
           nullable: true
+        pendingResolution:
+          $ref: '#/components/schemas/PendingResolution'

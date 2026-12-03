@@ -1,0 +1,239 @@
+openapi: 3.0.3
+info:
+  title: KYC Service Operator Audit API
+  description: |
+    Read-only operator routes over the tamper-evident KYC audit log. The KYC
+    service otherwise speaks gRPC (contracts/proto/kyc), so these HTTP routes run on
+    their own listener (KYC_AUDIT_PORT, default 9093), apart from the metrics port,
+    over mutual TLS when MTLS_ENABLED=true. They are not routed through the api-gateway.
+
+    Callers present a customer JWT whose user id is on the KYC operator allowlist.
+    Authentication and the operator check run before any query validation, so an
+    unauthenticated caller always gets 401 and a non-operator 403, whatever the
+    query holds. Every response, errors included, carries `Cache-Control: no-store`.
+    Errors are `{message}`.
+  version: v1
+servers:
+  - url: http://localhost:9093
+    description: Local development server
+paths:
+  /api/v1/operations/kyc/audit/events:
+    get:
+      tags: [audit]
+      operationId: listKycAuditEvents
+      summary: List audit events for a subject
+      description: Newest first. The KYC case subject is subjectType `kyc_case` with the case UUID as subjectId.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subjectType
+          in: query
+          required: true
+          description: Subject type, for example kyc_case. Empty is 400.
+          schema:
+            type: string
+        - name: subjectId
+          in: query
+          required: true
+          description: Subject id. Empty is 400.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: |
+            Integer from 1 to 500, default 100. Declared as a string so that the
+            handler, not generated parameter binding, rejects bad values (400) after
+            authentication, and so that an empty `limit=` means the default.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Audit events, newest first (an empty `items` array when there are none)
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '400':
+          description: subjectType or subjectId missing or empty, or limit outside 1 to 500
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '401':
+          description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '403':
+          description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: The audit log could not be read
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+  /api/v1/operations/kyc/audit/verify:
+    get:
+      tags: [audit]
+      operationId: verifyKycAuditLog
+      summary: Recompute the audit hash chain
+      description: |
+        Answers 200 when the chain is intact and 409 with the first broken link when
+        it is not, so a plain probe can alert on the status code. Full verifications
+        are rate limited: within 10 seconds of the previous one the previous report
+        is returned, and `verifiedAt` says when the chain was actually checked.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The chain is intact
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyReport'
+        '401':
+          description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '403':
+          description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '409':
+          description: The chain is broken; the body names the first broken link
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditVerifyReport'
+        '500':
+          description: The chain could not be verified
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Customer JWT signed with JWT_SECRET. The user id must be on the KYC operator allowlist.
+  headers:
+    CacheControl:
+      description: Always no-store
+      schema:
+        type: string
+  schemas:
+    AuditEvent:
+      type: object
+      required: [seq, hashAlg, actorId, actorRoles, action, subjectType, subjectId, before, after, requestId, traceId, occurredAt, prevHash, hash]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        hashAlg:
+          type: string
+        actorId:
+          type: integer
+          format: int64
+        actorRoles:
+          type: array
+          items:
+            type: string
+        action:
+          type: string
+        subjectType:
+          type: string
+        subjectId:
+          type: string
+        before:
+          nullable: true
+          description: Subject state before the action (any JSON), or null
+        after:
+          nullable: true
+          description: Subject state after the action (any JSON), or null
+        requestId:
+          type: string
+        traceId:
+          type: string
+        occurredAt:
+          type: string
+          format: date-time
+        prevHash:
+          type: string
+        hash:
+          type: string
+    AuditEventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+    AuditVerifyReport:
+      type: object
+      required: [ok, checked, verifiedAt]
+      properties:
+        ok:
+          type: boolean
+        checked:
+          type: integer
+          format: int64
+          description: Number of events verified
+        firstBrokenSeq:
+          type: integer
+          format: int64
+          description: Present only when ok is false
+        reason:
+          type: string
+          description: Present only when ok is false
+        verifiedAt:
+          type: string
+          format: date-time
+          description: When the chain was actually checked (may predate the request, see the cache note)
+    ErrorMessage:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string

@@ -1,0 +1,61 @@
+# Chaos overlay: Toxiproxy between transactions-service and the things it depends on.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.chaos.yml up -d
+#   make chaos-compose        # starts this stack, injects faults, asserts invariants
+#
+# Proxies (config/toxiproxy.json):
+#   postgres              transactions-service  -> postgres:5432
+#   redpanda              transactions-service  -> redpanda:9093 (second Kafka listener)
+#   fraud                 transactions-service  -> fraud-service:8080 (gRPC)
+#   transactions-upstream api-gateway           -> transactions-service:8080
+#
+# Only transactions-service and the gateway's route to it are proxied. accounts-service
+# keeps its direct database connection, so the ledger itself is never made unreachable
+# and the invariants in tests/chaos/chaos_test.py can always read the truth from Postgres.
+#
+# Redpanda advertises a second listener ("proxied") that points back at Toxiproxy.
+# Without it a Kafka client would bootstrap through the proxy and then reconnect to the
+# advertised broker address directly, bypassing every toxic.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    container_name: banking-toxiproxy
+    command: ["-host=0.0.0.0", "-config=/config/toxiproxy.json"]
+    volumes:
+      - ./config/toxiproxy.json:/config/toxiproxy.json:ro
+    ports:
+      - "8474:8474"
+    networks:
+      - banking-network
+
+  redpanda:
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --kafka-addr=internal://0.0.0.0:9092,proxied://0.0.0.0:9093
+      - --advertise-kafka-addr=internal://redpanda:9092,proxied://toxiproxy:19093
+      - --schema-registry-addr=0.0.0.0:8081
+
+  transactions-service:
+    depends_on:
+      toxiproxy:
+        condition: service_started
+    environment:
+      - DB_HOST=toxiproxy
+      - DB_PORT=15432
+      - FRAUD_SERVICE_HOST=toxiproxy
+      - FRAUD_SERVICE_PORT=18080
+      - KAFKA_BROKERS=toxiproxy:19093
+
+  api-gateway:
+    depends_on:
+      toxiproxy:
+        condition: service_started
+    environment:
+      - TRANSACTIONS_SERVICE_URL=http://toxiproxy:18083
+      # Short enough that a latency toxic produces a 504 in seconds, not tens of seconds.
+      # Only the transactions-service route is shortened; every other route keeps its
+      # normal budget (gateway.resilience.routes.<route-id>.response-timeout).
+      - 'SPRING_APPLICATION_JSON={"gateway":{"resilience":{"routes":{"transactions-service":{"response-timeout":"3s"}}}}}'

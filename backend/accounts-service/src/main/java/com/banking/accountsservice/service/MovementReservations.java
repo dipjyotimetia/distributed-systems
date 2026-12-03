@@ -1,6 +1,9 @@
 package com.banking.accountsservice.service;
 
 import com.banking.accountsservice.entity.Account;
+import com.banking.accountsservice.ledger.GeneralLedger;
+import com.banking.accountsservice.ledger.GlAccount;
+import com.banking.accountsservice.ledger.LedgerCurrency;
 import com.banking.accountsservice.repository.AccountRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -10,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -34,10 +38,12 @@ public class MovementReservations {
 
     private final AccountRepository accounts;
     private final JdbcTemplate jdbc;
+    private final GeneralLedger ledger;
 
-    public MovementReservations(AccountRepository accounts, JdbcTemplate jdbc) {
+    public MovementReservations(AccountRepository accounts, JdbcTemplate jdbc, GeneralLedger ledger) {
         this.accounts = accounts;
         this.jdbc = jdbc;
+        this.ledger = ledger;
     }
 
     @Transactional
@@ -109,6 +115,10 @@ public class MovementReservations {
                 String source = outbound ? "OUTBOUND_PAYMENT" : "MOVEMENT";
                 if (from != null) applyPosting(from, operation, movement.amount().negate(), source);
                 if (to != null) applyPosting(to, operation, movement.amount(), source);
+                // One balanced journal for the whole movement, in the same transaction as the postings.
+                String journalCurrency = from != null ? from.getCurrency() : to.getCurrency();
+                ledger.postMovement(operation, source, movement.fromAccountId(), movement.toAccountId(),
+                        journalCurrency, movement.amount());
                 accounts.flush();
             }
             jdbc.update("UPDATE accounts_service.movement_reservations SET state = ? WHERE operation_id = ?", outcome, operation);
@@ -141,7 +151,7 @@ public class MovementReservations {
                 action == Action.RESERVE ? "RESERVED" : "COMPENSATED", binding, scope);
     }
 
-    BigDecimal held(long accountId) {
+    public BigDecimal held(long accountId) {
         return jdbc.queryForObject("""
                 SELECT COALESCE(SUM(amount), 0) FROM accounts_service.movement_reservations
                 WHERE state = 'RESERVED' AND from_account_id = ?
@@ -161,10 +171,31 @@ public class MovementReservations {
             throw conflict("Posted balance is outside the supported range");
         }
         account.setBalance(next);
-        recordPosting(account, operation, delta, source);
+        writePostingRow(account, operation, delta, source);
     }
 
+    /**
+     * Balance change that is not a movement between customers (opening deposit, admin overwrite): writes the
+     * account posting and a balanced journal against the counter-account implied by the source.
+     */
     void recordPosting(Account account, UUID operation, BigDecimal delta, String source) {
+        if (delta.signum() != 0) {
+            writePostingRow(account, operation, delta, source);
+            GlAccount counter = "OPENING".equals(source) ? GlAccount.CLEARING_NOSTRO : GlAccount.SUSPENSE;
+            ledger.postSingleLeg(operation, source, account.getId(), account.getCurrency(), delta, counter,
+                    ledger.businessDate(), null);
+        }
+    }
+
+    /** Applies a system-originated balance change (interest, fees) with its account posting and journal. */
+    public long applySystemPosting(Account account, UUID operation, BigDecimal delta, String source,
+                                   GlAccount counter, LocalDate businessDate, String description) {
+        applyPosting(account, operation, delta, source);
+        return ledger.postSingleLeg(operation, source, account.getId(), account.getCurrency(), delta, counter,
+                businessDate, description);
+    }
+
+    private void writePostingRow(Account account, UUID operation, BigDecimal delta, String source) {
         if (delta.signum() != 0) {
             jdbc.update("""
                     INSERT INTO accounts_service.account_postings
@@ -183,6 +214,23 @@ public class MovementReservations {
                 """, Integer.class, accountId, accountId);
         if (count != null && count > 0) {
             throw conflict("Account has a pending movement");
+        }
+    }
+
+    /**
+     * Call while holding the account row lock before closing an account. Interest that would be posted at the
+     * next month end must not be stranded on a closed account; amounts below the currency's smallest unit are
+     * forfeited at closure.
+     */
+    public void assertNoPostableInterest(Account account) {
+        BigDecimal accrued = jdbc.queryForObject("""
+                SELECT COALESCE(SUM(amount), 0) FROM accounts_service.interest_accruals
+                WHERE account_id = ? AND posted_entry_id IS NULL
+                """, BigDecimal.class, account.getId());
+        BigDecimal carried = jdbc.query("SELECT residue FROM accounts_service.interest_carry WHERE account_id = ?",
+                (rs, row) -> rs.getBigDecimal(1), account.getId()).stream().findFirst().orElse(BigDecimal.ZERO);
+        if (accrued.add(carried).setScale(LedgerCurrency.scale(account.getCurrency()), RoundingMode.DOWN).signum() > 0) {
+            throw conflict("Account has accrued interest that is not yet posted");
         }
     }
 

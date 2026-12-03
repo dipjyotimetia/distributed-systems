@@ -33,3 +33,19 @@ func (c contractAPI) RequestEvidence(w http.ResponseWriter, r *http.Request, _ I
 func (c contractAPI) ResolveDispute(w http.ResponseWriter, r *http.Request, _ Id) {
 	c.authorized(true, c.API.resolveCase)(w, r)
 }
+
+func (c contractAPI) ApproveDisputeResolution(w http.ResponseWriter, r *http.Request, _ Id) {
+	c.authorized(true, c.API.approveResolution)(w, r)
+}
+
+func (c contractAPI) RejectDisputeResolution(w http.ResponseWriter, r *http.Request, _ Id) {
+	c.authorized(true, c.API.rejectResolution)(w, r)
+}
+
+func (c contractAPI) ListAuditEvents(w http.ResponseWriter, r *http.Request, _ ListAuditEventsParams) {
+	c.authorized(true, c.API.auditEvents)(w, r)
+}
+
+func (c contractAPI) VerifyAuditLog(w http.ResponseWriter, r *http.Request) {
+	c.authorized(true, c.API.auditVerify)(w, r)
+}

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { LoginRequest, RegisterRequest, AuthResponse, User } from '../types/auth';
+import { endSession, installRefreshInterceptor } from '../auth/refresh-client';
 
 // Always use relative URLs - Next.js will handle API routing
 const API_BASE_URL = '';
@@ -13,6 +14,9 @@ const authAPI = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// An expired access token is renewed from the refresh cookie before a call is given up on.
+installRefreshInterceptor(authAPI);
 
 export class AuthAPI {
   // User registration
@@ -70,6 +74,8 @@ export class AuthAPI {
   }
 
   static async logout(): Promise<void> {
+    // Revoke the refresh token upstream (also clears its cookie), then clear the access cookie.
+    await endSession();
     await authAPI.post('/api/v1/users/logout');
   }
 

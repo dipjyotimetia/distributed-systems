@@ -51,10 +51,13 @@ jobs:
         "
         createdb -h localhost -U postgres microsvc_accounts_test
         createdb -h localhost -U postgres microsvc_transactions_test
+        createdb -h localhost -U postgres payments_clearing_test
+        psql -h localhost -U postgres -d payments_clearing_test -c "CREATE SCHEMA IF NOT EXISTS clearing;"
 
     - name: Test Backend Services
       env:
         PAYMENTS_DB_URL: jdbc:postgresql://localhost:5432/banking_test
+        PAYMENTS_TEST_CLEARING_DB_URL: jdbc:postgresql://localhost:5432/payments_clearing_test
         PAYMENTS_DB_USER: postgres
         PAYMENTS_DB_PASSWORD: password
       run: make test-backend
@@ -78,6 +81,7 @@ jobs:
       run: |
         ./gradlew \
           :accounts-service:test --tests "*MovementReservationsPostgresTest" --tests "*StatementJobsPostgresTest" \
+          --tests "*GeneralLedgerPostgresTest" --tests "*GeneralLedgerMigrationPostgresTest" \
           :transactions-service:test --tests "*CustomerMovementsPostgresTest" --tests "*TransactionEventOutboxLeasePostgresTest"
 
   test-frontend:
@@ -101,6 +105,44 @@ jobs:
 
     - name: Verify frontend isolation
       run: ./scripts/verify-frontend-isolation.sh
+
+    - name: Test OpenTelemetry PII redaction rules
+      run: |
+        python3 -m venv "$RUNNER_TEMP/otel-redaction-venv"
+        "$RUNNER_TEMP/otel-redaction-venv/bin/pip" install --quiet pyyaml
+        "$RUNNER_TEMP/otel-redaction-venv/bin/python" scripts/ci/test_otel_redaction.py
+
+  # user-service has no Gradle or Go tests of its own. Its token, refresh-rotation and option
+  # rules are unit tested in backend/user-service-tests; the database-backed tests there run
+  # only when USER_SERVICE_TEST_DATABASE_URL is set, which this job does with Postgres.
+  test-user-service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: banking_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    steps:
+    - uses: actions/checkout@v7.0.1
+
+    - name: Set up .NET 10
+      uses: actions/setup-dotnet@v6.1.0
+      with:
+        dotnet-version: '10.0.404'
+
+    - name: Test user-service
+      env:
+        USER_SERVICE_TEST_DATABASE_URL: Host=localhost;Port=5432;Database=banking_test;Username=postgres;Password=password
+      run: dotnet test backend/user-service-tests
 
   # Replays committed request suites against each HTTP service with WireMock
   # (and Postgres / Mongo / Kafka companions when the service config requires them).
@@ -189,6 +231,7 @@ jobs:
           backend/disputes-service/go.sum
           backend/kyc-service/go.sum
           backend/cards-service/go.sum
+          backend/openbanking-service/go.sum
 
     - name: Test fraud-service
       run: |
@@ -216,7 +259,8 @@ jobs:
         DISPUTES_TEST_TEMPORAL_ADDRESS: 127.0.0.1:7233
         DISPUTES_TEST_DATABASE_URL: postgres://postgres:password@127.0.0.1:${{ job.services.disputes_postgres.ports['5432'] }}/postgres?sslmode=disable
       run: |
-        go test -race -coverpkg=./cmd/...,./internal/cases,./internal/httpapi,./internal/postgres,./internal/temporal -coverprofile=coverage.out ./...
+        # -p 1: packages share one database and workflow outbox; run them one at a time.
+        go test -race -p 1 -coverpkg=./cmd/...,./internal/cases,./internal/httpapi,./internal/postgres,./internal/temporal -coverprofile=coverage.out ./...
         go tool cover -func=coverage.out | awk '/^total:/ { coverage=$3+0 } END { if (coverage <= 80) exit 1 }'
 
     - name: Test kyc-service and cards-service
@@ -225,6 +269,12 @@ jobs:
       run: |
         (cd backend/kyc-service && go test ./...)
         (cd backend/cards-service && go test ./...)
+
+    - name: Test openbanking-service
+      working-directory: backend/openbanking-service
+      env:
+        OPENBANKING_TEST_DATABASE_URL: postgres://postgres:password@127.0.0.1:${{ job.services.disputes_postgres.ports['5432'] }}/postgres?sslmode=disable
+      run: go test -race ./...
 
   build-and-push:
     # e2e runs in parallel; ci-gate still requires it. Decoupling starts the
@@ -258,6 +308,7 @@ jobs:
           - payments-service
           - kyc-service
           - cards-service
+          - openbanking-service
     
     steps:
     - uses: actions/checkout@v7.0.1
@@ -444,6 +495,28 @@ jobs:
           frontend/test-results/
         retention-days: 30
 
+  # Offline checks (no services): ClickHouse analytics DDL vs contracts/avro, and Argo CD manifest structure.
+  analytics-ddl-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7.0.1
+
+    - name: Set up Python
+      uses: actions/setup-python@v5.6.0
+      with:
+        python-version: '3.13'
+
+    # PyYAML is needed only by tests/analytics/test_gitops_manifests.py.
+    # test_ddl_matches_avro.py is stdlib only and does not execute the SQL; a
+    # `clickhouse local` parse step is intentionally not added (needs the server
+    # image or binary in CI, and Kafka-engine DDL is not meaningful without a broker).
+    - name: Install PyYAML
+      run: python3 -m pip install pyyaml==6.0.2
+
+    - name: Validate analytics DDL and GitOps manifests
+      run: python3 -m unittest discover -s tests/analytics -v
+
   # Single aggregate check for branch protection. Require ONLY this context on
   # master instead of every test + per-service build matrix leg — it stays green
   # only if all of them pass, and automatically covers services added later.
@@ -452,7 +525,9 @@ jobs:
       - test-backend
       - test-frontend
       - test-go-services
+      - test-user-service
       - replay-gate
+      - analytics-ddl-check
       - e2e-test
       - build-and-push
     if: ${{ always() }}
@@ -465,7 +540,9 @@ jobs:
           echo "  test-backend=${{ needs.test-backend.result }}"
           echo "  test-frontend=${{ needs.test-frontend.result }}"
           echo "  test-go-services=${{ needs.test-go-services.result }}"
+          echo "  test-user-service=${{ needs.test-user-service.result }}"
           echo "  replay-gate=${{ needs.replay-gate.result }}"
+          echo "  analytics-ddl-check=${{ needs.analytics-ddl-check.result }}"
           echo "  e2e-test=${{ needs.e2e-test.result }}"
           echo "  build-and-push=${{ needs.build-and-push.result }}"
           exit 1

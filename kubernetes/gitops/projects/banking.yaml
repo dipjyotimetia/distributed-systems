@@ -1,0 +1,62 @@
+# AppProjects. Apply once into the argocd namespace (see ../README.md).
+#
+# banking       non-production: in-cluster, automated sync allowed.
+# banking-prod  prod-like: a separately registered cluster named `banking-prod`,
+#               manual sync only, and syncs are allowed only inside the window below.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: banking
+  namespace: argocd
+spec:
+  description: Banking platform, non-production (automated sync)
+  sourceRepos:
+    - https://github.com/dipjyotimetia/distributed-systems.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: banking-app
+    - server: https://kubernetes.default.svc
+      namespace: observability
+    # The root app creates child Application objects here.
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  clusterResourceWhitelist:
+    # observability creates ClusterRoles (Prometheus, Promtail) and its namespace.
+    - {group: "", kind: Namespace}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding}
+  namespaceResourceWhitelist:
+    - {group: "*", kind: "*"}
+  orphanedResources:
+    warn: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: banking-prod
+  namespace: argocd
+spec:
+  description: Banking platform, prod-like (manual sync, change window)
+  sourceRepos:
+    - https://github.com/dipjyotimetia/distributed-systems.git
+  destinations:
+    - name: banking-prod
+      namespace: banking-app
+    - name: banking-prod
+      namespace: observability
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding}
+  namespaceResourceWhitelist:
+    - {group: "*", kind: "*"}
+  orphanedResources:
+    warn: true
+  syncWindows:
+    # Syncs, manual included, are blocked outside Monday-Thursday 08:00-18:00 UTC.
+    # manualSync: false is what makes this bind: true would let a person sync outside the window.
+    - kind: allow
+      schedule: "0 8 * * 1-4"
+      duration: 10h
+      applications: ["*"]
+      manualSync: false

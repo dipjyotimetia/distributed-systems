@@ -8,10 +8,13 @@ import (
 	"strings"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/gen/kyc/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/auth"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/store"
 	sdk "go.temporal.io/sdk/client"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -37,7 +40,7 @@ func (s *Server) Apply(ctx context.Context, request *kycv1.ApplyRequest) (*kycv1
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not store the application")
 	}
-	return toProto(item), nil
+	return customerView(item), nil
 }
 
 func (s *Server) GetStatus(ctx context.Context, _ *kycv1.GetStatusRequest) (*kycv1.Status, error) {
@@ -49,6 +52,7 @@ func (s *Server) GetStatus(ctx context.Context, _ *kycv1.GetStatusRequest) (*kyc
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not read the application")
 	}
+	item = customerFacing(item)
 	response := &kycv1.Status{Status: item.Status}
 	if item.ID != "" {
 		response.Latest = toProto(item)
@@ -57,7 +61,7 @@ func (s *Server) GetStatus(ctx context.Context, _ *kycv1.GetStatusRequest) (*kyc
 }
 
 func (s *Server) Queue(ctx context.Context, _ *kycv1.QueueRequest) (*kycv1.QueueResponse, error) {
-	if err := s.operator(ctx); err != nil {
+	if _, err := s.operator(ctx); err != nil {
 		return nil, err
 	}
 	items, err := s.Store.Queue(ctx)
@@ -72,36 +76,61 @@ func (s *Server) Queue(ctx context.Context, _ *kycv1.QueueRequest) (*kycv1.Queue
 }
 
 func (s *Server) Decide(ctx context.Context, request *kycv1.DecideRequest) (*kycv1.Case, error) {
-	if err := s.operator(ctx); err != nil {
+	operator, err := s.operator(ctx)
+	if err != nil {
 		return nil, err
 	}
-	item, err := s.Store.RecordDecision(ctx, request.GetCaseId(), request.GetApprove())
+	actor := audit.Operator(operator, requestID(ctx), audit.TraceID(ctx))
+	result, err := s.Store.RecordDecision(ctx, request.GetCaseId(), request.GetApprove(), actor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.FailedPrecondition, "case is not waiting for review")
+	}
+	if errors.Is(err, approval.ErrSameOperator) {
+		return nil, status.Error(codes.PermissionDenied, err.Error())
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, "could not record the decision")
 	}
-	if s.Temporal != nil {
+	// A proposal (or a rejected proposal) is not a decision yet: the review
+	// workflow is signalled only once the decision is final.
+	if result.Final && s.Temporal != nil {
 		// The decision is already committed, so a failed signal is not an error for
 		// the operator: the review workflow reloads stored decisions periodically.
 		if err := s.Temporal.SignalWorkflow(ctx, request.GetCaseId(), "", "kycDecisionV1", request.GetApprove()); err != nil {
 			log.Printf("kyc decision signal for case %s failed; workflow will pick it up on recheck: %v", request.GetCaseId(), err)
 		}
 	}
-	return toProto(item), nil
+	return toProto(result.Case), nil
 }
 
-func (s *Server) operator(ctx context.Context) error {
+func (s *Server) operator(ctx context.Context) (int64, error) {
 	customer, err := auth.Customer(ctx, s.Secret)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if !s.Operators[customer] {
-		return status.Error(codes.PermissionDenied, "operations access is required")
+		return 0, status.Error(codes.PermissionDenied, "operations access is required")
 	}
-	return nil
+	return customer, nil
 }
+
+func requestID(ctx context.Context) string {
+	if values := metadata.ValueFromIncomingContext(ctx, "x-request-id"); len(values) > 0 {
+		return values[0]
+	}
+	return ""
+}
+
+// customerFacing hides the operator-only approval state: the applicant just sees
+// a case that is still under review.
+func customerFacing(item store.Case) store.Case {
+	if item.Status == store.StatusPendingApproval {
+		item.Status = "PENDING"
+	}
+	return item
+}
+
+func customerView(item store.Case) *kycv1.Case { return toProto(customerFacing(item)) }
 
 func toProto(item store.Case) *kycv1.Case {
 	return &kycv1.Case{Id: item.ID, CustomerId: item.CustomerID, FullName: item.FullName, DocumentReference: item.DocumentReference, Status: item.Status}

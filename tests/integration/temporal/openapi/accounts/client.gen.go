@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -104,6 +105,30 @@ func (e AccountUpdateRequestStatus) Valid() bool {
 	case AccountUpdateRequestStatusCLOSED:
 		return true
 	case AccountUpdateRequestStatusFROZEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EodRunStatus.
+const (
+	COMPLETED               EodRunStatus = "COMPLETED"
+	COMPLETEDWITHEXCEPTIONS EodRunStatus = "COMPLETED_WITH_EXCEPTIONS"
+	FAILED                  EodRunStatus = "FAILED"
+	RUNNING                 EodRunStatus = "RUNNING"
+)
+
+// Valid indicates whether the value is a known member of the EodRunStatus enum.
+func (e EodRunStatus) Valid() bool {
+	switch e {
+	case COMPLETED:
+		return true
+	case COMPLETEDWITHEXCEPTIONS:
+		return true
+	case FAILED:
+		return true
+	case RUNNING:
 		return true
 	default:
 		return false
@@ -300,6 +325,25 @@ type BalanceUpdateRequest struct {
 	Balance float32 `json:"balance"`
 }
 
+// EodRun defines model for EodRun.
+type EodRun struct {
+	AccountsProcessed int32 `json:"accountsProcessed"`
+
+	// AlreadyCompleted True when the date was already closed and nothing ran
+	AlreadyCompleted bool               `json:"alreadyCompleted"`
+	BusinessDate     openapi_types.Date `json:"businessDate"`
+	CompletedAt      *time.Time         `json:"completedAt,omitempty"`
+	Error            *string            `json:"error,omitempty"`
+
+	// Exceptions Accounts recorded in eod_exceptions for this date
+	Exceptions int32        `json:"exceptions"`
+	StartedAt  *time.Time   `json:"startedAt,omitempty"`
+	Status     EodRunStatus `json:"status"`
+}
+
+// EodRunStatus defines model for EodRun.Status.
+type EodRunStatus string
+
 // ExactBalances defines model for ExactBalances.
 type ExactBalances struct {
 	AsOf                 time.Time  `json:"asOf"`
@@ -308,6 +352,55 @@ type ExactBalances struct {
 	HeldAmount           string     `json:"heldAmount"`
 	PostedBalance        string     `json:"postedBalance"`
 	PostingCoverageStart *time.Time `json:"postingCoverageStart,omitempty"`
+}
+
+// LedgerDrift defines model for LedgerDrift.
+type LedgerDrift struct {
+	AccountId int64 `json:"accountId"`
+
+	// Balance Stored account balance (decimal string)
+	Balance  string `json:"balance"`
+	Currency string `json:"currency"`
+
+	// JournalBalance Balance derived from journal lines (decimal string)
+	JournalBalance string `json:"journalBalance"`
+}
+
+// LedgerProblem defines model for LedgerProblem.
+type LedgerProblem struct {
+	Detail               *string        `json:"detail,omitempty"`
+	Instance             *string        `json:"instance,omitempty"`
+	Status               *int           `json:"status,omitempty"`
+	Title                *string        `json:"title,omitempty"`
+	Type                 *string        `json:"type,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// LedgerReconciliationResult defines model for LedgerReconciliationResult.
+type LedgerReconciliationResult struct {
+	AccountsChecked int64     `json:"accountsChecked"`
+	CheckedAt       time.Time `json:"checkedAt"`
+
+	// Consistent driftCount is 0 and there are no trial balance breaks
+	Consistent bool  `json:"consistent"`
+	DriftCount int64 `json:"driftCount"`
+
+	// Drifts Drifting accounts (may be truncated; driftCount is the full count)
+	Drifts             []LedgerDrift       `json:"drifts"`
+	TrialBalanceBreaks []TrialBalanceBreak `json:"trialBalanceBreaks"`
+}
+
+// LedgerRepairResult defines model for LedgerRepairResult.
+type LedgerRepairResult struct {
+	AccountId int64  `json:"accountId"`
+	Balance   string `json:"balance"`
+	Currency  string `json:"currency"`
+
+	// JournalBalance Journal balance before the top-up
+	JournalBalance string `json:"journalBalance"`
+
+	// TopUp Amount posted as GL_CONVERSION (decimal string; may be negative)
+	TopUp string `json:"topUp"`
 }
 
 // PeriodStatement defines model for PeriodStatement.
@@ -372,6 +465,14 @@ type StatusUpdateRequest struct {
 // StatusUpdateRequestStatus defines model for StatusUpdateRequest.Status.
 type StatusUpdateRequestStatus string
 
+// TrialBalanceBreak defines model for TrialBalanceBreak.
+type TrialBalanceBreak struct {
+	Currency string `json:"currency"`
+
+	// DebitsMinusCredits Non-zero decimal string
+	DebitsMinusCredits string `json:"debitsMinusCredits"`
+}
+
 // Page defines model for Page.
 type Page = int
 
@@ -422,6 +523,16 @@ type CreateStatementJobParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// CloseBusinessDateParams defines parameters for CloseBusinessDate.
+type CloseBusinessDateParams struct {
+	BusinessDate *openapi_types.Date `form:"businessDate,omitempty" json:"businessDate,omitempty"`
+}
+
+// ReconcileLedgerParams defines parameters for ReconcileLedger.
+type ReconcileLedgerParams struct {
+	Full *bool `form:"full,omitempty" json:"full,omitempty"`
+}
+
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = AccountCreateRequest
 
@@ -436,6 +547,134 @@ type UpdateAccountStatusJSONRequestBody = StatusUpdateRequest
 
 // CreatePeriodStatementJSONRequestBody defines body for CreatePeriodStatement for application/json ContentType.
 type CreatePeriodStatementJSONRequestBody = StatementPeriod
+
+// Getter for additional properties for LedgerProblem. Returns the specified
+// element and whether it was found
+func (a LedgerProblem) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for LedgerProblem
+func (a *LedgerProblem) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for LedgerProblem to handle AdditionalProperties
+func (a *LedgerProblem) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["detail"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Detail)
+		if err != nil {
+			return fmt.Errorf("error reading 'detail': %w", err)
+		}
+		delete(object, "detail")
+	}
+
+	if raw, found := object["instance"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Instance)
+		if err != nil {
+			return fmt.Errorf("error reading 'instance': %w", err)
+		}
+		delete(object, "instance")
+	}
+
+	if raw, found := object["status"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+		delete(object, "status")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for LedgerProblem to handle AdditionalProperties
+func (a LedgerProblem) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Detail != nil {
+		object["detail"], err = runtime.JSONMarshal(a.Detail)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
+		}
+	}
+
+	if a.Instance != nil {
+		object["instance"], err = runtime.JSONMarshal(a.Instance)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'instance': %w", err)
+		}
+	}
+
+	if a.Status != nil {
+		object["status"], err = runtime.JSONMarshal(a.Status)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'status': %w", err)
+		}
+	}
+
+	if a.Title != nil {
+		object["title"], err = runtime.JSONMarshal(a.Title)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'title': %w", err)
+		}
+	}
+
+	if a.Type != nil {
+		object["type"], err = runtime.JSONMarshal(a.Type)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'type': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // AsAccountListOrPage0 returns the union data inside the AccountListOrPage as a AccountListOrPage0
 func (t AccountListOrPage) AsAccountListOrPage0() (AccountListOrPage0, error) {
@@ -687,6 +926,32 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /api/v1/accounts/{accountId}/status (the `UpdateAccountStatus` operationId).
 	UpdateAccountStatus(ctx context.Context, accountId int64, body UpdateAccountStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloseBusinessDate Run end-of-day for one business date, or for every closable date (ADMIN role)
+	//
+	// Closes businessDate, or every open business day up to the latest closable one when businessDate is omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a date before its cutoff, or while another worker holds the date, returns 409.
+	//
+	// Corresponds with POST /api/v1/admin/ledger/eod/close (the `CloseBusinessDate` operationId).
+	CloseBusinessDate(ctx context.Context, params *CloseBusinessDateParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetEodRun Read the end-of-day run for a business date (ADMIN role)
+	//
+	// Corresponds with GET /api/v1/admin/ledger/eod/runs/{businessDate} (the `GetEodRun` operationId).
+	GetEodRun(ctx context.Context, businessDate openapi_types.Date, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReconcileLedger Compare account balances with the journal and check the trial balance (ADMIN role)
+	//
+	// full=true (default) recomputes every account from the journal. full=false is incremental: it starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see dates closed out of order.
+	//
+	// Corresponds with GET /api/v1/admin/ledger/reconciliation (the `ReconcileLedger` operationId).
+	ReconcileLedger(ctx context.Context, params *ReconcileLedgerParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RepairLedgerDrift Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+	//
+	// Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an empty list.
+	//
+	// Corresponds with POST /api/v1/admin/ledger/repair (the `RepairLedgerDrift` operationId).
+	RepairLedgerDrift(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetExactBalances performs a GET /api/v2/accounts/{accountId}/balances (the `GetExactBalances` operationId) request.
 	GetExactBalances(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1001,6 +1266,72 @@ func (c *Client) UpdateAccountStatusWithBody(ctx context.Context, accountId int6
 // Corresponds with PATCH /api/v1/accounts/{accountId}/status (the `UpdateAccountStatus` operationId).
 func (c *Client) UpdateAccountStatus(ctx context.Context, accountId int64, body UpdateAccountStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAccountStatusRequest(c.Server, accountId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloseBusinessDate Run end-of-day for one business date, or for every closable date (ADMIN role)
+//
+// Closes businessDate, or every open business day up to the latest closable one when businessDate is omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a date before its cutoff, or while another worker holds the date, returns 409.
+//
+// Corresponds with POST /api/v1/admin/ledger/eod/close (the `CloseBusinessDate` operationId).
+func (c *Client) CloseBusinessDate(ctx context.Context, params *CloseBusinessDateParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseBusinessDateRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEodRun Read the end-of-day run for a business date (ADMIN role)
+//
+// Corresponds with GET /api/v1/admin/ledger/eod/runs/{businessDate} (the `GetEodRun` operationId).
+func (c *Client) GetEodRun(ctx context.Context, businessDate openapi_types.Date, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEodRunRequest(c.Server, businessDate)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReconcileLedger Compare account balances with the journal and check the trial balance (ADMIN role)
+//
+// full=true (default) recomputes every account from the journal. full=false is incremental: it starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see dates closed out of order.
+//
+// Corresponds with GET /api/v1/admin/ledger/reconciliation (the `ReconcileLedger` operationId).
+func (c *Client) ReconcileLedger(ctx context.Context, params *ReconcileLedgerParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReconcileLedgerRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RepairLedgerDrift Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+//
+// Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an empty list.
+//
+// Corresponds with POST /api/v1/admin/ledger/repair (the `RepairLedgerDrift` operationId).
+func (c *Client) RepairLedgerDrift(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRepairLedgerDriftRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -1828,6 +2159,175 @@ func NewUpdateAccountStatusRequestWithBody(server string, accountId int64, conte
 	return req, nil
 }
 
+// NewCloseBusinessDateRequest constructs an http.Request for the CloseBusinessDate method
+func NewCloseBusinessDateRequest(server string, params *CloseBusinessDateParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/admin/ledger/eod/close"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.BusinessDate != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "businessDate", *params.BusinessDate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEodRunRequest constructs an http.Request for the GetEodRun method
+func NewGetEodRunRequest(server string, businessDate openapi_types.Date) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "businessDate", businessDate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "date"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/admin/ledger/eod/runs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReconcileLedgerRequest constructs an http.Request for the ReconcileLedger method
+func NewReconcileLedgerRequest(server string, params *ReconcileLedgerParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/admin/ledger/reconciliation"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Full != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "full", *params.Full, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRepairLedgerDriftRequest constructs an http.Request for the RepairLedgerDrift method
+func NewRepairLedgerDriftRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/admin/ledger/repair"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetExactBalancesRequest constructs an http.Request for the GetExactBalances method
 func NewGetExactBalancesRequest(server string, accountId int64) (*http.Request, error) {
 	var err error
@@ -2171,6 +2671,40 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /api/v1/accounts/{accountId}/status (the `UpdateAccountStatus` operationId).
 	UpdateAccountStatusWithResponse(ctx context.Context, accountId int64, body UpdateAccountStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountStatusHTTP, error)
+
+	// CloseBusinessDateWithResponse Run end-of-day for one business date, or for every closable date (ADMIN role)
+	//
+	// Closes businessDate, or every open business day up to the latest closable one when businessDate is omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a date before its cutoff, or while another worker holds the date, returns 409.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/admin/ledger/eod/close (the `CloseBusinessDate` operationId).
+	CloseBusinessDateWithResponse(ctx context.Context, params *CloseBusinessDateParams, reqEditors ...RequestEditorFn) (*CloseBusinessDateHTTP, error)
+
+	// GetEodRunWithResponse Read the end-of-day run for a business date (ADMIN role)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/admin/ledger/eod/runs/{businessDate} (the `GetEodRun` operationId).
+	GetEodRunWithResponse(ctx context.Context, businessDate openapi_types.Date, reqEditors ...RequestEditorFn) (*GetEodRunHTTP, error)
+
+	// ReconcileLedgerWithResponse Compare account balances with the journal and check the trial balance (ADMIN role)
+	//
+	// full=true (default) recomputes every account from the journal. full=false is incremental: it starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see dates closed out of order.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/admin/ledger/reconciliation (the `ReconcileLedger` operationId).
+	ReconcileLedgerWithResponse(ctx context.Context, params *ReconcileLedgerParams, reqEditors ...RequestEditorFn) (*ReconcileLedgerHTTP, error)
+
+	// RepairLedgerDriftWithResponse Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+	//
+	// Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an empty list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/admin/ledger/repair (the `RepairLedgerDrift` operationId).
+	RepairLedgerDriftWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RepairLedgerDriftHTTP, error)
 
 	// GetExactBalancesWithResponse performs a GET /api/v2/accounts/{accountId}/balances (the `GetExactBalances` operationId) request.
 	//
@@ -2799,6 +3333,198 @@ func (r UpdateAccountStatusHTTP) ContentType() string {
 	return ""
 }
 
+type CloseBusinessDateHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]EodRun
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *LedgerProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *LedgerProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *LedgerProblem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CloseBusinessDateHTTP) GetJSON200() *[]EodRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CloseBusinessDateHTTP) GetApplicationproblemJSON400() *LedgerProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CloseBusinessDateHTTP) GetApplicationproblemJSON409() *LedgerProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CloseBusinessDateHTTP) GetApplicationproblemJSON422() *LedgerProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CloseBusinessDateHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CloseBusinessDateHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CloseBusinessDateHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CloseBusinessDateHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEodRunHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EodRun
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *LedgerProblem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEodRunHTTP) GetJSON200() *EodRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetEodRunHTTP) GetApplicationproblemJSON400() *LedgerProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEodRunHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEodRunHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEodRunHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEodRunHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReconcileLedgerHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LedgerReconciliationResult
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReconcileLedgerHTTP) GetJSON200() *LedgerReconciliationResult {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ReconcileLedgerHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReconcileLedgerHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReconcileLedgerHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReconcileLedgerHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RepairLedgerDriftHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]LedgerRepairResult
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RepairLedgerDriftHTTP) GetJSON200() *[]LedgerRepairResult {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r RepairLedgerDriftHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RepairLedgerDriftHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RepairLedgerDriftHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RepairLedgerDriftHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetExactBalancesHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3219,6 +3945,64 @@ func (c *ClientWithResponses) UpdateAccountStatusWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseUpdateAccountStatusHTTP(rsp)
+}
+
+// CloseBusinessDateWithResponse Run end-of-day for one business date, or for every closable date (ADMIN role)
+//
+// Closes businessDate, or every open business day up to the latest closable one when businessDate is omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a date before its cutoff, or while another worker holds the date, returns 409.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/admin/ledger/eod/close (the `CloseBusinessDate` operationId).
+func (c *ClientWithResponses) CloseBusinessDateWithResponse(ctx context.Context, params *CloseBusinessDateParams, reqEditors ...RequestEditorFn) (*CloseBusinessDateHTTP, error) {
+	rsp, err := c.CloseBusinessDate(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloseBusinessDateHTTP(rsp)
+}
+
+// GetEodRunWithResponse Read the end-of-day run for a business date (ADMIN role)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/admin/ledger/eod/runs/{businessDate} (the `GetEodRun` operationId).
+func (c *ClientWithResponses) GetEodRunWithResponse(ctx context.Context, businessDate openapi_types.Date, reqEditors ...RequestEditorFn) (*GetEodRunHTTP, error) {
+	rsp, err := c.GetEodRun(ctx, businessDate, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEodRunHTTP(rsp)
+}
+
+// ReconcileLedgerWithResponse Compare account balances with the journal and check the trial balance (ADMIN role)
+//
+// full=true (default) recomputes every account from the journal. full=false is incremental: it starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see dates closed out of order.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/admin/ledger/reconciliation (the `ReconcileLedger` operationId).
+func (c *ClientWithResponses) ReconcileLedgerWithResponse(ctx context.Context, params *ReconcileLedgerParams, reqEditors ...RequestEditorFn) (*ReconcileLedgerHTTP, error) {
+	rsp, err := c.ReconcileLedger(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReconcileLedgerHTTP(rsp)
+}
+
+// RepairLedgerDriftWithResponse Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+//
+// Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an empty list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/admin/ledger/repair (the `RepairLedgerDrift` operationId).
+func (c *ClientWithResponses) RepairLedgerDriftWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RepairLedgerDriftHTTP, error) {
+	rsp, err := c.RepairLedgerDrift(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRepairLedgerDriftHTTP(rsp)
 }
 
 // GetExactBalancesWithResponse performs a GET /api/v2/accounts/{accountId}/balances (the `GetExactBalances` operationId) request.
@@ -3675,6 +4459,165 @@ func ParseUpdateAccountStatusHTTP(rsp *http.Response) (*UpdateAccountStatusHTTP,
 		break // No content-type
 
 	case rsp.StatusCode == 409:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseCloseBusinessDateHTTP parses an HTTP response from a CloseBusinessDateWithResponse call
+func ParseCloseBusinessDateHTTP(rsp *http.Response) (*CloseBusinessDateHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CloseBusinessDateHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []EodRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest LedgerProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest LedgerProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest LedgerProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEodRunHTTP parses an HTTP response from a GetEodRunWithResponse call
+func ParseGetEodRunHTTP(rsp *http.Response) (*GetEodRunHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEodRunHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EodRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest LedgerProblem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseReconcileLedgerHTTP parses an HTTP response from a ReconcileLedgerWithResponse call
+func ParseReconcileLedgerHTTP(rsp *http.Response) (*ReconcileLedgerHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReconcileLedgerHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LedgerReconciliationResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseRepairLedgerDriftHTTP parses an HTTP response from a RepairLedgerDriftWithResponse call
+func ParseRepairLedgerDriftHTTP(rsp *http.Response) (*RepairLedgerDriftHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RepairLedgerDriftHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []LedgerRepairResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
 		break // No content-type
 
 	}

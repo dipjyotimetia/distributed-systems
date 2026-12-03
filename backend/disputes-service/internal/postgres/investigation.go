@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 )
 
@@ -13,18 +14,34 @@ const signalCTE = `), queued AS (
 	ON CONFLICT(case_id) DO UPDATE SET revision=excluded.revision
 ) SELECT ` + caseColumns + ` FROM updated`
 
-func (s *Store) RequestEvidence(ctx context.Context, id, actor int64, key, prompt string) (cases.Case, error) {
+// RequestEvidence records an operator's evidence request and its audit event in one transaction.
+func (s *Store) RequestEvidence(ctx context.Context, id int64, actor audit.Actor, key, prompt string) (cases.Case, error) {
 	const update = `WITH updated AS (
 		UPDATE disputes.cases SET revision=revision+1, evidence_deadline=statement_timestamp()+interval '168 hours',
 			evidence=jsonb_build_object('id', id::text, 'prompt', $4::text, 'requestedBy', $2::bigint,
 				'requestedAt', statement_timestamp(), 'deadline', statement_timestamp()+interval '168 hours', 'requestKey', $3::text)
 		WHERE id=$1 AND escalation_deadline IS NOT NULL AND status<>'RESOLVED' AND evidence IS NULL RETURNING *
 	` + signalCTE
-	c, err := scanCase(s.db.QueryRowContext(ctx, update, id, actor, key, prompt))
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return cases.Case{}, err
+	}
+	defer tx.Rollback()
+	c, err := scanCase(tx.QueryRowContext(ctx, update, id, actor.ID, key, prompt))
+	if err == nil {
+		if err = s.appendAudit(ctx, tx, actor, "dispute.evidence.requested", id,
+			map[string]any{"evidenceRequest": nil}, map[string]any{"evidenceRequest": map[string]any{"prompt": prompt, "requestKey": key}}); err != nil {
+			return cases.Case{}, err
+		}
+		return c, tx.Commit()
+	}
 	if err != sql.ErrNoRows {
 		return c, err
 	}
-	return s.evidenceRetry(ctx, id, 0, "requestKey", key, "prompt", prompt, "requestedBy", actor)
+	if err = tx.Rollback(); err != nil {
+		return c, err
+	}
+	return s.evidenceRetry(ctx, id, 0, "requestKey", key, "prompt", prompt, "requestedBy", actor.ID)
 }
 
 func (s *Store) RespondToEvidence(ctx context.Context, id, customer int64, requestID, key, response string) (cases.Case, error) {

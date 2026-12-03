@@ -32,6 +32,14 @@ public class PaymentStore {
         this.lifecycle = lifecycle;
     }
 
+    public record Keyed(String key, Instruction instruction) {}
+
+    /** Initiates every payment in one transaction: all are accepted or none is. */
+    @Transactional
+    public List<Payment> initiateAll(long customer, List<Keyed> payments) {
+        return payments.stream().map(payment -> initiate(customer, payment.key(), payment.instruction())).toList();
+    }
+
     @Transactional
     public Payment initiate(long customer, String key, Instruction instruction) {
         UUID id = UUID.randomUUID();

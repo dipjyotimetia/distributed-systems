@@ -7,6 +7,7 @@ cards rows are Next.js HTTP adapters over the Buf clients generated from
 
 | Method and frontend route | Expected outcome | Test layer | Evidence |
 | --- | --- | --- | --- |
+| GET `/api/v1/openbanking/consents`, POST `/api/v1/openbanking/consents`, POST `/api/v1/openbanking/consents/[id]/revoke` | Customer creates, lists and revokes a data-sharing consent through the gateway route | Service-level only (no frontend route, Temporal or real-stack journey yet) | `internal/httpapi` tests in `backend/openbanking-service` (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination) and `TestPostgresEndToEnd` against Postgres; Java `OpenBankingInternalTokensTest` for the accounts and transactions allowlists. Recipient endpoints under `/cds-au/**` are not browser routes |
 | GET `/api/v1/accounts` | Owned accounts, an array by default and a page on request | Temporal, service integration | `LedgerJourney.VerifyAccounts` verifies the owned array and page metadata |
 | POST `/api/v1/accounts` | Create an account with the requested balance and currency | Temporal, service integration | `Journey.CreateAccount` and `AccountServiceIntegrationTest` |
 | GET `/api/v1/accounts/[id]` | Return an owned account | Temporal | `LedgerJourney.VerifyAccounts` compares the detail and checks an empty cross-user 404 |
@@ -141,6 +142,8 @@ docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.
 The MQ settlement reply carries the clearing business date as message metadata. Reconciliation uses that date even when network delays move the booking past the cutoff. The job processes closed dates. Set `BANKING_SETTLEMENT_BUSINESS_DATE` to
 replay a specific date. Set `BANKING_SETTLEMENT_FIRST_DATE` to start a new deployment from a known earlier business date. An identical file is idempotent. A changed file
 for an already processed date fails and preserves the original evidence.
+Optional ISO 20022 intake (`pain.001`), clearing instructions (`pacs.008`) and camt.053 reconciliation over SFTP are in
+[iso20022-and-file-exchange.md](iso20022-and-file-exchange.md).
 The read-only queue is available at
 `GET /api/v1/operations/payments/reconciliation` to customers whose IDs are
 listed in `BANKING_PAYMENTS_OPERATOR_IDS`. Operators can open the same queue at `/operations/payments`.

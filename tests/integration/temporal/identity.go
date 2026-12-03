@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"go.temporal.io/sdk/workflow"
 	"microsvc/integration/temporal/openapi/users"
 )
@@ -85,8 +86,8 @@ func (a *Activities) AssertIdentityConflicts(ctx context.Context, input Input) e
 		return err
 	}
 	for _, credentials := range []users.RegisterRequest{
-		{Username: input.User, Email: "unused-" + input.email(), Password: a.Password},
-		{Username: input.User + "unused", Email: input.email(), Password: a.Password},
+		{Username: input.User, Email: openapi_types.Email("unused-" + input.email()), Password: a.Password},
+		{Username: input.User + "unused", Email: openapi_types.Email(input.email()), Password: a.Password},
 	} {
 		conflict, err := client.RegisterWithResponse(ctx, credentials)
 		if err != nil {

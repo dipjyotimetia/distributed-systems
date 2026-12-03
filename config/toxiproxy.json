@@ -1,0 +1,26 @@
+[
+  {
+    "name": "postgres",
+    "listen": "0.0.0.0:15432",
+    "upstream": "postgres:5432",
+    "enabled": true
+  },
+  {
+    "name": "redpanda",
+    "listen": "0.0.0.0:19093",
+    "upstream": "redpanda:9093",
+    "enabled": true
+  },
+  {
+    "name": "fraud",
+    "listen": "0.0.0.0:18080",
+    "upstream": "fraud-service:8080",
+    "enabled": true
+  },
+  {
+    "name": "transactions-upstream",
+    "listen": "0.0.0.0:18083",
+    "upstream": "transactions-service:8080",
+    "enabled": true
+  }
+]

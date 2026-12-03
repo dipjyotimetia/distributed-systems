@@ -16,6 +16,21 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for Pain001ErrorCode.
+const (
+	INVALIDPAIN001 Pain001ErrorCode = "INVALID_PAIN001"
+)
+
+// Valid indicates whether the value is a known member of the Pain001ErrorCode enum.
+func (e Pain001ErrorCode) Valid() bool {
+	switch e {
+	case INVALIDPAIN001:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PaymentResolutionStatus.
 const (
 	APPLIED PaymentResolutionStatus = "APPLIED"
@@ -112,6 +127,22 @@ type Discrepancy struct {
 	Outcome             *string             `json:"outcome,omitempty"`
 	PaymentId           *openapi_types.UUID `json:"paymentId,omitempty"`
 	RecordNumber        *int                `json:"recordNumber,omitempty"`
+}
+
+// Pain001Error defines model for Pain001Error.
+type Pain001Error struct {
+	Code   Pain001ErrorCode `json:"code"`
+	Detail string           `json:"detail"`
+}
+
+// Pain001ErrorCode defines model for Pain001Error.Code.
+type Pain001ErrorCode string
+
+// Pain001Payment defines model for Pain001Payment.
+type Pain001Payment struct {
+	EndToEndId string             `json:"endToEndId"`
+	PaymentId  openapi_types.UUID `json:"paymentId"`
+	Status     string             `json:"status"`
 }
 
 // Payment defines model for Payment.
@@ -335,6 +366,15 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/payments (the `InitiatePayment` operationId).
 	InitiatePayment(ctx context.Context, params *InitiatePaymentParams, body InitiatePaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// InitiatePaymentsFromPain001WithBody Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+	//
+	// Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are. The caller is authenticated before the body is read, and a body over 1 MiB is refused. See docs/iso20022-and-file-exchange.md for the supported profile.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/payments/iso20022/pain001 (the `InitiatePaymentsFromPain001` operationId).
+	InitiatePaymentsFromPain001WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetPayment Read an owned payment
 	//
 	// Corresponds with GET /api/v1/payments/{id} (the `GetPayment` operationId).
@@ -444,6 +484,25 @@ func (c *Client) InitiatePaymentWithBody(ctx context.Context, params *InitiatePa
 // Corresponds with POST /api/v1/payments (the `InitiatePayment` operationId).
 func (c *Client) InitiatePayment(ctx context.Context, params *InitiatePaymentParams, body InitiatePaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewInitiatePaymentRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// InitiatePaymentsFromPain001WithBody Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+//
+// Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are. The caller is authenticated before the body is read, and a body over 1 MiB is refused. See docs/iso20022-and-file-exchange.md for the supported profile.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/payments/iso20022/pain001 (the `InitiatePaymentsFromPain001` operationId).
+func (c *Client) InitiatePaymentsFromPain001WithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewInitiatePaymentsFromPain001RequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -717,6 +776,35 @@ func NewInitiatePaymentRequestWithBody(server string, params *InitiatePaymentPar
 	return req, nil
 }
 
+// NewInitiatePaymentsFromPain001RequestWithBody constructs an http.Request for the InitiatePaymentsFromPain001 method, with any body, and a specified content type
+func NewInitiatePaymentsFromPain001RequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/payments/iso20022/pain001"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetPaymentRequest constructs an http.Request for the GetPayment method
 func NewGetPaymentRequest(server string, id openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -843,6 +931,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/payments (the `InitiatePayment` operationId).
 	InitiatePaymentWithResponse(ctx context.Context, params *InitiatePaymentParams, body InitiatePaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*InitiatePaymentHTTP, error)
+
+	// InitiatePaymentsFromPain001WithBodyWithResponse Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+	//
+	// Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are. The caller is authenticated before the body is read, and a body over 1 MiB is refused. See docs/iso20022-and-file-exchange.md for the supported profile.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/payments/iso20022/pain001 (the `InitiatePaymentsFromPain001` operationId).
+	InitiatePaymentsFromPain001WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitiatePaymentsFromPain001HTTP, error)
 
 	// GetPaymentWithResponse Read an owned payment
 	//
@@ -1071,6 +1168,54 @@ func (r InitiatePaymentHTTP) ContentType() string {
 	return ""
 }
 
+type InitiatePaymentsFromPain001HTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *[]Pain001Payment
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Pain001Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r InitiatePaymentsFromPain001HTTP) GetJSON202() *[]Pain001Payment {
+	return r.JSON202
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r InitiatePaymentsFromPain001HTTP) GetJSON400() *Pain001Error {
+	return r.JSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r InitiatePaymentsFromPain001HTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r InitiatePaymentsFromPain001HTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r InitiatePaymentsFromPain001HTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r InitiatePaymentsFromPain001HTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPaymentHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1201,6 +1346,21 @@ func (c *ClientWithResponses) InitiatePaymentWithResponse(ctx context.Context, p
 		return nil, err
 	}
 	return ParseInitiatePaymentHTTP(rsp)
+}
+
+// InitiatePaymentsFromPain001WithBodyWithResponse Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+//
+// Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are. The caller is authenticated before the body is read, and a body over 1 MiB is refused. See docs/iso20022-and-file-exchange.md for the supported profile.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/payments/iso20022/pain001 (the `InitiatePaymentsFromPain001` operationId).
+func (c *ClientWithResponses) InitiatePaymentsFromPain001WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*InitiatePaymentsFromPain001HTTP, error) {
+	rsp, err := c.InitiatePaymentsFromPain001WithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseInitiatePaymentsFromPain001HTTP(rsp)
 }
 
 // GetPaymentWithResponse Read an owned payment
@@ -1403,6 +1563,48 @@ func ParseInitiatePaymentHTTP(rsp *http.Response) (*InitiatePaymentHTTP, error) 
 			headers.Location = &value
 		}
 		response.Headers202 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseInitiatePaymentsFromPain001HTTP parses an HTTP response from a InitiatePaymentsFromPain001WithResponse call
+func ParseInitiatePaymentsFromPain001HTTP(rsp *http.Response) (*InitiatePaymentsFromPain001HTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &InitiatePaymentsFromPain001HTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest []Pain001Payment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Pain001Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case rsp.StatusCode == 413:
+		break // No content-type
+
 	}
 
 	return response, nil

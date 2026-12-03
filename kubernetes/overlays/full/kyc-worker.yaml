@@ -26,5 +26,19 @@ spec:
               key: kyc-password
         - name: DATABASE_URL
           value: postgres://kyc_service_user:$(DB_PASSWORD)@banking-postgres:5432/banking_app?sslmode=disable
+        - name: AUDIT_HMAC_KEY
+          valueFrom:
+            secretKeyRef:
+              name: banking-audit-secret
+              key: hmac-key
+        # Document references whose approval needs a second operator (comma-separated).
+        # Unset/empty keeps single-operator decisions. Set it through the optional
+        # banking-workflow-config ConfigMap key kyc-four-eyes-references.
+        - name: KYC_FOUR_EYES_REFERENCES
+          valueFrom:
+            configMapKeyRef:
+              name: banking-workflow-config
+              key: kyc-four-eyes-references
+              optional: true
         - name: TEMPORAL_ADDRESS
           value: banking-temporal:7233

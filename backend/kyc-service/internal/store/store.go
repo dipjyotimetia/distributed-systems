@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"time"
 
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -15,21 +18,48 @@ type Case struct {
 	CustomerID                              int64
 }
 
-type Store struct{ db *sql.DB }
+// StatusPendingApproval marks a high-risk approval that still needs a second operator.
+const StatusPendingApproval = "PENDING_APPROVAL"
 
-func Open(url string) (*Store, error) {
+// Store persists KYC cases. FourEyes decides which approvals need a second operator;
+// the zero value disables four-eyes approval.
+type Store struct {
+	db       *sql.DB
+	audit    audit.Log
+	FourEyes approval.Rule
+}
+
+// Open connects to the database. auditKey is the HMAC key of the audit log
+// (AUDIT_HMAC_KEY); it is required because every operator decision is audited.
+func Open(url string, auditKey []byte) (*Store, error) {
+	log, err := audit.New("kyc", auditKey)
+	if err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("pgx", url)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(8)
-	return &Store{db: db}, nil
+	return &Store{db: db, audit: log}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
 
+// migrationLock serialises concurrent Migrate calls (API and worker start together,
+// and tests run packages in parallel): CREATE ... IF NOT EXISTS is not safe to race.
+const migrationLock = 7316001
+
 func (s *Store) Migrate(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, migrationLock); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `
 		-- The schema is normally pre-created and owned by the service role (see
 		-- kubernetes/base/database/kyc-bootstrap.sql). Only create it when missing, because
 		-- CREATE SCHEMA checks database-level CREATE even with IF NOT EXISTS.
@@ -52,8 +82,17 @@ func (s *Store) Migrate(ctx context.Context) error {
 		CREATE TABLE IF NOT EXISTS kyc.decisions (
 			case_id UUID PRIMARY KEY REFERENCES kyc.cases(id),
 			approve BOOLEAN NOT NULL
-		);`)
-	return err
+		);
+		-- First operator's proposal for a high-risk approval; removed when the second
+		-- operator approves or rejects it. The history is kept in kyc.audit_events.
+		CREATE TABLE IF NOT EXISTS kyc.pending_approvals (
+			case_id UUID PRIMARY KEY REFERENCES kyc.cases(id),
+			proposed_by BIGINT NOT NULL,
+			proposed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+		);`+audit.DDL("kyc")); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) Apply(ctx context.Context, customer int64, name, reference string) (Case, error) {
@@ -61,7 +100,7 @@ func (s *Store) Apply(ctx context.Context, customer int64, name, reference strin
 	if err != nil {
 		return Case{}, err
 	}
-	if latest.Status == "PENDING" || latest.Status == "APPROVED" {
+	if latest.Status == "PENDING" || latest.Status == StatusPendingApproval || latest.Status == "APPROVED" {
 		return latest, nil
 	}
 	item := Case{ID: uuid.NewString(), CustomerID: customer, FullName: name, DocumentReference: reference, Status: "PENDING"}
@@ -99,9 +138,13 @@ func (s *Store) latest(ctx context.Context, customer int64) (Case, error) {
 	return item, err
 }
 
+// Queue lists cases waiting for an operator: screener REVIEW cases, high-risk
+// references (which are always routed to review) and proposals awaiting approval.
 func (s *Store) Queue(ctx context.Context) ([]Case, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, customer_id, full_name, document_reference, status FROM kyc.cases
-		WHERE status='PENDING' AND upper(document_reference)='REVIEW' ORDER BY created_at LIMIT 50`)
+		WHERE (status='PENDING' AND (upper(document_reference)='REVIEW' OR upper(document_reference)=ANY($1)))
+			OR status='PENDING_APPROVAL'
+		ORDER BY created_at LIMIT 50`, pq(s.FourEyes.References()))
 	if err != nil {
 		return nil, err
 	}
@@ -123,33 +166,144 @@ func (s *Store) Reference(ctx context.Context, id string) (string, error) {
 	return reference, err
 }
 
-func (s *Store) RecordDecision(ctx context.Context, id string, approve bool) (Case, error) {
+// DecisionResult is the outcome of an operator decision. Final is true when the
+// decision is binding and the review workflow may be signalled; it is false while a
+// high-risk approval waits for a second operator or after a proposal was rejected.
+type DecisionResult struct {
+	Case  Case
+	Final bool
+}
+
+// RecordDecision applies an operator decision and its audit event in one
+// transaction.
+//
+//   - PENDING, approve, high-risk reference: the case becomes PENDING_APPROVAL and the
+//     decision is only a proposal (Final=false).
+//   - PENDING otherwise: the decision is final.
+//   - PENDING_APPROVAL: a different operator approves (final APPROVED) or rejects the
+//     proposal (back to PENDING, Final=false). The proposing operator gets
+//     approval.ErrSameOperator.
+//
+// sql.ErrNoRows means the case is not waiting for a decision.
+func (s *Store) RecordDecision(ctx context.Context, id string, approve bool, actor audit.Actor) (DecisionResult, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return Case{}, err
+		return DecisionResult{}, err
 	}
 	defer tx.Rollback()
+	var current, reference string
+	if err = tx.QueryRowContext(ctx, `SELECT status, document_reference FROM kyc.cases WHERE id=$1 FOR UPDATE`, id).Scan(&current, &reference); err != nil {
+		return DecisionResult{}, err
+	}
+	var result DecisionResult
+	switch current {
+	case "PENDING":
+		if s.FourEyes.ApprovalNeedsSecondOperator(reference, approve) {
+			result, err = s.propose(ctx, tx, id, actor)
+		} else {
+			result, err = s.finalize(ctx, tx, id, approve, actor, "kyc.decision.recorded", map[string]any{"status": current})
+		}
+	case StatusPendingApproval:
+		var proposer int64
+		if err = tx.QueryRowContext(ctx, `SELECT proposed_by FROM kyc.pending_approvals WHERE case_id=$1`, id).Scan(&proposer); err != nil {
+			return DecisionResult{}, err
+		}
+		before := map[string]any{"status": current, "proposedBy": proposer}
+		if proposer == actor.ID && !approve {
+			// The proposer may withdraw their own proposal.
+			result, err = s.reopen(ctx, tx, id, actor, before, "kyc.decision.proposal_withdrawn")
+			break
+		}
+		if err = approval.CheckApprover(proposer, actor.ID); err != nil {
+			_ = tx.Rollback()
+			s.recordRefusal(ctx, id, actor, proposer)
+			return DecisionResult{}, err
+		}
+		if approve {
+			result, err = s.finalize(ctx, tx, id, true, actor, "kyc.decision.approved", before)
+		} else {
+			result, err = s.reopen(ctx, tx, id, actor, before, "kyc.decision.proposal_rejected")
+		}
+	default:
+		return DecisionResult{}, sql.ErrNoRows
+	}
+	if err != nil {
+		return DecisionResult{}, err
+	}
+	return result, tx.Commit()
+}
+
+func (s *Store) propose(ctx context.Context, tx *sql.Tx, id string, actor audit.Actor) (DecisionResult, error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE kyc.cases SET status=$2 WHERE id=$1`, id, StatusPendingApproval); err != nil {
+		return DecisionResult{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO kyc.pending_approvals (case_id, proposed_by) VALUES ($1,$2)`, id, actor.ID); err != nil {
+		return DecisionResult{}, err
+	}
+	return s.audited(ctx, tx, id, false, audit.Entry{Actor: actor, Action: "kyc.decision.proposed", SubjectType: "kyc_case", SubjectID: id,
+		Before: map[string]any{"status": "PENDING"}, After: map[string]any{"status": StatusPendingApproval, "proposedBy": actor.ID, "approve": true}})
+}
+
+func (s *Store) finalize(ctx context.Context, tx *sql.Tx, id string, approve bool, actor audit.Actor, action string, before map[string]any) (DecisionResult, error) {
 	status := "REJECTED"
 	if approve {
 		status = "APPROVED"
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE kyc.cases SET status=$2 WHERE id=$1 AND status='PENDING'`, id, status)
-	if err != nil {
-		return Case{}, err
+	if _, err := tx.ExecContext(ctx, `UPDATE kyc.cases SET status=$2 WHERE id=$1`, id, status); err != nil {
+		return DecisionResult{}, err
 	}
-	count, _ := result.RowsAffected()
-	if count == 0 {
-		return Case{}, sql.ErrNoRows
+	if _, err := tx.ExecContext(ctx, `INSERT INTO kyc.decisions (case_id, approve) VALUES ($1,$2) ON CONFLICT (case_id) DO NOTHING`, id, approve); err != nil {
+		return DecisionResult{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO kyc.decisions (case_id, approve) VALUES ($1,$2) ON CONFLICT (case_id) DO NOTHING`, id, approve); err != nil {
-		return Case{}, err
+	if _, err := tx.ExecContext(ctx, `DELETE FROM kyc.pending_approvals WHERE case_id=$1`, id); err != nil {
+		return DecisionResult{}, err
+	}
+	after := map[string]any{"status": status, "decidedBy": actor.ID}
+	return s.audited(ctx, tx, id, true, audit.Entry{Actor: actor, Action: action, SubjectType: "kyc_case", SubjectID: id, Before: before, After: after})
+}
+
+func (s *Store) reopen(ctx context.Context, tx *sql.Tx, id string, actor audit.Actor, before map[string]any, action string) (DecisionResult, error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE kyc.cases SET status='PENDING' WHERE id=$1`, id); err != nil {
+		return DecisionResult{}, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM kyc.pending_approvals WHERE case_id=$1`, id); err != nil {
+		return DecisionResult{}, err
+	}
+	return s.audited(ctx, tx, id, false, audit.Entry{Actor: actor, Action: action, SubjectType: "kyc_case", SubjectID: id,
+		Before: before, After: map[string]any{"status": "PENDING", "by": actor.ID}})
+}
+
+// audited appends the audit event and reads the case back in the same transaction.
+func (s *Store) audited(ctx context.Context, tx *sql.Tx, id string, final bool, entry audit.Entry) (DecisionResult, error) {
+	if _, err := s.audit.Append(ctx, tx, entry); err != nil {
+		return DecisionResult{}, err
 	}
 	var item Case
-	if err = tx.QueryRowContext(ctx, `SELECT id, customer_id, full_name, document_reference, status FROM kyc.cases WHERE id=$1`, id).
+	if err := tx.QueryRowContext(ctx, `SELECT id, customer_id, full_name, document_reference, status FROM kyc.cases WHERE id=$1`, id).
 		Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status); err != nil {
-		return Case{}, err
+		return DecisionResult{}, err
 	}
-	return item, tx.Commit()
+	return DecisionResult{Case: item, Final: final}, nil
+}
+
+// recordRefusal logs a refused self-approval. The refusal itself must not fail
+// because the audit write failed, so a write error is only logged.
+func (s *Store) recordRefusal(ctx context.Context, id string, actor audit.Actor, proposer int64) {
+	err := s.audit.Record(ctx, s.db, audit.Entry{Actor: actor, Action: "kyc.decision.self_approval_refused", SubjectType: "kyc_case", SubjectID: id,
+		Before: map[string]any{"status": StatusPendingApproval, "proposedBy": proposer}})
+	if err != nil {
+		log.Printf("kyc audit: could not record refused self-approval for case %s: %v", id, err)
+	}
+}
+
+// Audit returns the newest audit events for a case.
+func (s *Store) Audit(ctx context.Context, subjectType, subjectID string, limit int) ([]audit.Event, error) {
+	return s.audit.List(ctx, s.db, subjectType, subjectID, limit)
+}
+
+// VerifyAudit recomputes the audit hash chain in one consistent snapshot.
+func (s *Store) VerifyAudit(ctx context.Context) (audit.Report, error) {
+	return s.audit.VerifyDB(ctx, s.db)
 }
 
 func (s *Store) Decision(ctx context.Context, id string) (*bool, error) {
@@ -164,9 +318,44 @@ func (s *Store) Decision(ctx context.Context, id string) (*bool, error) {
 	return &approve, nil
 }
 
+// ErrApprovalRequired is returned when automation tries to approve a high-risk
+// case that has no stored operator decision.
+var ErrApprovalRequired = errors.New("a high-risk case can only be approved by operators")
+
+// Complete applies the automated screening outcome to a case that is still
+// PENDING and audits the transition with the system actor. A high-risk case is
+// never approved this way: it needs the stored (four-eyes) operator decision.
 func (s *Store) Complete(ctx context.Context, id, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE kyc.cases SET status=$2 WHERE id=$1 AND status='PENDING'`, id, status)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var current, reference string
+	if err = tx.QueryRowContext(ctx, `SELECT status, document_reference FROM kyc.cases WHERE id=$1 FOR UPDATE`, id).Scan(&current, &reference); err != nil {
+		return err
+	}
+	if current != "PENDING" {
+		return nil
+	}
+	if status == "APPROVED" && s.FourEyes.HighRisk(reference) {
+		var approved bool
+		err = tx.QueryRowContext(ctx, `SELECT approve FROM kyc.decisions WHERE case_id=$1`, id).Scan(&approved)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !approved) {
+			return ErrApprovalRequired
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE kyc.cases SET status=$2 WHERE id=$1`, id, status); err != nil {
+		return err
+	}
+	if _, err = s.audit.Append(ctx, tx, audit.Entry{Actor: audit.System(), Action: "kyc.screening.completed", SubjectType: "kyc_case", SubjectID: id,
+		Before: map[string]any{"status": current}, After: map[string]any{"status": status}}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ClaimLease is how long a claimed outbox row stays reserved for one worker.
@@ -209,4 +398,12 @@ func (s *Store) MarkStarted(ctx context.Context, id string) error {
 func (s *Store) Release(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE kyc.outbox SET claimed_at=NULL WHERE case_id=$1 AND started_at IS NULL`, id)
 	return err
+}
+
+// pq adapts a string slice for a Postgres text[] parameter.
+func pq(values []string) any {
+	if values == nil {
+		values = []string{}
+	}
+	return values
 }

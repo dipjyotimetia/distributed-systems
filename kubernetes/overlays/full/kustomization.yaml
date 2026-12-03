@@ -6,6 +6,7 @@ namespace: banking-app
 resources:
   - ../../base
   - temporal.yaml
+  - linkerd-viz-network-policy.yaml
   - disputes.yaml
   - statement-worker.yaml
   - kyc-worker.yaml
@@ -18,6 +19,32 @@ configMapGenerator:
       - schema.sql
 
 patches:
+  # Linkerd service mesh: sidecars give every pod-to-pod hop (including the
+  # fraud/kyc/cards gRPC calls) automatic mTLS with workload identity. Needs Linkerd
+  # installed in the cluster; without it the annotation is ignored. See
+  # docs/security-architecture.md. Jobs opt out, since a sidecar would keep them from completing.
+  - target:
+      kind: Namespace
+      name: banking-app
+    patch: |
+      - op: add
+        path: /metadata/annotations
+        value:
+          linkerd.io/inject: enabled
+  - target:
+      group: batch
+      version: v1
+      kind: Job
+    patch: |-
+      apiVersion: batch/v1
+      kind: Job
+      metadata:
+        name: ignored
+      spec:
+        template:
+          metadata:
+            annotations:
+              linkerd.io/inject: disabled
   - target:
       kind: Deployment
       name: banking-gateway

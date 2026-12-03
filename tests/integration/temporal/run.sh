@@ -157,7 +157,9 @@ compose_up() {
   done
 }
 if [[ "$MICROSVC_SCENARIO" == ai ]]; then
-  compose_up --no-deps frontend ai-service provider-fixtures
+  # certs-init issues the frontend's mTLS client certificate into the volume subpath it mounts;
+  # with --no-deps it must be listed explicitly or the frontend cannot start.
+  compose_up --no-deps certs-init frontend ai-service provider-fixtures
 elif [[ "$MICROSVC_SCENARIO" == disputes ]]; then
   compose_up frontend disputes-worker statement-worker notification-service
 else

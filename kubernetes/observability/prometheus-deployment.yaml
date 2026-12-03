@@ -47,8 +47,12 @@ spec:
             periodSeconds: 10
       volumes:
         - name: prometheus-config
-          configMap:
-            name: prometheus-config
+          projected:
+            sources:
+              - configMap:
+                  name: prometheus-config
+              - configMap:
+                  name: prometheus-slo-rules
         - name: prometheus-storage
           emptyDir: {}
 ---

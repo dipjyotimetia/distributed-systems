@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withTraceparent } from '@/lib/api/trace-proxy';
+import { clientForwardingHeaders } from '@/lib/api/forwarded';
 
 // Force Node.js runtime for OpenTelemetry compatibility
 export const runtime = 'nodejs';
@@ -13,6 +14,7 @@ export async function POST(request: NextRequest) {
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      ...clientForwardingHeaders(request),
     };
     proxy = withTraceparent(request, headers, 'frontend.proxy');
     const response = await fetch(`${API_GATEWAY_URL}/api/v1/users/register`, {

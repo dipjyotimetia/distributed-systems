@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import { TokenManager } from '@/lib/auth/token';
+import { apiFetch } from '@/lib/api/fetch';
 
 interface ProviderResult {
   provider: string;
@@ -53,7 +54,7 @@ const AIAssistantPage: React.FC = () => {
         headers.Authorization = `Bearer ${token}`;
       }
 
-      const res = await fetch('/api/v1/ai/chat', {
+      const res = await apiFetch('/api/v1/ai/chat', {
         method: 'POST',
         headers,
         body: JSON.stringify({

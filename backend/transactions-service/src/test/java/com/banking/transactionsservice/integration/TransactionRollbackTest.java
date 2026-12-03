@@ -54,6 +54,9 @@ class TransactionRollbackTest {
     private PaymentComplianceService paymentComplianceService;
 
     @MockitoBean
+    private com.banking.transactionsservice.client.AccountCurrencyClient accountCurrencyClient;
+
+    @MockitoBean
     private HttpServletRequest httpServletRequest;
 
     @Autowired
@@ -119,6 +122,7 @@ class TransactionRollbackTest {
 
     @BeforeEach
     void setUp() {
+        when(accountCurrencyClient.currencyOf(anyLong(), any())).thenReturn("AUD");
         jdbc.update("DELETE FROM transactions_service.event_outbox");
         jdbc.update("DELETE FROM transactions_service.movement_decisions");
         transactionRepository.deleteAll();

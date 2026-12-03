@@ -1,6 +1,7 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
 import { context, propagation } from '@opentelemetry/api';
 import { logApiRequest, logApiResponse, logError } from '../logger';
+import { installRefreshInterceptor, redirectToLogin } from '../auth/refresh-client';
 
 // Trace propagation utilities
 const getCurrentTraceContext = (): string | null => {
@@ -95,26 +96,17 @@ class ApiClient {
       }
     );
 
+    // A 401 first tries to renew the session from the refresh cookie and replays the request.
+    // The user is sent to the login page only when the server rejects the refresh token, not
+    // when the refresh was merely unavailable and not for a wrong password on the login form.
+    installRefreshInterceptor(this.axiosInstance, redirectToLogin);
+
     // Response interceptor to handle common errors
     this.axiosInstance.interceptors.response.use(
       (response) => {
         return response;
       },
       async (error) => {
-        const originalRequest = error.config;
-
-        // Handle 401 Unauthorized responses
-        if (error.response?.status === 401 && !originalRequest._retry) {
-          originalRequest._retry = true;
-          
-          // Redirect to login page
-          if (typeof window !== 'undefined') {
-            window.location.href = '/login';
-          }
-          
-          return Promise.reject(error);
-        }
-
         // Handle network errors
         if (!error.response) {
           const networkError = {
