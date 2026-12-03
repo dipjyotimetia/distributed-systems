@@ -6,21 +6,19 @@ contracts/openapi/ai.yaml under the ``ops-incidents`` tag.
 
 from __future__ import annotations
 
-import base64
-import binascii
 import hashlib
 import hmac
 import json
 import logging
 import os
 import re
-import time
 from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Header, Query, Request
 from fastapi.responses import JSONResponse
 
+from caller_identity import has_role, verified_claims
 from temporal import ops_client
 from temporal.ops_models import INCIDENT_ID_PREFIX, OpsIncidentInput
 
@@ -56,51 +54,15 @@ def webhook_authorized(authorization: str | None, expected: str) -> bool:
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
-def _b64url(part: str) -> bytes:
-    return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
-
-
-def jwt_claims(token: str, secret: str, now: float | None = None) -> dict[str, Any] | None:
-    """Verify an HS256 access token (signature + exp) and return its claims, else None."""
-    try:
-        header_b64, payload_b64, sig_b64 = token.split(".")
-        header = json.loads(_b64url(header_b64))
-        if header.get("alg") != "HS256":
-            return None
-        expected = hmac.new(secret.encode("utf-8"), f"{header_b64}.{payload_b64}".encode("ascii"), hashlib.sha256).digest()
-        if not hmac.compare_digest(expected, _b64url(sig_b64)):
-            return None
-        claims = json.loads(_b64url(payload_b64))
-    except (ValueError, binascii.Error, UnicodeError):
-        return None
-    if not isinstance(claims, dict):
-        return None
-    exp = claims.get("exp")
-    if not isinstance(exp, (int, float)) or exp <= (now if now is not None else time.time()):
-        return None
-    return claims
-
-
-def _has_admin(claims: dict[str, Any]) -> bool:
-    roles = claims.get("roles")
-    if isinstance(roles, str):
-        parts = roles.split(",")
-    elif isinstance(roles, list):
-        parts = [str(r) for r in roles]
-    else:
-        return False
-    return any(p.strip().removeprefix("ROLE_").upper() == "ADMIN" for p in parts)
-
-
 def _require_admin(authorization: str | None) -> JSONResponse | None:
     secret = os.environ.get("JWT_SECRET", "")
     if not secret:
         return _problem(503, "JWT validation is not configured")
     token = _bearer(authorization)
-    claims = jwt_claims(token, secret) if token else None
+    claims = verified_claims(token) if token else None
     if claims is None:
         return _problem(401, "Valid bearer token required")
-    if not _has_admin(claims):
+    if not has_role(claims, "ADMIN"):
         return _problem(403, "ADMIN role required")
     return None
 

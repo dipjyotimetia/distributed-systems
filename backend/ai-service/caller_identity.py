@@ -26,8 +26,13 @@ def bearer_token(authorization: str | None) -> str:
     return value
 
 
-def user_id_from_token(token: str) -> str | None:
-    """Verified `userId` claim of an HS256 token, or None when absent/invalid/expired."""
+def verified_claims(token: str, now: float | None = None) -> dict | None:
+    """Claims of an HS256 token signed with JWT_SECRET (or JWT_SECRET_PREVIOUS), else None.
+
+    `exp` is required and must be in the future. Without any configured secret nothing verifies,
+    except in fixture mode (tests and local demos), where the signature is not checked; every
+    downstream service still verifies the same token before acting on it.
+    """
     parts = token.split(".")
     if len(parts) != 3:
         return None
@@ -52,7 +57,29 @@ def user_id_from_token(token: str) -> str | None:
         return None
 
     exp = claims.get("exp")
-    if isinstance(exp, (int, float)) and exp < time.time():
+    if isinstance(exp, bool) or not isinstance(exp, (int, float)):
+        return None
+    if exp <= (now if now is not None else time.time()):
+        return None
+    return claims
+
+
+def has_role(claims: dict, role: str) -> bool:
+    """`roles` is a comma-separated string (user-service) or a list; a ROLE_ prefix is ignored."""
+    roles = claims.get("roles")
+    if isinstance(roles, str):
+        parts = roles.split(",")
+    elif isinstance(roles, list):
+        parts = [str(r) for r in roles]
+    else:
+        return False
+    return any(p.strip().removeprefix("ROLE_").upper() == role.upper() for p in parts)
+
+
+def user_id_from_token(token: str) -> str | None:
+    """Verified `userId` claim, or None when absent/invalid/expired."""
+    claims = verified_claims(token)
+    if claims is None:
         return None
     user_id = claims.get("userId")
     if isinstance(user_id, bool) or not isinstance(user_id, (int, str)):
