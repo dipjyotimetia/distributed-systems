@@ -10,9 +10,92 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for AgentPaymentStatusStatus.
+const (
+	AWAITINGCONFIRMATION AgentPaymentStatusStatus = "AWAITING_CONFIRMATION"
+	CHECKING             AgentPaymentStatusStatus = "CHECKING"
+	EXECUTED             AgentPaymentStatusStatus = "EXECUTED"
+	EXECUTING            AgentPaymentStatusStatus = "EXECUTING"
+	EXPIRED              AgentPaymentStatusStatus = "EXPIRED"
+	FAILED               AgentPaymentStatusStatus = "FAILED"
+	HELD                 AgentPaymentStatusStatus = "HELD"
+	REFUSED              AgentPaymentStatusStatus = "REFUSED"
+	REJECTEDBYCUSTOMER   AgentPaymentStatusStatus = "REJECTED_BY_CUSTOMER"
+	SUBMITTED            AgentPaymentStatusStatus = "SUBMITTED"
+)
+
+// Valid indicates whether the value is a known member of the AgentPaymentStatusStatus enum.
+func (e AgentPaymentStatusStatus) Valid() bool {
+	switch e {
+	case AWAITINGCONFIRMATION:
+		return true
+	case CHECKING:
+		return true
+	case EXECUTED:
+		return true
+	case EXECUTING:
+		return true
+	case EXPIRED:
+		return true
+	case FAILED:
+		return true
+	case HELD:
+		return true
+	case REFUSED:
+		return true
+	case REJECTEDBYCUSTOMER:
+		return true
+	case SUBMITTED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AlertmanagerWebhookAlertsStatus.
+const (
+	Firing   AlertmanagerWebhookAlertsStatus = "firing"
+	Resolved AlertmanagerWebhookAlertsStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the AlertmanagerWebhookAlertsStatus enum.
+func (e AlertmanagerWebhookAlertsStatus) Valid() bool {
+	switch e {
+	case Firing:
+		return true
+	case Resolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IncidentEvidenceSource.
+const (
+	Jaeger     IncidentEvidenceSource = "jaeger"
+	Loki       IncidentEvidenceSource = "loki"
+	Prometheus IncidentEvidenceSource = "prometheus"
+)
+
+// Valid indicates whether the value is a known member of the IncidentEvidenceSource enum.
+func (e IncidentEvidenceSource) Valid() bool {
+	switch e {
+	case Jaeger:
+		return true
+	case Loki:
+		return true
+	case Prometheus:
+		return true
+	default:
+		return false
+	}
+}
 
 // AgentChatRequest defines model for AgentChatRequest.
 type AgentChatRequest struct {
@@ -23,6 +106,43 @@ type AgentChatRequest struct {
 	Message           string  `json:"message"`
 	Wait              *bool   `json:"wait,omitempty"`
 }
+
+// AgentPaymentStatus defines model for AgentPaymentStatus.
+type AgentPaymentStatus struct {
+	Amount      *string             `json:"amount,omitempty"`
+	CreatedAt   *time.Time          `json:"createdAt,omitempty"`
+	Currency    *string             `json:"currency,omitempty"`
+	Description *string             `json:"description"`
+	MandateId   *openapi_types.UUID `json:"mandateId,omitempty"`
+
+	// Reason Refusal code (for example MANDATE_PAYEE_NOT_ALLOWED) or CONFIRMATION_TIMEOUT / CUSTOMER_REJECTED
+	Reason        *string                  `json:"reason"`
+	Status        AgentPaymentStatusStatus `json:"status"`
+	ToAccountId   *int64                   `json:"toAccountId,omitempty"`
+	TransactionId *int64                   `json:"transactionId"`
+	WorkflowId    string                   `json:"workflowId"`
+}
+
+// AgentPaymentStatusStatus defines model for AgentPaymentStatus.Status.
+type AgentPaymentStatusStatus string
+
+// AlertmanagerWebhook Alertmanager webhook payload, version 4 (unknown fields are ignored).
+type AlertmanagerWebhook struct {
+	Alerts []struct {
+		Annotations  *map[string]string              `json:"annotations,omitempty"`
+		EndsAt       *string                         `json:"endsAt,omitempty"`
+		Fingerprint  *string                         `json:"fingerprint,omitempty"`
+		GeneratorURL *string                         `json:"generatorURL,omitempty"`
+		Labels       map[string]string               `json:"labels"`
+		StartsAt     time.Time                       `json:"startsAt"`
+		Status       AlertmanagerWebhookAlertsStatus `json:"status"`
+	} `json:"alerts"`
+	Status  *string `json:"status,omitempty"`
+	Version *string `json:"version,omitempty"`
+}
+
+// AlertmanagerWebhookAlertsStatus defines model for AlertmanagerWebhook.Alerts.Status.
+type AlertmanagerWebhookAlertsStatus string
 
 // ChatRequest defines model for ChatRequest.
 type ChatRequest struct {
@@ -49,6 +169,52 @@ type Health struct {
 	TemporalQueue *string `json:"temporalQueue,omitempty"`
 }
 
+// IncidentBrief defines model for IncidentBrief.
+type IncidentBrief struct {
+	AlertName   string             `json:"alertName"`
+	Evidence    []IncidentEvidence `json:"evidence"`
+	GeneratedAt time.Time          `json:"generatedAt"`
+	IncidentId  string             `json:"incidentId"`
+	LikelyCause string             `json:"likelyCause"`
+	Service     string             `json:"service"`
+	Severity    string             `json:"severity"`
+	StartsAt    string             `json:"startsAt"`
+
+	// SuggestedRunbook Suggestions for a human; the copilot runs no commands.
+	SuggestedRunbook []string `json:"suggestedRunbook"`
+	Summary          string   `json:"summary"`
+}
+
+// IncidentEvidence defines model for IncidentEvidence.
+type IncidentEvidence struct {
+	Detail string                 `json:"detail"`
+	Link   *string                `json:"link,omitempty"`
+	Source IncidentEvidenceSource `json:"source"`
+	Title  string                 `json:"title"`
+}
+
+// IncidentEvidenceSource defines model for IncidentEvidence.Source.
+type IncidentEvidenceSource string
+
+// OpsAlertsAccepted defines model for OpsAlertsAccepted.
+type OpsAlertsAccepted struct {
+	Skipped int      `json:"skipped"`
+	Started []string `json:"started"`
+}
+
+// OpsIncident defines model for OpsIncident.
+type OpsIncident struct {
+	AlertName  *string        `json:"alertName"`
+	Brief      *IncidentBrief `json:"brief"`
+	IncidentId string         `json:"incidentId"`
+	Service    *string        `json:"service"`
+	Severity   *string        `json:"severity"`
+	StartedAt  *time.Time     `json:"startedAt"`
+
+	// Status Temporal workflow status (RUNNING, COMPLETED, FAILED, ...)
+	Status string `json:"status"`
+}
+
 // Provider defines model for Provider.
 type Provider struct {
 	Model    *string `json:"model,omitempty"`
@@ -66,14 +232,45 @@ type ProviderResult struct {
 	Provider   string  `json:"provider"`
 }
 
+// AgentPaymentWorkflowId defines model for AgentPaymentWorkflowId.
+type AgentPaymentWorkflowId = string
+
+// AuthorizationHeader defines model for AuthorizationHeader.
+type AuthorizationHeader = string
+
 // AgentChatParams defines parameters for AgentChat.
 type AgentChatParams struct {
 	Authorization *string `json:"Authorization,omitempty"`
 }
 
+// ListAgentPaymentsParams defines parameters for ListAgentPayments.
+type ListAgentPaymentsParams struct {
+	Authorization AuthorizationHeader `json:"Authorization"`
+}
+
+// GetAgentPaymentParams defines parameters for GetAgentPayment.
+type GetAgentPaymentParams struct {
+	Authorization AuthorizationHeader `json:"Authorization"`
+}
+
+// ConfirmAgentPaymentParams defines parameters for ConfirmAgentPayment.
+type ConfirmAgentPaymentParams struct {
+	Authorization AuthorizationHeader `json:"Authorization"`
+}
+
+// RejectAgentPaymentParams defines parameters for RejectAgentPayment.
+type RejectAgentPaymentParams struct {
+	Authorization AuthorizationHeader `json:"Authorization"`
+}
+
 // DisputeResearchParams defines parameters for DisputeResearch.
 type DisputeResearchParams struct {
 	XInternalToken *string `json:"X-Internal-Token,omitempty"`
+}
+
+// ListOpsIncidentsParams defines parameters for ListOpsIncidents.
+type ListOpsIncidentsParams struct {
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // AgentChatJSONRequestBody defines body for AgentChat for application/json ContentType.
@@ -84,6 +281,9 @@ type ChatJSONRequestBody = ChatRequest
 
 // DisputeResearchJSONRequestBody defines body for DisputeResearch for application/json ContentType.
 type DisputeResearchJSONRequestBody = DisputeResearchRequest
+
+// OpsAlertsWebhookJSONRequestBody defines body for OpsAlertsWebhook for application/json ContentType.
+type OpsAlertsWebhookJSONRequestBody = AlertmanagerWebhook
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -173,6 +373,28 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/agent/chat (the `AgentChat` operationId).
 	AgentChat(ctx context.Context, params *AgentChatParams, body AgentChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAgentPayments The caller's agent payments, running ones first
+	//
+	// Corresponds with GET /api/v1/agent/payments (the `ListAgentPayments` operationId).
+	ListAgentPayments(ctx context.Context, params *ListAgentPaymentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentPayment Status of one agent payment
+	//
+	// Corresponds with GET /api/v1/agent/payments/{workflowId} (the `GetAgentPayment` operationId).
+	GetAgentPayment(ctx context.Context, workflowId AgentPaymentWorkflowId, params *GetAgentPaymentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmAgentPayment Customer step-up confirmation
+	//
+	// Calls transactions-service POST /mandates/{id}/confirmations with the caller's JWT, then signals confirmPaymentV1 with the token and that JWT.
+	//
+	// Corresponds with POST /api/v1/agent/payments/{workflowId}/confirm (the `ConfirmAgentPayment` operationId).
+	ConfirmAgentPayment(ctx context.Context, workflowId AgentPaymentWorkflowId, params *ConfirmAgentPaymentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RejectAgentPayment Customer rejects a payment awaiting confirmation
+	//
+	// Corresponds with POST /api/v1/agent/payments/{workflowId}/reject (the `RejectAgentPayment` operationId).
+	RejectAgentPayment(ctx context.Context, workflowId AgentPaymentWorkflowId, params *RejectAgentPaymentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ChatWithBody Ask every configured model
 	//
 	// Takes any type of body and a specified content type.
@@ -206,6 +428,34 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/health (the `AiHealth` operationId).
 	AiHealth(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// OpsAlertsWebhookWithBody Alertmanager webhook (v4 payload) that starts incident triage
+	//
+	// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+	OpsAlertsWebhookWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpsAlertsWebhook Alertmanager webhook (v4 payload) that starts incident triage
+	//
+	// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+	OpsAlertsWebhook(ctx context.Context, body OpsAlertsWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOpsIncidents Recent incidents with status and brief where finished (ADMIN)
+	//
+	// Corresponds with GET /api/v1/ops/incidents (the `ListOpsIncidents` operationId).
+	ListOpsIncidents(ctx context.Context, params *ListOpsIncidentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOpsIncident One incident and its brief (ADMIN)
+	//
+	// Corresponds with GET /api/v1/ops/incidents/{incidentId} (the `GetOpsIncident` operationId).
+	GetOpsIncident(ctx context.Context, incidentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListProviders List configured model providers
 	//
 	// Corresponds with GET /api/v1/providers (the `ListProviders` operationId).
@@ -236,6 +486,68 @@ func (c *Client) AgentChatWithBody(ctx context.Context, params *AgentChatParams,
 // Corresponds with POST /api/v1/agent/chat (the `AgentChat` operationId).
 func (c *Client) AgentChat(ctx context.Context, params *AgentChatParams, body AgentChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAgentChatRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAgentPayments The caller's agent payments, running ones first
+//
+// Corresponds with GET /api/v1/agent/payments (the `ListAgentPayments` operationId).
+func (c *Client) ListAgentPayments(ctx context.Context, params *ListAgentPaymentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAgentPaymentsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentPayment Status of one agent payment
+//
+// Corresponds with GET /api/v1/agent/payments/{workflowId} (the `GetAgentPayment` operationId).
+func (c *Client) GetAgentPayment(ctx context.Context, workflowId AgentPaymentWorkflowId, params *GetAgentPaymentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentPaymentRequest(c.Server, workflowId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmAgentPayment Customer step-up confirmation
+//
+// Calls transactions-service POST /mandates/{id}/confirmations with the caller's JWT, then signals confirmPaymentV1 with the token and that JWT.
+//
+// Corresponds with POST /api/v1/agent/payments/{workflowId}/confirm (the `ConfirmAgentPayment` operationId).
+func (c *Client) ConfirmAgentPayment(ctx context.Context, workflowId AgentPaymentWorkflowId, params *ConfirmAgentPaymentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmAgentPaymentRequest(c.Server, workflowId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RejectAgentPayment Customer rejects a payment awaiting confirmation
+//
+// Corresponds with POST /api/v1/agent/payments/{workflowId}/reject (the `RejectAgentPayment` operationId).
+func (c *Client) RejectAgentPayment(ctx context.Context, workflowId AgentPaymentWorkflowId, params *RejectAgentPaymentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectAgentPaymentRequest(c.Server, workflowId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -329,6 +641,74 @@ func (c *Client) AiHealth(ctx context.Context, reqEditors ...RequestEditorFn) (*
 	return c.Client.Do(req)
 }
 
+// OpsAlertsWebhookWithBody Alertmanager webhook (v4 payload) that starts incident triage
+//
+// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+func (c *Client) OpsAlertsWebhookWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpsAlertsWebhookRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpsAlertsWebhook Alertmanager webhook (v4 payload) that starts incident triage
+//
+// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+func (c *Client) OpsAlertsWebhook(ctx context.Context, body OpsAlertsWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpsAlertsWebhookRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOpsIncidents Recent incidents with status and brief where finished (ADMIN)
+//
+// Corresponds with GET /api/v1/ops/incidents (the `ListOpsIncidents` operationId).
+func (c *Client) ListOpsIncidents(ctx context.Context, params *ListOpsIncidentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOpsIncidentsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOpsIncident One incident and its brief (ADMIN)
+//
+// Corresponds with GET /api/v1/ops/incidents/{incidentId} (the `GetOpsIncident` operationId).
+func (c *Client) GetOpsIncident(ctx context.Context, incidentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOpsIncidentRequest(c.Server, incidentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListProviders List configured model providers
 //
 // Corresponds with GET /api/v1/providers (the `ListProviders` operationId).
@@ -393,6 +773,187 @@ func NewAgentChatRequestWithBody(server string, params *AgentChatParams, content
 
 			req.Header.Set("Authorization", headerParam0)
 		}
+
+	}
+
+	return req, nil
+}
+
+// NewListAgentPaymentsRequest constructs an http.Request for the ListAgentPayments method
+func NewListAgentPaymentsRequest(server string, params *ListAgentPaymentsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/agent/payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Authorization", params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Authorization", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetAgentPaymentRequest constructs an http.Request for the GetAgentPayment method
+func NewGetAgentPaymentRequest(server string, workflowId AgentPaymentWorkflowId, params *GetAgentPaymentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workflowId", workflowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/agent/payments/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Authorization", params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Authorization", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewConfirmAgentPaymentRequest constructs an http.Request for the ConfirmAgentPayment method
+func NewConfirmAgentPaymentRequest(server string, workflowId AgentPaymentWorkflowId, params *ConfirmAgentPaymentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workflowId", workflowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/agent/payments/" + pathParam0 + "/confirm"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Authorization", params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Authorization", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewRejectAgentPaymentRequest constructs an http.Request for the RejectAgentPayment method
+func NewRejectAgentPaymentRequest(server string, workflowId AgentPaymentWorkflowId, params *RejectAgentPaymentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "workflowId", workflowId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/agent/payments/" + pathParam0 + "/reject"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Authorization", params.Authorization, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Authorization", headerParam0)
 
 	}
 
@@ -521,6 +1082,134 @@ func NewAiHealthRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewOpsAlertsWebhookRequest calls the generic OpsAlertsWebhook builder with application/json body
+func NewOpsAlertsWebhookRequest(server string, body OpsAlertsWebhookJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpsAlertsWebhookRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOpsAlertsWebhookRequestWithBody constructs an http.Request for the OpsAlertsWebhook method, with any body, and a specified content type
+func NewOpsAlertsWebhookRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/ops/alerts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOpsIncidentsRequest constructs an http.Request for the ListOpsIncidents method
+func NewListOpsIncidentsRequest(server string, params *ListOpsIncidentsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/ops/incidents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOpsIncidentRequest constructs an http.Request for the GetOpsIncident method
+func NewGetOpsIncidentRequest(server string, incidentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "incidentId", incidentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/ops/incidents/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListProvidersRequest constructs an http.Request for the ListProviders method
 func NewListProvidersRequest(server string) (*http.Request, error) {
 	var err error
@@ -606,6 +1295,36 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/agent/chat (the `AgentChat` operationId).
 	AgentChatWithResponse(ctx context.Context, params *AgentChatParams, body AgentChatJSONRequestBody, reqEditors ...RequestEditorFn) (*AgentChatHTTP, error)
 
+	// ListAgentPaymentsWithResponse The caller's agent payments, running ones first
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/agent/payments (the `ListAgentPayments` operationId).
+	ListAgentPaymentsWithResponse(ctx context.Context, params *ListAgentPaymentsParams, reqEditors ...RequestEditorFn) (*ListAgentPaymentsHTTP, error)
+
+	// GetAgentPaymentWithResponse Status of one agent payment
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/agent/payments/{workflowId} (the `GetAgentPayment` operationId).
+	GetAgentPaymentWithResponse(ctx context.Context, workflowId AgentPaymentWorkflowId, params *GetAgentPaymentParams, reqEditors ...RequestEditorFn) (*GetAgentPaymentHTTP, error)
+
+	// ConfirmAgentPaymentWithResponse Customer step-up confirmation
+	//
+	// Calls transactions-service POST /mandates/{id}/confirmations with the caller's JWT, then signals confirmPaymentV1 with the token and that JWT.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/agent/payments/{workflowId}/confirm (the `ConfirmAgentPayment` operationId).
+	ConfirmAgentPaymentWithResponse(ctx context.Context, workflowId AgentPaymentWorkflowId, params *ConfirmAgentPaymentParams, reqEditors ...RequestEditorFn) (*ConfirmAgentPaymentHTTP, error)
+
+	// RejectAgentPaymentWithResponse Customer rejects a payment awaiting confirmation
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/agent/payments/{workflowId}/reject (the `RejectAgentPayment` operationId).
+	RejectAgentPaymentWithResponse(ctx context.Context, workflowId AgentPaymentWorkflowId, params *RejectAgentPaymentParams, reqEditors ...RequestEditorFn) (*RejectAgentPaymentHTTP, error)
+
 	// ChatWithBodyWithResponse Ask every configured model
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -640,6 +1359,38 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/health (the `AiHealth` operationId).
 	AiHealthWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AiHealthHTTP, error)
+
+	// OpsAlertsWebhookWithBodyWithResponse Alertmanager webhook (v4 payload) that starts incident triage
+	//
+	// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+	OpsAlertsWebhookWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpsAlertsWebhookHTTP, error)
+
+	// OpsAlertsWebhookWithResponse Alertmanager webhook (v4 payload) that starts incident triage
+	//
+	// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+	OpsAlertsWebhookWithResponse(ctx context.Context, body OpsAlertsWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*OpsAlertsWebhookHTTP, error)
+
+	// ListOpsIncidentsWithResponse Recent incidents with status and brief where finished (ADMIN)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/ops/incidents (the `ListOpsIncidents` operationId).
+	ListOpsIncidentsWithResponse(ctx context.Context, params *ListOpsIncidentsParams, reqEditors ...RequestEditorFn) (*ListOpsIncidentsHTTP, error)
+
+	// GetOpsIncidentWithResponse One incident and its brief (ADMIN)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/ops/incidents/{incidentId} (the `GetOpsIncident` operationId).
+	GetOpsIncidentWithResponse(ctx context.Context, incidentId string, reqEditors ...RequestEditorFn) (*GetOpsIncidentHTTP, error)
 
 	// ListProvidersWithResponse List configured model providers
 	//
@@ -684,6 +1435,170 @@ func (r AgentChatHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AgentChatHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAgentPaymentsHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]AgentPaymentStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAgentPaymentsHTTP) GetJSON200() *[]AgentPaymentStatus {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAgentPaymentsHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAgentPaymentsHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAgentPaymentsHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAgentPaymentsHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentPaymentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentPaymentStatus
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentPaymentHTTP) GetJSON200() *AgentPaymentStatus {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentPaymentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentPaymentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentPaymentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentPaymentHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmAgentPaymentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *AgentPaymentStatus
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ConfirmAgentPaymentHTTP) GetJSON202() *AgentPaymentStatus {
+	return r.JSON202
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmAgentPaymentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmAgentPaymentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmAgentPaymentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmAgentPaymentHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RejectAgentPaymentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *AgentPaymentStatus
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r RejectAgentPaymentHTTP) GetJSON202() *AgentPaymentStatus {
+	return r.JSON202
+}
+
+// GetBody returns the raw response body bytes
+func (r RejectAgentPaymentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectAgentPaymentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectAgentPaymentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RejectAgentPaymentHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -813,6 +1728,129 @@ func (r AiHealthHTTP) ContentType() string {
 	return ""
 }
 
+type OpsAlertsWebhookHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *OpsAlertsAccepted
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r OpsAlertsWebhookHTTP) GetJSON202() *OpsAlertsAccepted {
+	return r.JSON202
+}
+
+// GetBody returns the raw response body bytes
+func (r OpsAlertsWebhookHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpsAlertsWebhookHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpsAlertsWebhookHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpsAlertsWebhookHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListOpsIncidentsHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]OpsIncident
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOpsIncidentsHTTP) GetJSON200() *[]OpsIncident {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOpsIncidentsHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOpsIncidentsHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOpsIncidentsHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOpsIncidentsHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOpsIncidentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpsIncident
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOpsIncidentHTTP) GetJSON200() *OpsIncident {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOpsIncidentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOpsIncidentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOpsIncidentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOpsIncidentHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListProvidersHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -880,6 +1918,60 @@ func (c *ClientWithResponses) AgentChatWithResponse(ctx context.Context, params 
 	return ParseAgentChatHTTP(rsp)
 }
 
+// ListAgentPaymentsWithResponse The caller's agent payments, running ones first
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/agent/payments (the `ListAgentPayments` operationId).
+func (c *ClientWithResponses) ListAgentPaymentsWithResponse(ctx context.Context, params *ListAgentPaymentsParams, reqEditors ...RequestEditorFn) (*ListAgentPaymentsHTTP, error) {
+	rsp, err := c.ListAgentPayments(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAgentPaymentsHTTP(rsp)
+}
+
+// GetAgentPaymentWithResponse Status of one agent payment
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/agent/payments/{workflowId} (the `GetAgentPayment` operationId).
+func (c *ClientWithResponses) GetAgentPaymentWithResponse(ctx context.Context, workflowId AgentPaymentWorkflowId, params *GetAgentPaymentParams, reqEditors ...RequestEditorFn) (*GetAgentPaymentHTTP, error) {
+	rsp, err := c.GetAgentPayment(ctx, workflowId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentPaymentHTTP(rsp)
+}
+
+// ConfirmAgentPaymentWithResponse Customer step-up confirmation
+//
+// Calls transactions-service POST /mandates/{id}/confirmations with the caller's JWT, then signals confirmPaymentV1 with the token and that JWT.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/agent/payments/{workflowId}/confirm (the `ConfirmAgentPayment` operationId).
+func (c *ClientWithResponses) ConfirmAgentPaymentWithResponse(ctx context.Context, workflowId AgentPaymentWorkflowId, params *ConfirmAgentPaymentParams, reqEditors ...RequestEditorFn) (*ConfirmAgentPaymentHTTP, error) {
+	rsp, err := c.ConfirmAgentPayment(ctx, workflowId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmAgentPaymentHTTP(rsp)
+}
+
+// RejectAgentPaymentWithResponse Customer rejects a payment awaiting confirmation
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/agent/payments/{workflowId}/reject (the `RejectAgentPayment` operationId).
+func (c *ClientWithResponses) RejectAgentPaymentWithResponse(ctx context.Context, workflowId AgentPaymentWorkflowId, params *RejectAgentPaymentParams, reqEditors ...RequestEditorFn) (*RejectAgentPaymentHTTP, error) {
+	rsp, err := c.RejectAgentPayment(ctx, workflowId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectAgentPaymentHTTP(rsp)
+}
+
 // ChatWithBodyWithResponse Ask every configured model
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -945,6 +2037,62 @@ func (c *ClientWithResponses) AiHealthWithResponse(ctx context.Context, reqEdito
 	return ParseAiHealthHTTP(rsp)
 }
 
+// OpsAlertsWebhookWithBodyWithResponse Alertmanager webhook (v4 payload) that starts incident triage
+//
+// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+func (c *ClientWithResponses) OpsAlertsWebhookWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpsAlertsWebhookHTTP, error) {
+	rsp, err := c.OpsAlertsWebhookWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpsAlertsWebhookHTTP(rsp)
+}
+
+// OpsAlertsWebhookWithResponse Alertmanager webhook (v4 payload) that starts incident triage
+//
+// Bearer token OPS_WEBHOOK_TOKEN, compared in constant time. 503 when the token is not configured. Each alert with status "firing" starts workflow opsIncidentTriageV1 with id ops-incident-{fingerprint}-{startsAt epoch}; an id that already exists is counted as skipped.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/ops/alerts (the `OpsAlertsWebhook` operationId).
+func (c *ClientWithResponses) OpsAlertsWebhookWithResponse(ctx context.Context, body OpsAlertsWebhookJSONRequestBody, reqEditors ...RequestEditorFn) (*OpsAlertsWebhookHTTP, error) {
+	rsp, err := c.OpsAlertsWebhook(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpsAlertsWebhookHTTP(rsp)
+}
+
+// ListOpsIncidentsWithResponse Recent incidents with status and brief where finished (ADMIN)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/ops/incidents (the `ListOpsIncidents` operationId).
+func (c *ClientWithResponses) ListOpsIncidentsWithResponse(ctx context.Context, params *ListOpsIncidentsParams, reqEditors ...RequestEditorFn) (*ListOpsIncidentsHTTP, error) {
+	rsp, err := c.ListOpsIncidents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOpsIncidentsHTTP(rsp)
+}
+
+// GetOpsIncidentWithResponse One incident and its brief (ADMIN)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/ops/incidents/{incidentId} (the `GetOpsIncident` operationId).
+func (c *ClientWithResponses) GetOpsIncidentWithResponse(ctx context.Context, incidentId string, reqEditors ...RequestEditorFn) (*GetOpsIncidentHTTP, error) {
+	rsp, err := c.GetOpsIncident(ctx, incidentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOpsIncidentHTTP(rsp)
+}
+
 // ListProvidersWithResponse List configured model providers
 //
 // Returns a wrapper object for the known response body format(s).
@@ -978,6 +2126,149 @@ func ParseAgentChatHTTP(rsp *http.Response) (*AgentChatHTTP, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case rsp.StatusCode == 503:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseListAgentPaymentsHTTP parses an HTTP response from a ListAgentPaymentsWithResponse call
+func ParseListAgentPaymentsHTTP(rsp *http.Response) (*ListAgentPaymentsHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAgentPaymentsHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []AgentPaymentStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 503:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentPaymentHTTP parses an HTTP response from a GetAgentPaymentWithResponse call
+func ParseGetAgentPaymentHTTP(rsp *http.Response) (*GetAgentPaymentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentPaymentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentPaymentStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 503:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmAgentPaymentHTTP parses an HTTP response from a ConfirmAgentPaymentWithResponse call
+func ParseConfirmAgentPaymentHTTP(rsp *http.Response) (*ConfirmAgentPaymentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmAgentPaymentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest AgentPaymentStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case rsp.StatusCode == 503:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseRejectAgentPaymentHTTP parses an HTTP response from a RejectAgentPaymentWithResponse call
+func ParseRejectAgentPaymentHTTP(rsp *http.Response) (*RejectAgentPaymentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectAgentPaymentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest AgentPaymentStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
 
 	case rsp.StatusCode == 503:
 		break // No content-type
@@ -1065,6 +2356,108 @@ func ParseAiHealthHTTP(rsp *http.Response) (*AiHealthHTTP, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpsAlertsWebhookHTTP parses an HTTP response from a OpsAlertsWebhookWithResponse call
+func ParseOpsAlertsWebhookHTTP(rsp *http.Response) (*OpsAlertsWebhookHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpsAlertsWebhookHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest OpsAlertsAccepted
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 503:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseListOpsIncidentsHTTP parses an HTTP response from a ListOpsIncidentsWithResponse call
+func ParseListOpsIncidentsHTTP(rsp *http.Response) (*ListOpsIncidentsHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOpsIncidentsHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []OpsIncident
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOpsIncidentHTTP parses an HTTP response from a GetOpsIncidentWithResponse call
+func ParseGetOpsIncidentHTTP(rsp *http.Response) (*GetOpsIncidentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOpsIncidentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpsIncident
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
 
 	}
 

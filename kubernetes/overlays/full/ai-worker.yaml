@@ -47,10 +47,28 @@ spec:
               value: http://banking-knowledge
             - name: KNOWLEDGE_INTERNAL_TOKEN
               value: local-knowledge-internal
+            # Read-only evidence sources for opsIncidentTriageV1 (GET only).
+            - name: PROMETHEUS_URL
+              value: http://prometheus.observability:9090
+            - name: JAEGER_QUERY_URL
+              value: http://jaeger.observability:16686
+            - name: LOKI_URL
+              value: http://loki.observability:3100
             - name: CLAIM_CHECK_DIR
               value: /tmp/ai-claim-check
+            - name: AI_REVIEWER_INTERNAL_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-ai-reviewer-internal-secret
+                  key: secret
             - name: OTEL_SERVICE_NAME
               value: ai-worker
+            - name: AI_HELD_REVIEW_ENABLED
+              value: "true"
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: banking-kafka:9092
+            - name: KAFKA_VALUE_FORMAT
+              value: avro
           startupProbe:
             httpGet:
               path: /api/v1/health

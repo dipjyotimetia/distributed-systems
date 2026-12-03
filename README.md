@@ -52,7 +52,7 @@ Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-sys
 | `openbanking-service` | Go HTTP `:8097` | Consent-based third-party read API, CDR-style ([docs](docs/open-banking.md)) |
 | `disputes-service` | Go | Dispute intake and Temporal escalation |
 | `notification-service` | Go | Kafka → Slack / SendGrid / Twilio |
-| `ai-service` / `ai-worker` | Python | Chat + Temporal banking agent |
+| `ai-service` / `ai-worker` | Python | Chat + Temporal banking agent, mandate-bound agent payments, held-transfer review agent, ops incident triage copilot ([spec](docs/specs/ai-agents/design.md)) |
 | `knowledge-service` | Python | Document vault + retrieval (RAG/MCP) |
 | `payments-service` | Java (overlay) | Outbound payments |
 | `frontend` | Next.js 16 | UI and server proxy |

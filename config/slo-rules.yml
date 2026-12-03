@@ -406,6 +406,7 @@ groups:
     labels:
       severity: page
       slo: transfer
+      service: transactions-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -423,6 +424,7 @@ groups:
     labels:
       severity: page
       slo: transfer
+      service: transactions-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -440,6 +442,7 @@ groups:
     labels:
       severity: ticket
       slo: transfer
+      service: transactions-service
       long_window: 1d
       short_window: 2h
     annotations:
@@ -457,6 +460,7 @@ groups:
     labels:
       severity: ticket
       slo: transfer
+      service: transactions-service
       long_window: 3d
       short_window: 6h
     annotations:
@@ -474,6 +478,7 @@ groups:
     labels:
       severity: page
       slo: movement
+      service: transactions-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -491,6 +496,7 @@ groups:
     labels:
       severity: page
       slo: movement
+      service: transactions-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -508,6 +514,7 @@ groups:
     labels:
       severity: ticket
       slo: movement
+      service: transactions-service
       long_window: 1d
       short_window: 2h
     annotations:
@@ -525,6 +532,7 @@ groups:
     labels:
       severity: ticket
       slo: movement
+      service: transactions-service
       long_window: 3d
       short_window: 6h
     annotations:
@@ -542,6 +550,7 @@ groups:
     labels:
       severity: page
       slo: login
+      service: user-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -559,6 +568,7 @@ groups:
     labels:
       severity: page
       slo: login
+      service: user-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -576,6 +586,7 @@ groups:
     labels:
       severity: ticket
       slo: login
+      service: user-service
       long_window: 1d
       short_window: 2h
     annotations:
@@ -593,6 +604,7 @@ groups:
     labels:
       severity: ticket
       slo: login
+      service: user-service
       long_window: 3d
       short_window: 6h
     annotations:
@@ -610,6 +622,7 @@ groups:
     labels:
       severity: page
       slo: account_read
+      service: accounts-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -627,6 +640,7 @@ groups:
     labels:
       severity: page
       slo: account_read
+      service: accounts-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -644,6 +658,7 @@ groups:
     labels:
       severity: ticket
       slo: account_read
+      service: accounts-service
       long_window: 1d
       short_window: 2h
     annotations:
@@ -661,6 +676,7 @@ groups:
     labels:
       severity: ticket
       slo: account_read
+      service: accounts-service
       long_window: 3d
       short_window: 6h
     annotations:
@@ -678,6 +694,7 @@ groups:
     labels:
       severity: page
       slo: gateway
+      service: api-gateway
       long_window: 1h
       short_window: 5m
     annotations:
@@ -695,6 +712,7 @@ groups:
     labels:
       severity: page
       slo: gateway
+      service: api-gateway
       long_window: 6h
       short_window: 30m
     annotations:
@@ -712,6 +730,7 @@ groups:
     labels:
       severity: ticket
       slo: gateway
+      service: api-gateway
       long_window: 1d
       short_window: 2h
     annotations:
@@ -729,6 +748,7 @@ groups:
     labels:
       severity: ticket
       slo: gateway
+      service: api-gateway
       long_window: 3d
       short_window: 6h
     annotations:
@@ -744,6 +764,7 @@ groups:
     labels:
       severity: page
       slo: outbox_freshness
+      service: transactions-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -759,6 +780,7 @@ groups:
     labels:
       severity: page
       slo: outbox_freshness
+      service: transactions-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -774,6 +796,7 @@ groups:
     labels:
       severity: ticket
       slo: outbox_freshness
+      service: transactions-service
       long_window: 1d
       short_window: 2h
     annotations:
@@ -789,6 +812,7 @@ groups:
     labels:
       severity: ticket
       slo: outbox_freshness
+      service: transactions-service
       long_window: 3d
       short_window: 6h
     annotations:
@@ -804,6 +828,7 @@ groups:
     labels:
       severity: page
       slo: movement_freshness
+      service: transactions-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -819,6 +844,7 @@ groups:
     labels:
       severity: page
       slo: movement_freshness
+      service: transactions-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -834,6 +860,7 @@ groups:
     labels:
       severity: ticket
       slo: movement_freshness
+      service: transactions-service
       long_window: 1d
       short_window: 2h
     annotations:
@@ -849,6 +876,7 @@ groups:
     labels:
       severity: ticket
       slo: movement_freshness
+      service: transactions-service
       long_window: 3d
       short_window: 6h
     annotations:
@@ -864,6 +892,7 @@ groups:
     labels:
       severity: page
       slo: transfer
+      service: transactions-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -879,6 +908,7 @@ groups:
     labels:
       severity: ticket
       slo: transfer
+      service: transactions-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -894,6 +924,7 @@ groups:
     labels:
       severity: page
       slo: login
+      service: user-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -909,6 +940,7 @@ groups:
     labels:
       severity: ticket
       slo: login
+      service: user-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -924,6 +956,7 @@ groups:
     labels:
       severity: page
       slo: account_read
+      service: accounts-service
       long_window: 1h
       short_window: 5m
     annotations:
@@ -939,6 +972,7 @@ groups:
     labels:
       severity: ticket
       slo: account_read
+      service: accounts-service
       long_window: 6h
       short_window: 30m
     annotations:
@@ -951,6 +985,7 @@ groups:
     labels:
       severity: page
       slo: outbox_freshness
+      service: transactions-service
     annotations:
       summary: 'Outbox freshness: transactions_outbox_oldest_seconds is not being exported'
       description: The freshness SLI has no data, so its burn-rate alerts cannot fire.
@@ -961,6 +996,7 @@ groups:
     labels:
       severity: page
       slo: movement_freshness
+      service: transactions-service
     annotations:
       summary: 'Movement settlement freshness: transactions_movements_oldest_pending_seconds is not being exported'
       description: The freshness SLI has no data, so its burn-rate alerts cannot fire.

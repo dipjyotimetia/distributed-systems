@@ -53,6 +53,8 @@ spec:
                   name: prometheus-config
               - configMap:
                   name: prometheus-slo-rules
+              - configMap:
+                  name: prometheus-money-movement-alerts
         - name: prometheus-storage
           emptyDir: {}
 ---

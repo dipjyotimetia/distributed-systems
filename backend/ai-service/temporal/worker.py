@@ -16,8 +16,15 @@ from temporal import TASK_QUEUE
 from temporal.agent_workflow import BankingAgentWorkflow
 from temporal.claim_check import claim_check_get, claim_check_put
 from temporal.guardrails import guardrail_check
+from temporal.held_review_activities import get_held_review_context, save_held_ai_review
+from temporal.held_review_consumer import start_held_review_consumer
+from temporal.held_review_workflow import HeldTransferReviewWorkflow
 from temporal.llm import llm_complete
+from temporal.mandate_tools import execute_mandate_payment, get_mandate, list_mandates, payment_settings
+from temporal.payment_workflow import AgentPaymentWorkflow
 from temporal.research_workflow import DisputeResearchWorkflow
+from temporal.ops_activities import find_error_logs, find_error_traces, query_prometheus
+from temporal.ops_triage_workflow import OpsIncidentTriageWorkflow
 from temporal.tools import (
     execute_tool,
     get_balance,
@@ -71,7 +78,13 @@ async def run_worker() -> None:
     worker = Worker(
         _client,
         task_queue=TASK_QUEUE,
-        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow],
+        workflows=[
+            BankingAgentWorkflow,
+            DisputeResearchWorkflow,
+            HeldTransferReviewWorkflow,
+            AgentPaymentWorkflow,
+            OpsIncidentTriageWorkflow,
+        ],
         activities=[
             llm_complete,
             guardrail_check,
@@ -86,11 +99,25 @@ async def run_worker() -> None:
             save_dispute_ai_draft,
             claim_check_put,
             claim_check_get,
+            get_held_review_context,
+            save_held_ai_review,
+            get_mandate,
+            list_mandates,
+            execute_mandate_payment,
+            payment_settings,
+            query_prometheus,
+            find_error_traces,
+            find_error_logs,
         ],
         activity_executor=ThreadPoolExecutor(max_workers=8),
     )
     logger.info("ai-worker listening on %s", TASK_QUEUE)
-    await worker.run()
+    consumer_task = start_held_review_consumer(_client)
+    try:
+        await worker.run()
+    finally:
+        if consumer_task is not None:
+            consumer_task.cancel()
 
 
 def main() -> None:

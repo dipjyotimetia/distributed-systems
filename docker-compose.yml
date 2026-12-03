@@ -310,6 +310,8 @@ services:
       - MTLS_KEY=/certs/tls.key
       # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
       - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
+      # Accept ai-worker's held-transfer review token (two allowlisted admin paths only).
+      - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -729,7 +731,11 @@ services:
     environment:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=api
+      - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       - TEMPORAL_ADDRESS=disputes-temporal:7233
+      # Ops incident triage: Alertmanager webhook token (matches config/alertmanager.yml).
+      # JWT_SECRET above also checks the ADMIN role on GET /api/v1/ops/incidents.
+      - OPS_WEBHOOK_TOKEN=dev-only-ops-webhook-token-not-for-production
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - DISPUTES_GRPC_ADDRESS=disputes-service:9096
       - DISPUTES_INTERNAL_TOKEN=local-disputes-internal
@@ -761,10 +767,18 @@ services:
         condition: service_healthy
       knowledge-service:
         condition: service_healthy
+      redpanda:
+        condition: service_healthy
     environment:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=worker
       - TEMPORAL_ADDRESS=disputes-temporal:7233
+      # Read-only evidence sources for opsIncidentTriageV1 (GET only).
+      - PROMETHEUS_URL=http://prometheus:9090
+      - JAEGER_QUERY_URL=http://jaeger:16686
+      - LOKI_URL=http://loki:3100
+      - PROMETHEUS_PUBLIC_URL=http://localhost:9090
+      - JAEGER_PUBLIC_URL=http://localhost:16686
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - DISPUTES_GRPC_ADDRESS=disputes-service:9096
       - DISPUTES_INTERNAL_TOKEN=local-disputes-internal
@@ -773,9 +787,15 @@ services:
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
       - KNOWLEDGE_INTERNAL_TOKEN=local-knowledge-internal
       - CLAIM_CHECK_DIR=/tmp/ai-claim-check
+      # Signs the short-lived held-transfer review tokens sent to transactions-service.
+      - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
       - OTEL_SERVICE_NAME=ai-worker
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
+      # Held-transfer review agent (docs/specs/ai-agents/design.md section 2.3)
+      - AI_HELD_REVIEW_ENABLED=true
+      - KAFKA_BOOTSTRAP_SERVERS=redpanda:9092
+      - KAFKA_VALUE_FORMAT=avro
     ports:
       - "8085:8080"
     healthcheck:
@@ -910,6 +930,21 @@ services:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./config/money-movement-alerts.yml:/etc/prometheus/money-movement-alerts.yml:ro
       - ./config/slo-rules.yml:/etc/prometheus/slo-rules.yml:ro
+    networks:
+      - banking-network
+
+  # Receives Prometheus alerts and forwards them to the ai-service ops triage webhook
+  # (config/alertmanager.yml). Rule files are loaded by Prometheus above.
+  alertmanager:
+    image: prom/alertmanager:v0.35.0
+    container_name: banking-alertmanager
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./config/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     networks:
       - banking-network
 

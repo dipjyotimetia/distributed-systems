@@ -12,6 +12,8 @@ const links = [
   { href: '/kyc', label: 'KYC' },
   { href: '/transactions', label: 'Transactions' },
   { href: '/payments', label: 'Payments' },
+  { href: '/mandates', label: 'AI mandates' },
+  { href: '/agent-payments', label: 'Agent approvals' },
   { href: '/disputes', label: 'Disputes' },
   { href: '/knowledge', label: 'Knowledge' },
   { href: '/notifications', label: 'Notifications' },
@@ -23,6 +25,8 @@ const operations = [
   { href: '/operations/kyc', label: 'KYC review' },
   { href: '/operations/disputes', label: 'Dispute review' },
   { href: '/operations/payments', label: 'Payment reconciliation' },
+  { href: '/operations/held-transfers', label: 'Held transfers' },
+  { href: '/operations/incidents', label: 'Incidents' },
 ];
 
 function isCurrent(pathname: string, href: string) {

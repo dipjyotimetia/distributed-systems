@@ -2,7 +2,14 @@ package com.banking.transactionsservice.controller;
 
 import com.banking.transactionsservice.contract.ContractJson;
 import com.banking.transactionsservice.contract.TransactionAdminApi;
+import com.banking.transactionsservice.contract.model.HeldAiReview;
+import com.banking.transactionsservice.contract.model.HeldAiReviewRequest;
+import com.banking.transactionsservice.contract.model.HeldAiReviewSummary;
+import com.banking.transactionsservice.contract.model.HeldReviewContext;
+import com.banking.transactionsservice.contract.model.HeldTransferList;
+import com.banking.transactionsservice.contract.model.HeldTransferListItem;
 import com.banking.transactionsservice.contract.model.TransactionResponse;
+import com.banking.transactionsservice.service.HeldReviewService;
 import com.banking.transactionsservice.service.TransactionService;
 import com.banking.transactionsservice.service.TransferHoldService;
 import org.springframework.http.ResponseEntity;
@@ -14,12 +21,51 @@ public class TransactionAdminController implements TransactionAdminApi {
     private final TransferHoldService holds;
     private final TransactionService transactions;
     private final ContractJson contractJson;
+    private final HeldReviewService reviews;
 
     public TransactionAdminController(TransferHoldService holds, TransactionService transactions,
-                                      ContractJson contractJson) {
+                                      ContractJson contractJson, HeldReviewService reviews) {
         this.holds = holds;
         this.transactions = transactions;
         this.contractJson = contractJson;
+        this.reviews = reviews;
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<HeldTransferList> listHeldTransfers(Integer limit, Long beforeId) {
+        var page = reviews.listHeld(limit, beforeId);
+        var items = page.rows().stream().map(row -> {
+            var item = new HeldTransferListItem(
+                    contractJson.convert(row.transaction(), TransactionResponse.class));
+            if (row.riskLevel() != null) {
+                item.setAiReview(new HeldAiReviewSummary(HeldAiReviewSummary.RiskLevelEnum.fromValue(row.riskLevel()),
+                        HeldAiReviewSummary.RecommendationEnum.fromValue(row.recommendation()), row.reviewUpdatedAt()));
+            }
+            return item;
+        }).toList();
+        var list = new HeldTransferList(items);
+        list.setNextBeforeId(page.nextBeforeId());
+        return ResponseEntity.ok(list);
+    }
+
+    @Override
+    @PreAuthorize("hasAnyRole('ADMIN', 'AI_REVIEWER')")
+    public ResponseEntity<HeldReviewContext> getHeldReviewContext(Long id) {
+        var held = reviews.requireTransaction(id);
+        return ResponseEntity.ok(new HeldReviewContext(convert(held), reviews.customerStats(held)));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('AI_REVIEWER')")
+    public ResponseEntity<HeldAiReview> putHeldAiReview(Long id, HeldAiReviewRequest heldAiReviewRequest) {
+        return ResponseEntity.ok(reviews.upsert(id, heldAiReviewRequest));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<HeldAiReview> getHeldAiReview(Long id) {
+        return ResponseEntity.ok(reviews.get(id));
     }
 
     @Override

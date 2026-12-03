@@ -11,6 +11,7 @@ resources:
   - prometheus-rbac.yaml
   - prometheus-deployment.yaml
   - prometheus-config.yaml
+  - alertmanager.yaml
   - node-exporter.yaml
   - otel-collector.yaml
   - jaeger-deployment.yaml
@@ -36,3 +37,6 @@ configMapGenerator:
   - name: prometheus-slo-rules
     files:
       - slo-rules.yml
+  - name: prometheus-money-movement-alerts
+    files:
+      - money-movement-alerts.yml

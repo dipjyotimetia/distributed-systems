@@ -22,6 +22,13 @@ const known: Record<string, StatusTone> = {
   FROZEN: 'danger',
   CLOSED: 'danger',
   DECLINED: 'danger',
+  EXECUTED: 'success',
+  REFUSED: 'danger',
+  AWAITING_CONFIRMATION: 'warning',
+  REJECTED_BY_CUSTOMER: 'neutral',
+  EXPIRED: 'neutral',
+  REVOKED: 'neutral',
+  EXHAUSTED: 'neutral',
 };
 
 interface StatusPillProps {
@@ -31,7 +38,8 @@ interface StatusPillProps {
 
 const StatusPill: React.FC<StatusPillProps> = ({ status, label }) => {
   const tone = known[status] ?? 'neutral';
-  const text = label ?? status.charAt(0) + status.slice(1).toLowerCase();
+  const text =
+    label ?? status.charAt(0) + status.slice(1).toLowerCase().replaceAll('_', ' ');
 
   return (
     <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${tones[tone]}`}>

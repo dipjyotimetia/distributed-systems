@@ -1,0 +1,111 @@
+# Alertmanager: forwards every Prometheus alert to the ai-service ops triage webhook, which starts
+# the opsIncidentTriageV1 workflow. The bearer token is read from the alertmanager-webhook-token
+# secret, which must hold the same value as banking-ops-webhook-secret in banking-app (both from
+# vault key banking/ops-webhook in a real cluster).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: alertmanager-webhook-token
+  namespace: observability
+  labels:
+    app: alertmanager
+type: Opaque
+stringData:
+  token: dev-only-ops-webhook-token-not-for-production  # dev-only; replace out-of-band
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: observability
+  labels:
+    app: alertmanager
+data:
+  alertmanager.yml: |
+    route:
+      receiver: ops-triage
+      group_by: ['alertname', 'job']
+      group_wait: 10s
+      group_interval: 1m
+      repeat_interval: 4h
+    receivers:
+      - name: ops-triage
+        webhook_configs:
+          - url: http://banking-ai.banking-app:8080/api/v1/ops/alerts
+            send_resolved: false
+            http_config:
+              authorization:
+                type: Bearer
+                credentials_file: /etc/alertmanager-secrets/token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alertmanager
+  namespace: observability
+  labels:
+    app: alertmanager
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: alertmanager
+  template:
+    metadata:
+      labels:
+        app: alertmanager
+    spec:
+      containers:
+        - name: alertmanager
+          image: prom/alertmanager:v0.35.0
+          args:
+            - --config.file=/etc/alertmanager/alertmanager.yml
+            - --storage.path=/alertmanager
+          ports:
+            - containerPort: 9093
+              name: web
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alertmanager
+            - name: webhook-token
+              mountPath: /etc/alertmanager-secrets
+              readOnly: true
+            - name: storage
+              mountPath: /alertmanager
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: 9093
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: config
+          configMap:
+            name: alertmanager-config
+        - name: webhook-token
+          secret:
+            secretName: alertmanager-webhook-token
+        - name: storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alertmanager
+  namespace: observability
+  labels:
+    app: alertmanager
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9093
+      targetPort: 9093
+      name: web
+  selector:
+    app: alertmanager
