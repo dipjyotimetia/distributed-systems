@@ -560,6 +560,36 @@ export interface TransactionResponse {
      * @memberof TransactionResponse
      */
     timestamp?: string;
+    /**
+     * Cross-currency transfers only. The quote the transfer consumed.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxQuoteId?: string | null;
+    /**
+     * Cross-currency transfers only. The applied customer rate (target per one unit of source).
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxRate?: string | null;
+    /**
+     * Cross-currency transfers only. Currency of amount, the debit leg.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxSourceCurrency?: string | null;
+    /**
+     * Cross-currency transfers only. Currency of the destination account.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxTargetCurrency?: string | null;
+    /**
+     * Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxConvertedAmount?: string | null;
 }
 /**
  *
@@ -653,7 +683,8 @@ export interface TransferRequest {
      */
     description?: string;
     /**
-     * Optional FX rate lock for a cross-currency transfer. Single use; expires quickly.
+     * FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency.
+     *
      * @type {string}
      * @memberof TransferRequest
      */

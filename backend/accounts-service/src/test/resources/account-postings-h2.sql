@@ -12,3 +12,10 @@ CREATE TABLE accounts_service.account_postings (
 
 ALTER TABLE accounts_service.movement_reservations ADD COLUMN requested_currency VARCHAR(3);
 ALTER TABLE accounts_service.movement_reservations ADD COLUMN requested_scope VARCHAR(8);
+
+-- V8__Cross_currency_settlement.sql: the credit leg of a cross-currency reservation.
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN debit_currency VARCHAR(3);
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN credit_amount NUMERIC(19,2);
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN credit_currency VARCHAR(3);
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN fx_rate NUMERIC(19,8);
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN fx_quote_id UUID;

@@ -345,8 +345,9 @@ public class TransactionService {
     }
 
     /**
-     * Validates the rate lock and records the FX legs on the draft, then stops at the ledger boundary:
-     * the ledger cannot settle distinct source and target legs yet (see docs/limits-and-fx.md).
+     * Validates the rate lock and records the FX legs on the draft. The quote is consumed later, in the
+     * movement's own database transaction (or when the transfer is held), and the ledger settles the
+     * two legs in their own currencies.
      */
     private void priceFxTransfer(Transaction draft, Long userId, HttpServletRequest httpRequest) {
         RateLock lock = fxQuoteService.validate(draft.getFxQuoteId(), userId);
@@ -361,8 +362,13 @@ public class TransactionService {
             throw new CodedProblemException(HttpStatus.BAD_REQUEST, "FX_AMOUNT_PRECISION",
                     "Amount has more decimals than " + lock.sourceCurrency() + " allows");
         }
-        draft.setFx(lock.id(), lock.rate(), lock.sourceCurrency(), lock.targetCurrency(), lock.convert(draft.getAmount()));
-        accountsServiceClient.requireCrossCurrencySettlement();
+        var converted = lock.convert(draft.getAmount());
+        if (converted.stripTrailingZeros().scale() > 2) {
+            // The ledger stores two decimals; a three-decimal target (KWD) cannot be credited exactly.
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_PRECISION",
+                    "The converted amount has more decimals than the ledger can settle in " + lock.targetCurrency());
+        }
+        draft.setFx(lock.id(), lock.rate(), lock.sourceCurrency(), lock.targetCurrency(), converted);
     }
 
     private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,
@@ -445,7 +451,7 @@ public class TransactionService {
     }
 
     public TransactionResponse convertToResponse(Transaction transaction) {
-        return new TransactionResponse(
+        TransactionResponse response = new TransactionResponse(
             transaction.getId(),
             transaction.getUserId(),
             transaction.getFromAccountId(),
@@ -457,5 +463,11 @@ public class TransactionService {
             transaction.getCreatedAt(),
             transaction.getProcessedAt()
         );
+        if (transaction.getFxQuoteId() != null && transaction.getFxConvertedAmount() != null) {
+            response.withFx(transaction.getFxQuoteId().toString(), transaction.getFxRate().toPlainString(),
+                    transaction.getFxSourceCurrency(), transaction.getFxTargetCurrency(),
+                    CurrencyMath.format(transaction.getFxConvertedAmount(), transaction.getFxTargetCurrency()));
+        }
+        return response;
     }
 }

@@ -1,4 +1,4 @@
--- H2 mirror of V7__General_ledger.sql for the in-memory test profile. Keep it in step with V7.
+-- H2 mirror of V7__General_ledger.sql for the in-memory test profile. Keep it in step with V7 and V8 (the FX position accounts).
 -- H2 cannot run the PL/pgSQL triggers (balance, same-transaction, append-only) or the privilege block, nor
 -- partial indexes. Those are covered by GeneralLedgerPostgresTest and GeneralLedgerMigrationPostgresTest,
 -- which run in CI against a real Postgres. Constraints, checks and indexes are mirrored here.
@@ -15,7 +15,9 @@ INSERT INTO accounts_service.gl_accounts (code, name, account_type, is_control) 
     ('SUSPENSE', 'Suspense', 'LIABILITY', FALSE),
     ('OPENING_BALANCE_EQUITY', 'Opening balance conversion offset', 'EQUITY', FALSE),
     ('FEE_INCOME', 'Fee income', 'INCOME', FALSE),
-    ('INTEREST_EXPENSE', 'Interest expense', 'EXPENSE', FALSE);
+    ('INTEREST_EXPENSE', 'Interest expense', 'EXPENSE', FALSE),
+    ('FX_POSITION_BOUGHT', 'FX position: currency bought from customers', 'LIABILITY', FALSE),
+    ('FX_POSITION_SOLD', 'FX position: currency sold to customers', 'ASSET', FALSE);
 
 CREATE TABLE accounts_service.journal_entries (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -35,7 +37,8 @@ CREATE TABLE accounts_service.journal_lines (
     entry_id BIGINT NOT NULL REFERENCES accounts_service.journal_entries(id),
     line_no SMALLINT NOT NULL,
     gl_code VARCHAR(32) NOT NULL CONSTRAINT journal_line_gl_code CHECK (gl_code IN (
-        'CLEARING_NOSTRO', 'CUSTOMER_DEPOSITS', 'SUSPENSE', 'OPENING_BALANCE_EQUITY', 'FEE_INCOME', 'INTEREST_EXPENSE')),
+        'CLEARING_NOSTRO', 'CUSTOMER_DEPOSITS', 'SUSPENSE', 'OPENING_BALANCE_EQUITY', 'FEE_INCOME', 'INTEREST_EXPENSE',
+        'FX_POSITION_BOUGHT', 'FX_POSITION_SOLD')),
     customer_account_id BIGINT REFERENCES accounts_service.accounts(id),
     side CHAR(1) NOT NULL CHECK (side IN ('D', 'C')),
     currency VARCHAR(3) NOT NULL CHECK (REGEXP_LIKE(currency, '^[A-Z]{3}$')),

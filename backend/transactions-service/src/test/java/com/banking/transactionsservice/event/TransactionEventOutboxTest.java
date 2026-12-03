@@ -26,4 +26,25 @@ class TransactionEventOutboxTest {
         assertTrue(payload.contains("\"status\":\"COMPLETED\""));
         assertTrue(payload.contains("\"timestamp\":\"2026-11-20T09:30Z\""));
     }
+
+    @Test
+    void aCrossCurrencyTransferPayloadCarriesBothLegsAndASameCurrencyOneIsUnchanged() {
+        Transaction transaction = new Transaction(7L, 61L, 72L, new java.math.BigDecimal("100.00"),
+                Transaction.TransactionType.TRANSFER, "fx");
+        transaction.setId(9L);
+        transaction.setStatus(Transaction.TransactionStatus.COMPLETED);
+        transaction.setProcessedAt(LocalDateTime.parse("2026-11-20T09:30:00"));
+        assertTrue(!TransactionEventOutbox.payload(transaction).contains("credit_amount"));
+
+        var quote = java.util.UUID.randomUUID();
+        transaction.setFx(quote, new java.math.BigDecimal("98.01000000"), "AUD", "JPY", new java.math.BigDecimal("9801.0000"));
+        String payload = TransactionEventOutbox.payload(transaction);
+
+        assertTrue(payload.contains("\"amount\":100.00"), payload);
+        assertTrue(payload.contains("\"currency\":\"AUD\""), payload);
+        assertTrue(payload.contains("\"credit_amount\":\"9801\""), payload);
+        assertTrue(payload.contains("\"credit_currency\":\"JPY\""), payload);
+        assertTrue(payload.contains("\"fx_rate\":\"98.01000000\""), payload);
+        assertTrue(payload.contains("\"fx_quote_id\":\"" + quote + "\""), payload);
+    }
 }

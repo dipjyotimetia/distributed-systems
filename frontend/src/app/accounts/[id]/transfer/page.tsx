@@ -9,6 +9,7 @@ import Input from '@/components/ui/Input';
 import Link from 'next/link';
 import { useMovement } from '@/lib/api/movements';
 import MovementStatus from '@/components/accounts/MovementStatus';
+import FxTransferPanel from '@/components/accounts/FxTransferPanel';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { demoTransfer } from '@/lib/demo';
 
@@ -22,6 +23,7 @@ const TransferPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [availableAccounts, setAvailableAccounts] = useState<Account[]>([]);
+  const [fxSettled, setFxSettled] = useState(false);
 
   const fromAccountId = params.id as string;
   const movement = useMovement('TRANSFER', fromAccountId);
@@ -69,6 +71,10 @@ const TransferPage: React.FC = () => {
   }, [fromAccountId, isDemoTransfer]);
 
   const movementLocked = fromAccount != null && fromAccount.status !== 'ACTIVE';
+  const toAccount = availableAccounts.find((account) => String(account.id) === toAccountId);
+  // Accounts in different currencies settle at a quoted rate instead of through the same-currency movement.
+  const crossCurrency = fromAccount != null && toAccount != null && fromAccount.currency !== toAccount.currency;
+  const inputsLocked = Boolean(submitted) || fxSettled;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,6 +93,10 @@ const TransferPage: React.FC = () => {
       return;
     }
     if (!fromAccount) return;
+    if (crossCurrency) {
+      setError('These accounts hold different currencies. Get a quote below and confirm it.');
+      return;
+    }
     setError(null);
     movement.submit({
       type: 'TRANSFER', fromAccountId: Number(fromAccountId), toAccountId: Number(toAccountId),
@@ -220,7 +230,7 @@ const TransferPage: React.FC = () => {
                   <select
                     id="toAccount"
                     value={submitted ? String(submitted.intent.toAccountId) : toAccountId}
-                    disabled={Boolean(submitted)}
+                    disabled={inputsLocked}
                     onChange={(e) => setToAccountId(e.target.value)}
                     required
                     className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
@@ -248,7 +258,7 @@ const TransferPage: React.FC = () => {
                     min="0.01"
                     max={fromAccount?.balance || undefined}
                     value={submitted?.intent.money.amount ?? amount}
-                    disabled={Boolean(submitted)}
+                    disabled={inputsLocked}
                     onChange={(e) => setAmount(e.target.value)}
                     placeholder="0.00"
                     required
@@ -267,7 +277,7 @@ const TransferPage: React.FC = () => {
                     id="description"
                     type="text"
                     value={submitted ? submitted.intent.description ?? '' : description}
-                    disabled={Boolean(submitted)}
+                    disabled={inputsLocked}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="e.g., Transfer to savings, Bill payment"
                     required
@@ -278,28 +288,49 @@ const TransferPage: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex justify-end space-x-3 pt-4">
-                  <Link href={`/accounts/${fromAccountId}`}>
-                    <Button variant="outline" type="button">
-                      Cancel
+                {crossCurrency && fromAccount && toAccount ? (
+                  <div className="space-y-4 pt-4">
+                    <FxTransferPanel
+                      key={`${fromAccount.id}:${toAccount.id}:${amount}`}
+                      from={fromAccount}
+                      to={toAccount}
+                      amount={amount}
+                      description={description}
+                      disabled={movementLocked}
+                      onSettled={() => setFxSettled(true)}
+                    />
+                    <div className="flex justify-end">
+                      <Link href={`/accounts/${fromAccountId}`}>
+                        <Button variant="outline" type="button">
+                          {fxSettled ? 'Back to Account' : 'Cancel'}
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex justify-end space-x-3 pt-4">
+                    <Link href={`/accounts/${fromAccountId}`}>
+                      <Button variant="outline" type="button">
+                        Cancel
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="primary"
+                      type="submit"
+                      disabled={!movement.ready || Boolean(submitted) || movementLocked}
+                      className="min-w-[120px]"
+                    >
+                      {submitted && !submitted.outcome ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                          Processing...
+                        </>
+                      ) : (
+                        'Process Transfer'
+                      )}
                     </Button>
-                  </Link>
-                  <Button
-                    variant="primary"
-                    type="submit"
-                    disabled={!movement.ready || Boolean(submitted) || movementLocked}
-                    className="min-w-[120px]"
-                  >
-                    {submitted && !submitted.outcome ? (
-                      <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                        Processing...
-                      </>
-                    ) : (
-                      'Process Transfer'
-                    )}
-                  </Button>
-                </div>
+                  </div>
+                )}
               </form>
             </div>
           </div>

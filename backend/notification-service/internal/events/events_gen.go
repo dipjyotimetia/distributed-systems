@@ -12,6 +12,16 @@ type TransactionEvent struct {
 	Status          string  `avro:"status"`
 	// ISO-8601 instant, historically LocalDateTime + Z.
 	Timestamp string `avro:"timestamp"`
+	// Currency of amount (the debit leg). Set on cross-currency transfers.
+	Currency *string `avro:"currency"`
+	// Cross-currency transfers: amount credited to the destination account, exact decimal in credit_currency.
+	CreditAmount *string `avro:"credit_amount"`
+	// Cross-currency transfers: currency of the destination account.
+	CreditCurrency *string `avro:"credit_currency"`
+	// Cross-currency transfers: applied customer rate, credit per one unit of debit.
+	FxRate *string `avro:"fx_rate"`
+	// Cross-currency transfers: the FX quote (rate lock) the transfer consumed.
+	FxQuoteID *string `avro:"fx_quote_id"`
 }
 
 // Payment lifecycle event on topic payment-events.v1.

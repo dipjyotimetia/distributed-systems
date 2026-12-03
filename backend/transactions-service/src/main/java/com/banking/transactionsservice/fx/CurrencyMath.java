@@ -17,6 +17,14 @@ public final class CurrencyMath {
         return digits;
     }
 
+    /**
+     * Exact decimal text of an amount in the currency's minor unit (the column keeps four decimals, so a
+     * reloaded 9801.0000 reads as 9801 for JPY).
+     */
+    public static String format(BigDecimal amount, String currency) {
+        return amount.setScale(exponent(currency), RoundingMode.HALF_EVEN).toPlainString();
+    }
+
     /** {@code amount * rate} rounded HALF_EVEN to the target currency's minor unit. */
     public static BigDecimal convert(BigDecimal amount, BigDecimal rate, String targetCurrency) {
         return amount.multiply(rate).setScale(exponent(targetCurrency), RoundingMode.HALF_EVEN);

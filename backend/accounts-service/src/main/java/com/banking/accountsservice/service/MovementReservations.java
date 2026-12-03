@@ -32,9 +32,36 @@ public class MovementReservations {
         }
     }
 
+    /**
+     * The credit leg of a cross-currency movement. {@link Movement#amount()} is the debit leg, in
+     * {@code debitCurrency}; the destination receives {@code creditAmount} in {@code creditCurrency}. The rate
+     * is the customer rate (credit per one unit of debit) the credit amount was derived from, and the quote is
+     * the transactions-service rate lock it came from. Amounts and rate are normalised to scales 2 and 8.
+     */
+    public record Fx(String debitCurrency, BigDecimal creditAmount, String creditCurrency, BigDecimal rate,
+                     UUID quoteId) {
+        public Fx {
+            if (debitCurrency == null || !debitCurrency.matches("[A-Z]{3}")
+                    || creditCurrency == null || !creditCurrency.matches("[A-Z]{3}")
+                    || debitCurrency.equals(creditCurrency) || creditAmount == null || rate == null
+                    || quoteId == null) {
+                throw new IllegalArgumentException("Invalid cross-currency movement");
+            }
+            creditAmount = creditAmount.setScale(2, RoundingMode.UNNECESSARY);
+            rate = rate.setScale(8, RoundingMode.UNNECESSARY);
+            if (creditAmount.signum() <= 0 || creditAmount.precision() > 19 || rate.signum() <= 0
+                    || rate.precision() > 19) {
+                throw new IllegalArgumentException("Invalid cross-currency amount or rate");
+            }
+        }
+    }
+
     public enum Action { RESERVE, COMMIT, COMPENSATE }
 
-    private record Reservation(Movement movement, String state, String currency, String scope) {}
+    private record Reservation(Movement movement, String state, String currency, String scope, Fx fx) {}
+
+    /** Source of the account postings and the journal entry of a cross-currency movement. */
+    static final String FX_SOURCE = "FX_MOVEMENT";
 
     private final AccountRepository accounts;
     private final JdbcTemplate jdbc;
@@ -48,7 +75,16 @@ public class MovementReservations {
 
     @Transactional
     public void apply(UUID operation, Action action, Movement movement) {
-        apply(operation, action, movement, null, null, null);
+        apply(operation, action, movement, null, null, null, null);
+    }
+
+    /**
+     * Account to account movement across two currencies. {@code fx} is validated on RESERVE against the
+     * accounts' currencies, the currencies' minor units and the rate, and replayed identically afterwards.
+     */
+    @Transactional
+    public void apply(UUID operation, Action action, Movement movement, Fx fx) {
+        apply(operation, action, movement, null, null, null, fx);
     }
 
     @Transactional
@@ -56,7 +92,7 @@ public class MovementReservations {
         if (movement.fromAccountId() == null || movement.toAccountId() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Outbound payments require one source account");
         }
-        apply(operation, action, movement, "AUD", null, null);
+        apply(operation, action, movement, "AUD", null, null, null);
     }
 
     @Transactional
@@ -68,10 +104,14 @@ public class MovementReservations {
         if (scale < 0 || scale > 2) throw new IllegalArgumentException("Unsupported currency scale");
         BigDecimal amount = movement.amount().setScale(scale, RoundingMode.UNNECESSARY);
         movement = new Movement(movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount);
-        apply(operation, action, movement, currency, currency, outbound ? "OUTBOUND" : "INTERNAL");
+        apply(operation, action, movement, currency, currency, outbound ? "OUTBOUND" : "INTERNAL", null);
     }
 
-    private void apply(UUID operation, Action action, Movement movement, String currency, String binding, String scope) {
+    private void apply(UUID operation, Action action, Movement movement, String currency, String binding, String scope,
+                       Fx fx) {
+        if (fx != null && (movement.fromAccountId() == null || movement.toAccountId() == null)) {
+            throw new IllegalArgumentException("A cross-currency movement needs a source and a destination account");
+        }
         var locked = Stream.of(movement.fromAccountId(), movement.toAccountId())
                 .filter(Objects::nonNull).sorted()
                 .map(id -> accounts.findOwnedForUpdate(id, movement.userId()))
@@ -83,7 +123,13 @@ public class MovementReservations {
         }
         Account from = locked.stream().filter(account -> account.getId().equals(movement.fromAccountId())).findFirst().orElse(null);
         Account to = locked.stream().filter(account -> account.getId().equals(movement.toAccountId())).findFirst().orElse(null);
-        if (action == Action.RESERVE && ((currency != null
+        if (action == Action.RESERVE && fx != null) {
+            if (from == null || to == null
+                    || !from.getCurrency().equals(fx.debitCurrency()) || !to.getCurrency().equals(fx.creditCurrency())) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "CURRENCY_MISMATCH");
+            }
+            validateFx(movement, fx);
+        } else if (action == Action.RESERVE && ((currency != null
                 && locked.stream().anyMatch(account -> !currency.equals(account.getCurrency())))
                 || (from != null && to != null && !from.getCurrency().equals(to.getCurrency())))) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "CURRENCY_MISMATCH");
@@ -93,11 +139,11 @@ public class MovementReservations {
                 """, (rs, row) -> new Reservation(new Movement(rs.getLong("user_id"),
                 rs.getObject("from_account_id", Long.class), rs.getObject("to_account_id", Long.class),
                 rs.getBigDecimal("amount")), rs.getString("state"), rs.getString("requested_currency"),
-                rs.getString("requested_scope")), operation);
+                rs.getString("requested_scope"), readFx(rs)), operation);
         if (!rows.isEmpty()) {
             var reservation = rows.get(0);
             if (!reservation.movement().equals(movement) || !Objects.equals(binding, reservation.currency())
-                    || !Objects.equals(scope, reservation.scope())) {
+                    || !Objects.equals(scope, reservation.scope()) || !Objects.equals(fx, reservation.fx())) {
                 throw conflict("Movement does not match reservation");
             }
             if (action == Action.RESERVE && !"COMPENSATED".equals(reservation.state())) {
@@ -112,13 +158,18 @@ public class MovementReservations {
             }
             if (action == Action.COMMIT) {
                 boolean outbound = "OUTBOUND".equals(scope) || (currency != null && binding == null);
-                String source = outbound ? "OUTBOUND_PAYMENT" : "MOVEMENT";
+                String source = fx != null ? FX_SOURCE : outbound ? "OUTBOUND_PAYMENT" : "MOVEMENT";
                 if (from != null) applyPosting(from, operation, movement.amount().negate(), source);
-                if (to != null) applyPosting(to, operation, movement.amount(), source);
+                if (to != null) applyPosting(to, operation, fx != null ? fx.creditAmount() : movement.amount(), source);
                 // One balanced journal for the whole movement, in the same transaction as the postings.
-                String journalCurrency = from != null ? from.getCurrency() : to.getCurrency();
-                ledger.postMovement(operation, source, movement.fromAccountId(), movement.toAccountId(),
-                        journalCurrency, movement.amount());
+                if (fx != null) {
+                    ledger.postFxMovement(operation, source, from.getId(), to.getId(), fx.debitCurrency(),
+                            movement.amount(), fx.creditCurrency(), fx.creditAmount());
+                } else {
+                    String journalCurrency = from != null ? from.getCurrency() : to.getCurrency();
+                    ledger.postMovement(operation, source, movement.fromAccountId(), movement.toAccountId(),
+                            journalCurrency, movement.amount());
+                }
                 accounts.flush();
             }
             jdbc.update("UPDATE accounts_service.movement_reservations SET state = ? WHERE operation_id = ?", outcome, operation);
@@ -137,18 +188,67 @@ public class MovementReservations {
             if (from != null && from.getBalance().subtract(held(from.getId())).compareTo(movement.amount()) < 0) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "INSUFFICIENT_FUNDS");
             }
-            if (to != null && to.getBalance().add(pendingCredits(to.getId())).add(movement.amount()).precision() > 19) {
+            BigDecimal credit = fx != null ? fx.creditAmount() : movement.amount();
+            if (to != null && to.getBalance().add(pendingCredits(to.getId())).add(credit).precision() > 19) {
                 throw conflict("Destination balance exceeds the supported range");
             }
         }
         // A compensation without a reservation prevents a delayed reserve request from acquiring a hold.
         jdbc.update("""
                 INSERT INTO accounts_service.movement_reservations
-                    (operation_id, user_id, from_account_id, to_account_id, amount, original_from, original_to, state, requested_currency, requested_scope)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (operation_id, user_id, from_account_id, to_account_id, amount, original_from, original_to, state,
+                     requested_currency, requested_scope,
+                     debit_currency, credit_amount, credit_currency, fx_rate, fx_quote_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), movement.amount(),
                 from == null ? null : from.getBalance(), to == null ? null : to.getBalance(),
-                action == Action.RESERVE ? "RESERVED" : "COMPENSATED", binding, scope);
+                action == Action.RESERVE ? "RESERVED" : "COMPENSATED", binding, scope,
+                fx == null ? null : fx.debitCurrency(), fx == null ? null : fx.creditAmount(),
+                fx == null ? null : fx.creditCurrency(), fx == null ? null : fx.rate(),
+                fx == null ? null : fx.quoteId());
+    }
+
+    private static Fx readFx(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String debitCurrency = rs.getString("debit_currency");
+        if (debitCurrency == null) {
+            return null;
+        }
+        return new Fx(debitCurrency, rs.getBigDecimal("credit_amount"), rs.getString("credit_currency"),
+                rs.getBigDecimal("fx_rate"), rs.getObject("fx_quote_id", UUID.class));
+    }
+
+    /**
+     * Each amount must fit its currency's minor unit (and the two decimals the ledger stores), and the credit
+     * must be the debit times the rate to within one minor unit of the credit currency. The customer rate has at
+     * most 8 decimals and the caller rounds the product half-even to the minor unit, so a correct caller is
+     * within half a unit; one unit leaves room for another rounding mode without accepting a different rate.
+     */
+    static void validateFx(Movement movement, Fx fx) {
+        int debitScale = minorUnits(fx.debitCurrency());
+        int creditScale = minorUnits(fx.creditCurrency());
+        if (movement.amount().stripTrailingZeros().scale() > debitScale
+                || fx.creditAmount().stripTrailingZeros().scale() > creditScale) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_SCALE");
+        }
+        BigDecimal expected = movement.amount().multiply(fx.rate());
+        BigDecimal tolerance = BigDecimal.ONE.movePointLeft(creditScale);
+        if (fx.creditAmount().subtract(expected).abs().compareTo(tolerance) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_RATE_MISMATCH");
+        }
+    }
+
+    /** Minor-unit digits the ledger can store: 0 to 2. A currency with three (KWD) cannot be settled. */
+    private static int minorUnits(String currency) {
+        int digits;
+        try {
+            digits = java.util.Currency.getInstance(currency).getDefaultFractionDigits();
+        } catch (IllegalArgumentException unknown) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_SCALE");
+        }
+        if (digits < 0 || digits > 2) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "FX_SCALE");
+        }
+        return digits;
     }
 
     public BigDecimal held(long accountId) {
@@ -160,7 +260,7 @@ public class MovementReservations {
 
     private BigDecimal pendingCredits(long accountId) {
         return jdbc.queryForObject("""
-                SELECT COALESCE(SUM(amount), 0) FROM accounts_service.movement_reservations
+                SELECT COALESCE(SUM(COALESCE(credit_amount, amount)), 0) FROM accounts_service.movement_reservations
                 WHERE state = 'RESERVED' AND to_account_id = ?
                 """, BigDecimal.class, accountId);
     }

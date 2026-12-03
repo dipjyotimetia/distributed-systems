@@ -30,7 +30,7 @@ export interface CreateFxQuoteRequest {
 export class FxApi extends runtime.BaseAPI {
 
     /**
-     * Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it. Cross-currency transfers are priced and validated, but settlement is rejected with CROSS_CURRENCY_UNSUPPORTED until the ledger supports per-leg amounts.
+     * Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
      * Lock an FX rate for a cross-currency transfer
      */
     async createFxQuoteRaw(requestParameters: CreateFxQuoteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FxQuote>> {
@@ -70,7 +70,7 @@ export class FxApi extends runtime.BaseAPI {
     }
 
     /**
-     * Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it. Cross-currency transfers are priced and validated, but settlement is rejected with CROSS_CURRENCY_UNSUPPORTED until the ledger supports per-leg amounts.
+     * Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency. A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED.
      * Lock an FX rate for a cross-currency transfer
      */
     async createFxQuote(requestParameters: CreateFxQuoteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<FxQuote> {

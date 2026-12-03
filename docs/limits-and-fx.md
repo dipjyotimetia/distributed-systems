@@ -94,18 +94,19 @@ An operator (JWT role `ADMIN`) resolves it, and the acting user is stored in `tr
 
 The transfer request accepts an optional `quoteId`. The service validates the quote against the accounts' currencies, computes the converted amount, and fills `fx_quote_id`, `fx_rate`, `fx_source_currency`, `fx_target_currency` and `fx_converted_amount` (the `amount` column is the source leg) on the `Transaction`. The quote is part of the idempotency fingerprint.
 
-### What does not work yet: cross-currency settlement
+### Cross-currency settlement
 
-The ledger's `MovementRequest` carries one amount and debits and credits that same amount. Accounts in different currencies are rejected with `CURRENCY_MISMATCH`.
+A transfer between accounts in different currencies needs a quote. With a valid, unexpired, unused `quoteId` the service consumes the quote and sends the ledger one cross-currency movement: it debits the source account `amount` in the source currency and credits the destination account the converted amount in its own currency. The transfer response carries `fxQuoteId`, `fxRate`, `fxSourceCurrency`, `fxTargetCurrency` and `fxConvertedAmount`; the transaction event carries both legs in optional Avro fields (`currency`, `credit_amount`, `credit_currency`, `fx_rate`, `fx_quote_id`).
 
-So FX transfers are priced and validated and then stopped at the ledger boundary: `AccountsServiceClient.requireCrossCurrencySettlement()` always throws, and the transfer fails with `422` `CROSS_CURRENCY_UNSUPPORTED` before any money moves. The quote is not consumed, so the customer keeps the lock until it expires. **Behaviour change:** the legacy ledger path used to report `CURRENCY_MISMATCH` as a `400` insufficient-funds rejection; it now maps to the same `422 CROSS_CURRENCY_UNSUPPORTED`. The `fx_*` columns, entity fields, quote consumption in `MovementCoordinator` and tests are in place so that lifting the guard is the only change in this service.
+- The quote is consumed inside the movement's database transaction, so a movement that fails leaves it usable until it expires. A retry with the same `Idempotency-Key` does not consume it again.
+- A transfer between different currencies without a quote still fails with `422` `CROSS_CURRENCY_UNSUPPORTED`; the message now says a quote is required. A quote whose currencies do not match the accounts is `FX_QUOTE_CURRENCY_MISMATCH`.
+- The ledger re-validates the movement: both currencies must match the accounts, each amount must fit its currency's minor unit (and the 2-decimal ledger column), and `debit * rate` must equal the credit within one minor unit of the destination currency. A disagreement is reported as `FX_RATE_UNAVAILABLE`.
+- Limits are evaluated on the source leg in the source currency, as for any transfer.
+- A transfer at or above the hold threshold consumes the quote when it is held, and the rate recorded then is honoured at release, even if the quote's own expiry has passed. The released movement does not consume the quote a second time.
+- The ledger posts one journal entry per conversion, balanced in each currency, through two FX position accounts (see `general-ledger.md`).
+- The movement decision stores the credit leg (`V14__Movement_decision_fx_leg.sql`), so recovery replays the reservation with the exact amounts, rate and quote it was made with.
 
-Follow-up (accounts-service and `contracts/proto/ledger`, coordinated with the double-entry GL work):
-
-1. Add per-leg amounts and currencies to the reserve/post/release commands (for example `to_amount` and `to_currency`, additive), include them in the HMAC and in the stored reservation, and credit the destination in its own currency.
-2. Return the account currency (and type) from `GetAccount`, regenerate the Go stubs in `backend/cards-service/gen/ledger`, and drop the HTTP currency lookup.
-3. Post the FX conversion through an FX position account in the GL so both legs balance per currency.
-4. Remove `requireCrossCurrencySettlement` and decide what happens to a quote's rate lock if a held FX transfer is released after the quote has expired (today the rate recorded at hold time would be honoured).
+Limits of the design: only the typed same-currency movement API (`/api/v1/movements`) stays same-currency; cross-currency goes through the legacy transfer with `quoteId`. Currencies with 3 decimals (KWD) are not supported because the ledger column has scale 2. Quotes are priced from `transactions.fx.rates`; there is no live rate feed and no revaluation of the FX position.
 
 ## Data
 

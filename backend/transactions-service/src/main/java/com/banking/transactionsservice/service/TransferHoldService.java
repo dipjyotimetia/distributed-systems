@@ -3,6 +3,7 @@ package com.banking.transactionsservice.service;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
 import com.banking.transactionsservice.event.TransactionEventOutbox;
+import com.banking.transactionsservice.fx.FxQuoteService;
 import com.banking.transactionsservice.repository.TransactionRepository;
 import io.opentelemetry.api.metrics.DoubleHistogram;
 import org.slf4j.Logger;
@@ -34,10 +35,13 @@ public class TransferHoldService {
     private final TransactionEventOutbox outbox;
     private final JdbcTemplate jdbc;
     private final DoubleHistogram transferAmountHistogram;
+    private final FxQuoteService fxQuotes;
 
     public TransferHoldService(TransactionRepository transactions, MovementCoordinator coordinator,
                                PaymentComplianceService compliance, TransactionEventOutbox outbox,
-                               JdbcTemplate jdbc, DoubleHistogram transferAmountHistogram) {
+                               JdbcTemplate jdbc, DoubleHistogram transferAmountHistogram,
+                               FxQuoteService fxQuotes) {
+        this.fxQuotes = fxQuotes;
         this.transactions = transactions;
         this.coordinator = coordinator;
         this.compliance = compliance;
@@ -46,8 +50,16 @@ public class TransferHoldService {
         this.transferAmountHistogram = transferAmountHistogram;
     }
 
+    /**
+     * Records the transfer as HELD. A quoted FX transfer consumes its quote here, in the same transaction as
+     * the row: quotes live seconds and a hold lasts until an operator acts, so the customer's rate is honoured
+     * at release instead of being re-quoted (or refused as expired). A failed insert rolls the consumption back.
+     */
     @Transactional
     public Transaction hold(Transaction draft) {
+        if (draft.getFxQuoteId() != null) {
+            fxQuotes.consume(draft.getFxQuoteId(), draft.getUserId());
+        }
         draft.setStatus(TransactionStatus.HELD);
         Transaction saved = transactions.saveAndFlush(draft);
         outbox.enqueue(saved);
@@ -63,7 +75,9 @@ public class TransferHoldService {
         }
         Transaction settled;
         try {
-            settled = coordinator.execute(require(id));
+            // A held FX transfer consumed its quote when it was held; release honours the recorded rate.
+            Transaction row = require(id);
+            settled = coordinator.execute(row, row.getFxQuoteId() != null);
         } catch (RuntimeException failure) {
             if (!referencedByDecision(id)) {
                 transactions.revertClaim(id, TransactionStatus.HELD, TransactionStatus.PENDING);
