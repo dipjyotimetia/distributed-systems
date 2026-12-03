@@ -130,6 +130,18 @@ FRESHNESS = {
     },
 }
 
+# The service that owns each SLO. Alerts carry it as a `service` label, so routing and the
+# ai-service incident triage copilot know where to look (the recording rules drop `job`).
+SLO_SERVICE = {
+    "transfer": "transactions-service",
+    "movement": "transactions-service",
+    "login": "user-service",
+    "account_read": "accounts-service",
+    "gateway": "api-gateway",
+    "outbox_freshness": "transactions-service",
+    "movement_freshness": "transactions-service",
+}
+
 # Burn-rate alerts on request-based SLOs additionally require at least this request rate
 # (requests per second, about 1.2 per minute) over the long window, so a handful of
 # failures on an almost idle service cannot page.
@@ -218,6 +230,7 @@ def build(burns):
                 "labels": {
                     "severity": severity,
                     "slo": name,
+                    "service": SLO_SERVICE[name],
                     "long_window": long_w,
                     "short_window": short_w,
                 },
@@ -240,6 +253,7 @@ def build(burns):
                 "labels": {
                     "severity": severity,
                     "slo": name,
+                    "service": SLO_SERVICE[name],
                     "long_window": long_w,
                     "short_window": short_w,
                 },
@@ -255,7 +269,7 @@ def build(burns):
             "alert": "SLOFreshnessMetricAbsent",
             "expr": f'absent({spec["gauge"]})',
             "for": "10m",
-            "labels": {"severity": "page", "slo": name},
+            "labels": {"severity": "page", "slo": name, "service": SLO_SERVICE[name]},
             "annotations": {
                 "summary": f"{spec['title']}: {spec['gauge']} is not being exported",
                 "description": "The freshness SLI has no data, so its burn-rate alerts cannot fire.",

@@ -936,7 +936,7 @@ services:
   # Receives Prometheus alerts and forwards them to the ai-service ops triage webhook
   # (config/alertmanager.yml). Rule files are loaded by Prometheus above.
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.0
     container_name: banking-alertmanager
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml

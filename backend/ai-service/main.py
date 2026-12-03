@@ -85,7 +85,16 @@ async def _record_http_metrics(request: Request, call_next):
         elapsed = time.monotonic() - start
         status = str(status_code)
         outcome = "SUCCESS" if status_code < 400 else "CLIENT_ERROR" if status_code < 500 else "SERVER_ERROR"
-        _HTTP_REQUESTS.labels(request.method, request.url.path, status, outcome).observe(elapsed)
+        _HTTP_REQUESTS.labels(request.method, _route_template(request), status, outcome).observe(elapsed)
+
+
+def _route_template(request: Request) -> str:
+    """The matched route's template (e.g. /api/v1/ops/incidents/{incident_id}), never the raw
+    path: workflow and incident ids in the path would otherwise create one series per id.
+    Unmatched requests share one label, like Spring's UNKNOWN."""
+    route = request.scope.get("route")
+    path = getattr(route, "path", None)
+    return path if isinstance(path, str) and path else "UNKNOWN"
 
 
 @app.get("/actuator/prometheus")
