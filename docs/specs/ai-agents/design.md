@@ -1,6 +1,6 @@
 # AI agents: agent payments, held-transfer review, ops incident triage
 
-Status: in progress. This file is the shared contract for the three agent
+Status: implemented. This file is the shared contract for the three agent
 capabilities. Field names, paths, error codes and workflow names here are
 normative: the Java, Python and frontend code must match them exactly.
 
@@ -138,10 +138,48 @@ UPDATE` on the mandate row:
 
 The transfer itself then runs through the existing transfer path (ownership of
 the source account, fraud, limits, holds, outbox, idempotency), so all its
-existing errors still apply. On success the usage row is inserted, the counters
-are updated, and the mandate becomes `EXHAUSTED` if a cap is reached, all in the
-same transaction. A transfer that comes back `HELD` still counts against the
-mandate.
+existing errors still apply. A transfer that comes back `HELD` still counts
+against the mandate.
+
+**As built: reserve, transfer, settle.** The existing transfer path cannot run
+inside the caller's transaction: `MovementCoordinator` commits its decision,
+ledger and outbox steps in their own `REQUIRES_NEW` transactions around the
+ledger gRPC call. Holding the mandate lock across that call would pin a
+connection for the whole ledger round trip. So a payment runs in three steps:
+
+1. **Admit** (one transaction, mandate row `FOR UPDATE`): verify the signature,
+   run every check above, insert the `agent_mandate_payments` row with
+   `transaction_id` NULL and `claimed_at = now()`, bump the counters, and set
+   `EXHAUSTED` at a cap. Commit.
+2. **Transfer**: the unchanged `TransactionService.transfer` with the caller's
+   `Idempotency-Key`. No lock is held.
+3. **Settle** (mandate locked again): on success set `transaction_id` and write
+   `PAYMENT_EXECUTED`. On a definite failure (no transaction row exists for the
+   key) delete the reservation, give the counters back, and write
+   `PAYMENT_REFUSED`.
+
+Failure modes err towards over-counting: if the process dies or the outcome is
+unknown, the reservation stays. A retry with the same key settles against the
+existing transaction instead of moving money again. A reservation still being
+worked on (claimed less than 60 s ago, no transaction yet) answers 503
+`PAYMENT_IN_PROGRESS`. After that a retry takes it over, or releases it if the
+mandate was revoked or expired. CHECK constraints (`used_amount <=
+max_total_amount`, `used_count <= max_uses`) are the database backstop.
+
+Codes added while building:
+
+| Status | `code` | When |
+|---|---|---|
+| 422 | `MANDATE_INVALID` | create request breaks a rule in 1.1 |
+| 400 | `INVALID_INPUT` | malformed payment request |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | same key, different payment |
+| 503 | `PAYMENT_IN_PROGRESS` | see above; safe to retry |
+
+Because `EXHAUSTED` is set when a cap is reached, a payment against a used-up
+mandate normally gets `MANDATE_INACTIVE`. `MANDATE_USES_EXHAUSTED` remains as a
+guard for a status that lags its counters. Confirmation tokens are not
+single-use. They are bound to mandate, user, payee, amount and run, and expire
+after 5 minutes.
 
 ### 1.3 Signing
 

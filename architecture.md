@@ -24,6 +24,12 @@ docker push localhost:5000/frontend:v1.4.139
 ## Traffic Flow Design
 Browser banking requests flow through the frontend server. The AI chat proxy uses `AI_SERVICE_URL` to call AI service directly. Durable agent mode (`mode=agent`) starts Temporal workflows on the `ai-banking` task queue (LiteLLM activity, post-LLM guardrails, read-only banking tools, claim-check for large conversation history). Dispute investigation can start `disputeResearchV1` on that queue; the AI draft is stored on `disputes.cases.ai_draft` and signals `caseChangedV1` for operator HITL.
 
+Three further agents run on the same queue, and in none of them does the model hold authority ([design](docs/specs/ai-agents/design.md)):
+
+- **Mandate-bound agent payments (`agentPaymentV1`).** A customer grants the agent a signed, revocable mandate (payees, caps, uses, expiry, step-up threshold) stored in transactions-service. The agent's only write tool is `propose_payment`, which starts a child workflow. That workflow pre-checks the mandate, waits for customer step-up confirmation above the threshold, and pays through `POST /api/v1/transactions/mandates/{id}/payments`. transactions-service reserves the mandate allowance under a row lock, runs the normal transfer path (fraud, limits, holds, outbox, idempotency), then settles or releases the reservation.
+- **Held-transfer review (`heldTransferReviewV1`).** ai-worker consumes `transaction-events` and, for each `HELD` record, fetches review context with a short-lived internal reviewer token (`AI_REVIEWER_INTERNAL_SECRET`). Risk and recommendation come from deterministic indicators; the model only writes the summary. The advisory review is stored next to the held transfer for the operator, and the agent never releases or rejects.
+- **Ops incident triage (`opsIncidentTriageV1`).** Prometheus → Alertmanager → `POST /api/v1/ops/alerts` on ai-service. The workflow gathers read-only evidence from fixed Prometheus, Jaeger and Loki query templates and writes an incident brief with suggested (never executed) runbook steps.
+
 ```
 Client → Frontend Service → API Gateway → Backend Services
 ```
