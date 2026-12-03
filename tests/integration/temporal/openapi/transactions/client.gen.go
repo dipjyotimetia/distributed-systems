@@ -18,6 +18,90 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for HeldAiReviewRecommendation.
+const (
+	HeldAiReviewRecommendationESCALATE HeldAiReviewRecommendation = "ESCALATE"
+	HeldAiReviewRecommendationREJECT   HeldAiReviewRecommendation = "REJECT"
+	HeldAiReviewRecommendationRELEASE  HeldAiReviewRecommendation = "RELEASE"
+)
+
+// Valid indicates whether the value is a known member of the HeldAiReviewRecommendation enum.
+func (e HeldAiReviewRecommendation) Valid() bool {
+	switch e {
+	case HeldAiReviewRecommendationESCALATE:
+		return true
+	case HeldAiReviewRecommendationREJECT:
+		return true
+	case HeldAiReviewRecommendationRELEASE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HeldAiReviewRiskLevel.
+const (
+	HeldAiReviewRiskLevelHIGH   HeldAiReviewRiskLevel = "HIGH"
+	HeldAiReviewRiskLevelLOW    HeldAiReviewRiskLevel = "LOW"
+	HeldAiReviewRiskLevelMEDIUM HeldAiReviewRiskLevel = "MEDIUM"
+)
+
+// Valid indicates whether the value is a known member of the HeldAiReviewRiskLevel enum.
+func (e HeldAiReviewRiskLevel) Valid() bool {
+	switch e {
+	case HeldAiReviewRiskLevelHIGH:
+		return true
+	case HeldAiReviewRiskLevelLOW:
+		return true
+	case HeldAiReviewRiskLevelMEDIUM:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HeldAiReviewRequestRecommendation.
+const (
+	HeldAiReviewRequestRecommendationESCALATE HeldAiReviewRequestRecommendation = "ESCALATE"
+	HeldAiReviewRequestRecommendationREJECT   HeldAiReviewRequestRecommendation = "REJECT"
+	HeldAiReviewRequestRecommendationRELEASE  HeldAiReviewRequestRecommendation = "RELEASE"
+)
+
+// Valid indicates whether the value is a known member of the HeldAiReviewRequestRecommendation enum.
+func (e HeldAiReviewRequestRecommendation) Valid() bool {
+	switch e {
+	case HeldAiReviewRequestRecommendationESCALATE:
+		return true
+	case HeldAiReviewRequestRecommendationREJECT:
+		return true
+	case HeldAiReviewRequestRecommendationRELEASE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HeldAiReviewRequestRiskLevel.
+const (
+	HeldAiReviewRequestRiskLevelHIGH   HeldAiReviewRequestRiskLevel = "HIGH"
+	HeldAiReviewRequestRiskLevelLOW    HeldAiReviewRequestRiskLevel = "LOW"
+	HeldAiReviewRequestRiskLevelMEDIUM HeldAiReviewRequestRiskLevel = "MEDIUM"
+)
+
+// Valid indicates whether the value is a known member of the HeldAiReviewRequestRiskLevel enum.
+func (e HeldAiReviewRequestRiskLevel) Valid() bool {
+	switch e {
+	case HeldAiReviewRequestRiskLevelHIGH:
+		return true
+	case HeldAiReviewRequestRiskLevelLOW:
+		return true
+	case HeldAiReviewRequestRiskLevelMEDIUM:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InsufficientFundsCode.
 const (
 	INSUFFICIENTFUNDS InsufficientFundsCode = "INSUFFICIENT_FUNDS"
@@ -27,6 +111,30 @@ const (
 func (e InsufficientFundsCode) Valid() bool {
 	switch e {
 	case INSUFFICIENTFUNDS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MandateStatus.
+const (
+	ACTIVE    MandateStatus = "ACTIVE"
+	EXHAUSTED MandateStatus = "EXHAUSTED"
+	EXPIRED   MandateStatus = "EXPIRED"
+	REVOKED   MandateStatus = "REVOKED"
+)
+
+// Valid indicates whether the value is a known member of the MandateStatus enum.
+func (e MandateStatus) Valid() bool {
+	switch e {
+	case ACTIVE:
+		return true
+	case EXHAUSTED:
+		return true
+	case EXPIRED:
+		return true
+	case REVOKED:
 		return true
 	default:
 		return false
@@ -117,6 +225,17 @@ func (e CreateTransactionJSONBodyType) Valid() bool {
 	}
 }
 
+// AgentPaymentRequest defines model for AgentPaymentRequest.
+type AgentPaymentRequest struct {
+	// AgentRunId The Temporal workflow id.
+	AgentRunId        string  `json:"agentRunId"`
+	Amount            string  `json:"amount"`
+	ConfirmationToken *string `json:"confirmationToken"`
+	Currency          string  `json:"currency"`
+	Description       *string `json:"description"`
+	ToAccountId       int64   `json:"toAccountId"`
+}
+
 // DepositRequest defines model for DepositRequest.
 type DepositRequest struct {
 	AccountId   int64   `json:"accountId"`
@@ -152,6 +271,75 @@ type FxQuoteRequest struct {
 	TargetCurrency string  `json:"targetCurrency"`
 }
 
+// HeldAiIndicator defines model for HeldAiIndicator.
+type HeldAiIndicator struct {
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
+}
+
+// HeldAiReview HeldAiReviewRequest plus transactionId and the timestamps.
+type HeldAiReview struct {
+	CreatedAt      time.Time                  `json:"createdAt"`
+	Indicators     []HeldAiIndicator          `json:"indicators"`
+	Model          *string                    `json:"model"`
+	PromptVersion  *string                    `json:"promptVersion"`
+	Recommendation HeldAiReviewRecommendation `json:"recommendation"`
+	RiskLevel      HeldAiReviewRiskLevel      `json:"riskLevel"`
+	Summary        string                     `json:"summary"`
+	TransactionId  int64                      `json:"transactionId"`
+	UpdatedAt      time.Time                  `json:"updatedAt"`
+	WorkflowId     string                     `json:"workflowId"`
+}
+
+// HeldAiReviewRecommendation defines model for HeldAiReview.Recommendation.
+type HeldAiReviewRecommendation string
+
+// HeldAiReviewRiskLevel defines model for HeldAiReview.RiskLevel.
+type HeldAiReviewRiskLevel string
+
+// HeldAiReviewRequest defines model for HeldAiReviewRequest.
+type HeldAiReviewRequest struct {
+	Indicators     []HeldAiIndicator                 `json:"indicators"`
+	Model          *string                           `json:"model"`
+	PromptVersion  *string                           `json:"promptVersion"`
+	Recommendation HeldAiReviewRequestRecommendation `json:"recommendation"`
+	RiskLevel      HeldAiReviewRequestRiskLevel      `json:"riskLevel"`
+	Summary        string                            `json:"summary"`
+	WorkflowId     string                            `json:"workflowId"`
+}
+
+// HeldAiReviewRequestRecommendation defines model for HeldAiReviewRequest.Recommendation.
+type HeldAiReviewRequestRecommendation string
+
+// HeldAiReviewRequestRiskLevel defines model for HeldAiReviewRequest.RiskLevel.
+type HeldAiReviewRequestRiskLevel string
+
+// HeldCustomerStats defines model for HeldCustomerStats.
+type HeldCustomerStats struct {
+	// AccountAgeDays Days since the customer's first transaction.
+	AccountAgeDays *int32 `json:"accountAgeDays"`
+	CancelledCount int32  `json:"cancelledCount"`
+	CompletedCount int32  `json:"completedCount"`
+	CompletedTotal string `json:"completedTotal"`
+
+	// HeldCount HELD transactions of this customer in the lookback window, excluding this one.
+	HeldCount    int32   `json:"heldCount"`
+	Last24hCount int32   `json:"last24hCount"`
+	Last24hTotal string  `json:"last24hTotal"`
+	LookbackDays int32   `json:"lookbackDays"`
+	MaxAmount    *string `json:"maxAmount"`
+	MedianAmount *string `json:"medianAmount"`
+
+	// PayeePriorTransfers Completed transfers by this customer to the same destination account.
+	PayeePriorTransfers int32 `json:"payeePriorTransfers"`
+}
+
+// HeldReviewContext defines model for HeldReviewContext.
+type HeldReviewContext struct {
+	CustomerStats HeldCustomerStats   `json:"customerStats"`
+	Transaction   TransactionResponse `json:"transaction"`
+}
+
 // InsufficientFunds Present when the ledger rejects a confirmed insufficient balance.
 type InsufficientFunds struct {
 	Code    InsufficientFundsCode `json:"code"`
@@ -160,6 +348,77 @@ type InsufficientFunds struct {
 
 // InsufficientFundsCode defines model for InsufficientFunds.Code.
 type InsufficientFundsCode string
+
+// Mandate defines model for Mandate.
+type Mandate struct {
+	CreatedAt           time.Time          `json:"createdAt"`
+	Currency            string             `json:"currency"`
+	FromAccountId       int64              `json:"fromAccountId"`
+	Id                  openapi_types.UUID `json:"id"`
+	MaxAmountPerPayment string             `json:"maxAmountPerPayment"`
+	MaxTotalAmount      string             `json:"maxTotalAmount"`
+	MaxUses             int32              `json:"maxUses"`
+	PayeeAccountIds     []int64            `json:"payeeAccountIds"`
+	Purpose             string             `json:"purpose"`
+	RemainingAmount     string             `json:"remainingAmount"`
+	RevokedAt           *time.Time         `json:"revokedAt"`
+
+	// Status An ACTIVE mandate past validUntil is reported as EXPIRED.
+	Status          MandateStatus `json:"status"`
+	StepUpThreshold *string       `json:"stepUpThreshold"`
+	UsedAmount      string        `json:"usedAmount"`
+	UsedCount       int32         `json:"usedCount"`
+	ValidUntil      time.Time     `json:"validUntil"`
+}
+
+// MandateStatus An ACTIVE mandate past validUntil is reported as EXPIRED.
+type MandateStatus string
+
+// MandateConfirmation defines model for MandateConfirmation.
+type MandateConfirmation struct {
+	ConfirmationToken string `json:"confirmationToken"`
+
+	// ExpiresAt Five minutes after issue.
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// MandateConfirmationRequest defines model for MandateConfirmationRequest.
+type MandateConfirmationRequest struct {
+	AgentRunId  string `json:"agentRunId"`
+	Amount      string `json:"amount"`
+	ToAccountId int64  `json:"toAccountId"`
+}
+
+// MandateCreateRequest defines model for MandateCreateRequest.
+type MandateCreateRequest struct {
+	// Currency ISO 4217. Must be the currency of fromAccountId.
+	Currency      string `json:"currency"`
+	FromAccountId int64  `json:"fromAccountId"`
+
+	// MaxAmountPerPayment Decimal string, greater than 0, at most 4 decimals.
+	MaxAmountPerPayment string `json:"maxAmountPerPayment"`
+
+	// MaxTotalAmount Decimal string, at least maxAmountPerPayment.
+	MaxTotalAmount  string  `json:"maxTotalAmount"`
+	MaxUses         int32   `json:"maxUses"`
+	PayeeAccountIds []int64 `json:"payeeAccountIds"`
+	Purpose         string  `json:"purpose"`
+
+	// StepUpThreshold Decimal string, at least 0. Payments above it need customer confirmation. Null means never.
+	StepUpThreshold *string `json:"stepUpThreshold"`
+
+	// ValidUntil In the future and at most 366 days ahead.
+	ValidUntil time.Time `json:"validUntil"`
+}
+
+// MandatePayment defines model for MandatePayment.
+type MandatePayment struct {
+	AgentRunId    string    `json:"agentRunId"`
+	Amount        string    `json:"amount"`
+	CreatedAt     time.Time `json:"createdAt"`
+	ToAccountId   int64     `json:"toAccountId"`
+	TransactionId int64     `json:"transactionId"`
+}
 
 // MovementError defines model for MovementError.
 type MovementError struct {
@@ -316,6 +575,9 @@ type WithdrawRequest struct {
 	Description *string `json:"description,omitempty"`
 }
 
+// MandateId defines model for MandateId.
+type MandateId = openapi_types.UUID
+
 // TransactionId defines model for TransactionId.
 type TransactionId = int64
 
@@ -397,6 +659,11 @@ type CreateTransactionJSONBody struct {
 // CreateTransactionJSONBodyType defines model for CreateTransactionJSONBody.Type.
 type CreateTransactionJSONBodyType string
 
+// CreateAgentPaymentParams defines parameters for CreateAgentPayment.
+type CreateAgentPaymentParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // RecentTransactionsParams defines parameters for RecentTransactions.
 type RecentTransactionsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -426,6 +693,9 @@ type SummarizeTransactionsParams struct {
 // SubmitMovementJSONRequestBody defines body for SubmitMovement for application/json ContentType.
 type SubmitMovementJSONRequestBody = MovementIntent
 
+// PutHeldAiReviewJSONRequestBody defines body for PutHeldAiReview for application/json ContentType.
+type PutHeldAiReviewJSONRequestBody = HeldAiReviewRequest
+
 // CreateTransactionJSONRequestBody defines body for CreateTransaction for application/json ContentType.
 type CreateTransactionJSONRequestBody CreateTransactionJSONBody
 
@@ -434,6 +704,15 @@ type DepositJSONRequestBody = DepositRequest
 
 // CreateFxQuoteJSONRequestBody defines body for CreateFxQuote for application/json ContentType.
 type CreateFxQuoteJSONRequestBody = FxQuoteRequest
+
+// CreateMandateJSONRequestBody defines body for CreateMandate for application/json ContentType.
+type CreateMandateJSONRequestBody = MandateCreateRequest
+
+// CreateMandateConfirmationJSONRequestBody defines body for CreateMandateConfirmation for application/json ContentType.
+type CreateMandateConfirmationJSONRequestBody = MandateConfirmationRequest
+
+// CreateAgentPaymentJSONRequestBody defines body for CreateAgentPayment for application/json ContentType.
+type CreateAgentPaymentJSONRequestBody = AgentPaymentRequest
 
 // TransferJSONRequestBody defines body for Transfer for application/json ContentType.
 type TransferJSONRequestBody = TransferRequest
@@ -868,6 +1147,29 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 	ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetHeldAiReview Read the advisory AI review of a HELD transfer (ADMIN role)
+	//
+	// Corresponds with GET /api/v1/transactions/admin/{id}/ai-review (the `GetHeldAiReview` operationId).
+	GetHeldAiReview(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutHeldAiReviewWithBody Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+	//
+	// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+	PutHeldAiReviewWithBody(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutHeldAiReview Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+	//
+	// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+	PutHeldAiReview(ctx context.Context, id TransactionId, body PutHeldAiReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RejectHeldTransfer Reject a HELD transfer (ADMIN role)
 	//
 	// Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
@@ -881,6 +1183,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
 	ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetHeldReviewContext Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+	//
+	// The held transaction plus statistics about the same customer's recent activity, computed over this service's own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+	//
+	// Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
+	GetHeldReviewContext(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateTransactionWithBody Dispatch a generic transaction by type
 	//
@@ -927,6 +1236,82 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
 	CreateFxQuote(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMandates List the caller's mandates, newest first
+	//
+	// Corresponds with GET /api/v1/transactions/mandates (the `ListMandates` operationId).
+	ListMandates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMandateWithBody Grant the banking agent a mandate
+	//
+	// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+	CreateMandateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMandate Grant the banking agent a mandate
+	//
+	// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+	CreateMandate(ctx context.Context, body CreateMandateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMandate Get one of the caller's mandates
+	//
+	// Corresponds with GET /api/v1/transactions/mandates/{mandateId} (the `GetMandate` operationId).
+	GetMandate(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMandateConfirmationWithBody Customer step-up confirmation for one payment
+	//
+	// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+	CreateMandateConfirmationWithBody(ctx context.Context, mandateId MandateId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateMandateConfirmation Customer step-up confirmation for one payment
+	//
+	// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+	CreateMandateConfirmation(ctx context.Context, mandateId MandateId, body CreateMandateConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMandatePayments Payments made under a mandate, newest first
+	//
+	// Corresponds with GET /api/v1/transactions/mandates/{mandateId}/payments (the `ListMandatePayments` operationId).
+	ListMandatePayments(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentPaymentWithBody Agent payment under a mandate
+	//
+	// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+	CreateAgentPaymentWithBody(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentPayment Agent payment under a mandate
+	//
+	// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+	CreateAgentPayment(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, body CreateAgentPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeMandate Revoke a mandate
+	//
+	// Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
+	RevokeMandate(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RecentTransactions Read the newest owned transactions
 	//
@@ -1050,6 +1435,59 @@ func (c *Client) ListTransactions(ctx context.Context, params *ListTransactionsP
 	return c.Client.Do(req)
 }
 
+// GetHeldAiReview Read the advisory AI review of a HELD transfer (ADMIN role)
+//
+// Corresponds with GET /api/v1/transactions/admin/{id}/ai-review (the `GetHeldAiReview` operationId).
+func (c *Client) GetHeldAiReview(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHeldAiReviewRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutHeldAiReviewWithBody Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+//
+// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+func (c *Client) PutHeldAiReviewWithBody(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutHeldAiReviewRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutHeldAiReview Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+//
+// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+func (c *Client) PutHeldAiReview(ctx context.Context, id TransactionId, body PutHeldAiReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutHeldAiReviewRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RejectHeldTransfer Reject a HELD transfer (ADMIN role)
 //
 // Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
@@ -1074,6 +1512,23 @@ func (c *Client) RejectHeldTransfer(ctx context.Context, id TransactionId, reqEd
 // Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
 func (c *Client) ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReleaseHeldTransferRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetHeldReviewContext Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+//
+// The held transaction plus statistics about the same customer's recent activity, computed over this service's own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+//
+// Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
+func (c *Client) GetHeldReviewContext(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHeldReviewContextRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1180,6 +1635,182 @@ func (c *Client) CreateFxQuoteWithBody(ctx context.Context, contentType string, 
 // Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
 func (c *Client) CreateFxQuote(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateFxQuoteRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMandates List the caller's mandates, newest first
+//
+// Corresponds with GET /api/v1/transactions/mandates (the `ListMandates` operationId).
+func (c *Client) ListMandates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMandatesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateMandateWithBody Grant the banking agent a mandate
+//
+// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+func (c *Client) CreateMandateWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMandateRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateMandate Grant the banking agent a mandate
+//
+// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+func (c *Client) CreateMandate(ctx context.Context, body CreateMandateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMandateRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMandate Get one of the caller's mandates
+//
+// Corresponds with GET /api/v1/transactions/mandates/{mandateId} (the `GetMandate` operationId).
+func (c *Client) GetMandate(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMandateRequest(c.Server, mandateId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateMandateConfirmationWithBody Customer step-up confirmation for one payment
+//
+// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+func (c *Client) CreateMandateConfirmationWithBody(ctx context.Context, mandateId MandateId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMandateConfirmationRequestWithBody(c.Server, mandateId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateMandateConfirmation Customer step-up confirmation for one payment
+//
+// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+func (c *Client) CreateMandateConfirmation(ctx context.Context, mandateId MandateId, body CreateMandateConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateMandateConfirmationRequest(c.Server, mandateId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMandatePayments Payments made under a mandate, newest first
+//
+// Corresponds with GET /api/v1/transactions/mandates/{mandateId}/payments (the `ListMandatePayments` operationId).
+func (c *Client) ListMandatePayments(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMandatePaymentsRequest(c.Server, mandateId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentPaymentWithBody Agent payment under a mandate
+//
+// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+func (c *Client) CreateAgentPaymentWithBody(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentPaymentRequestWithBody(c.Server, mandateId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentPayment Agent payment under a mandate
+//
+// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+func (c *Client) CreateAgentPayment(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, body CreateAgentPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentPaymentRequest(c.Server, mandateId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeMandate Revoke a mandate
+//
+// Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
+func (c *Client) RevokeMandate(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeMandateRequest(c.Server, mandateId)
 	if err != nil {
 		return nil, err
 	}
@@ -1594,6 +2225,87 @@ func NewListTransactionsRequest(server string, params *ListTransactionsParams) (
 	return req, nil
 }
 
+// NewGetHeldAiReviewRequest constructs an http.Request for the GetHeldAiReview method
+func NewGetHeldAiReviewRequest(server string, id TransactionId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/admin/" + pathParam0 + "/ai-review"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutHeldAiReviewRequest calls the generic PutHeldAiReview builder with application/json body
+func NewPutHeldAiReviewRequest(server string, id TransactionId, body PutHeldAiReviewJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutHeldAiReviewRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPutHeldAiReviewRequestWithBody constructs an http.Request for the PutHeldAiReview method, with any body, and a specified content type
+func NewPutHeldAiReviewRequestWithBody(server string, id TransactionId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/admin/" + pathParam0 + "/ai-review"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewRejectHeldTransferRequest constructs an http.Request for the RejectHeldTransfer method
 func NewRejectHeldTransferRequest(server string, id TransactionId) (*http.Request, error) {
 	var err error
@@ -1655,6 +2367,40 @@ func NewReleaseHeldTransferRequest(server string, id TransactionId) (*http.Reque
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetHeldReviewContextRequest constructs an http.Request for the GetHeldReviewContext method
+func NewGetHeldReviewContextRequest(server string, id TransactionId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/admin/" + pathParam0 + "/review-context"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1778,6 +2524,282 @@ func NewCreateFxQuoteRequestWithBody(server string, contentType string, body io.
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListMandatesRequest constructs an http.Request for the ListMandates method
+func NewListMandatesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateMandateRequest calls the generic CreateMandate builder with application/json body
+func NewCreateMandateRequest(server string, body CreateMandateJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateMandateRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateMandateRequestWithBody constructs an http.Request for the CreateMandate method, with any body, and a specified content type
+func NewCreateMandateRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMandateRequest constructs an http.Request for the GetMandate method
+func NewGetMandateRequest(server string, mandateId MandateId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mandateId", mandateId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateMandateConfirmationRequest calls the generic CreateMandateConfirmation builder with application/json body
+func NewCreateMandateConfirmationRequest(server string, mandateId MandateId, body CreateMandateConfirmationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateMandateConfirmationRequestWithBody(server, mandateId, "application/json", bodyReader)
+}
+
+// NewCreateMandateConfirmationRequestWithBody constructs an http.Request for the CreateMandateConfirmation method, with any body, and a specified content type
+func NewCreateMandateConfirmationRequestWithBody(server string, mandateId MandateId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mandateId", mandateId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates/" + pathParam0 + "/confirmations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListMandatePaymentsRequest constructs an http.Request for the ListMandatePayments method
+func NewListMandatePaymentsRequest(server string, mandateId MandateId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mandateId", mandateId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates/" + pathParam0 + "/payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAgentPaymentRequest calls the generic CreateAgentPayment builder with application/json body
+func NewCreateAgentPaymentRequest(server string, mandateId MandateId, params *CreateAgentPaymentParams, body CreateAgentPaymentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAgentPaymentRequestWithBody(server, mandateId, params, "application/json", bodyReader)
+}
+
+// NewCreateAgentPaymentRequestWithBody constructs an http.Request for the CreateAgentPayment method, with any body, and a specified content type
+func NewCreateAgentPaymentRequestWithBody(server string, mandateId MandateId, params *CreateAgentPaymentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mandateId", mandateId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates/" + pathParam0 + "/payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewRevokeMandateRequest constructs an http.Request for the RevokeMandate method
+func NewRevokeMandateRequest(server string, mandateId MandateId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "mandateId", mandateId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/mandates/" + pathParam0 + "/revoke"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -2300,6 +3322,31 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 	ListTransactionsWithResponse(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*ListTransactionsHTTP, error)
 
+	// GetHeldAiReviewWithResponse Read the advisory AI review of a HELD transfer (ADMIN role)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/admin/{id}/ai-review (the `GetHeldAiReview` operationId).
+	GetHeldAiReviewWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*GetHeldAiReviewHTTP, error)
+
+	// PutHeldAiReviewWithBodyWithResponse Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+	//
+	// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+	PutHeldAiReviewWithBodyWithResponse(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutHeldAiReviewHTTP, error)
+
+	// PutHeldAiReviewWithResponse Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+	//
+	// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+	PutHeldAiReviewWithResponse(ctx context.Context, id TransactionId, body PutHeldAiReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*PutHeldAiReviewHTTP, error)
+
 	// RejectHeldTransferWithResponse Reject a HELD transfer (ADMIN role)
 	//
 	// Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
@@ -2317,6 +3364,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
 	ReleaseHeldTransferWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*ReleaseHeldTransferHTTP, error)
+
+	// GetHeldReviewContextWithResponse Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+	//
+	// The held transaction plus statistics about the same customer's recent activity, computed over this service's own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
+	GetHeldReviewContextWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*GetHeldReviewContextHTTP, error)
 
 	// CreateTransactionWithBodyWithResponse Dispatch a generic transaction by type
 	//
@@ -2363,6 +3419,90 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
 	CreateFxQuoteWithResponse(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFxQuoteHTTP, error)
+
+	// ListMandatesWithResponse List the caller's mandates, newest first
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/mandates (the `ListMandates` operationId).
+	ListMandatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMandatesHTTP, error)
+
+	// CreateMandateWithBodyWithResponse Grant the banking agent a mandate
+	//
+	// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+	CreateMandateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMandateHTTP, error)
+
+	// CreateMandateWithResponse Grant the banking agent a mandate
+	//
+	// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+	CreateMandateWithResponse(ctx context.Context, body CreateMandateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMandateHTTP, error)
+
+	// GetMandateWithResponse Get one of the caller's mandates
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/mandates/{mandateId} (the `GetMandate` operationId).
+	GetMandateWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*GetMandateHTTP, error)
+
+	// CreateMandateConfirmationWithBodyWithResponse Customer step-up confirmation for one payment
+	//
+	// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+	CreateMandateConfirmationWithBodyWithResponse(ctx context.Context, mandateId MandateId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMandateConfirmationHTTP, error)
+
+	// CreateMandateConfirmationWithResponse Customer step-up confirmation for one payment
+	//
+	// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+	CreateMandateConfirmationWithResponse(ctx context.Context, mandateId MandateId, body CreateMandateConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMandateConfirmationHTTP, error)
+
+	// ListMandatePaymentsWithResponse Payments made under a mandate, newest first
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/mandates/{mandateId}/payments (the `ListMandatePayments` operationId).
+	ListMandatePaymentsWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*ListMandatePaymentsHTTP, error)
+
+	// CreateAgentPaymentWithBodyWithResponse Agent payment under a mandate
+	//
+	// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+	CreateAgentPaymentWithBodyWithResponse(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentPaymentHTTP, error)
+
+	// CreateAgentPaymentWithResponse Agent payment under a mandate
+	//
+	// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+	CreateAgentPaymentWithResponse(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, body CreateAgentPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentPaymentHTTP, error)
+
+	// RevokeMandateWithResponse Revoke a mandate
+	//
+	// Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
+	RevokeMandateWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*RevokeMandateHTTP, error)
 
 	// RecentTransactionsWithResponse Read the newest owned transactions
 	//
@@ -2614,6 +3754,116 @@ func (r ListTransactionsHTTP) ContentType() string {
 	return ""
 }
 
+type GetHeldAiReviewHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HeldAiReview
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetHeldAiReviewHTTP) GetJSON200() *HeldAiReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetHeldAiReviewHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetHeldAiReviewHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHeldAiReviewHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHeldAiReviewHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHeldAiReviewHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutHeldAiReviewHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HeldAiReview
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutHeldAiReviewHTTP) GetJSON200() *HeldAiReview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutHeldAiReviewHTTP) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutHeldAiReviewHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PutHeldAiReviewHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r PutHeldAiReviewHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutHeldAiReviewHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutHeldAiReviewHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutHeldAiReviewHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type RejectHeldTransferHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2725,6 +3975,54 @@ func (r ReleaseHeldTransferHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReleaseHeldTransferHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetHeldReviewContextHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *HeldReviewContext
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetHeldReviewContextHTTP) GetJSON200() *HeldReviewContext {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetHeldReviewContextHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetHeldReviewContextHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHeldReviewContextHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHeldReviewContextHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHeldReviewContextHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2883,6 +4181,405 @@ func (r CreateFxQuoteHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateFxQuoteHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMandatesHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Mandate
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMandatesHTTP) GetJSON200() *[]Mandate {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMandatesHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMandatesHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMandatesHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMandatesHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateMandateHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Mandate
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateMandateHTTP) GetJSON201() *Mandate {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateMandateHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateMandateHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateMandateHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateMandateHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateMandateHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateMandateHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateMandateHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMandateHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Mandate
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMandateHTTP) GetJSON200() *Mandate {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetMandateHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMandateHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMandateHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMandateHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMandateHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateMandateConfirmationHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *MandateConfirmation
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateMandateConfirmationHTTP) GetJSON201() *MandateConfirmation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateMandateConfirmationHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateMandateConfirmationHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateMandateConfirmationHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateMandateConfirmationHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateMandateConfirmationHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateMandateConfirmationHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateMandateConfirmationHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMandatePaymentsHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]MandatePayment
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMandatePaymentsHTTP) GetJSON200() *[]MandatePayment {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListMandatePaymentsHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMandatePaymentsHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMandatePaymentsHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMandatePaymentsHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMandatePaymentsHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAgentPaymentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TransactionRecord
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TransactionRecord
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateAgentPaymentHTTP) GetJSON200() *TransactionRecord {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAgentPaymentHTTP) GetJSON201() *TransactionRecord {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateAgentPaymentHTTP) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateAgentPaymentHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateAgentPaymentHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateAgentPaymentHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r CreateAgentPaymentHTTP) GetApplicationproblemJSON428() *Problem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateAgentPaymentHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAgentPaymentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAgentPaymentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAgentPaymentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAgentPaymentHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeMandateHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Mandate
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RevokeMandateHTTP) GetJSON200() *Mandate {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeMandateHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeMandateHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeMandateHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeMandateHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeMandateHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3274,6 +4971,49 @@ func (c *ClientWithResponses) ListTransactionsWithResponse(ctx context.Context, 
 	return ParseListTransactionsHTTP(rsp)
 }
 
+// GetHeldAiReviewWithResponse Read the advisory AI review of a HELD transfer (ADMIN role)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/admin/{id}/ai-review (the `GetHeldAiReview` operationId).
+func (c *ClientWithResponses) GetHeldAiReviewWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*GetHeldAiReviewHTTP, error) {
+	rsp, err := c.GetHeldAiReview(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHeldAiReviewHTTP(rsp)
+}
+
+// PutHeldAiReviewWithBodyWithResponse Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+//
+// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+func (c *ClientWithResponses) PutHeldAiReviewWithBodyWithResponse(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutHeldAiReviewHTTP, error) {
+	rsp, err := c.PutHeldAiReviewWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutHeldAiReviewHTTP(rsp)
+}
+
+// PutHeldAiReviewWithResponse Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+//
+// Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/transactions/admin/{id}/ai-review (the `PutHeldAiReview` operationId).
+func (c *ClientWithResponses) PutHeldAiReviewWithResponse(ctx context.Context, id TransactionId, body PutHeldAiReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*PutHeldAiReviewHTTP, error) {
+	rsp, err := c.PutHeldAiReview(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutHeldAiReviewHTTP(rsp)
+}
+
 // RejectHeldTransferWithResponse Reject a HELD transfer (ADMIN role)
 //
 // Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
@@ -3302,6 +5042,21 @@ func (c *ClientWithResponses) ReleaseHeldTransferWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseReleaseHeldTransferHTTP(rsp)
+}
+
+// GetHeldReviewContextWithResponse Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+//
+// The held transaction plus statistics about the same customer's recent activity, computed over this service's own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
+func (c *ClientWithResponses) GetHeldReviewContextWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*GetHeldReviewContextHTTP, error) {
+	rsp, err := c.GetHeldReviewContext(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHeldReviewContextHTTP(rsp)
 }
 
 // CreateTransactionWithBodyWithResponse Dispatch a generic transaction by type
@@ -3384,6 +5139,150 @@ func (c *ClientWithResponses) CreateFxQuoteWithResponse(ctx context.Context, bod
 		return nil, err
 	}
 	return ParseCreateFxQuoteHTTP(rsp)
+}
+
+// ListMandatesWithResponse List the caller's mandates, newest first
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/mandates (the `ListMandates` operationId).
+func (c *ClientWithResponses) ListMandatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListMandatesHTTP, error) {
+	rsp, err := c.ListMandates(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMandatesHTTP(rsp)
+}
+
+// CreateMandateWithBodyWithResponse Grant the banking agent a mandate
+//
+// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+func (c *ClientWithResponses) CreateMandateWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMandateHTTP, error) {
+	rsp, err := c.CreateMandateWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMandateHTTP(rsp)
+}
+
+// CreateMandateWithResponse Grant the banking agent a mandate
+//
+// A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller's accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account's currency. Rule violations are 422 MANDATE_INVALID.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates (the `CreateMandate` operationId).
+func (c *ClientWithResponses) CreateMandateWithResponse(ctx context.Context, body CreateMandateJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMandateHTTP, error) {
+	rsp, err := c.CreateMandate(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMandateHTTP(rsp)
+}
+
+// GetMandateWithResponse Get one of the caller's mandates
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/mandates/{mandateId} (the `GetMandate` operationId).
+func (c *ClientWithResponses) GetMandateWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*GetMandateHTTP, error) {
+	rsp, err := c.GetMandate(ctx, mandateId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMandateHTTP(rsp)
+}
+
+// CreateMandateConfirmationWithBodyWithResponse Customer step-up confirmation for one payment
+//
+// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+func (c *ClientWithResponses) CreateMandateConfirmationWithBodyWithResponse(ctx context.Context, mandateId MandateId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateMandateConfirmationHTTP, error) {
+	rsp, err := c.CreateMandateConfirmationWithBody(ctx, mandateId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMandateConfirmationHTTP(rsp)
+}
+
+// CreateMandateConfirmationWithResponse Customer step-up confirmation for one payment
+//
+// Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/confirmations (the `CreateMandateConfirmation` operationId).
+func (c *ClientWithResponses) CreateMandateConfirmationWithResponse(ctx context.Context, mandateId MandateId, body CreateMandateConfirmationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateMandateConfirmationHTTP, error) {
+	rsp, err := c.CreateMandateConfirmation(ctx, mandateId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateMandateConfirmationHTTP(rsp)
+}
+
+// ListMandatePaymentsWithResponse Payments made under a mandate, newest first
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/mandates/{mandateId}/payments (the `ListMandatePayments` operationId).
+func (c *ClientWithResponses) ListMandatePaymentsWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*ListMandatePaymentsHTTP, error) {
+	rsp, err := c.ListMandatePayments(ctx, mandateId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMandatePaymentsHTTP(rsp)
+}
+
+// CreateAgentPaymentWithBodyWithResponse Agent payment under a mandate
+//
+// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+func (c *ClientWithResponses) CreateAgentPaymentWithBodyWithResponse(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentPaymentHTTP, error) {
+	rsp, err := c.CreateAgentPaymentWithBody(ctx, mandateId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentPaymentHTTP(rsp)
+}
+
+// CreateAgentPaymentWithResponse Agent payment under a mandate
+//
+// Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/payments (the `CreateAgentPayment` operationId).
+func (c *ClientWithResponses) CreateAgentPaymentWithResponse(ctx context.Context, mandateId MandateId, params *CreateAgentPaymentParams, body CreateAgentPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentPaymentHTTP, error) {
+	rsp, err := c.CreateAgentPayment(ctx, mandateId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentPaymentHTTP(rsp)
+}
+
+// RevokeMandateWithResponse Revoke a mandate
+//
+// Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
+func (c *ClientWithResponses) RevokeMandateWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*RevokeMandateHTTP, error) {
+	rsp, err := c.RevokeMandate(ctx, mandateId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeMandateHTTP(rsp)
 }
 
 // RecentTransactionsWithResponse Read the newest owned transactions
@@ -3653,6 +5552,92 @@ func ParseListTransactionsHTTP(rsp *http.Response) (*ListTransactionsHTTP, error
 	return response, nil
 }
 
+// ParseGetHeldAiReviewHTTP parses an HTTP response from a GetHeldAiReviewWithResponse call
+func ParseGetHeldAiReviewHTTP(rsp *http.Response) (*GetHeldAiReviewHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHeldAiReviewHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HeldAiReview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutHeldAiReviewHTTP parses an HTTP response from a PutHeldAiReviewWithResponse call
+func ParsePutHeldAiReviewHTTP(rsp *http.Response) (*PutHeldAiReviewHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutHeldAiReviewHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HeldAiReview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseRejectHeldTransferHTTP parses an HTTP response from a RejectHeldTransferWithResponse call
 func ParseRejectHeldTransferHTTP(rsp *http.Response) (*RejectHeldTransferHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3740,6 +5725,42 @@ func ParseReleaseHeldTransferHTTP(rsp *http.Response) (*ReleaseHeldTransferHTTP,
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetHeldReviewContextHTTP parses an HTTP response from a GetHeldReviewContextWithResponse call
+func ParseGetHeldReviewContextHTTP(rsp *http.Response) (*GetHeldReviewContextHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHeldReviewContextHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest HeldReviewContext
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
@@ -3854,6 +5875,300 @@ func ParseCreateFxQuoteHTTP(rsp *http.Response) (*CreateFxQuoteHTTP, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMandatesHTTP parses an HTTP response from a ListMandatesWithResponse call
+func ParseListMandatesHTTP(rsp *http.Response) (*ListMandatesHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMandatesHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Mandate
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateMandateHTTP parses an HTTP response from a CreateMandateWithResponse call
+func ParseCreateMandateHTTP(rsp *http.Response) (*CreateMandateHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateMandateHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Mandate
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMandateHTTP parses an HTTP response from a GetMandateWithResponse call
+func ParseGetMandateHTTP(rsp *http.Response) (*GetMandateHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMandateHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Mandate
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateMandateConfirmationHTTP parses an HTTP response from a CreateMandateConfirmationWithResponse call
+func ParseCreateMandateConfirmationHTTP(rsp *http.Response) (*CreateMandateConfirmationHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateMandateConfirmationHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest MandateConfirmation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMandatePaymentsHTTP parses an HTTP response from a ListMandatePaymentsWithResponse call
+func ParseListMandatePaymentsHTTP(rsp *http.Response) (*ListMandatePaymentsHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMandatePaymentsHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []MandatePayment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAgentPaymentHTTP parses an HTTP response from a CreateAgentPaymentWithResponse call
+func ParseCreateAgentPaymentHTTP(rsp *http.Response) (*CreateAgentPaymentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAgentPaymentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TransactionRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeMandateHTTP parses an HTTP response from a RevokeMandateWithResponse call
+func ParseRevokeMandateHTTP(rsp *http.Response) (*RevokeMandateHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeMandateHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Mandate
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
