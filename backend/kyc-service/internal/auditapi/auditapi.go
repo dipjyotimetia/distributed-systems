@@ -11,11 +11,13 @@ package auditapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/auditapi/contract"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/auth"
 )
 
@@ -33,31 +35,60 @@ type Handler struct {
 	Verify *audit.Cache
 }
 
-// Register mounts the operator audit routes on mux.
+var _ contract.ServerInterface = Handler{}
+
+// Register mounts the operator audit routes on mux. The routes and their
+// parameters come from contracts/openapi/kyc-audit.yaml (contract/openapi.gen.go).
 func (h Handler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/v1/operations/kyc/audit/verify", h.operator(h.verify))
-	mux.HandleFunc("GET /api/v1/operations/kyc/audit/events", h.operator(h.events))
+	contract.HandlerWithOptions(h, contract.StdHTTPServerOptions{
+		BaseRouter:       mux,
+		Middlewares:      []contract.MiddlewareFunc{h.operator},
+		ErrorHandlerFunc: h.parameterError,
+	})
 }
 
-func (h Handler) operator(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		id, err := auth.CustomerFromHeader(r.Header.Get("Authorization"), h.Secret)
-		if err != nil {
-			write(w, http.StatusUnauthorized, map[string]string{"message": "Sign in to continue"})
-			return
-		}
-		if !h.Operators[id] {
-			write(w, http.StatusForbidden, map[string]string{"message": "Operations access is required"})
-			return
-		}
-		next(w, r)
+// authorize requires a valid JWT whose user id is on the operator allowlist. It
+// writes the 401 or 403 itself and reports whether the request may proceed.
+func (h Handler) authorize(w http.ResponseWriter, r *http.Request) bool {
+	w.Header().Set("Cache-Control", "no-store")
+	id, err := auth.CustomerFromHeader(r.Header.Get("Authorization"), h.Secret)
+	if err != nil {
+		write(w, http.StatusUnauthorized, map[string]string{"message": "Sign in to continue"})
+		return false
 	}
+	if !h.Operators[id] {
+		write(w, http.StatusForbidden, map[string]string{"message": "Operations access is required"})
+		return false
+	}
+	return true
 }
 
-// verify answers 200 when the chain is intact and 409 with the first broken link
-// when it is not, so a plain health probe can alert on the status code.
-func (h Handler) verify(w http.ResponseWriter, r *http.Request) {
+func (h Handler) operator(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.authorize(w, r) {
+			next.ServeHTTP(w, r)
+		}
+	})
+}
+
+// parameterError answers a query the generated wrapper could not bind. Generated
+// binding runs before the middleware, so the operator check is repeated here: an
+// unauthenticated or non-operator caller still gets 401 or 403, never a 400.
+func (h Handler) parameterError(w http.ResponseWriter, r *http.Request, err error) {
+	if !h.authorize(w, r) {
+		return
+	}
+	message := "invalid query"
+	var required *contract.RequiredParamError
+	if errors.As(err, &required) {
+		message = "subjectType and subjectId are required"
+	}
+	write(w, http.StatusBadRequest, map[string]string{"message": message})
+}
+
+// VerifyKycAuditLog answers 200 when the chain is intact and 409 with the first
+// broken link when it is not, so a plain health probe can alert on the status code.
+func (h Handler) VerifyKycAuditLog(w http.ResponseWriter, r *http.Request) {
 	// Within the cache interval the previous result is returned; verifiedAt says
 	// when the chain was actually checked.
 	report, err := h.Verify.Verify(r.Context(), h.Source.VerifyAudit)
@@ -73,7 +104,9 @@ func (h Handler) verify(w http.ResponseWriter, r *http.Request) {
 	write(w, code, report)
 }
 
-func (h Handler) events(w http.ResponseWriter, r *http.Request) {
+// ListKycAuditEvents lists a subject's events. It reads the query from the request
+// so the limit keeps its lenient parsing (an empty limit means the default).
+func (h Handler) ListKycAuditEvents(w http.ResponseWriter, r *http.Request, _ contract.ListKycAuditEventsParams) {
 	query := r.URL.Query()
 	subjectType, subjectID := query.Get("subjectType"), query.Get("subjectId")
 	if subjectType == "" || subjectID == "" {

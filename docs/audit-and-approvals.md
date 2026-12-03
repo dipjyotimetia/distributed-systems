@@ -86,6 +86,10 @@ Both are operator-only (JWT plus the existing operator allowlist,
 | `GET /api/v1/operations/disputes/audit/events?...` | disputes-service, same query (`dispute` + dispute id). |
 | `GET /api/v1/operations/disputes/audit/verify` | disputes-service, same result. |
 
+The kyc-service routes are defined in `contracts/openapi/kyc-audit.yaml` (generated
+server in `backend/kyc-service/internal/auditapi/contract`); the disputes routes are in
+`contracts/openapi/disputes.yaml`.
+
 Verify answers `200 {"ok":true,"checked":N,"verifiedAt":"..."}` when intact, and
 `409 {"ok":false,"checked":N,"firstBrokenSeq":S,"reason":"...","verifiedAt":"..."}`
 at the first broken link.

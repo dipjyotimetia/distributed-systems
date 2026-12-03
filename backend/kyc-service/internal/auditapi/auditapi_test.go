@@ -131,3 +131,32 @@ func TestEventsQueryValidation(t *testing.T) {
 		t.Fatalf("list error status %d", got)
 	}
 }
+
+// Generated parameter binding runs before the operator middleware, so a query the
+// binder rejects must still be answered 401/403 for callers who are not operators.
+func TestBadQueryNeverLeaksPastAuthentication(t *testing.T) {
+	mux := routes(&fakeSource{})
+	const missing = "/api/v1/operations/kyc/audit/events"
+	if got := do(mux, missing, "").Code; got != 401 {
+		t.Errorf("anonymous with missing params: %d", got)
+	}
+	if got := do(mux, missing, bearer(t, "9")).Code; got != 403 {
+		t.Errorf("non-operator with missing params: %d", got)
+	}
+	response := do(mux, missing, bearer(t, "8"))
+	if response.Code != 400 || response.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("operator with missing params: %d %v", response.Code, response.Header())
+	}
+	var body map[string]string
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body["message"] != "subjectType and subjectId are required" {
+		t.Errorf("body %q %v", response.Body.String(), err)
+	}
+}
+
+func TestEmptyLimitMeansDefault(t *testing.T) {
+	source := &fakeSource{}
+	response := do(routes(source), "/api/v1/operations/kyc/audit/events?subjectType=a&subjectId=b&limit=", bearer(t, "8"))
+	if response.Code != 200 || source.limit != 100 {
+		t.Fatalf("%d limit %d", response.Code, source.limit)
+	}
+}

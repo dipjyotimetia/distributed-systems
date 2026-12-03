@@ -60,19 +60,11 @@ func (s *Server) ttl() time.Duration {
 }
 
 func (s *Server) Handler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-
-	mux.HandleFunc("POST /api/v1/openbanking/recipients", s.registerRecipient)
-	mux.HandleFunc("POST /api/v1/openbanking/consents", s.createConsent)
-	mux.HandleFunc("GET /api/v1/openbanking/consents", s.listConsents)
-	mux.HandleFunc("POST /api/v1/openbanking/consents/{id}/revoke", s.revokeConsent)
-	mux.HandleFunc("GET /api/v1/openbanking/consents/{id}/data-access", s.dataAccess)
-
-	mux.HandleFunc("POST /cds-au/v1/token", s.token)
-	mux.HandleFunc("GET /cds-au/v1/banking/accounts", s.cds(domain.ScopeAccountsBasicRead, "accounts", s.listAccounts))
-	mux.HandleFunc("GET /cds-au/v1/banking/accounts/{accountId}/transactions", s.cds(domain.ScopeTransactionsRead, "transactions", s.listTransactions))
-	return mux
+	// Routes come from contracts/openapi/openbanking.yaml (openapi.gen.go).
+	return HandlerWithOptions(contractAPI{s}, StdHTTPServerOptions{
+		BaseRouter:       http.NewServeMux(),
+		ErrorHandlerFunc: invalidParameter,
+	})
 }
 
 type apiError struct {
