@@ -153,7 +153,7 @@ jobs:
         run: |
           generated="$(mktemp -d)"
           bash scripts/generate-openapi-financial-clients.sh "$generated"
-          for spec in transactions accounts payments; do
+          for spec in transactions accounts payments disputes; do
             diff -ru "frontend/src/gen/openapi/$spec/src" "$generated/$spec/src"
           done
       - name: Check financial HTTP compatibility with PR base
@@ -162,7 +162,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           go install github.com/oasdiff/oasdiff@v1.38.0
-          for spec in transactions accounts payments; do
+          for spec in transactions accounts payments disputes; do
             git show "${BASE_SHA}:contracts/openapi/$spec.yaml" > "$RUNNER_TEMP/base-$spec.yaml"
             oasdiff breaking --fail-on ERR "$RUNNER_TEMP/base-$spec.yaml" "contracts/openapi/$spec.yaml"
           done

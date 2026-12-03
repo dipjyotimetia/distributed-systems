@@ -96,9 +96,13 @@ services:
       # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required
       # by the API. Dev-only value; in production keep it in a secret store, not in the database.
       AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
-      # Four-eyes for dispute resolutions. Empty (default) = off. Any value turns it on and then
-      # EVERY resolution needs a second operator (the declared amount is not trusted for routing).
+      # Four-eyes for dispute resolutions. Empty (default) = off. A value is an amount in minor
+      # units: disputes whose authoritative transaction amount (from transactions-service) is at
+      # or above it, or unknown, need a second operator. The declared amount is not trusted.
       DISPUTES_FOUR_EYES_THRESHOLD_MINOR: ${DISPUTES_FOUR_EYES_THRESHOLD_MINOR:-}
+      # Currency the threshold is in (default AUD, transactions-service's limits currency).
+      # Disputes in any other currency always need a second operator.
+      DISPUTES_FOUR_EYES_CURRENCY: ${DISPUTES_FOUR_EYES_CURRENCY:-AUD}
       DISPUTES_INTERNAL_TOKEN: local-disputes-internal
       OTEL_SERVICE_NAME: disputes-service
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317

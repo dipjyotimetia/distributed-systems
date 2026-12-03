@@ -27,6 +27,13 @@ type PendingResolution struct {
 	AmountMinor *int64    `json:"amountMinor,omitempty"`
 }
 
+// Amount is the authoritative amount of the disputed transaction, as stated by the
+// transactions service when the dispute was opened: integer minor units of Currency.
+type Amount struct {
+	MinorUnits int64
+	Currency   string
+}
+
 type Case struct {
 	Pending            *PendingResolution `json:"pendingResolution,omitempty"`
 	EvidenceEnabled    bool               `json:"evidenceEnabled"`
@@ -42,6 +49,10 @@ type Case struct {
 	ResolvedBy         *int64             `json:"-"`
 	Resolution         *string            `json:"resolution,omitempty"`
 	AiDraft            any                `json:"aiDraft,omitempty"`
+	// AmountMinor and Currency are the authoritative transaction amount (see Amount).
+	// Absent for disputes opened before the amount was recorded.
+	AmountMinor *int64  `json:"amountMinor,omitempty"`
+	Currency    *string `json:"currency,omitempty"`
 }
 
 var ErrConflict = errors.New("case command conflicts with current state")

@@ -21,4 +21,13 @@ message TransactionView {
   int64 user_id = 2;
   string type = 3;
   string status = 4;
+  // Authoritative amount of the transaction's source leg, in the minor unit of
+  // `currency` (ISO 4217 exponent: 2 for AUD, 0 for JPY, 3 for KWD). Integer
+  // minor units, never floating point. 0 means the server could not state an
+  // amount (older server, or an amount that does not fit the currency's minor
+  // unit); real transactions are always positive, so consumers must treat 0 as
+  // unknown rather than as a free transaction.
+  int64 amount_minor = 5;
+  // ISO 4217 code the amount is expressed in. Empty when amount_minor is 0.
+  string currency = 6;
 }

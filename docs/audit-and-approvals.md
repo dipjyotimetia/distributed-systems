@@ -68,7 +68,8 @@ reads), customer actions (applying for KYC, responding to evidence, filing a
 dispute), the system escalation, the AI worker's draft, or anything outside these
 two services (the ledger has its own records). Refused self-approvals are written
 in their own small transaction (the business transaction rolls back). Disputes
-`amountMinor` is always in the `after` state of `proposed`, `approved` and
+`amountMinor` (declared) and `transactionAmountMinor` / `currency`
+(authoritative) are always in the `after` state of `proposed`, `approved` and
 `resolved` events.
 
 `request_id` comes from the `X-Request-Id` header (HTTP) or `x-request-id`
@@ -109,8 +110,12 @@ at the first broken link.
   on the metrics port. When `MTLS_ENABLED=true` it uses the same certificates and
   client-certificate requirement as the gRPC server. The Kubernetes Service
   `banking-kyc` exposes it as port 9093.
-- The api-gateway does not route to either service's audit routes (it has no
-  KYC or disputes operator routes today), so no gateway route was added.
+- The api-gateway routes `/api/v1/operations/disputes/**` to disputes-service
+  (`GatewayConfig`), which includes the disputes audit routes. It has no KYC
+  operator routes, so the kyc audit routes are not reachable through it.
+- `kubernetes/overlays/full/schema.sql` feeds the hashed bootstrap ConfigMap and a
+  Job's pod template is immutable: bump the `banking-workflow-bootstrap-vN` Job
+  name suffix (and its references) on every `schema.sql` change.
 
 The verifier reports the first broken link for: a modified event (hash does not
 match its content), a rewritten event (the next event's `prev_hash` no longer
@@ -218,14 +223,40 @@ approve a high-risk reference automatically. To prevent that:
 off. It is set explicitly (empty) in Compose and read from the optional
 `banking-workflow-config` key `disputes-four-eyes-threshold-minor` in Kubernetes.
 
-**When it is set, every resolution needs a second operator, whatever amount is
-declared.** The disputes service has no authoritative transaction amount (the
-transactions query proto carries none), and an operator-declared `amountMinor`
-cannot be trusted to route the approval: a declared low amount would bypass the
-control. So the policy fails closed. `amountMinor` on
-`POST /api/v1/operations/disputes/{id}/resolve` stays optional and informational,
-and is always recorded in the audit `after` state. The configured threshold value
-is validated and kept for the follow-up below.
+**The threshold is applied to the authoritative transaction amount.** When a
+customer files a dispute, disputes-service looks the transfer up through the
+transactions query (`transactions.v1.TransactionQuery/GetTransaction`), which
+returns `amount_minor` (int64, integer minor units of the transaction's source
+leg, ISO 4217 exponent: 2 for AUD, 0 for JPY, 3 for KWD) and `currency`.
+transactions-service converts its stored `numeric(19,2)` amount exactly (no
+floating point); a transaction with no recorded source currency is stated in the
+configured limit currency, and an amount that is not exact in the currency's minor
+unit is reported as unknown (`amount_minor = 0`, empty currency) rather than
+rounded. The amount is stored on the dispute (`disputes.cases.amount_minor`,
+`currency`) and returned as `amountMinor` / `currency` on dispute cases.
+
+When the policy is on, a resolution needs a second operator if the stored amount
+is **at or above the threshold or unknown**:
+
+- Disputes opened before the columns existed have `amount_minor` NULL, as do
+  disputes filed while the transactions service stated no amount (an older
+  transactions-service, or an inexact amount). They fail closed: a second operator
+  is always required. Nothing is back-filled, because an operator's token cannot
+  read a customer's transaction.
+- The operator-declared `amountMinor` on
+  `POST /api/v1/operations/disputes/{id}/resolve` stays optional and
+  informational. It is never used to route the approval, so a declared low amount
+  cannot bypass the control and a declared high one cannot force it. It is
+  recorded in the audit `after` state together with `transactionAmountMinor` and
+  `currency` (the authoritative values) for `proposed`, `approved` and `resolved`
+  events.
+- The threshold is in one currency, `DISPUTES_FOUR_EYES_CURRENCY` (ISO 4217,
+  default `AUD`, the default of transactions-service's `transactions.limits.currency`),
+  and is compared in that currency's minor units. A dispute in any other currency
+  always needs a second operator (fail closed): minor units of different currencies
+  are not comparable, and there is no FX conversion. A cross-currency threshold
+  needs a rate and is not built.
+- Keep the currency equal to the transactions limits currency if you change that.
 
 1. Operator A resolves: `202 Accepted`, the case stays `OPEN`/`ESCALATED`,
    `pendingResolution` is set (operators only; the stage is `AWAITING_APPROVAL`),
@@ -241,6 +272,22 @@ is validated and kept for the follow-up below.
 
 Customer reads never include `pendingResolution`.
 
+### Operator UI
+
+`/operations/disputes` shows each pending proposal (proposing operator, time,
+proposed decision, the authoritative transaction amount and, if different, the
+amount the proposer declared) and replaces the resolve form for that dispute. A
+different operator can **Approve** or **Reject**; the proposer sees "Proposed by
+operator #N (you)" and can only **Withdraw**. The page calls
+`POST /api/v1/operations/disputes/{id}/resolution/approve|reject` through the
+generated client (`frontend/src/gen/openapi/disputes`, regenerated by
+`scripts/generate-openapi-financial-clients.sh` and diffed in CI) and the
+Next.js proxy `src/lib/api/disputes-proxy.ts`, which forwards those two routes
+to operators without a request body. A refused self-approval (`403`), a proposal
+that is gone (`409`), a missing dispute (`404`), an expired session and an outage
+each show their own message. A resolve that only creates a proposal is reported
+as "proposed", not "resolved".
+
 ## Configuration
 
 | Variable | Service | Default |
@@ -249,6 +296,7 @@ Customer reads never include `pendingResolution`.
 | `KYC_AUDIT_PORT` | kyc-service (API) | `9093` |
 | `KYC_FOUR_EYES_REFERENCES` | kyc-service (API and worker) | empty (off) |
 | `DISPUTES_FOUR_EYES_THRESHOLD_MINOR` | disputes-service (API) | empty (off) |
+| `DISPUTES_FOUR_EYES_CURRENCY` | disputes-service (API) | `AUD` |
 
 Compose sets all of them (the four-eyes ones empty, with comments); Kubernetes
 wires the key from `banking-audit-secret` and the four-eyes values from optional
@@ -268,13 +316,7 @@ wires the key from `banking-audit-secret` and the four-eyes values from optional
 
 ## Follow-ups
 
-- Carry the transaction amount in `transactions.v1.TransactionView` so disputes
-  can apply the threshold to an authoritative amount instead of requiring a
-  second operator for every resolution. This needs a proto change and
-  regeneration, which was out of scope here.
 - Key rotation for the audit HMAC, a separate owner role, and external anchoring
   of the chain head (see Limits).
-- The disputes operator page does not call the approve/reject routes or show
-  `pendingResolution` yet (the KYC queue has a four-eyes UI).
-- Route the audit endpoints through the api-gateway if operators need them from
-  outside the cluster.
+- Route the kyc audit endpoints through the api-gateway if operators need them
+  from outside the cluster (the disputes ones already are).

@@ -113,9 +113,10 @@ func TestTransactionLookup(t *testing.T) {
 	if _, err := query.Lookup(context.Background(), "Bearer token", 4); err == nil {
 		t.Fatal("lookup error was ignored")
 	}
-	query.Client = stubTransactions{view: &transactionsv1.TransactionView{Id: 4, UserId: 7, Type: "TRANSFER", Status: "COMPLETED"}}
+	query.Client = stubTransactions{view: &transactionsv1.TransactionView{Id: 4, UserId: 7, Type: "TRANSFER", Status: "COMPLETED", AmountMinor: 12345, Currency: "AUD"}}
 	view, err := query.Lookup(context.Background(), "Bearer token", 4)
-	if err != nil || view.ID != 4 || view.UserID != 7 || view.Type != "TRANSFER" || view.Status != "COMPLETED" {
+	if err != nil || view.ID != 4 || view.UserID != 7 || view.Type != "TRANSFER" || view.Status != "COMPLETED" ||
+		view.AmountMinor != 12345 || view.Currency != "AUD" {
 		t.Fatalf("lookup view %+v, %v", view, err)
 	}
 }
@@ -137,8 +138,12 @@ func TestTransferEligibility(t *testing.T) {
 		{TransferView{}, status.Error(codes.Internal, "down"), 502},
 	} {
 		a := API{transfers: scriptedLookup{view: tc.view, err: tc.err, auth: "Bearer test"}}
-		if got := a.eligible(context.Background(), "Bearer test", 7, 17); got != tc.want {
+		view, got := a.eligible(context.Background(), "Bearer test", 7, 17)
+		if got != tc.want {
 			t.Errorf("%+v %v: got %d, want %d", tc.view, tc.err, got, tc.want)
+		}
+		if got != 200 && view != (TransferView{}) {
+			t.Errorf("%+v %v: ineligible transfer returned %+v", tc.view, tc.err, view)
 		}
 	}
 }

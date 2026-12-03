@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
+import PendingApproval from '@/components/disputes/PendingApproval';
+import { useAuth } from '@/lib/auth/context';
 import { Dispute, DisputeQueue, requestDisputes } from '@/lib/api/disputes';
 
 function DisputeForm({ label, limit, submitLabel, onSubmit }: {
@@ -62,6 +64,7 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [filed, setFiled] = useState(false);
+  const { user } = useAuth();
   const prefix = operations ? '/api/v1/operations/disputes' : '/api/v1/disputes';
 
   useEffect(() => {
@@ -127,6 +130,7 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
           {item.evidenceEnabled && <p className="text-sm">{{
             OPERATOR_REVIEW: 'Operator review',
             WAITING_FOR_EVIDENCE: 'Waiting for evidence',
+            AWAITING_APPROVAL: 'Awaiting second operator approval',
             CLOSED: 'Investigation closed',
           }[item.investigationStage]}</p>}
           {item.evidenceRequest && (
@@ -151,10 +155,24 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
               reload();
             }} />
           )}
-          {operations && (
+          {operations && item.pendingResolution && (
+            <PendingApproval dispute={item} operatorId={user?.id} onStale={message => { setNotice(message); reload(); }} onDecided={decision => {
+              const own = item.pendingResolution?.proposedBy === user?.id;
+              setNotice(decision === 'approve'
+                ? `Dispute #${item.id} was resolved with the approved resolution.`
+                : own
+                  ? `Your proposal for dispute #${item.id} was withdrawn. The dispute stays open.`
+                  : `The proposal for dispute #${item.id} was rejected. The dispute stays open.`);
+              setPage(1);
+              reload();
+            }} />
+          )}
+          {operations && !item.pendingResolution && (
             <DisputeForm label="Resolution summary" limit={2000} submitLabel="Resolve dispute" onSubmit={async resolution => {
-              await requestDisputes<Dispute>(`${prefix}/${item.id}/resolve`, { resolution });
-              setNotice(`Dispute #${item.id} was resolved.`);
+              const result = await requestDisputes<Dispute>(`${prefix}/${item.id}/resolve`, { resolution });
+              setNotice(result.pendingResolution && result.status !== 'RESOLVED'
+                ? `Resolution for dispute #${item.id} was proposed. A different operator must approve it before the dispute closes.`
+                : `Dispute #${item.id} was resolved.`);
               setPage(1);
               reload();
             }} />

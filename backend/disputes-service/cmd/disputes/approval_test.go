@@ -73,7 +73,7 @@ func TestFourEyesResolutionAndAuditTrail(t *testing.T) {
 	first, second, customer := signed(t, "8"), signed(t, "12"), signed(t, "7")
 	const queue = "/api/v1/operations/disputes"
 	newCase := func(i int64) casesmodel.Case {
-		c, _, err := s.Create(ctx, 7, base+i, "Disputed charge", 24*time.Hour)
+		c, _, err := s.Create(ctx, 7, base+i, "Disputed charge", 24*time.Hour, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -269,7 +269,7 @@ func TestAuditTamperingAndConcurrency(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, disputes)
 	for i := range int64(disputes) {
-		c, _, err := s.Create(ctx, 7, base+i, "Concurrent", time.Hour)
+		c, _, err := s.Create(ctx, 7, base+i, "Concurrent", time.Hour, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

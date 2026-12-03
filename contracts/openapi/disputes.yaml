@@ -1,7 +1,21 @@
 openapi: 3.0.3
 info:
   title: Disputes Service
-  description: Customer disputes and the operations queue.
+  description: |
+    Customer disputes and the operations queue.
+
+    Every response the service handlers write, errors included, carries
+    `Cache-Control: no-store` and errors are `{message}`. Requests that fail generated
+    parameter binding (a missing or malformed path, query or header parameter, or a
+    non-integer `page`) are rejected with a plain-text 400 before authentication runs, and
+    those responses carry neither the header nor the `{message}` body. Operator routes
+    check the JWT (401) and then the operator allowlist (403) before reading the request
+    body or validating the query.
+
+    Four-eyes: when `DISPUTES_FOUR_EYES_THRESHOLD_MINOR` is set, resolving a dispute whose
+    authoritative transaction amount is at or above the threshold, or unknown, only records
+    a proposal (202 with `pendingResolution`); a different operator approves it with
+    `.../resolution/approve`.
   version: v1
 servers:
   - url: http://localhost:8087
@@ -23,36 +37,72 @@ paths:
       responses:
         '200':
           description: Existing dispute for the transfer
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '201':
           description: Dispute created
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '400':
           description: Invalid dispute request
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Transfer not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '422':
           description: Transfer is not eligible
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '502':
+          description: The transfer could not be looked up in the transactions service, so eligibility could not be verified
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -66,6 +116,9 @@ paths:
       responses:
         '200':
           description: Dispute cases
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -74,6 +127,18 @@ paths:
                   $ref: '#/components/schemas/DisputeCase'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -90,18 +155,36 @@ paths:
       responses:
         '200':
           description: Dispute case
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -126,30 +209,54 @@ paths:
       responses:
         '200':
           description: Updated dispute
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '400':
           description: Invalid evidence
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '409':
           description: Command conflicts with the current case
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -171,24 +278,45 @@ paths:
       responses:
         '200':
           description: Queue page
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputePage'
         '400':
           description: Invalid page
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -211,42 +339,72 @@ paths:
       responses:
         '200':
           description: Resolved dispute
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '202':
           description: Resolution recorded and waiting for a second operator to approve it
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '400':
           description: Invalid resolution
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '409':
           description: Command conflicts with the current case
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes, or the audit log is not configured
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -270,36 +428,63 @@ paths:
       responses:
         '200':
           description: Updated dispute
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '400':
           description: Invalid evidence request
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '409':
           description: Command conflicts with the current case
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes, or the audit log is not configured
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -316,30 +501,54 @@ paths:
       responses:
         '200':
           description: Resolved dispute
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required, or the approver proposed the resolution
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '409':
           description: No resolution is waiting for approval
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes, or the audit log is not configured
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -356,30 +565,54 @@ paths:
       responses:
         '200':
           description: Dispute that stays open
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/DisputeCase'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '404':
           description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '409':
           description: No resolution is waiting for approval
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes, or the audit log is not configured
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -389,6 +622,7 @@ paths:
       tags: [audit]
       operationId: listAuditEvents
       summary: List audit events for a subject
+      description: Newest first. The dispute subject is subjectType `dispute` with the dispute id as subjectId.
       security:
         - bearerAuth: []
       parameters:
@@ -404,32 +638,54 @@ paths:
             type: string
         - name: limit
           in: query
+          description: |
+            Integer from 1 to 500, default 100 (an empty `limit=` means the default).
+            Declared as a string so that the handler, not generated parameter binding,
+            rejects bad values (400) after authentication.
           schema:
-            type: integer
-            minimum: 1
-            maximum: 500
-            default: 100
+            type: string
       responses:
         '200':
           description: Audit events, newest first
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditEventPage'
         '400':
           description: Invalid query
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: The audit log could not be read
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
@@ -439,39 +695,70 @@ paths:
       tags: [audit]
       operationId: verifyAuditLog
       summary: Recompute the audit hash chain
+      description: |
+        Answers 200 when the chain is intact and 409 with the first broken link when
+        it is not, so a plain probe can alert on the status code. Full verifications
+        are rate limited: within 10 seconds of the previous one the previous report
+        is returned, and `verifiedAt` says when the chain was actually checked.
       security:
         - bearerAuth: []
       responses:
         '200':
           description: The chain is intact
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditVerifyReport'
         '401':
           description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '403':
           description: Operations access is required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
         '409':
           description: The chain is broken; the body names the first broken link
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditVerifyReport'
+        '500':
+          description: The chain could not be verified
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  headers:
+    CacheControl:
+      description: Always no-store
+      schema:
+        type: string
   parameters:
     id:
       name: id
@@ -539,13 +826,16 @@ components:
         amountMinor:
           type: integer
           format: int64
+          description: Amount the proposing operator declared. Informational and audited only; never used to route the approval.
     AuditEvent:
       type: object
-      required: [seq, actorId, actorRoles, action, subjectType, subjectId, before, after, requestId, traceId, occurredAt, prevHash, hash]
+      required: [seq, hashAlg, actorId, actorRoles, action, subjectType, subjectId, before, after, requestId, traceId, occurredAt, prevHash, hash]
       properties:
         seq:
           type: integer
           format: int64
+        hashAlg:
+          type: string
         actorId:
           type: integer
           format: int64
@@ -561,8 +851,10 @@ components:
           type: string
         before:
           nullable: true
+          description: Subject state before the action (any JSON), or null
         after:
           nullable: true
+          description: Subject state after the action (any JSON), or null
         requestId:
           type: string
         traceId:
@@ -584,18 +876,25 @@ components:
             $ref: '#/components/schemas/AuditEvent'
     AuditVerifyReport:
       type: object
-      required: [ok, checked]
+      required: [ok, checked, verifiedAt]
       properties:
         ok:
           type: boolean
         checked:
           type: integer
           format: int64
+          description: Number of events verified
         firstBrokenSeq:
           type: integer
           format: int64
+          description: Present only when ok is false
         reason:
           type: string
+          description: Present only when ok is false
+        verifiedAt:
+          type: string
+          format: date-time
+          description: When the chain was actually checked (may predate the request, see the cache note)
     ErrorMessage:
       type: object
       required: [message]
@@ -646,6 +945,7 @@ components:
           type: boolean
         investigationStage:
           type: string
+          description: OPERATOR_REVIEW, WAITING_FOR_EVIDENCE, CLOSED, or (operators only) AWAITING_APPROVAL
         evidenceRequest:
           $ref: '#/components/schemas/EvidenceRequest'
         id:
@@ -673,3 +973,16 @@ components:
           nullable: true
         pendingResolution:
           $ref: '#/components/schemas/PendingResolution'
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: |
+            Authoritative amount of the disputed transaction, in integer minor units of
+            `currency`, copied from the transactions service when the dispute was opened.
+            This is the amount the four-eyes threshold is applied to. Absent for disputes
+            opened before it was recorded, or when the transactions service could not state
+            one; the four-eyes policy then requires a second operator.
+        currency:
+          type: string
+          description: ISO 4217 code of `amountMinor`. Present exactly when `amountMinor` is.
