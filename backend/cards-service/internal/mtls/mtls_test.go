@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -201,5 +202,135 @@ func TestEnabledWithoutCertificatesFailsClosed(t *testing.T) {
 	t.Setenv("MTLS_KEY", filepath.Join(t.TempDir(), "missing.key"))
 	if _, err := ServerOption(); err == nil {
 		t.Fatal("server started without certificates")
+	}
+}
+
+func startTLSListener(t *testing.T, p *pki) string {
+	t.Helper()
+	p.useIdentity(t, "fraud-service")
+	config, err := serverConfig(os.Getenv("MTLS_CERT"), os.Getenv("MTLS_KEY"), os.Getenv("MTLS_CA"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serveTLS(t, config)
+}
+
+func serveTLS(t *testing.T, config *tls.Config) string {
+	t.Helper()
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				if tc, ok := conn.(*tls.Conn); ok && tc.Handshake() == nil {
+					_, _ = conn.Write([]byte("ok"))
+				}
+			}()
+		}
+	}()
+	return listener.Addr().String()
+}
+
+func dialTLS(t *testing.T, addr string, mutate func(*tls.Config)) (*tls.Conn, error) {
+	t.Helper()
+	config, err := clientConfig(os.Getenv("MTLS_CERT"), os.Getenv("MTLS_KEY"), os.Getenv("MTLS_CA"), "fraud-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mutate != nil {
+		mutate(config)
+	}
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", addr, config)
+	if err != nil {
+		return nil, err
+	}
+	// TLS 1.3 reports a rejected client certificate on the first read.
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := conn.Read(make([]byte, 2)); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+func TestHandshakeUsesHybridPostQuantumKeyExchangeByDefault(t *testing.T) {
+	p := newPKI(t)
+	p.issue(t, "fraud-service")
+	p.issue(t, "transactions-service")
+	addr := startTLSListener(t, p)
+	p.useIdentity(t, "transactions-service")
+	conn, err := dialTLS(t, addr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	state := conn.ConnectionState()
+	if state.Version != tls.VersionTLS13 {
+		t.Fatalf("version = %#x, want TLS 1.3", state.Version)
+	}
+	if state.CurveID != tls.X25519MLKEM768 {
+		t.Fatalf("curve = %v, want X25519MLKEM768", state.CurveID)
+	}
+}
+
+func TestPQRequiredRefusesClassicalOnlyClient(t *testing.T) {
+	p := newPKI(t)
+	p.issue(t, "fraud-service")
+	p.issue(t, "transactions-service")
+	t.Setenv("MTLS_PQ_REQUIRED", "true")
+	addr := startTLSListener(t, p)
+	p.useIdentity(t, "transactions-service")
+	conn, err := dialTLS(t, addr, nil)
+	if err != nil {
+		t.Fatalf("hybrid client refused: %v", err)
+	}
+	if conn.ConnectionState().CurveID != tls.X25519MLKEM768 {
+		t.Fatalf("curve = %v", conn.ConnectionState().CurveID)
+	}
+	conn.Close()
+	conn, err = dialTLS(t, addr, func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519} })
+	if err == nil {
+		conn.Close()
+		t.Fatal("classical-only client was accepted by a PQ-required server")
+	}
+}
+
+func TestPQRequiredClientRefusesClassicalOnlyServer(t *testing.T) {
+	p := newPKI(t)
+	p.issue(t, "fraud-service")
+	p.issue(t, "transactions-service")
+	p.useIdentity(t, "fraud-service")
+	config, err := serverConfig(os.Getenv("MTLS_CERT"), os.Getenv("MTLS_KEY"), os.Getenv("MTLS_CA"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.CurvePreferences = []tls.CurveID{tls.X25519}
+	addr := serveTLS(t, config)
+	p.useIdentity(t, "transactions-service")
+	t.Setenv("MTLS_PQ_REQUIRED", "true")
+	if conn, err := dialTLS(t, addr, nil); err == nil {
+		conn.Close()
+		t.Fatal("PQ-required client connected to a classical-only server")
+	}
+}
+
+func TestTLS12OnlyClientIsRefused(t *testing.T) {
+	p := newPKI(t)
+	p.issue(t, "fraud-service")
+	p.issue(t, "transactions-service")
+	addr := startTLSListener(t, p)
+	p.useIdentity(t, "transactions-service")
+	conn, err := dialTLS(t, addr, func(c *tls.Config) { c.MinVersion = tls.VersionTLS12; c.MaxVersion = tls.VersionTLS12 })
+	if err == nil {
+		conn.Close()
+		t.Fatal("TLS 1.2-only client was accepted")
 	}
 }
