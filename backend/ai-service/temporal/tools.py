@@ -241,6 +241,10 @@ async def execute_tool(payload: dict[str, Any]) -> ToolResult:
             auth_token=auth_token,
             max_chars=int(args.get("max_chars") or 1200),
         )
+    elif name == "list_mandates":
+        from temporal.mandate_tools import list_mandates_tool
+
+        result = await list_mandates_tool(auth_token)
     else:
         return ToolResult(name=name, call_id=call.call_id, content="", error=f"unknown tool {name}")
     result.call_id = call.call_id

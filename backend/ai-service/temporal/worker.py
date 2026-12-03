@@ -17,6 +17,8 @@ from temporal.agent_workflow import BankingAgentWorkflow
 from temporal.claim_check import claim_check_get, claim_check_put
 from temporal.guardrails import guardrail_check
 from temporal.llm import llm_complete
+from temporal.mandate_tools import execute_mandate_payment, get_mandate, list_mandates, payment_settings
+from temporal.payment_workflow import AgentPaymentWorkflow
 from temporal.research_workflow import DisputeResearchWorkflow
 from temporal.tools import (
     execute_tool,
@@ -71,7 +73,7 @@ async def run_worker() -> None:
     worker = Worker(
         _client,
         task_queue=TASK_QUEUE,
-        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow],
+        workflows=[BankingAgentWorkflow, DisputeResearchWorkflow, AgentPaymentWorkflow],
         activities=[
             llm_complete,
             guardrail_check,
@@ -86,6 +88,10 @@ async def run_worker() -> None:
             save_dispute_ai_draft,
             claim_check_put,
             claim_check_get,
+            get_mandate,
+            list_mandates,
+            execute_mandate_payment,
+            payment_settings,
         ],
         activity_executor=ThreadPoolExecutor(max_workers=8),
     )

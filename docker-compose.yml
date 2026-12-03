@@ -729,6 +729,7 @@ services:
     environment:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=api
+      - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       - TEMPORAL_ADDRESS=disputes-temporal:7233
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - DISPUTES_GRPC_ADDRESS=disputes-service:9096

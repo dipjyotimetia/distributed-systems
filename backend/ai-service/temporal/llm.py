@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from datetime import timedelta
 from typing import Any
@@ -128,6 +129,29 @@ def llm_retry_policy(retry_after_seconds: float | None = None) -> RetryPolicy:
     )
 
 
+_PAY_MANDATE_RE = re.compile(r"mandate\s+([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})")
+_PAY_TO_RE = re.compile(r"\bto\s+(?:account\s+)?(\d+)\b", re.I)
+_PAY_AMOUNT_RE = re.compile(r"(\d+(?:\.\d{1,4})?)\s*([A-Za-z]{3})\b")
+
+
+def _fixture_payment_args(message: str) -> dict[str, Any] | None:
+    """`pay 25.00 USD to 202 using mandate <uuid>` -> propose_payment args (fixture mode only)."""
+    from temporal.payment_rules import payments_enabled
+
+    if not payments_enabled() or not re.search(r"\bpay\b", message, re.I):
+        return None
+    mandate, to, amount = _PAY_MANDATE_RE.search(message), _PAY_TO_RE.search(message), _PAY_AMOUNT_RE.search(message)
+    if not (mandate and to and amount):
+        return None
+    return {
+        "mandate_id": mandate.group(1).lower(),
+        "to_account_id": int(to.group(1)),
+        "amount": amount.group(1),
+        "currency": amount.group(2).upper(),
+        "description": "Fixture agent payment",
+    }
+
+
 def _fixture_reply(req: LlmRequest) -> LlmResponse:
     last_user = next((m.content for m in reversed(req.messages) if m.role == "user"), "")
     provider = req.provider or "openai"
@@ -162,7 +186,25 @@ def _fixture_reply(req: LlmRequest) -> LlmResponse:
     # Simple heuristic tool plan in fixture mode so agent loops are exercisable.
     lowered = last_user.lower()
     tool_calls: list[dict[str, Any]] = []
-    if "balance" in lowered and "account" in lowered:
+    if last_user.startswith("Tool propose_payment result:"):
+        # Payment proposals are final for the turn (and the result text itself contains "pay").
+        return LlmResponse(
+            content="I submitted your payment proposal. You can follow its status in the app.",
+            provider=provider,
+            model=model,
+            duration_ms=1,
+        )
+    payment_args = _fixture_payment_args(last_user)
+    if payment_args is not None:
+        tool_calls.append(
+            {
+                "id": "call_fixture_pay",
+                "type": "function",
+                "function": {"name": "propose_payment", "arguments": json.dumps(payment_args)},
+            }
+        )
+        content = ""
+    elif "balance" in lowered and "account" in lowered:
         # Prefer explicit account id if present as digits after "account".
         tool_calls.append(
             {
@@ -266,7 +308,9 @@ async def llm_complete(req: LlmRequest) -> LlmResponse:
     if req.response_format:
         kwargs["response_format"] = req.response_format
     else:
-        kwargs["tools"] = READ_ONLY_TOOLS
+        from temporal.payment_rules import PAYMENT_TOOL_SCHEMAS, payments_enabled
+
+        kwargs["tools"] = READ_ONLY_TOOLS + (PAYMENT_TOOL_SCHEMAS if payments_enabled() else [])
         kwargs["tool_choice"] = "auto"
 
     try:
