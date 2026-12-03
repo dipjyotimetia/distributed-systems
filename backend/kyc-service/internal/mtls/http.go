@@ -24,6 +24,8 @@ func HTTPServerConfig() (*tls.Config, error) {
 		Certificates: []tls.Certificate{certificate},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 		ClientCAs:    pool,
-		MinVersion:   tls.VersionTLS12,
+		MinVersion:   tls.VersionTLS13,
+
+		CurvePreferences: curvePreferences(),
 	}, nil
 }

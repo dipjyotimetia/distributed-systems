@@ -11,6 +11,13 @@
 //	                      DNS SAN or CN) allowed to call this server. A client whose certificate
 //	                      is signed by the CA but is not on the list is rejected during the
 //	                      handshake. Empty means any client signed by the CA.
+//	MTLS_PQ_REQUIRED      "true" restricts key exchange to the hybrid post-quantum group
+//	                      X25519MLKEM768 on both server and client, so a peer without hybrid
+//	                      PQ key exchange is refused. Default off: Go's default curve
+//	                      preferences apply, which already offer X25519MLKEM768 first and fall
+//	                      back to classical groups.
+//
+// TLS 1.3 is the minimum version (the hybrid ML-KEM groups need it).
 package mtls
 
 import (
@@ -25,6 +32,15 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 )
+
+// curvePreferences returns nil (Go's defaults, X25519MLKEM768 first) unless
+// MTLS_PQ_REQUIRED is "true", in which case only the hybrid group is offered.
+func curvePreferences() []tls.CurveID {
+	if os.Getenv("MTLS_PQ_REQUIRED") == "true" {
+		return []tls.CurveID{tls.X25519MLKEM768}
+	}
+	return nil
+}
 
 // Enabled reports whether mutual TLS is switched on.
 func Enabled() bool { return os.Getenv("MTLS_ENABLED") == "true" }
@@ -68,7 +84,9 @@ func serverConfig(certFile, keyFile, caFile, allowed string) (*tls.Config, error
 		Certificates: []tls.Certificate{certificate},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 		ClientCAs:    pool,
-		MinVersion:   tls.VersionTLS12,
+		MinVersion:   tls.VersionTLS13,
+
+		CurvePreferences: curvePreferences(),
 	}
 	if identities := splitList(allowed); len(identities) > 0 {
 		// VerifyConnection also runs on resumed sessions, unlike VerifyPeerCertificate.
@@ -92,7 +110,9 @@ func clientConfig(certFile, keyFile, caFile, serverName string) (*tls.Config, er
 		Certificates: []tls.Certificate{certificate},
 		RootCAs:      pool,
 		ServerName:   serverName,
-		MinVersion:   tls.VersionTLS12,
+		MinVersion:   tls.VersionTLS13,
+
+		CurvePreferences: curvePreferences(),
 	}, nil
 }
 
