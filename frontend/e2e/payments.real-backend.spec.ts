@@ -88,6 +88,11 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
   expect(response.status()).toBe(202);
   const initial = await response.json() as Payment;
   await expect(page.getByRole('status')).toContainText(initial.id);
+  // The browser's OTel XHR instrumentation replaces the injected traceparent with its own span's
+  // context, so record the trace id that was actually sent with the payment request.
+  const sent = (await response.request().allHeaders())['traceparent'] ?? `00-${traceId}-${parentId}-01`;
+  const sentTraceId = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(sent)?.[1];
+  expect(sentTraceId, `payment request traceparent: ${sent}`).toBeDefined();
 
   const key = response.request().headers()['idempotency-key'];
   const repeat = await page.request.post('/api/v1/payments', {
@@ -146,7 +151,7 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
   if (process.env.MICROSVC_PAYMENT_EVIDENCE) {
     await writeFile(process.env.MICROSVC_PAYMENT_EVIDENCE, JSON.stringify({
       paymentId: initial.id, clearingReference: settlement.clearingReference, amountMinor: 2500,
-      settlementBusinessDate: settlement.settlementBusinessDate, traceId,
+      settlementBusinessDate: settlement.settlementBusinessDate, traceId: sentTraceId,
     }));
   }
 });
