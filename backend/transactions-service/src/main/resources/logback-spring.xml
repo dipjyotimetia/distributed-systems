@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- PII/PCI masking: emails, card numbers (Luhn-checked), JWTs, bearer tokens and
+         password/secret/token pairs are masked in every %msg. The converter class is
+         com.banking.logging.MaskingMessageConverter, present in each Java service. -->
+    <conversionRule conversionWord="m" converterClass="com.banking.logging.MaskingMessageConverter"/>
+    <conversionRule conversionWord="msg" converterClass="com.banking.logging.MaskingMessageConverter"/>
+    <conversionRule conversionWord="message" converterClass="com.banking.logging.MaskingMessageConverter"/>
     
     <property name="LOG_FILE" value="${LOG_FILE:-${LOG_PATH:-${LOG_TEMP:-${java.io.tmpdir:-/tmp}}}/transactions-service.log}"/>
     

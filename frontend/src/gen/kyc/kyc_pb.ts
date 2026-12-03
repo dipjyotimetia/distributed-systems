@@ -2,15 +2,15 @@
 // @generated from file kyc/kyc.proto (package kyc.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file kyc/kyc.proto.
  */
 export const file_kyc_kyc: GenFile = /*@__PURE__*/
-  fileDesc("Cg1reWMva3ljLnByb3RvEgZreWMudjEiPQoMQXBwbHlSZXF1ZXN0EhEKCWZ1bGxfbmFtZRgBIAEoCRIaChJkb2N1bWVudF9yZWZlcmVuY2UYAiABKAkiEgoQR2V0U3RhdHVzUmVxdWVzdCIOCgxRdWV1ZVJlcXVlc3QiMQoNRGVjaWRlUmVxdWVzdBIPCgdjYXNlX2lkGAEgASgJEg8KB2FwcHJvdmUYAiABKAgiZgoEQ2FzZRIKCgJpZBgBIAEoCRITCgtjdXN0b21lcl9pZBgCIAEoAxIRCglmdWxsX25hbWUYAyABKAkSGgoSZG9jdW1lbnRfcmVmZXJlbmNlGAQgASgJEg4KBnN0YXR1cxgFIAEoCSI2CgZTdGF0dXMSDgoGc3RhdHVzGAEgASgJEhwKBmxhdGVzdBgCIAEoCzIMLmt5Yy52MS5DYXNlIiwKDVF1ZXVlUmVzcG9uc2USGwoFY2FzZXMYASADKAsyDC5reWMudjEuQ2FzZTLOAQoDS3ljEisKBUFwcGx5EhQua3ljLnYxLkFwcGx5UmVxdWVzdBoMLmt5Yy52MS5DYXNlEjUKCUdldFN0YXR1cxIYLmt5Yy52MS5HZXRTdGF0dXNSZXF1ZXN0Gg4ua3ljLnYxLlN0YXR1cxI0CgVRdWV1ZRIULmt5Yy52MS5RdWV1ZVJlcXVlc3QaFS5reWMudjEuUXVldWVSZXNwb25zZRItCgZEZWNpZGUSFS5reWMudjEuRGVjaWRlUmVxdWVzdBoMLmt5Yy52MS5DYXNlQlNaUWdpdGh1Yi5jb20vZGlwanlvdGltZXRpYS9kaXN0cmlidXRlZC1zeXN0ZW1zL2JhY2tlbmQva3ljLXNlcnZpY2UvZ2VuL2t5Yy92MTtreWN2MWIGcHJvdG8z");
+  fileDesc("Cg1reWMva3ljLnByb3RvEgZreWMudjEiPQoMQXBwbHlSZXF1ZXN0EhEKCWZ1bGxfbmFtZRgBIAEoCRIaChJkb2N1bWVudF9yZWZlcmVuY2UYAiABKAkiEgoQR2V0U3RhdHVzUmVxdWVzdCIOCgxRdWV1ZVJlcXVlc3QidQoNRGVjaWRlUmVxdWVzdBIPCgdjYXNlX2lkGAEgASgJEg8KB2FwcHJvdmUYAiABKAgSJAoGYWN0aW9uGAMgASgOMhQua3ljLnYxLkRlY2lkZUFjdGlvbhIcChRleHBlY3RlZF9wcm9wb3NlZF9ieRgEIAEoAyLFAQoEQ2FzZRIKCgJpZBgBIAEoCRITCgtjdXN0b21lcl9pZBgCIAEoAxIRCglmdWxsX25hbWUYAyABKAkSGgoSZG9jdW1lbnRfcmVmZXJlbmNlGAQgASgJEg4KBnN0YXR1cxgFIAEoCRIYChBwZW5kaW5nX2FwcHJvdmFsGAYgASgIEhMKC3Byb3Bvc2VkX2J5GAcgASgDEhkKEXByb3Bvc2VkX2RlY2lzaW9uGAggASgJEhMKC3Byb3Bvc2VkX2F0GAkgASgJIjYKBlN0YXR1cxIOCgZzdGF0dXMYASABKAkSHAoGbGF0ZXN0GAIgASgLMgwua3ljLnYxLkNhc2UiLAoNUXVldWVSZXNwb25zZRIbCgVjYXNlcxgBIAMoCzIMLmt5Yy52MS5DYXNlKs4BCgxEZWNpZGVBY3Rpb24SHQoZREVDSURFX0FDVElPTl9VTlNQRUNJRklFRBAAEhkKFURFQ0lERV9BQ1RJT05fQVBQUk9WRRABEhgKFERFQ0lERV9BQ1RJT05fUkVKRUNUEAISIwofREVDSURFX0FDVElPTl9XSVRIRFJBV19QUk9QT1NBTBADEiIKHkRFQ0lERV9BQ1RJT05fQVBQUk9WRV9QUk9QT1NBTBAEEiEKHURFQ0lERV9BQ1RJT05fUkVKRUNUX1BST1BPU0FMEAUyzgEKA0t5YxIrCgVBcHBseRIULmt5Yy52MS5BcHBseVJlcXVlc3QaDC5reWMudjEuQ2FzZRI1CglHZXRTdGF0dXMSGC5reWMudjEuR2V0U3RhdHVzUmVxdWVzdBoOLmt5Yy52MS5TdGF0dXMSNAoFUXVldWUSFC5reWMudjEuUXVldWVSZXF1ZXN0GhUua3ljLnYxLlF1ZXVlUmVzcG9uc2USLQoGRGVjaWRlEhUua3ljLnYxLkRlY2lkZVJlcXVlc3QaDC5reWMudjEuQ2FzZUJTWlFnaXRodWIuY29tL2RpcGp5b3RpbWV0aWEvZGlzdHJpYnV0ZWQtc3lzdGVtcy9iYWNrZW5kL2t5Yy1zZXJ2aWNlL2dlbi9reWMvdjE7a3ljdjFiBnByb3RvMw");
 
 /**
  * @generated from message kyc.v1.ApplyRequest
@@ -73,6 +73,22 @@ export type DecideRequest = Message<"kyc.v1.DecideRequest"> & {
    * @generated from field: bool approve = 2;
    */
   approve: boolean;
+
+  /**
+   * With a non-zero action, `approve` is ignored. A case that is not in the state
+   * the action needs is answered with FAILED_PRECONDITION and nothing is written.
+   *
+   * @generated from field: kyc.v1.DecideAction action = 3;
+   */
+  action: DecideAction;
+
+  /**
+   * Optional (0 = unchecked): the proposer the operator saw. A proposal action
+   * fails with FAILED_PRECONDITION if the pending proposal is someone else's.
+   *
+   * @generated from field: int64 expected_proposed_by = 4;
+   */
+  expectedProposedBy: bigint;
 };
 
 /**
@@ -110,6 +126,36 @@ export type Case = Message<"kyc.v1.Case"> & {
    * @generated from field: string status = 5;
    */
   status: string;
+
+  /**
+   * Four-eyes approval state. Only operator RPCs (Queue, Decide) fill these in;
+   * customer-facing RPCs (Apply, GetStatus) leave them at their zero values.
+   * True while a first operator's approval waits for a second operator.
+   *
+   * @generated from field: bool pending_approval = 6;
+   */
+  pendingApproval: boolean;
+
+  /**
+   * Id of the operator who proposed the approval (0 when none is pending).
+   *
+   * @generated from field: int64 proposed_by = 7;
+   */
+  proposedBy: bigint;
+
+  /**
+   * The proposed decision: "APPROVE" while pending, empty otherwise.
+   *
+   * @generated from field: string proposed_decision = 8;
+   */
+  proposedDecision: string;
+
+  /**
+   * When the proposal was made, RFC 3339 UTC (empty when none is pending).
+   *
+   * @generated from field: string proposed_at = 9;
+   */
+  proposedAt: string;
 };
 
 /**
@@ -157,6 +203,58 @@ export type QueueResponse = Message<"kyc.v1.QueueResponse"> & {
  */
 export const QueueResponseSchema: GenMessage<QueueResponse> = /*@__PURE__*/
   messageDesc(file_kyc_kyc, 6);
+
+/**
+ * DecideAction states what the operator intended, so a stale screen cannot turn
+ * into a different decision. DECIDE_ACTION_UNSPECIFIED keeps the legacy meaning
+ * of `approve` (approve=false on a pending case rejects it, on a proposal it
+ * rejects or withdraws it) for existing callers.
+ *
+ * @generated from enum kyc.v1.DecideAction
+ */
+export enum DecideAction {
+  /**
+   * @generated from enum value: DECIDE_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Approve or reject a case that is PENDING (not a proposal).
+   *
+   * @generated from enum value: DECIDE_ACTION_APPROVE = 1;
+   */
+  APPROVE = 1,
+
+  /**
+   * @generated from enum value: DECIDE_ACTION_REJECT = 2;
+   */
+  REJECT = 2,
+
+  /**
+   * The proposer takes back their own proposal.
+   *
+   * @generated from enum value: DECIDE_ACTION_WITHDRAW_PROPOSAL = 3;
+   */
+  WITHDRAW_PROPOSAL = 3,
+
+  /**
+   * A second operator approves or rejects a proposal.
+   *
+   * @generated from enum value: DECIDE_ACTION_APPROVE_PROPOSAL = 4;
+   */
+  APPROVE_PROPOSAL = 4,
+
+  /**
+   * @generated from enum value: DECIDE_ACTION_REJECT_PROPOSAL = 5;
+   */
+  REJECT_PROPOSAL = 5,
+}
+
+/**
+ * Describes the enum kyc.v1.DecideAction.
+ */
+export const DecideActionSchema: GenEnum<DecideAction> = /*@__PURE__*/
+  enumDesc(file_kyc_kyc, 0);
 
 /**
  * Kyc reviews a customer before a card can be issued.

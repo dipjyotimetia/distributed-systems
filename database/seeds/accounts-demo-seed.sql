@@ -88,3 +88,26 @@ INSERT INTO accounts (id,user_id,account_number,account_type,balance,created_at,
 (40725,47041,'952764234271','CHECKING',500,'2026-06-16T12:50:20.028501','2026-06-16T12:50:20.028519')
 ON CONFLICT (id) DO UPDATE SET balance=EXCLUDED.balance, user_id=EXCLUDED.user_id;
 SELECT setval(pg_get_serial_sequence('accounts','id'), (SELECT MAX(id) FROM accounts));
+
+-- Journal the seeded balances (double-entry GL, docs/general-ledger.md). The upsert above writes balances
+-- without journal lines, so top up each account whose journal differs from its balance, offset to
+-- OPENING_BALANCE_EQUITY (same pattern as the V7 conversion). Safe to re-run: balanced accounts are skipped.
+-- The balance trigger is deferred, so the entry and its lines must share one transaction.
+BEGIN;
+CREATE TEMP TABLE gl_seed_topup ON COMMIT DROP AS
+SELECT a.id, a.currency,
+       a.balance - COALESCE((SELECT SUM(CASE l.side WHEN 'C' THEN l.amount ELSE -l.amount END)
+                             FROM journal_lines l
+                             WHERE l.customer_account_id = a.id AND l.gl_code = 'CUSTOMER_DEPOSITS'), 0) AS delta,
+       gen_random_uuid() AS operation_id
+FROM accounts a;
+DELETE FROM gl_seed_topup WHERE delta = 0;
+INSERT INTO journal_entries (operation_id, source, description)
+SELECT operation_id, 'GL_CONVERSION', 'Opening balance at demo seed' FROM gl_seed_topup;
+INSERT INTO journal_lines (entry_id, line_no, gl_code, customer_account_id, side, currency, amount)
+SELECT e.id, 1, 'OPENING_BALANCE_EQUITY', NULL, CASE WHEN t.delta > 0 THEN 'D' ELSE 'C' END, t.currency, abs(t.delta)
+FROM gl_seed_topup t JOIN journal_entries e ON e.operation_id = t.operation_id AND e.source = 'GL_CONVERSION';
+INSERT INTO journal_lines (entry_id, line_no, gl_code, customer_account_id, side, currency, amount)
+SELECT e.id, 2, 'CUSTOMER_DEPOSITS', t.id, CASE WHEN t.delta > 0 THEN 'C' ELSE 'D' END, t.currency, abs(t.delta)
+FROM gl_seed_topup t JOIN journal_entries e ON e.operation_id = t.operation_id AND e.source = 'GL_CONVERSION';
+COMMIT;

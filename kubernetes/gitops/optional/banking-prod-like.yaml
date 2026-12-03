@@ -1,0 +1,45 @@
+# Prod-like variant: canary overlay on a separately registered cluster named
+# `banking-prod` (argocd cluster add <context> --name banking-prod). Deliberately
+# no `automated` block: a human syncs it (argocd app sync banking-prod-like), only
+# inside the banking-prod project's sync window, and nothing is pruned
+# automatically. Diff first (argocd app diff banking-prod-like).
+# The Argo Rollouts controller must be installed on that cluster.
+#   kubectl apply -f kubernetes/gitops/optional/banking-prod-like.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: banking-prod-like
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: banking-prod
+  source:
+    repoURL: https://github.com/dipjyotimetia/distributed-systems.git
+    targetRevision: main
+    path: kubernetes/gitops/envs/canary
+  destination:
+    name: banking-prod
+    namespace: banking-app
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - RespectIgnoreDifferences=true
+      - Validate=true
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: banking-sim
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: banking-gateway
+      jsonPointers:
+        - /spec/replicas
+    - group: apps
+      kind: Deployment
+      name: banking-transactions
+      jsonPointers:
+        - /spec/replicas

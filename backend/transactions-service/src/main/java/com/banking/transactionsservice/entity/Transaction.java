@@ -64,6 +64,29 @@ public class Transaction {
     @Column(name = "movement_id", unique = true)
     private UUID movementId;
 
+    /** Currency of the source account; null means the limit currency. */
+    @Column(name = "source_currency", length = 3)
+    private String sourceCurrency;
+
+    @Column(name = "resolved_by")
+    private Long resolvedBy;
+
+    @Column(name = "fx_quote_id")
+    private UUID fxQuoteId;
+
+    @Column(name = "fx_rate", precision = 19, scale = 8)
+    private BigDecimal fxRate;
+
+    @Column(name = "fx_source_currency", length = 3)
+    private String fxSourceCurrency;
+
+    @Column(name = "fx_target_currency", length = 3)
+    private String fxTargetCurrency;
+
+    /** Target leg of an FX transfer in the target currency's minor unit; {@link #amount} is the source leg. */
+    @Column(name = "fx_converted_amount", precision = 19, scale = 4)
+    private BigDecimal fxConvertedAmount;
+
     public void setMovementPosting(boolean movementPosting) {
         this.movementPosting = movementPosting;
     }
@@ -196,6 +219,52 @@ public class Transaction {
         this.idempotencyHash = idempotencyHash;
     }
     
+    public String getSourceCurrency() {
+        return sourceCurrency;
+    }
+
+    public void setSourceCurrency(String sourceCurrency) {
+        this.sourceCurrency = sourceCurrency;
+    }
+
+    public Long getResolvedBy() {
+        return resolvedBy;
+    }
+
+    /** Currency in which this movement is charged against limits, or null for the limit currency. */
+    public String limitCurrency() {
+        return fxSourceCurrency != null ? fxSourceCurrency : sourceCurrency;
+    }
+
+    public UUID getFxQuoteId() {
+        return fxQuoteId;
+    }
+
+    public BigDecimal getFxRate() {
+        return fxRate;
+    }
+
+    public String getFxSourceCurrency() {
+        return fxSourceCurrency;
+    }
+
+    public String getFxTargetCurrency() {
+        return fxTargetCurrency;
+    }
+
+    public BigDecimal getFxConvertedAmount() {
+        return fxConvertedAmount;
+    }
+
+    public void setFx(UUID quoteId, BigDecimal rate, String sourceCurrency, String targetCurrency,
+                      BigDecimal convertedAmount) {
+        this.fxQuoteId = quoteId;
+        this.fxRate = rate;
+        this.fxSourceCurrency = sourceCurrency;
+        this.fxTargetCurrency = targetCurrency;
+        this.fxConvertedAmount = convertedAmount;
+    }
+
     public enum TransactionType {
         DEPOSIT,
         WITHDRAWAL,
@@ -206,6 +275,8 @@ public class Transaction {
         PENDING,
         COMPLETED,
         FAILED,
-        CANCELLED
+        CANCELLED,
+        /** Large transfer awaiting operator release; no money has moved and no ledger hold exists. */
+        HELD
     }
 }

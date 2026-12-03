@@ -13,10 +13,9 @@ curl http://localhost:8082/actuator/health  # Accounts Service
 curl http://localhost:8083/actuator/health  # Transactions Service
 curl http://localhost:3000/api/v1/healthz   # Frontend
 
-# Host port 8081 is mapped by both user-service (8081:8080) and Redpanda
-# Schema Registry (8081:8081). Prefer in-container or Compose-network checks:
-docker compose exec user-service curl -fsS http://localhost:8080/actuator/health
-# Schema Registry: http://redpanda:8081 on banking-network
+# Host port 8081 is user-service (8081:8080); Redpanda Schema Registry is on host 18082
+curl http://localhost:8081/actuator/health  # User Service
+curl http://localhost:18082/subjects        # Schema Registry (http://redpanda:8081 on banking-network)
 # KYC gRPC :8091, cards gRPC :8092, fraud gRPC :8086
 ```
 
@@ -95,7 +94,7 @@ docker compose up user-service
 grep -r "jwt" backend/*/src/main/resources/application.yml
 
 # Check if user-service is running (it generates tokens).
-# Avoid host :8081 (Schema Registry clash); use Compose exec:
+# Check from inside the container:
 docker compose exec user-service curl -fsS http://localhost:8080/actuator/health
 ```
 
@@ -233,7 +232,7 @@ docker compose exec accounts-service curl http://transactions-service:8080/actua
    # Terminal 2: Accounts Service  
    export DB_HOST=localhost
    export DB_PORT=5432
-   # Prefer Compose network DNS; host :8081 collides with Schema Registry
+   # Prefer Compose network DNS
    export USER_SERVICE_URL=http://user-service:8080
    ./gradlew :accounts-service:bootRun
    ```

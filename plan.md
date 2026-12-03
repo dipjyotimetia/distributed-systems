@@ -6,7 +6,7 @@ The completed phases record delivery milestones. See the [README](README.md) for
 
 These capabilities landed after the numbered Phase 9 checklist and are part of the current product:
 
-- **KYC and cards** — Go gRPC services (`:8091` / `:8092`), frontend Buf clients, optional mTLS Compose overlay
+- **KYC and cards** — Go gRPC services (`:8091` / `:8092`), frontend Buf clients, mTLS (default in Compose)
 - **Disputes** — intake API, Temporal escalation/investigation, operator HITL, transactions query gRPC
 - **Avro event pipeline** — Confluent Avro via Schema Registry for `transaction-events`, `payment-events.v1`, `movement-lifecycle-v1`
 - **Financial outbox hardening** — leased claims (`claimed_until` + `claim_token`) so replicas never send the same transactions row concurrently, poison-row quarantine (`failed_at`), published-row retention for transactions and payments Kafka relays
@@ -33,7 +33,7 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [x] Implement responsive UI components for all banking operations
 - [x] Integrate with backend APIs using comprehensive error handling
 
-## Phase 4: Testing ✅ COMPLETED
+## Phase 4: Testing (coverage target open)
 - [x] Complete backend testing suite (unit, integration, API tests)
 - [x] Frontend testing with Jest, React Testing Library, and Playwright E2E tests
 - [ ] Verify the repository’s >80% coverage target across all services
@@ -77,31 +77,57 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 - [ ] **Production Kubernetes Deployment**
   - [ ] Deploy to production cluster with SSL/TLS and ingress
   - [ ] Production monitoring, backup, and disaster recovery
+    - [x] Nightly Postgres (incl. Temporal databases) and MongoDB backup CronJobs with retention (`kubernetes/backup`)
+    - [x] Restore drill with ledger integrity checks (`scripts/dr/restore-drill.sh`) and RPO/RTO targets (`docs/disaster-recovery.md`)
+    - [ ] Backup storage, WAL archiving and a scheduled restore drill running in the production cluster
 - [ ] **Security Hardening**
   - [x] Separate ledger movement signing key; least-privilege Postgres roles for kyc and cards
   - [x] Gateway circuit breakers, budgeted timeouts, idempotent-only retries
-  - [ ] Service-to-service authentication (fraud-service still unauthenticated without the mTLS overlay)
-  - [ ] Rate limiting and CORS hardening
-  - [ ] JWT improvements (refresh tokens, rotation)
-  - [ ] Security headers and input validation
+  - [x] Service-to-service authentication: mTLS on by default in Compose (`certs-init` dev CA, per-service leaf certs, client-identity allowlists on fraud/kyc/cards), Kubernetes NetworkPolicy default-deny for those pods plus a Linkerd mesh option ([docs/security-architecture.md](docs/security-architecture.md))
+  - [x] External Secrets Operator + Vault component for JWT, movement and database secrets; OTel Collector and Java log PII redaction; cards-service PCI scope boundary documented and guarded by a test
+  - [ ] mTLS for the ledger gRPC hop (accounts-service :9092), production CA/short-lived certificates, egress NetworkPolicies
+  - [x] Rate limiting and CORS hardening (Redis per-user and per-IP limits, 429 problem+json, explicit CORS origins; see `docs/authentication.md`)
+  - [x] JWT improvements (refresh tokens with rotation and reuse detection, `kid` and previous-key verification in user-service and the gateway; other services still verify with `JWT_SECRET` only)
+  - [x] Security headers and input validation (gateway and Next.js headers, CSP, body size limits, registration rules)
 - [ ] **Observability Fine-tuning**
   - [ ] Custom business metrics and Grafana dashboards
-  - [ ] Performance monitoring and alerting
+  - [x] Performance monitoring and alerting: SLOs, recording rules, multi-window burn-rate alerts and a Banking SLOs dashboard (`docs/slos.md`)
 
 ## Phase 11: Advanced Features & Documentation
 - [ ] Enhanced banking features (account types, transaction categories)
 - [ ] Performance optimizations (caching, database tuning)
 - [ ] API documentation and security audit
 - [ ] Load testing and production validation
+  - [x] k6 load tests with SLO thresholds (`make load-smoke`, `make load-test`) and chaos experiments (`make chaos-compose`, `kubernetes/chaos`)
+  - [ ] Run the load and chaos suites against the production cluster and record the results
+
+## Phase 12: Platform depth
+
+Tick each bullet when its work package is merged to `main`. Sub-bullets describe the scope.
+
+- [ ] Double-entry general ledger and end-of-day batch
+- [ ] Limits and FX
+- [ ] ISO 20022 and SFTP
+- [ ] Refresh tokens, rate limiting and security headers
+- [ ] Default mTLS, NetworkPolicies, External Secrets, PII redaction and PCI scoping
+- [ ] Audit log and four-eyes approval
+- [ ] k6 load tests, chaos tests, SLOs and disaster-recovery drills
+- [ ] GitOps, canary delivery and analytics
+  - Argo CD AppProjects and Applications under `kubernetes/gitops/` (sync waves, automated non-prod, manual prod-like)
+  - Argo Rollouts canary (25/50/100 by replica count with canary-pod Prometheus analysis) for api-gateway and transactions-service: `kubernetes/components/progressive-delivery`, `kubernetes/overlays/canary`
+  - ClickHouse analytics fed from the Avro topics: `docker-compose.analytics.yml`, `kubernetes/overlays/analytics`, DDL in `config/clickhouse/init` with an offline drift test in `tests/analytics`
+  - `docs/sagas.md` (orchestration vs choreography, compensation paths)
+  - Schema Registry host port moved to `18082` so it no longer clashes with user-service on `8081`
 
 ## Success Criteria
 
-### Development & Testing (Phases 1-9) ✅ COMPLETE
+### Development & Testing (Phases 1-9) — open items unchecked
 - [x] All services running and communicating properly
 - [x] Users can register, login, and manage accounts
 - [x] Full observability with tracing and metrics
 - [x] All tests passing (unit, integration, E2E)
-- [x] Security requirements met (JWT, HTTPS, input validation)
+- [x] JWT authentication on every service except user-service
+- [ ] HTTPS/TLS at the edge and complete input validation (open: see Phase 10 "Deploy to production cluster with SSL/TLS and ingress" and "Security headers and input validation")
 - [x] Kubernetes manifests created and tested on minikube/Colima
 - [x] CI/CD pipeline operational with image registry
 - [ ] Validate production readiness against the remaining deployment and security work

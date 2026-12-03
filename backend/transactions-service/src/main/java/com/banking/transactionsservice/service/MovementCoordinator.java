@@ -3,6 +3,8 @@ package com.banking.transactionsservice.service;
 import com.banking.transactionsservice.client.AccountsServiceClient;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.event.TransactionEventOutbox;
+import com.banking.transactionsservice.fx.FxQuoteService;
+import com.banking.transactionsservice.limits.LimitService;
 import com.banking.transactionsservice.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,17 +26,28 @@ import java.util.UUID;
 public class MovementCoordinator {
     private static final Logger logger = LoggerFactory.getLogger(MovementCoordinator.class);
     public record Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount) {}
+    /**
+     * The credit leg of a cross-currency movement: {@link Movement#amount()} leaves the source account in
+     * {@code debitCurrency}; {@code creditAmount} (scale 2) arrives in {@code creditCurrency} at the quoted rate.
+     */
+    public record Fx(String debitCurrency, BigDecimal creditAmount, String creditCurrency, BigDecimal rate,
+                     UUID quoteId) {}
     public enum Action { RESERVE, COMMIT, COMPENSATE }
-    private record Decision(UUID operation, Movement movement, String state, boolean finalized, Long ledgerId) {}
+    private record Decision(UUID operation, Movement movement, Fx fx, String state, boolean finalized, Long ledgerId) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate durable;
     private final AccountsServiceClient accounts;
     private final TransactionRepository ledger;
     private final TransactionEventOutbox outbox;
+    private final LimitService limits;
+    private final FxQuoteService fxQuotes;
 
     public MovementCoordinator(JdbcTemplate jdbc, PlatformTransactionManager manager, AccountsServiceClient accounts,
-                               TransactionRepository ledger, TransactionEventOutbox outbox) {
+                               TransactionRepository ledger, TransactionEventOutbox outbox,
+                               LimitService limits, FxQuoteService fxQuotes) {
+        this.limits = limits;
+        this.fxQuotes = fxQuotes;
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.ledger = ledger;
@@ -44,6 +57,15 @@ public class MovementCoordinator {
     }
 
     public Transaction execute(Transaction transaction) {
+        return execute(transaction, false);
+    }
+
+    /**
+     * @param quoteAlreadyConsumed true when the transaction's FX quote was consumed when the transfer was
+     *        accepted (a HELD transfer being released), so the recorded rate is honoured and the expired lock is
+     *        not consumed again
+     */
+    public Transaction execute(Transaction transaction, boolean quoteAlreadyConsumed) {
         if (java.util.Objects.equals(transaction.getFromAccountId(), transaction.getToAccountId())) {
             throw new IllegalArgumentException("Movement requires distinct accounts");
         }
@@ -52,24 +74,60 @@ public class MovementCoordinator {
             throw new IllegalArgumentException("Invalid movement amount");
         }
         Movement movement = new Movement(transaction.getUserId(), transaction.getFromAccountId(), transaction.getToAccountId(), amount);
+        Fx fx = fxLeg(transaction);
         reconcile(movement);
         UUID operation = UUID.randomUUID();
         durable.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO transactions_service.movement_decisions
-                    (operation_id, user_id, from_account_id, to_account_id, amount, state)
-                VALUES (?, ?, ?, ?, ?, 'STARTED')
-                """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount));
+                    (operation_id, user_id, from_account_id, to_account_id, amount, state,
+                     fx_quote_id, fx_rate, fx_debit_currency, fx_credit_amount, fx_credit_currency)
+                VALUES (?, ?, ?, ?, ?, 'STARTED', ?, ?, ?, ?, ?)
+                """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount,
+                fx == null ? null : fx.quoteId(), fx == null ? null : fx.rate(),
+                fx == null ? null : fx.debitCurrency(), fx == null ? null : fx.creditAmount(),
+                fx == null ? null : fx.creditCurrency()));
         Transaction saved;
+        CodedProblemException[] refusal = new CodedProblemException[1];
+        Transaction[] replay = new Transaction[1];
         try {
             saved = durable.execute(status -> {
                 Decision decision = lock(operation);
                 if (!"STARTED".equals(decision.state())) {
                     throw new IllegalStateException("Movement already resolved");
                 }
-                accounts.applyMovement(operation, Action.RESERVE, movement);
+                // Outbound limits are checked under a per-customer row lock that is held until this
+                // transaction ends, and usage is recorded in the same transaction as the ledger row.
+                // A rejection or rollback therefore leaves no usage behind.
+                boolean outbound = movement.fromAccountId() != null;
+                String currency = transaction.limitCurrency();
+                try {
+                    if (outbound) limits.authorize(movement.userId(), amount, currency);
+                    if (transaction.getFxQuoteId() != null && !quoteAlreadyConsumed) {
+                        fxQuotes.consume(transaction.getFxQuoteId(), movement.userId());
+                    }
+                } catch (CodedProblemException rejected) {
+                    // A used quote may be our own retry's doing: a concurrent request with the same
+                    // Idempotency-Key waited on the customer lock, recorded its transaction and consumed the
+                    // quote. The lock wait is over, so this lookup now sees that row. If there is none, the
+                    // quote really was used by something else and the refusal stands.
+                    if (FxQuoteService.ALREADY_USED.equals(rejected.code()) && transaction.getIdempotencyKey() != null) {
+                        replay[0] = ledger.findByUserIdAndIdempotencyKey(movement.userId(),
+                                transaction.getIdempotencyKey()).orElse(null);
+                    }
+                    // Refused before the ledger was asked to hold anything: finalize the decision as
+                    // ABORTED in this commit so there is no reservation to compensate.
+                    jdbc.update("""
+                            UPDATE transactions_service.movement_decisions SET state = 'ABORTED', finalized = TRUE
+                            WHERE operation_id = ?
+                            """, operation);
+                    refusal[0] = rejected;
+                    return null;
+                }
+                ledger(operation, Action.RESERVE, movement, fx);
                 transaction.setStatus(Transaction.TransactionStatus.PENDING);
                 transaction.setMovementPosting(true);
                 Transaction entry = ledger.saveAndFlush(transaction);
+                if (outbound) limits.record(movement.userId(), amount, currency, operation.toString());
                 jdbc.update("""
                         UPDATE transactions_service.movement_decisions SET state = 'READY_TO_POST', ledger_id = ?
                         WHERE operation_id = ?
@@ -91,6 +149,8 @@ public class MovementCoordinator {
             }
             throw failure;
         }
+        if (replay[0] != null) throw new IdempotentReplayException(replay[0]);
+        if (refusal[0] != null) throw refusal[0];
 
         try {
             resolve(operation);
@@ -137,13 +197,13 @@ public class MovementCoordinator {
             Decision current = lock(operation);
             if ("STARTED".equals(current.state())) {
                 jdbc.update("UPDATE transactions_service.movement_decisions SET state = 'ABORTED' WHERE operation_id = ?", operation);
-                return new Decision(operation, current.movement(), "ABORTED", false, null);
+                return new Decision(operation, current.movement(), current.fx(), "ABORTED", false, null);
             }
             return current;
         });
         if (!decision.finalized()) {
             boolean posting = !"ABORTED".equals(decision.state());
-            accounts.applyMovement(operation, posting ? Action.COMMIT : Action.COMPENSATE, decision.movement());
+            ledger(operation, posting ? Action.COMMIT : Action.COMPENSATE, decision.movement(), decision.fx());
             durable.executeWithoutResult(status -> {
                 Decision current = lock(operation);
                 if (current.finalized()) return;
@@ -163,11 +223,52 @@ public class MovementCoordinator {
         return decision.state();
     }
 
+    private void ledger(UUID operation, Action action, Movement movement, Fx fx) {
+        if (fx == null) {
+            accounts.applyMovement(operation, action, movement);
+        } else {
+            accounts.applyMovement(operation, action, movement, fx);
+        }
+    }
+
+    /**
+     * The credit leg the quote prices, or null for a same-currency movement. The ledger stores two decimals, so
+     * a credit that needs more (a three-decimal currency such as KWD) cannot settle.
+     */
+    private static Fx fxLeg(Transaction transaction) {
+        if (transaction.getFxQuoteId() == null) {
+            return null;
+        }
+        if (transaction.getFxRate() == null || transaction.getFxConvertedAmount() == null
+                || transaction.getFxSourceCurrency() == null || transaction.getFxTargetCurrency() == null) {
+            throw new IllegalStateException("FX transfer without a priced rate");
+        }
+        BigDecimal credit = transaction.getFxConvertedAmount();
+        if (credit.stripTrailingZeros().scale() > 2) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_PRECISION",
+                    "The converted amount has more decimals than the ledger can settle in "
+                            + transaction.getFxTargetCurrency());
+        }
+        return new Fx(transaction.getFxSourceCurrency(), credit.setScale(2, RoundingMode.UNNECESSARY),
+                transaction.getFxTargetCurrency(), transaction.getFxRate().setScale(8, RoundingMode.UNNECESSARY),
+                transaction.getFxQuoteId());
+    }
+
     private Decision lock(UUID operation) {
         return jdbc.queryForObject("""
                 SELECT * FROM transactions_service.movement_decisions WHERE operation_id = ? FOR UPDATE
                 """, (rs, row) -> new Decision(operation, new Movement(rs.getLong("user_id"),
                 rs.getObject("from_account_id", Long.class), rs.getObject("to_account_id", Long.class),
-                rs.getBigDecimal("amount")), rs.getString("state"), rs.getBoolean("finalized"), rs.getObject("ledger_id", Long.class)), operation);
+                rs.getBigDecimal("amount")), fx(rs), rs.getString("state"), rs.getBoolean("finalized"),
+                rs.getObject("ledger_id", Long.class)), operation);
+    }
+
+    private static Fx fx(java.sql.ResultSet rs) throws java.sql.SQLException {
+        UUID quote = rs.getObject("fx_quote_id", UUID.class);
+        if (quote == null) {
+            return null;
+        }
+        return new Fx(rs.getString("fx_debit_currency"), rs.getBigDecimal("fx_credit_amount"),
+                rs.getString("fx_credit_currency"), rs.getBigDecimal("fx_rate"), quote);
     }
 }

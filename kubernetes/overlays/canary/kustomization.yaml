@@ -1,0 +1,13 @@
+# Full overlay plus Argo Rollouts canaries for api-gateway and transactions-service.
+# Needs the Argo Rollouts controller (see kubernetes/gitops/README.md) and the
+# observability stack, which the AnalysisTemplates query.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - ../full
+
+components:
+  - ../../components/progressive-delivery

@@ -17,6 +17,7 @@ import * as runtime from '../runtime';
 import type {
   CreateTransactionRequest,
   DepositRequest,
+  Problem,
   Rejection,
   TransactionListOrPage,
   TransactionResponse,

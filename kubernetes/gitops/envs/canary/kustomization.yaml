@@ -1,0 +1,12 @@
+# Argo CD source for the full variant with Argo Rollouts canaries for api-gateway
+# and transactions-service, with sync-wave annotations.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - ../../../overlays/canary
+
+components:
+  - ../../components/sync-waves

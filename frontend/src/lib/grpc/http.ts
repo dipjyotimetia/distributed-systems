@@ -5,6 +5,7 @@ function statusFor(code: Code) {
   if (code === Code.Unauthenticated) return 401;
   if (code === Code.PermissionDenied) return 403;
   if (code === Code.InvalidArgument) return 400;
+  if (code === Code.FailedPrecondition) return 409;
   return 502;
 }
 

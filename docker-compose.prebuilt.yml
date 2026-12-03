@@ -7,6 +7,11 @@
 #   accounts isolation:     docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up postgres accounts-service
 #   transactions reproduce: docker compose -f docker-compose.yml -f docker-compose.prebuilt.yml up postgres fraud-service transactions-service
 #
+# mTLS is off by default here: published images (MICROSVC_TAG) predate the mTLS default and lack
+# the transactions-service `mtls` profile, so they cannot speak TLS to fraud-service. Defaulting
+# to plaintext keeps the pair consistent instead of silently failing open. With images built from
+# this branch or later, turn it on: MTLS_ENABLED=true MTLS_SPRING_PROFILE=mtls
+#
 # Image tag is overridable: MICROSVC_TAG=v1.4.62 docker compose ... up
 # OTEL is disabled (no jaeger needed in a subset); postgres' host port publish is
 # dropped so it never clashes with a host-local postgres.
@@ -24,10 +29,14 @@ services:
   transactions-service:
     build: !reset null
     image: ghcr.io/dipjyotimetia/distributed-systems/transactions-service:${MICROSVC_TAG:-v1.4.53}
-    environment: { OTEL_SDK_DISABLED: "true" }
+    environment:
+      OTEL_SDK_DISABLED: "true"
+      SPRING_PROFILES_ACTIVE: docker,${MTLS_SPRING_PROFILE:-off}
   fraud-service:
     build: !reset null
     image: ghcr.io/dipjyotimetia/distributed-systems/fraud-service:${MICROSVC_TAG:-v1.4.53}
+    environment:
+      MTLS_ENABLED: ${MTLS_ENABLED:-false}
   api-gateway:
     build: !reset null
     image: ghcr.io/dipjyotimetia/distributed-systems/api-gateway:${MICROSVC_TAG:-v1.4.53}

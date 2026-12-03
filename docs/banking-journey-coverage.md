@@ -7,6 +7,7 @@ cards rows are Next.js HTTP adapters over the Buf clients generated from
 
 | Method and frontend route | Expected outcome | Test layer | Evidence |
 | --- | --- | --- | --- |
+| GET `/api/v1/openbanking/consents`, POST `/api/v1/openbanking/consents`, POST `/api/v1/openbanking/consents/[id]/revoke` | Customer creates, lists and revokes a data-sharing consent through the gateway route | Service-level only (no frontend route, Temporal or real-stack journey yet) | `internal/httpapi` tests in `backend/openbanking-service` (consent lifecycle, scope and account enforcement, revoked and expired denial, envelope and pagination) and `TestPostgresEndToEnd` against Postgres; Java `OpenBankingInternalTokensTest` for the accounts and transactions allowlists. Recipient endpoints under `/cds-au/**` are not browser routes |
 | GET `/api/v1/accounts` | Owned accounts, an array by default and a page on request | Temporal, service integration | `LedgerJourney.VerifyAccounts` verifies the owned array and page metadata |
 | POST `/api/v1/accounts` | Create an account with the requested balance and currency | Temporal, service integration | `Journey.CreateAccount` and `AccountServiceIntegrationTest` |
 | GET `/api/v1/accounts/[id]` | Return an owned account | Temporal | `LedgerJourney.VerifyAccounts` compares the detail and checks an empty cross-user 404 |
@@ -44,7 +45,7 @@ cards rows are Next.js HTTP adapters over the Buf clients generated from
 | GET and POST `/api/v1/disputes/[[...casePath]]` | File and read owned disputes and respond to evidence requests | Playwright and integration | `disputes.real-backend.spec.ts` and the disputes scenario |
 | POST `/api/v1/kyc` | Store a KYC application and return the pending case | Service, Temporal | `kyc-service` store and workflow tests. `KYCCardsJourney.ApplyKYC` applies with `REVIEW` and `REJECT` references through the frontend |
 | GET `/api/v1/kyc` | Return the customer's latest KYC status | Service, Temporal | `GetStatus` is gated by the same JWT as Apply. `AwaitKYCStatus` waits for APPROVED and REJECTED and `AssertKYCPending` checks a waiting case |
-| GET and POST `/api/v1/operations/kyc` | List review cases and record an operator decision | Service, Temporal | `Queue` and `Decide` require `KYC_OPERATOR_IDS`. `AssertKYCOperator`, `DecideKYC` and `AssertDecideConflict` check the operator and customer roles, approval and FailedPrecondition on a decided case |
+| GET and POST `/api/v1/operations/kyc` | List review cases (including proposals awaiting a second operator, with proposer and time) and record an operator decision, approve, reject or withdraw | Service, Temporal | `Queue` and `Decide` require `KYC_OPERATOR_IDS`; the page is `/operations/kyc`. `AssertKYCOperator`, `DecideKYC` and `AssertDecideConflict` check the operator and customer roles, approval and FailedPrecondition on a decided case |
 | POST `/api/v1/cards` | Issue a virtual card after KYC approval | Service, Temporal | `TestIssueRequiresKycAndAuthorizeIsIdempotent`. `AssertCardRequiresKYC`, `IssueCard` and `AssertCardOnForeignAccount` check PermissionDenied before approval and for a foreign account |
 | POST `/api/v1/cards/authorize` | Authorize a purchase once for an idempotency key | Service, Temporal | The same cards test covers replay and `DECLINE`. `AuthorizeCard` and `AssertAuthorizationReplay` check the approval, the replay, a conflicting reuse and the ledger balance |
 | GET and POST `/api/v1/operations/disputes/[[...casePath]]` | List disputes, request evidence, and resolve cases for allowlisted operators | Playwright and integration | `disputes.real-backend.spec.ts` and the disputes scenario |
@@ -142,6 +143,8 @@ docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.
 The MQ settlement reply carries the clearing business date as message metadata. Reconciliation uses that date even when network delays move the booking past the cutoff. The job processes closed dates. Set `BANKING_SETTLEMENT_BUSINESS_DATE` to
 replay a specific date. Set `BANKING_SETTLEMENT_FIRST_DATE` to start a new deployment from a known earlier business date. An identical file is idempotent. A changed file
 for an already processed date fails and preserves the original evidence.
+Optional ISO 20022 intake (`pain.001`), clearing instructions (`pacs.008`) and camt.053 reconciliation over SFTP are in
+[iso20022-and-file-exchange.md](iso20022-and-file-exchange.md).
 The read-only queue is available at
 `GET /api/v1/operations/payments/reconciliation` to customers whose IDs are
 listed in `BANKING_PAYMENTS_OPERATOR_IDS`. Operators can open the same queue at `/operations/payments`.

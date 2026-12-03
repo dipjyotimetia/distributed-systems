@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"microsvc/integration/temporal/openapi/accounts"
 	"microsvc/integration/temporal/openapi/transactions"
 	"microsvc/integration/temporal/openapi/users"
@@ -107,7 +109,7 @@ func (a *Activities) Register(ctx context.Context, input Input) (int64, error) {
 		return 0, err
 	}
 	result, err := client.RegisterWithResponse(ctx, users.RegisterRequest{
-		Username: input.User, Email: input.email(), Password: a.Password,
+		Username: input.User, Email: openapi_types.Email(input.email()), Password: a.Password,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("POST /api/v1/users/register request failed")

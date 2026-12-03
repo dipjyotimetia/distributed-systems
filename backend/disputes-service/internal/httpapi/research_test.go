@@ -9,6 +9,7 @@ import (
 	"time"
 
 	researchv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/disputes/research/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -29,7 +30,7 @@ func (s researchStore) ByID(context.Context, int64, int64) (cases.Case, error) {
 func (s researchStore) ByIDInternal(context.Context, int64) (cases.Case, error) {
 	return s.item, s.err
 }
-func (s researchStore) Create(context.Context, int64, int64, string, time.Duration) (cases.Case, bool, error) {
+func (s researchStore) Create(context.Context, int64, int64, string, time.Duration, *cases.Amount) (cases.Case, bool, error) {
 	return s.item, false, s.err
 }
 func (s researchStore) CustomerCases(context.Context, int64) ([]cases.Case, error) {
@@ -38,11 +39,23 @@ func (s researchStore) CustomerCases(context.Context, int64) ([]cases.Case, erro
 func (s researchStore) OperationsQueue(context.Context, int64, int64) ([]cases.Case, error) {
 	return nil, s.err
 }
-func (s researchStore) Resolve(context.Context, int64, int64, string) (cases.Case, error) {
+func (s researchStore) Resolve(context.Context, int64, audit.Actor, string, bool, *int64) (cases.Case, error) {
 	return s.item, s.err
 }
-func (s researchStore) RequestEvidence(context.Context, int64, int64, string, string) (cases.Case, error) {
+func (s researchStore) ApproveResolution(context.Context, int64, audit.Actor) (cases.Case, error) {
 	return s.item, s.err
+}
+func (s researchStore) RejectResolution(context.Context, int64, audit.Actor) (cases.Case, error) {
+	return s.item, s.err
+}
+func (s researchStore) RequestEvidence(context.Context, int64, audit.Actor, string, string) (cases.Case, error) {
+	return s.item, s.err
+}
+func (s researchStore) Audit(context.Context, string, string, int) ([]audit.Event, error) {
+	return nil, s.err
+}
+func (s researchStore) VerifyAudit(context.Context) (audit.Report, error) {
+	return audit.Report{OK: true}, s.err
 }
 func (s researchStore) RespondToEvidence(context.Context, int64, int64, string, string, string) (cases.Case, error) {
 	return s.item, s.err

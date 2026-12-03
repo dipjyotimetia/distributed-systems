@@ -1,0 +1,176 @@
+# Nightly logical backups of the banking Postgres database and the notification-service
+# MongoDB database to S3-compatible storage (RustFS locally; MinIO or any S3 in a real
+# cluster). Apply with: kubectl apply -k kubernetes/backup
+#
+# The S3 credentials come from the Secret banking-backup-s3, which is deliberately not in
+# this kustomization (see docs/disaster-recovery.md for how to create it).
+#
+# Each pod has an init container that dumps to an emptyDir and a main container that
+# uploads and prunes (kubernetes/backup/backup.sh). The pods opt out of Istio sidecar
+# injection: a sidecar keeps a Job pod running forever and the Job would never complete.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: banking-postgres-backup
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: backup
+spec:
+  schedule: '17 2 * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: banking-app
+            app.kubernetes.io/component: backup
+          annotations:
+            sidecar.istio.io/inject: 'false'
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: postgres:19.0-alpine
+              securityContext:
+                runAsUser: 70
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              command: ['/scripts/backup.sh', 'dump-postgres']
+              env:
+                - name: PGHOST
+                  value: banking-postgres
+                - name: PGUSER
+                  value: postgres
+                - name: PGDATABASE
+                  value: banking_app
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: banking-postgres-secret
+                      key: password
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backup, mountPath: /backup}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 512Mi}
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.27.50
+              securityContext:
+                runAsUser: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              command: ['/scripts/backup.sh', 'upload', 'postgres']
+              env:
+                - {name: HOME, value: /tmp}
+              envFrom:
+                - configMapRef: {name: banking-backup-config}
+                - secretRef: {name: banking-backup-s3}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backup, mountPath: /backup}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+          volumes:
+            - name: scripts
+              configMap:
+                name: banking-backup-scripts
+                defaultMode: 0755
+            - name: backup
+              emptyDir: {}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: banking-mongodb-backup
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: backup
+spec:
+  schedule: '37 2 * * *'
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: banking-app
+            app.kubernetes.io/component: backup
+          annotations:
+            sidecar.istio.io/inject: 'false'
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: mongo:9.0.8
+              securityContext:
+                runAsUser: 999
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              command: ['/scripts/backup.sh', 'dump-mongodb']
+              env:
+                - name: MONGO_URI
+                  value: mongodb://banking-mongodb:27017
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backup, mountPath: /backup}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {memory: 512Mi}
+          containers:
+            - name: upload
+              image: amazon/aws-cli:2.27.50
+              securityContext:
+                runAsUser: 1000
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              command: ['/scripts/backup.sh', 'upload', 'mongodb']
+              env:
+                - {name: HOME, value: /tmp}
+              envFrom:
+                - configMapRef: {name: banking-backup-config}
+                - secretRef: {name: banking-backup-s3}
+              volumeMounts:
+                - {name: scripts, mountPath: /scripts, readOnly: true}
+                - {name: backup, mountPath: /backup}
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {memory: 512Mi}
+          volumes:
+            - name: scripts
+              configMap:
+                name: banking-backup-scripts
+                defaultMode: 0755
+            - name: backup
+              emptyDir: {}

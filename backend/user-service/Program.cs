@@ -19,6 +19,18 @@ var connectionString = $"Host={dbHost};Port={dbPort};Database={dbName};Username=
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
+// Request bodies on this service are tiny JSON documents; cap them well below Kestrel's 30 MB default.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
+
+// Refuse to start with an unusable signing secret; demo secrets only draw a warning (see AuthOptions).
+var authOptions = AuthOptions.From(builder.Configuration);
+foreach (var warning in authOptions.Validate())
+    Console.WriteLine($"[startup] WARNING: {warning}");
+builder.Services.AddSingleton(authOptions);
+builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddScoped<RefreshTokenService>();
+builder.Services.AddScoped<LoginThrottle>();
+builder.Services.AddHostedService<TokenCleanupService>();
 builder.Services.AddHttpClient<IdentityVerificationService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddControllers()
@@ -63,16 +75,7 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    const string ddl = @"
-        CREATE TABLE IF NOT EXISTS user_service.users (
-            id            BIGSERIAL PRIMARY KEY,
-            username      VARCHAR(50)  UNIQUE NOT NULL,
-            email         VARCHAR(100) UNIQUE NOT NULL,
-            password_hash VARCHAR(255) NOT NULL,
-            roles         VARCHAR(50)  NOT NULL DEFAULT 'USER',
-            created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
-            updated_at    TIMESTAMP
-        );";
+    const string ddl = UserSchema.Ddl;
     Exception? lastError = null;
     for (var attempt = 1; attempt <= 8; attempt++)
     {

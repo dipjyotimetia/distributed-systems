@@ -14,20 +14,76 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// AuditEvent defines model for AuditEvent.
+type AuditEvent struct {
+	Action     string   `json:"action"`
+	ActorId    int64    `json:"actorId"`
+	ActorRoles []string `json:"actorRoles"`
+
+	// After Subject state after the action (any JSON), or null
+	After any `json:"after"`
+
+	// Before Subject state before the action (any JSON), or null
+	Before      any       `json:"before"`
+	Hash        string    `json:"hash"`
+	HashAlg     string    `json:"hashAlg"`
+	OccurredAt  time.Time `json:"occurredAt"`
+	PrevHash    string    `json:"prevHash"`
+	RequestId   string    `json:"requestId"`
+	Seq         int64     `json:"seq"`
+	SubjectId   string    `json:"subjectId"`
+	SubjectType string    `json:"subjectType"`
+	TraceId     string    `json:"traceId"`
+}
+
+// AuditEventPage defines model for AuditEventPage.
+type AuditEventPage struct {
+	Items []AuditEvent `json:"items"`
+}
+
+// AuditVerifyReport defines model for AuditVerifyReport.
+type AuditVerifyReport struct {
+	// Checked Number of events verified
+	Checked int64 `json:"checked"`
+
+	// FirstBrokenSeq Present only when ok is false
+	FirstBrokenSeq *int64 `json:"firstBrokenSeq,omitempty"`
+	Ok             bool   `json:"ok"`
+
+	// Reason Present only when ok is false
+	Reason *string `json:"reason,omitempty"`
+
+	// VerifiedAt When the chain was actually checked (may predate the request, see the cache note)
+	VerifiedAt time.Time `json:"verifiedAt"`
+}
+
 // DisputeCase defines model for DisputeCase.
 type DisputeCase struct {
-	AiDraft            any              `json:"aiDraft"`
-	CreatedAt          *time.Time       `json:"createdAt,omitempty"`
-	EscalatedAt        *time.Time       `json:"escalatedAt,omitempty"`
-	EvidenceEnabled    *bool            `json:"evidenceEnabled,omitempty"`
-	EvidenceRequest    *EvidenceRequest `json:"evidenceRequest,omitempty"`
-	Id                 *int64           `json:"id,omitempty"`
-	InvestigationStage *string          `json:"investigationStage,omitempty"`
-	Reason             *string          `json:"reason,omitempty"`
-	Resolution         *string          `json:"resolution,omitempty"`
-	ResolvedAt         *time.Time       `json:"resolvedAt,omitempty"`
-	Status             *string          `json:"status,omitempty"`
-	TransferId         *int64           `json:"transferId,omitempty"`
+	AiDraft any `json:"aiDraft"`
+
+	// AmountMinor Authoritative amount of the disputed transaction, in integer minor units of
+	// `currency`, copied from the transactions service when the dispute was opened.
+	// This is the amount the four-eyes threshold is applied to. Absent for disputes
+	// opened before it was recorded, or when the transactions service could not state
+	// one; the four-eyes policy then requires a second operator.
+	AmountMinor *int64     `json:"amountMinor,omitempty"`
+	CreatedAt   *time.Time `json:"createdAt,omitempty"`
+
+	// Currency ISO 4217 code of `amountMinor`. Present exactly when `amountMinor` is.
+	Currency        *string          `json:"currency,omitempty"`
+	EscalatedAt     *time.Time       `json:"escalatedAt,omitempty"`
+	EvidenceEnabled *bool            `json:"evidenceEnabled,omitempty"`
+	EvidenceRequest *EvidenceRequest `json:"evidenceRequest,omitempty"`
+	Id              *int64           `json:"id,omitempty"`
+
+	// InvestigationStage OPERATOR_REVIEW, WAITING_FOR_EVIDENCE, CLOSED, or (operators only) AWAITING_APPROVAL
+	InvestigationStage *string            `json:"investigationStage,omitempty"`
+	PendingResolution  *PendingResolution `json:"pendingResolution,omitempty"`
+	Reason             *string            `json:"reason,omitempty"`
+	Resolution         *string            `json:"resolution,omitempty"`
+	ResolvedAt         *time.Time         `json:"resolvedAt,omitempty"`
+	Status             *string            `json:"status,omitempty"`
+	TransferId         *int64             `json:"transferId,omitempty"`
 }
 
 // DisputePage defines model for DisputePage.
@@ -65,9 +121,19 @@ type FileDisputeRequest struct {
 	TransferId int64  `json:"transferId"`
 }
 
+// PendingResolution defines model for PendingResolution.
+type PendingResolution struct {
+	// AmountMinor Amount the proposing operator declared. Informational and audited only; never used to route the approval.
+	AmountMinor *int64    `json:"amountMinor,omitempty"`
+	ProposedAt  time.Time `json:"proposedAt"`
+	ProposedBy  int64     `json:"proposedBy"`
+	Resolution  string    `json:"resolution"`
+}
+
 // ResolutionRequest defines model for ResolutionRequest.
 type ResolutionRequest struct {
-	Resolution string `json:"resolution"`
+	AmountMinor *int64 `json:"amountMinor,omitempty"`
+	Resolution  string `json:"resolution"`
 }
 
 // IdempotencyKey defines model for IdempotencyKey.
@@ -87,6 +153,17 @@ type RespondToEvidenceParams struct {
 // OperationsQueueParams defines parameters for OperationsQueue.
 type OperationsQueueParams struct {
 	Page *int `form:"page,omitempty" json:"page,omitempty"`
+}
+
+// ListAuditEventsParams defines parameters for ListAuditEvents.
+type ListAuditEventsParams struct {
+	SubjectType string `form:"subjectType" json:"subjectType"`
+	SubjectId   string `form:"subjectId" json:"subjectId"`
+
+	// Limit Integer from 1 to 500, default 100 (an empty `limit=` means the default).
+	// Declared as a string so that the handler, not generated parameter binding,
+	// rejects bad values (400) after authentication.
+	Limit *string `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // RequestEvidenceParams defines parameters for RequestEvidence.
@@ -123,9 +200,21 @@ type ServerInterface interface {
 	// OperationsQueue List the operations dispute queue
 	// (GET /api/v1/operations/disputes)
 	OperationsQueue(w http.ResponseWriter, r *http.Request, params OperationsQueueParams)
+	// ListAuditEvents List audit events for a subject
+	// (GET /api/v1/operations/disputes/audit/events)
+	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
+	// VerifyAuditLog Recompute the audit hash chain
+	// (GET /api/v1/operations/disputes/audit/verify)
+	VerifyAuditLog(w http.ResponseWriter, r *http.Request)
 	// RequestEvidence Ask the customer for evidence
 	// (POST /api/v1/operations/disputes/{id}/evidence-requests)
 	RequestEvidence(w http.ResponseWriter, r *http.Request, id Id, params RequestEvidenceParams)
+	// ApproveDisputeResolution Approve a pending resolution as a second operator
+	// (POST /api/v1/operations/disputes/{id}/resolution/approve)
+	ApproveDisputeResolution(w http.ResponseWriter, r *http.Request, id Id)
+	// RejectDisputeResolution Reject (or, for the proposer, withdraw) a pending resolution
+	// (POST /api/v1/operations/disputes/{id}/resolution/reject)
+	RejectDisputeResolution(w http.ResponseWriter, r *http.Request, id Id)
 	// ResolveDispute Resolve a dispute
 	// (POST /api/v1/operations/disputes/{id}/resolve)
 	ResolveDispute(w http.ResponseWriter, r *http.Request, id Id)
@@ -290,6 +379,79 @@ func (siw *ServerInterfaceWrapper) OperationsQueue(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListAuditEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListAuditEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAuditEventsParams
+
+	// ------------- Required query parameter "subjectType" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "subjectType", r.URL.Query(), &params.SubjectType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "subjectType"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subjectType", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "subjectId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "subjectId", r.URL.Query(), &params.SubjectId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "subjectId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "subjectId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAuditEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyAuditLog operation middleware
+func (siw *ServerInterfaceWrapper) VerifyAuditLog(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyAuditLog(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RequestEvidence operation middleware
 func (siw *ServerInterfaceWrapper) RequestEvidence(w http.ResponseWriter, r *http.Request) {
 
@@ -335,6 +497,58 @@ func (siw *ServerInterfaceWrapper) RequestEvidence(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RequestEvidence(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveDisputeResolution operation middleware
+func (siw *ServerInterfaceWrapper) ApproveDisputeResolution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveDisputeResolution(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RejectDisputeResolution operation middleware
+func (siw *ServerInterfaceWrapper) RejectDisputeResolution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RejectDisputeResolution(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -497,6 +711,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes", wrapper.OperationsQueue)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolve", wrapper.ResolveDispute)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/evidence-requests", wrapper.RequestEvidence)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolution/approve", wrapper.ApproveDisputeResolution)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolution/reject", wrapper.RejectDisputeResolution)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes/audit/events", wrapper.ListAuditEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes/audit/verify", wrapper.VerifyAuditLog)
 
 	return m
 }

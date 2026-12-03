@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { formatAccountType, maskAccount } from '@/lib/format';
+import { apiFetch } from '@/lib/api/fetch';
 
 type IssuedCard = { token: string; accountId: string | number; lastFour: string };
 
@@ -59,7 +60,7 @@ function Form() {
     let active = true;
     async function load() {
       try {
-        const response = await fetch('/api/v1/cards');
+        const response = await apiFetch('/api/v1/cards');
         const body = await response.json();
         if (!active) return;
         if (!response.ok) {
@@ -98,7 +99,7 @@ function Form() {
     setResult('');
     setIssuing(true);
     try {
-      const response = await fetch('/api/v1/cards', {
+      const response = await apiFetch('/api/v1/cards', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ accountId }),
@@ -128,7 +129,7 @@ function Form() {
     setError('');
     setAuthorizing(true);
     try {
-      const response = await fetch('/api/v1/cards/authorize', {
+      const response = await apiFetch('/api/v1/cards/authorize', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({

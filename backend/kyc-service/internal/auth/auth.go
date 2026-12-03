@@ -22,6 +22,20 @@ func Customer(ctx context.Context, secret []byte) (int64, error) {
 	if err != nil {
 		return 0, status.Error(codes.Unauthenticated, "sign in to continue")
 	}
+	return parse(raw, secret)
+}
+
+// CustomerFromHeader authenticates an HTTP Authorization header value.
+func CustomerFromHeader(header string, secret []byte) (int64, error) {
+	scheme, token, ok := strings.Cut(header, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
+		return 0, status.Error(codes.Unauthenticated, "sign in to continue")
+	}
+	return parse(token, secret)
+}
+
+func parse(raw string, secret []byte) (int64, error) {
+	var err error
 	var identity claims
 	_, err = jwt.ParseWithClaims(raw, &identity, func(*jwt.Token) (any, error) {
 		return secret, nil

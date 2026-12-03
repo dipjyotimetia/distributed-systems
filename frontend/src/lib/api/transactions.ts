@@ -9,7 +9,7 @@ export interface Transaction {
   type: 'DEPOSIT' | 'WITHDRAWAL' | 'TRANSFER';
   amount: number;
   description: string;
-  status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  status: 'PENDING' | 'HELD' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   createdAt: string;
   processedAt?: string;
 }

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -74,6 +75,27 @@ func (e MovementOutcomeStatus) Valid() bool {
 	}
 }
 
+// Defines values for ProblemLimit.
+const (
+	DAILY          ProblemLimit = "DAILY"
+	PERTRANSACTION ProblemLimit = "PER_TRANSACTION"
+	VELOCITY       ProblemLimit = "VELOCITY"
+)
+
+// Valid indicates whether the value is a known member of the ProblemLimit enum.
+func (e ProblemLimit) Valid() bool {
+	switch e {
+	case DAILY:
+		return true
+	case PERTRANSACTION:
+		return true
+	case VELOCITY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateTransactionJSONBodyType.
 const (
 	CreateTransactionJSONBodyTypeDEPOSIT    CreateTransactionJSONBodyType = "DEPOSIT"
@@ -104,6 +126,31 @@ type DepositRequest struct {
 
 // FieldErrors Validation errors keyed by request field.
 type FieldErrors map[string]string
+
+// FxQuote defines model for FxQuote.
+type FxQuote struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	ExpiresAt time.Time          `json:"expiresAt"`
+	MidRate   string             `json:"midRate"`
+	QuoteId   openapi_types.UUID `json:"quoteId"`
+
+	// Rate Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
+	Rate           string `json:"rate"`
+	SourceCurrency string `json:"sourceCurrency"`
+	SpreadBps      string `json:"spreadBps"`
+
+	// TargetAmount Present when the request carried sourceAmount.
+	TargetAmount   *string `json:"targetAmount,omitempty"`
+	TargetCurrency string  `json:"targetCurrency"`
+}
+
+// FxQuoteRequest defines model for FxQuoteRequest.
+type FxQuoteRequest struct {
+	// SourceAmount Optional. When given, the response includes the indicative targetAmount.
+	SourceAmount   *string `json:"sourceAmount,omitempty"`
+	SourceCurrency string  `json:"sourceCurrency"`
+	TargetCurrency string  `json:"targetCurrency"`
+}
 
 // InsufficientFunds Present when the ledger rejects a confirmed insufficient balance.
 type InsufficientFunds struct {
@@ -147,7 +194,7 @@ type MovementOutcome struct {
 	CreatedAt time.Time          `json:"createdAt"`
 	Id        openapi_types.UUID `json:"id"`
 
-	// ReasonCode Machine-readable reason for a pending or rejected outcome.
+	// ReasonCode Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE, LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected: FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS, LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and LIMIT_CURRENCY_UNSUPPORTED.
 	ReasonCode *string `json:"reasonCode,omitempty"`
 
 	// Status POSTED requires durable account posting. REJECTED requires confirmation that no posting occurred and any hold was released.
@@ -157,6 +204,25 @@ type MovementOutcome struct {
 
 // MovementOutcomeStatus POSTED requires durable account posting. REJECTED requires confirmation that no posting occurred and any hold was released.
 type MovementOutcomeStatus string
+
+// Problem defines model for Problem.
+type Problem struct {
+	// Code Stable machine-readable error code.
+	Code                 string         `json:"code"`
+	Currency             *string        `json:"currency,omitempty"`
+	Detail               *string        `json:"detail,omitempty"`
+	Limit                *ProblemLimit  `json:"limit,omitempty"`
+	LimitValue           *string        `json:"limitValue,omitempty"`
+	Requested            *string        `json:"requested,omitempty"`
+	Status               *int           `json:"status,omitempty"`
+	Title                *string        `json:"title,omitempty"`
+	Type                 *string        `json:"type,omitempty"`
+	Used                 *string        `json:"used,omitempty"`
+	AdditionalProperties map[string]any `json:"-"`
+}
+
+// ProblemLimit defines model for Problem.Limit.
+type ProblemLimit string
 
 // Rejection Confirmed insufficient funds, or a validation field map. Fraud and other rejections use HTTP 400 with an empty body and are not this schema.
 type Rejection struct {
@@ -188,15 +254,35 @@ type TransactionPage struct {
 
 // TransactionResponse defines model for TransactionResponse.
 type TransactionResponse struct {
-	Amount        *float32   `json:"amount,omitempty"`
-	FromAccountId *int64     `json:"fromAccountId"`
-	Id            *int64     `json:"id,omitempty"`
-	ProcessedAt   *string    `json:"processedAt,omitempty"`
-	Status        *string    `json:"status,omitempty"`
-	Timestamp     *time.Time `json:"timestamp,omitempty"`
-	ToAccountId   *int64     `json:"toAccountId"`
-	Type          *string    `json:"type,omitempty"`
-	UserId        *int64     `json:"userId,omitempty"`
+	Amount        *float32 `json:"amount,omitempty"`
+	FromAccountId *int64   `json:"fromAccountId"`
+
+	// FxConvertedAmount Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
+	FxConvertedAmount *string `json:"fxConvertedAmount"`
+
+	// FxQuoteId Cross-currency transfers only. The quote the transfer consumed.
+	FxQuoteId *openapi_types.UUID `json:"fxQuoteId"`
+
+	// FxRate Cross-currency transfers only. The applied customer rate (target per one unit of source).
+	FxRate *string `json:"fxRate"`
+
+	// FxSourceCurrency Cross-currency transfers only. Currency of amount, the debit leg.
+	FxSourceCurrency *string `json:"fxSourceCurrency"`
+
+	// FxTargetCurrency Cross-currency transfers only. Currency of the destination account.
+	FxTargetCurrency *string `json:"fxTargetCurrency"`
+	Id               *int64  `json:"id,omitempty"`
+	ProcessedAt      *string `json:"processedAt,omitempty"`
+
+	// Status PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved.
+	//
+	//
+	// Example: HELD
+	Status      *string    `json:"status,omitempty"`
+	Timestamp   *time.Time `json:"timestamp,omitempty"`
+	ToAccountId *int64     `json:"toAccountId"`
+	Type        *string    `json:"type,omitempty"`
+	UserId      *int64     `json:"userId,omitempty"`
 }
 
 // TransactionSummary defines model for TransactionSummary.
@@ -217,7 +303,10 @@ type TransferRequest struct {
 	Amount        float32 `json:"amount"`
 	Description   *string `json:"description,omitempty"`
 	FromAccountId int64   `json:"fromAccountId"`
-	ToAccountId   int64   `json:"toAccountId"`
+
+	// QuoteId FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency.
+	QuoteId     *openapi_types.UUID `json:"quoteId,omitempty"`
+	ToAccountId int64               `json:"toAccountId"`
 }
 
 // WithdrawRequest defines model for WithdrawRequest.
@@ -343,11 +432,215 @@ type CreateTransactionJSONRequestBody CreateTransactionJSONBody
 // DepositJSONRequestBody defines body for Deposit for application/json ContentType.
 type DepositJSONRequestBody = DepositRequest
 
+// CreateFxQuoteJSONRequestBody defines body for CreateFxQuote for application/json ContentType.
+type CreateFxQuoteJSONRequestBody = FxQuoteRequest
+
 // TransferJSONRequestBody defines body for Transfer for application/json ContentType.
 type TransferJSONRequestBody = TransferRequest
 
 // WithdrawJSONRequestBody defines body for Withdraw for application/json ContentType.
 type WithdrawJSONRequestBody = WithdrawRequest
+
+// Getter for additional properties for Problem. Returns the specified
+// element and whether it was found
+func (a Problem) Get(fieldName string) (value any, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for Problem
+func (a *Problem) Set(fieldName string, value any) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]any)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for Problem to handle AdditionalProperties
+func (a *Problem) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := runtime.JSONUnmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["code"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Code)
+		if err != nil {
+			return fmt.Errorf("error reading 'code': %w", err)
+		}
+		delete(object, "code")
+	}
+
+	if raw, found := object["currency"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Currency)
+		if err != nil {
+			return fmt.Errorf("error reading 'currency': %w", err)
+		}
+		delete(object, "currency")
+	}
+
+	if raw, found := object["detail"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Detail)
+		if err != nil {
+			return fmt.Errorf("error reading 'detail': %w", err)
+		}
+		delete(object, "detail")
+	}
+
+	if raw, found := object["limit"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Limit)
+		if err != nil {
+			return fmt.Errorf("error reading 'limit': %w", err)
+		}
+		delete(object, "limit")
+	}
+
+	if raw, found := object["limitValue"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.LimitValue)
+		if err != nil {
+			return fmt.Errorf("error reading 'limitValue': %w", err)
+		}
+		delete(object, "limitValue")
+	}
+
+	if raw, found := object["requested"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Requested)
+		if err != nil {
+			return fmt.Errorf("error reading 'requested': %w", err)
+		}
+		delete(object, "requested")
+	}
+
+	if raw, found := object["status"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Status)
+		if err != nil {
+			return fmt.Errorf("error reading 'status': %w", err)
+		}
+		delete(object, "status")
+	}
+
+	if raw, found := object["title"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Title)
+		if err != nil {
+			return fmt.Errorf("error reading 'title': %w", err)
+		}
+		delete(object, "title")
+	}
+
+	if raw, found := object["type"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Type)
+		if err != nil {
+			return fmt.Errorf("error reading 'type': %w", err)
+		}
+		delete(object, "type")
+	}
+
+	if raw, found := object["used"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.Used)
+		if err != nil {
+			return fmt.Errorf("error reading 'used': %w", err)
+		}
+		delete(object, "used")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]any)
+		for fieldName, fieldBuf := range object {
+			var fieldVal any
+			err := runtime.JSONUnmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for Problem to handle AdditionalProperties
+func (a Problem) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	object["code"], err = runtime.JSONMarshal(a.Code)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'code': %w", err)
+	}
+
+	if a.Currency != nil {
+		object["currency"], err = runtime.JSONMarshal(a.Currency)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'currency': %w", err)
+		}
+	}
+
+	if a.Detail != nil {
+		object["detail"], err = runtime.JSONMarshal(a.Detail)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'detail': %w", err)
+		}
+	}
+
+	if a.Limit != nil {
+		object["limit"], err = runtime.JSONMarshal(a.Limit)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'limit': %w", err)
+		}
+	}
+
+	if a.LimitValue != nil {
+		object["limitValue"], err = runtime.JSONMarshal(a.LimitValue)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'limitValue': %w", err)
+		}
+	}
+
+	if a.Requested != nil {
+		object["requested"], err = runtime.JSONMarshal(a.Requested)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'requested': %w", err)
+		}
+	}
+
+	if a.Status != nil {
+		object["status"], err = runtime.JSONMarshal(a.Status)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'status': %w", err)
+		}
+	}
+
+	if a.Title != nil {
+		object["title"], err = runtime.JSONMarshal(a.Title)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'title': %w", err)
+		}
+	}
+
+	if a.Type != nil {
+		object["type"], err = runtime.JSONMarshal(a.Type)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'type': %w", err)
+		}
+	}
+
+	if a.Used != nil {
+		object["used"], err = runtime.JSONMarshal(a.Used)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'used': %w", err)
+		}
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = runtime.JSONMarshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return runtime.JSONMarshal(object)
+}
 
 // AsInsufficientFunds returns the union data inside the Rejection as a InsufficientFunds
 func (t Rejection) AsInsufficientFunds() (InsufficientFunds, error) {
@@ -575,6 +868,20 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 	ListTransactions(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// RejectHeldTransfer Reject a HELD transfer (ADMIN role)
+	//
+	// Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
+	//
+	// Corresponds with POST /api/v1/transactions/admin/{id}/reject (the `RejectHeldTransfer` operationId).
+	RejectHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseHeldTransfer Release a HELD transfer (ADMIN role)
+	//
+	// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
+	//
+	// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
+	ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateTransactionWithBody Dispatch a generic transaction by type
 	//
 	// Takes any type of body and a specified content type.
@@ -602,6 +909,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/deposit (the `Deposit` operationId).
 	Deposit(ctx context.Context, body DepositJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFxQuoteWithBody Lock an FX rate for a cross-currency transfer
+	//
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+	CreateFxQuoteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFxQuote Lock an FX rate for a cross-currency transfer
+	//
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+	CreateFxQuote(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RecentTransactions Read the newest owned transactions
 	//
@@ -725,6 +1050,40 @@ func (c *Client) ListTransactions(ctx context.Context, params *ListTransactionsP
 	return c.Client.Do(req)
 }
 
+// RejectHeldTransfer Reject a HELD transfer (ADMIN role)
+//
+// Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
+//
+// Corresponds with POST /api/v1/transactions/admin/{id}/reject (the `RejectHeldTransfer` operationId).
+func (c *Client) RejectHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRejectHeldTransferRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseHeldTransfer Release a HELD transfer (ADMIN role)
+//
+// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
+//
+// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
+func (c *Client) ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseHeldTransferRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateTransactionWithBody Dispatch a generic transaction by type
 //
 // Takes any type of body and a specified content type.
@@ -783,6 +1142,44 @@ func (c *Client) DepositWithBody(ctx context.Context, contentType string, body i
 // Corresponds with POST /api/v1/transactions/deposit (the `Deposit` operationId).
 func (c *Client) Deposit(ctx context.Context, body DepositJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDepositRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFxQuoteWithBody Lock an FX rate for a cross-currency transfer
+//
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+func (c *Client) CreateFxQuoteWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFxQuoteRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFxQuote Lock an FX rate for a cross-currency transfer
+//
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+func (c *Client) CreateFxQuote(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFxQuoteRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1197,6 +1594,74 @@ func NewListTransactionsRequest(server string, params *ListTransactionsParams) (
 	return req, nil
 }
 
+// NewRejectHeldTransferRequest constructs an http.Request for the RejectHeldTransfer method
+func NewRejectHeldTransferRequest(server string, id TransactionId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/admin/" + pathParam0 + "/reject"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReleaseHeldTransferRequest constructs an http.Request for the ReleaseHeldTransfer method
+func NewReleaseHeldTransferRequest(server string, id TransactionId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/admin/" + pathParam0 + "/release"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateTransactionRequest calls the generic CreateTransaction builder with application/json body
 func NewCreateTransactionRequest(server string, body CreateTransactionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -1258,6 +1723,46 @@ func NewDepositRequestWithBody(server string, contentType string, body io.Reader
 	}
 
 	operationPath := "/api/v1/transactions/deposit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateFxQuoteRequest calls the generic CreateFxQuote builder with application/json body
+func NewCreateFxQuoteRequest(server string, body CreateFxQuoteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateFxQuoteRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateFxQuoteRequestWithBody constructs an http.Request for the CreateFxQuote method, with any body, and a specified content type
+func NewCreateFxQuoteRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/fx/quotes"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1795,6 +2300,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/transactions (the `ListTransactions` operationId).
 	ListTransactionsWithResponse(ctx context.Context, params *ListTransactionsParams, reqEditors ...RequestEditorFn) (*ListTransactionsHTTP, error)
 
+	// RejectHeldTransferWithResponse Reject a HELD transfer (ADMIN role)
+	//
+	// Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/admin/{id}/reject (the `RejectHeldTransfer` operationId).
+	RejectHeldTransferWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*RejectHeldTransferHTTP, error)
+
+	// ReleaseHeldTransferWithResponse Release a HELD transfer (ADMIN role)
+	//
+	// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
+	ReleaseHeldTransferWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*ReleaseHeldTransferHTTP, error)
+
 	// CreateTransactionWithBodyWithResponse Dispatch a generic transaction by type
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -1822,6 +2345,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/deposit (the `Deposit` operationId).
 	DepositWithResponse(ctx context.Context, body DepositJSONRequestBody, reqEditors ...RequestEditorFn) (*DepositHTTP, error)
+
+	// CreateFxQuoteWithBodyWithResponse Lock an FX rate for a cross-currency transfer
+	//
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+	CreateFxQuoteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFxQuoteHTTP, error)
+
+	// CreateFxQuoteWithResponse Lock an FX rate for a cross-currency transfer
+	//
+	// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+	CreateFxQuoteWithResponse(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFxQuoteHTTP, error)
 
 	// RecentTransactionsWithResponse Read the newest owned transactions
 	//
@@ -2073,16 +2614,147 @@ func (r ListTransactionsHTTP) ContentType() string {
 	return ""
 }
 
+type RejectHeldTransferHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TransactionRecord
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RejectHeldTransferHTTP) GetJSON200() *TransactionRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RejectHeldTransferHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RejectHeldTransferHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r RejectHeldTransferHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RejectHeldTransferHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RejectHeldTransferHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RejectHeldTransferHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReleaseHeldTransferHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TransactionRecord
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReleaseHeldTransferHTTP) GetJSON200() *TransactionRecord {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReleaseHeldTransferHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReleaseHeldTransferHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReleaseHeldTransferHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r ReleaseHeldTransferHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReleaseHeldTransferHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReleaseHeldTransferHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReleaseHeldTransferHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateTransactionHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *TransactionRecord
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r CreateTransactionHTTP) GetJSON201() *TransactionRecord {
 	return r.JSON201
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateTransactionHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateTransactionHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
@@ -2156,6 +2828,61 @@ func (r DepositHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DepositHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateFxQuoteHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *FxQuote
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateFxQuoteHTTP) GetJSON201() *FxQuote {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateFxQuoteHTTP) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateFxQuoteHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateFxQuoteHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateFxQuoteHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateFxQuoteHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateFxQuoteHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2292,6 +3019,10 @@ type TransferHTTP struct {
 	JSON201 *TransactionResponse
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Rejection
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -2302,6 +3033,16 @@ func (r TransferHTTP) GetJSON201() *TransactionResponse {
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
 func (r TransferHTTP) GetJSON400() *Rejection {
 	return r.JSON400
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TransferHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TransferHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
@@ -2340,6 +3081,10 @@ type WithdrawHTTP struct {
 	JSON201 *TransactionResponse
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Rejection
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -2350,6 +3095,16 @@ func (r WithdrawHTTP) GetJSON201() *TransactionResponse {
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
 func (r WithdrawHTTP) GetJSON400() *Rejection {
 	return r.JSON400
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r WithdrawHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r WithdrawHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
 }
 
 // GetBody returns the raw response body bytes
@@ -2519,6 +3274,36 @@ func (c *ClientWithResponses) ListTransactionsWithResponse(ctx context.Context, 
 	return ParseListTransactionsHTTP(rsp)
 }
 
+// RejectHeldTransferWithResponse Reject a HELD transfer (ADMIN role)
+//
+// Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/admin/{id}/reject (the `RejectHeldTransfer` operationId).
+func (c *ClientWithResponses) RejectHeldTransferWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*RejectHeldTransferHTTP, error) {
+	rsp, err := c.RejectHeldTransfer(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRejectHeldTransferHTTP(rsp)
+}
+
+// ReleaseHeldTransferWithResponse Release a HELD transfer (ADMIN role)
+//
+// Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/admin/{id}/release (the `ReleaseHeldTransfer` operationId).
+func (c *ClientWithResponses) ReleaseHeldTransferWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*ReleaseHeldTransferHTTP, error) {
+	rsp, err := c.ReleaseHeldTransfer(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseHeldTransferHTTP(rsp)
+}
+
 // CreateTransactionWithBodyWithResponse Dispatch a generic transaction by type
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -2569,6 +3354,36 @@ func (c *ClientWithResponses) DepositWithResponse(ctx context.Context, body Depo
 		return nil, err
 	}
 	return ParseDepositHTTP(rsp)
+}
+
+// CreateFxQuoteWithBodyWithResponse Lock an FX rate for a cross-currency transfer
+//
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+func (c *ClientWithResponses) CreateFxQuoteWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateFxQuoteHTTP, error) {
+	rsp, err := c.CreateFxQuoteWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFxQuoteHTTP(rsp)
+}
+
+// CreateFxQuoteWithResponse Lock an FX rate for a cross-currency transfer
+//
+// Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency's minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/fx/quotes (the `CreateFxQuote` operationId).
+func (c *ClientWithResponses) CreateFxQuoteWithResponse(ctx context.Context, body CreateFxQuoteJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateFxQuoteHTTP, error) {
+	rsp, err := c.CreateFxQuote(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFxQuoteHTTP(rsp)
 }
 
 // RecentTransactionsWithResponse Read the newest owned transactions
@@ -2838,6 +3653,99 @@ func ParseListTransactionsHTTP(rsp *http.Response) (*ListTransactionsHTTP, error
 	return response, nil
 }
 
+// ParseRejectHeldTransferHTTP parses an HTTP response from a RejectHeldTransferWithResponse call
+func ParseRejectHeldTransferHTTP(rsp *http.Response) (*RejectHeldTransferHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RejectHeldTransferHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReleaseHeldTransferHTTP parses an HTTP response from a ReleaseHeldTransferWithResponse call
+func ParseReleaseHeldTransferHTTP(rsp *http.Response) (*ReleaseHeldTransferHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReleaseHeldTransferHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateTransactionHTTP parses an HTTP response from a CreateTransactionWithResponse call
 func ParseCreateTransactionHTTP(rsp *http.Response) (*CreateTransactionHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -2861,6 +3769,20 @@ func ParseCreateTransactionHTTP(rsp *http.Response) (*CreateTransactionHTTP, err
 
 	case rsp.StatusCode == 400:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 
@@ -2892,6 +3814,46 @@ func ParseDepositHTTP(rsp *http.Response) (*DepositHTTP, error) {
 		if parsed, ok := modeledRejection(bodyBytes); ok {
 			response.JSON400 = parsed
 		}
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateFxQuoteHTTP parses an HTTP response from a CreateFxQuoteWithResponse call
+func ParseCreateFxQuoteHTTP(rsp *http.Response) (*CreateFxQuoteHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateFxQuoteHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest FxQuote
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	}
 
@@ -3005,6 +3967,20 @@ func ParseTransferHTTP(rsp *http.Response) (*TransferHTTP, error) {
 			response.JSON400 = parsed
 		}
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	}
 
 	return response, nil
@@ -3035,6 +4011,20 @@ func ParseWithdrawHTTP(rsp *http.Response) (*WithdrawHTTP, error) {
 		if parsed, ok := modeledRejection(bodyBytes); ok {
 			response.JSON400 = parsed
 		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

@@ -29,6 +29,9 @@ public class JwtRequestFilter extends OncePerRequestFilter {
     @Autowired
     private JwtTokenUtil jwtTokenUtil;
 
+    @Autowired(required = false)
+    private OpenBankingInternalTokens internalTokens;
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -40,6 +43,22 @@ public class JwtRequestFilter extends OncePerRequestFilter {
         }
 
         final String requestTokenHeader = request.getHeader("Authorization");
+
+        // A read-only openbanking-service token (separate key, allowlisted reads only).
+        // Anything else carrying such a token falls through to the customer JWT check
+        // below, which rejects it.
+        if (internalTokens != null && requestTokenHeader != null && requestTokenHeader.startsWith("Bearer ")
+                && SecurityContextHolder.getContext().getAuthentication() == null) {
+            var identity = internalTokens.verify(request.getMethod(), request.getRequestURI(), requestTokenHeader.substring(7));
+            if (identity.isPresent()) {
+                var authToken = new UsernamePasswordAuthenticationToken(identity.get().actor(), null,
+                        List.of(new SimpleGrantedAuthority("ROLE_OPENBANKING_READ")));
+                authToken.setDetails(new UserAuthenticationDetails(request, identity.get().userId()));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+                chain.doFilter(request, response);
+                return;
+            }
+        }
 
         String username = null;
         String jwtToken = null;
@@ -54,6 +73,9 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                 logger.error("Unable to get JWT Token: {}", e.getMessage());
             } catch (ExpiredJwtException e) {
                 logger.error("JWT Token has expired: {}", e.getMessage());
+            } catch (io.jsonwebtoken.JwtException e) {
+                // Bad signature or malformed token: unauthenticated (401), not a server error.
+                logger.warn("JWT Token rejected: {}", e.getMessage());
             }
         } else if (!isPublicEndpoint(request)) {
             logger.warn("JWT Token does not begin with Bearer String. Header: {}", requestTokenHeader);

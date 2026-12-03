@@ -1,0 +1,18 @@
+# Backups for the banking-app namespace. Not part of kubernetes/base: apply it on top of
+# a running deployment with `kubectl apply -k kubernetes/backup`. See docs/disaster-recovery.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - config.yaml
+  - cronjobs.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+configMapGenerator:
+  - name: banking-backup-scripts
+    files:
+      - backup.sh

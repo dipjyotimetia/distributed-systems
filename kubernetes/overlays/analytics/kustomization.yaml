@@ -1,0 +1,15 @@
+# Optional add-on: ClickHouse analytics fed by the Avro Kafka topics.
+# Apply on top of a base/local/full/payments overlay in the same namespace:
+#   kubectl apply -k kubernetes/overlays/analytics
+# Assumes the plaintext Redpanda of kubernetes/base; not compatible with
+# overlays/kafka-sasl (the Kafka tables carry no credentials).
+# Kafka is reached through the `redpanda` Service defined here (an alias of
+# banking-kafka) so the init SQL is identical to Docker Compose.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: banking-app
+
+resources:
+  - ../../../config/clickhouse
+  - clickhouse.yaml

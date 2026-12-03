@@ -253,7 +253,25 @@ public class TransactionEventOutbox {
                 + ",\"amount\":" + transaction.getAmount().toPlainString()
                 + ",\"transaction_type\":\"" + transaction.getType().name()
                 + "\",\"status\":\"" + transaction.getStatus().name()
-                + "\",\"timestamp\":\"" + timestamp + "\"}";
+                + "\",\"timestamp\":\"" + timestamp + "\"" + fxFields(transaction) + "}";
+    }
+
+    /**
+     * Both legs of a cross-currency transfer: {@code amount} and {@code currency} are the debit leg,
+     * {@code credit_amount} and {@code credit_currency} the credit leg, with the applied rate and the quote.
+     * Absent for same-currency transactions, so their payload is unchanged.
+     */
+    private static String fxFields(Transaction transaction) {
+        if (transaction.getFxQuoteId() == null || transaction.getFxConvertedAmount() == null
+                || transaction.getFxRate() == null) {
+            return "";
+        }
+        return ",\"currency\":\"" + transaction.getFxSourceCurrency()
+                + "\",\"credit_amount\":\"" + com.banking.transactionsservice.fx.CurrencyMath.format(transaction.getFxConvertedAmount(),
+                        transaction.getFxTargetCurrency())
+                + "\",\"credit_currency\":\"" + transaction.getFxTargetCurrency()
+                + "\",\"fx_rate\":\"" + transaction.getFxRate().toPlainString()
+                + "\",\"fx_quote_id\":\"" + transaction.getFxQuoteId() + "\"";
     }
 
     static String currentTraceParent() {

@@ -2,6 +2,10 @@ package com.banking.transactionsservice.service;
 
 import com.banking.transactionsservice.client.AccountsServiceClient;
 import com.banking.transactionsservice.client.FraudServiceClient;
+import com.banking.transactionsservice.fx.CurrencyMath;
+import com.banking.transactionsservice.fx.FxQuoteService;
+import com.banking.transactionsservice.fx.RateLock;
+import com.banking.transactionsservice.limits.LimitService;
 import com.banking.transactionsservice.dto.*;
 import com.banking.transactionsservice.entity.Transaction;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
@@ -83,6 +87,18 @@ public class TransactionService {
 
     @Autowired
     private PaymentComplianceService paymentComplianceService;
+
+    @Autowired
+    private com.banking.transactionsservice.client.AccountCurrencyClient accountCurrencyClient;
+
+    @Autowired
+    private LimitService limitService;
+
+    @Autowired
+    private FxQuoteService fxQuoteService;
+
+    @Autowired
+    private TransferHoldService transferHoldService;
 
     @Autowired
     private DoubleHistogram depositAmountHistogram;
@@ -211,6 +227,17 @@ public class TransactionService {
         return convertToResponse(transaction);
     }
 
+    /** The caller's own transaction entity, for internal read APIs that need the exact stored amount. */
+    @Transactional(readOnly = true)
+    public Transaction getOwnedTransaction(Long id, Long userId) {
+        return requireOwnedTransaction(id, userId);
+    }
+
+    /** Currency a transaction without a recorded source currency is stated in. */
+    public String defaultCurrency() {
+        return limitService.limitCurrency();
+    }
+
     private Transaction requireOwnedTransaction(Long id, Long userId) {
         return transactionRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
@@ -264,6 +291,8 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.WITHDRAWAL, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
+        limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -273,6 +302,9 @@ public class TransactionService {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
 
+        if (limitService.requiresHold(userId, draft.getAmount(), draft.limitCurrency())) {
+            return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
+        }
         return complete(draft, httpRequest,
                 () -> withdrawAmountHistogram.record(request.getAmount().doubleValue()),
                 saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "WITHDRAWAL", request.getAmount()));
@@ -282,11 +314,23 @@ public class TransactionService {
     public TransactionResponse transfer(TransferRequest request, Long userId, HttpServletRequest httpRequest) {
         logger.info("Processing transfer for user: {}, from: {}, to: {}, amount: {}",
                    userId, request.getFromAccountId(), request.getToAccountId(), request.getAmount());
+        // Before the idempotency lookup, whose fingerprint rounds to two decimals and would hide excess precision.
+        requireAmountPrecision(request.getAmount(), null);
 
         Transaction draft = new Transaction(userId, request.getFromAccountId(), request.getToAccountId(),
                 request.getAmount(), Transaction.TransactionType.TRANSFER, request.getDescription());
+        if (request.getQuoteId() != null) {
+            // Bound before the replay lookup so the idempotency fingerprint covers the quote.
+            draft.setFx(request.getQuoteId(), null, null, null, null);
+        }
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getFromAccountId(), httpRequest));
+        requireAmountPrecision(request.getAmount(), draft.getSourceCurrency());
+        if (request.getQuoteId() != null) {
+            priceFxTransfer(draft, userId, httpRequest);
+        }
+        limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -297,6 +341,11 @@ public class TransactionService {
         }
 
         paymentComplianceService.verifyTransferCompliance(request.getFromAccountId(), request.getToAccountId());
+        if (limitService.requiresHold(userId, draft.getAmount(), draft.limitCurrency())) {
+            // Recorded as HELD with no ledger effect; an operator releases it later. Limits are
+            // charged when it is released, not now.
+            return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
+        }
         return complete(draft, httpRequest,
                 () -> transferAmountHistogram.record(request.getAmount().doubleValue()),
                 saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "TRANSFER", request.getAmount()));
@@ -309,8 +358,53 @@ public class TransactionService {
                 .map(existing -> replay(existing, Idempotency.fingerprint(draft))).orElse(null);
     }
 
+    /**
+     * Validates the rate lock and records the FX legs on the draft. The quote is consumed later, in the
+     * movement's own database transaction (or when the transfer is held), and the ledger settles the
+     * two legs in their own currencies.
+     */
+    private void priceFxTransfer(Transaction draft, Long userId, HttpServletRequest httpRequest) {
+        RateLock lock = fxQuoteService.validate(draft.getFxQuoteId(), userId);
+        String sourceActual = draft.getSourceCurrency();
+        String targetActual = accountCurrencyClient.currencyOf(draft.getToAccountId(), httpRequest);
+        if ((sourceActual != null && !sourceActual.equals(lock.sourceCurrency()))
+                || (targetActual != null && !targetActual.equals(lock.targetCurrency()))) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_QUOTE_CURRENCY_MISMATCH",
+                    "The quote's currencies do not match the accounts' currencies");
+        }
+        // The raw request amount, before any rounding: 10.005 AUD or 1000.004 JPY is refused, not rounded.
+        var converted = FxQuoteService.checkAmount(draft.getAmount(), lock.sourceCurrency(), lock.targetCurrency(),
+                lock.rate());
+        if (converted.stripTrailingZeros().scale() > 2) {
+            // The ledger stores two decimals; a three-decimal target (KWD) cannot be credited exactly.
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FX_AMOUNT_PRECISION",
+                    "The converted amount has more decimals than the ledger can settle in " + lock.targetCurrency());
+        }
+        draft.setFx(lock.id(), lock.rate(), lock.sourceCurrency(), lock.targetCurrency(), converted);
+    }
+
+    /**
+     * Refuses an amount with more decimals than the source currency allows (two when the currency is unknown).
+     * It runs on the raw request value: {@code Transaction}'s constructor rounds to two decimals (HALF_UP), which
+     * would otherwise turn 10.005 into 10.01 and 1000.004 into 1000.00 unnoticed.
+     */
+    private static void requireAmountPrecision(Double raw, String currency) {
+        int allowed = currency == null ? 2 : CurrencyMath.exponent(currency);
+        // Double.toString gives the shortest text that identifies the double, i.e. what the caller typed.
+        if (raw != null && java.math.BigDecimal.valueOf(raw).stripTrailingZeros().scale() > allowed) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "AMOUNT_PRECISION",
+                    "Amount has more decimals than " + (currency == null ? "the ledger" : currency) + " allows");
+        }
+    }
+
     private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,
                                          java.util.function.Consumer<Transaction> afterCommit) {
+        return complete(draft, httpRequest, metrics, afterCommit, movementCoordinator::execute);
+    }
+
+    private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,
+                                         java.util.function.Consumer<Transaction> afterCommit,
+                                         java.util.function.UnaryOperator<Transaction> executor) {
         String key = Idempotency.key(httpRequest);
         String hash = null;
         if (key != null) {
@@ -323,10 +417,13 @@ public class TransactionService {
             }
         }
         try {
-            Transaction saved = movementCoordinator.execute(draft);
+            Transaction saved = executor.apply(draft);
             metrics.run();
             afterCommit.accept(saved);
             return convertToResponse(saved);
+        } catch (IdempotentReplayException raced) {
+            // Lost a race with a request carrying the same key: return its result, not "quote already used".
+            return replay(awaitSettled(raced.existing()), hash);
         } catch (DataIntegrityViolationException conflict) {
             if (key == null) {
                 throw conflict;
@@ -334,6 +431,25 @@ public class TransactionService {
             return replay(transactionRepository.findByUserIdAndIdempotencyKey(draft.getUserId(), key)
                     .orElseThrow(() -> conflict), hash);
         }
+    }
+
+    /**
+     * The racing request's transaction is committed as PENDING before its ledger post finishes. Wait briefly
+     * (up to about two seconds) for it to settle so the replay returns the final result; if it has not, the
+     * replay answers 503 "requires reconciliation" like any retry of an unresolved movement.
+     */
+    private Transaction awaitSettled(Transaction existing) {
+        Transaction current = existing;
+        for (int attempt = 0; attempt < 20 && current.getStatus() == Transaction.TransactionStatus.PENDING; attempt++) {
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            current = transactionRepository.findById(existing.getId()).orElse(current);
+        }
+        return current;
     }
 
     private TransactionResponse replay(Transaction existing, String hash) {
@@ -382,8 +498,8 @@ public class TransactionService {
         }
     }
 
-    private TransactionResponse convertToResponse(Transaction transaction) {
-        return new TransactionResponse(
+    public TransactionResponse convertToResponse(Transaction transaction) {
+        TransactionResponse response = new TransactionResponse(
             transaction.getId(),
             transaction.getUserId(),
             transaction.getFromAccountId(),
@@ -395,5 +511,11 @@ public class TransactionService {
             transaction.getCreatedAt(),
             transaction.getProcessedAt()
         );
+        if (transaction.getFxQuoteId() != null && transaction.getFxConvertedAmount() != null) {
+            response.withFx(transaction.getFxQuoteId().toString(), transaction.getFxRate().toPlainString(),
+                    transaction.getFxSourceCurrency(), transaction.getFxTargetCurrency(),
+                    CurrencyMath.format(transaction.getFxConvertedAmount(), transaction.getFxTargetCurrency()));
+        }
+        return response;
     }
 }

@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: banking-transactions-rollout
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: transactions
+    app.kubernetes.io/service: transactions-service
+spec:
+  # No traffic router is shipped, so the canary weight is the replica ratio.
+  # With 4 replicas the steps are exact: 25% = 1 canary pod, 50% = 2, then all.
+  replicas: 4
+  revisionHistoryLimit: 2
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: banking-transactions
+    scaleDown: progressively
+  strategy:
+    canary:
+      analysis:
+        startingStep: 1
+        templates:
+          - templateName: http-error-ratio
+          - templateName: http-mean-latency
+        args:
+          - name: job
+            value: transactions-service
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
+      steps:
+        - setWeight: 25
+        - pause: {duration: 2m}
+        - setWeight: 50
+        - pause: {duration: 3m}
+        - setWeight: 100

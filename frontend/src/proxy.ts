@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sessionCookieName } from '@/lib/auth/session';
+import { HSTS_VALUE, isHttps } from '@/lib/security/headers';
 
 // Structured request log line; runs in the Next.js proxy (Node.js runtime)
 const logApiRequest = (
@@ -25,8 +26,10 @@ const logApiRequest = (
 };
 
 export function proxy(request: NextRequest) {
+  const isApi = request.nextUrl.pathname.startsWith('/api/');
+
   // Only log API requests
-  if (request.nextUrl.pathname.startsWith('/api/')) {
+  if (isApi) {
     const method = request.method;
     const url = request.nextUrl.pathname + request.nextUrl.search;
     const userAgent = request.headers.get('user-agent') || undefined;
@@ -36,18 +39,26 @@ export function proxy(request: NextRequest) {
     logApiRequest(method, url, userAgent, forwarded);
   }
 
+  let response: NextResponse;
   const token = request.cookies.get(sessionCookieName)?.value;
-  if (token && !request.headers.has('authorization')) {
+  if (isApi && token && !request.headers.has('authorization')) {
     const headers = new Headers(request.headers);
     headers.set('authorization', `Bearer ${token}`);
-    return NextResponse.next({ request: { headers } });
+    response = NextResponse.next({ request: { headers } });
+  } else {
+    response = NextResponse.next();
   }
-  return NextResponse.next();
+
+  if (isHttps(request)) {
+    response.headers.set('Strict-Transport-Security', HSTS_VALUE);
+  }
+  return response;
 }
 
 export const config = {
   matcher: [
-    // Match all API routes
-    '/api/:path*',
+    // API routes (logging, session cookie to Authorization) and every page (HSTS), but not
+    // build assets, which carry no state.
+    '/((?!_next/static|_next/image|favicon.ico).*)',
   ],
 };

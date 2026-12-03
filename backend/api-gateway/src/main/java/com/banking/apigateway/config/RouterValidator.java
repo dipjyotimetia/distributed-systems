@@ -13,6 +13,9 @@ public class RouterValidator {
     public static final List<String> publicEndpoints = List.of(
             "/api/v1/users/register",
             "/api/v1/users/login",
+            // Authenticated by the refresh token in the body, not by an access token.
+            "/api/v1/users/refresh",
+            "/api/v1/users/logout",
             "/api/v1/users/check-username",
             "/api/v1/users/check-email"
     );

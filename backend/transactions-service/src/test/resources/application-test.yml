@@ -2,9 +2,9 @@ spring:
   sql:
     init:
       mode: ${MICROSVC_TX_SQL_INIT:always}
-      schema-locations: classpath:movement-decisions-h2.sql,classpath:db/migration/V4__Idempotency_and_event_outbox.sql,classpath:db/migration/V8__Outbox_trace_parent.sql
+      schema-locations: classpath:movement-decisions-h2.sql,classpath:db/migration/V4__Idempotency_and_event_outbox.sql,classpath:db/migration/V8__Outbox_trace_parent.sql,classpath:db/migration/V11__Limits_and_fx_quotes.sql
   datasource:
-    url: ${MICROSVC_TX_POSTGRES_URL:jdbc:h2:mem:${random.uuid};INIT=CREATE SCHEMA IF NOT EXISTS transactions_service}
+    url: ${MICROSVC_TX_POSTGRES_URL:jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;INIT=CREATE SCHEMA IF NOT EXISTS transactions_service}
     driver-class-name: ${MICROSVC_TX_DRIVER:org.h2.Driver}
     username: ${MICROSVC_TX_USER:sa}
     password: ${MICROSVC_TX_PASSWORD:password}

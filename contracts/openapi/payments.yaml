@@ -113,6 +113,46 @@ paths:
           description: Invalid outbound payment
         '401':
           description: Sign in required
+  /api/v1/payments/iso20022/pain001:
+    post:
+      tags: [iso20022]
+      operationId: initiatePaymentsFromPain001
+      summary: Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+      description: >
+        Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key
+        iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are.
+        The caller is authenticated before the body is read, and a body over 1 MiB is refused.
+        See docs/iso20022-and-file-exchange.md for the supported profile.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '202':
+          description: Payments accepted, one per credit transfer
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pain001Payment'
+        '400':
+          description: Message is not a valid pain.001.001.09 in the supported profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pain001Error'
+        '401':
+          description: Sign in required
+        '409':
+          description: An EndToEndId was already used with different payment details
+        '413':
+          description: The message is larger than 1 MiB
   /api/v1/payments/{id}:
     get:
       tags: [payments]
@@ -249,6 +289,19 @@ components:
         settlementBusinessDate:
           type: string
           format: date
+    Pain001Payment:
+      type: object
+      required: [endToEndId, paymentId, status]
+      properties:
+        endToEndId: {type: string}
+        paymentId: {type: string, format: uuid}
+        status: {type: string}
+    Pain001Error:
+      type: object
+      required: [code, detail]
+      properties:
+        code: {type: string, enum: [INVALID_PAIN001]}
+        detail: {type: string}
     Discrepancy:
       type: object
       properties:

@@ -5,7 +5,7 @@ REGISTRY ?= ghcr.io/dipjyotimetia/distributed-systems
 IMAGE_TAG ?= $(shell ./scripts/version.sh tag)
 NAMESPACE ?= banking-app
 KUSTOMIZE_DIR ?= kubernetes/base
-SERVICES = accounts-service transactions-service api-gateway payments-service user-service ai-service fraud-service notification-service disputes-service kyc-service cards-service
+SERVICES = accounts-service transactions-service api-gateway payments-service user-service ai-service fraud-service notification-service disputes-service kyc-service cards-service openbanking-service
 
 # Default target
 .PHONY: help
@@ -163,6 +163,24 @@ dev-reset: dev-down
 	docker-compose down -v
 	docker-compose up -d
 
+# Default stack + Artemis clearing + payments overlays in one command. Plain `docker compose up` is unchanged.
+# Needs the overlays' required variables (BANKING_MQ_APP_PASSWORD, BANKING_PAYMENTS_*, ...). For the optional SFTP
+# server add COMPOSE_PROFILES=sftp BANKING_SFTP_ENABLED=true BANKING_SFTP_PASSWORD=... (docs/iso20022-and-file-exchange.md).
+ALL_COMPOSE = docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.payments.yml
+.PHONY: up-all down-all sftp-dev-hostkey
+# Dev-only SFTP host key (git-ignored, NOT for production): creates .sftp-dev/ssh_host_ed25519_key once and prints the
+# BANKING_SFTP_HOST_KEY_SHA256 line that clients pin. The sftp service mounts the key, so the fingerprint is stable.
+sftp-dev-hostkey:
+	@mkdir -p .sftp-dev
+	@[ -f .sftp-dev/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N '' -C 'banking-dev-sftp (not for production)' -f .sftp-dev/ssh_host_ed25519_key
+	@echo "export BANKING_SFTP_HOST_KEY_SHA256=$$(ssh-keygen -lf .sftp-dev/ssh_host_ed25519_key.pub | awk '{print $$2}')"
+
+up-all:
+	$(ALL_COMPOSE) up -d --build
+
+down-all:
+	$(ALL_COMPOSE) down
+
 # Testing and debugging targets
 .PHONY: logs port-forward test-deployment
 logs:
@@ -262,12 +280,22 @@ help:
 	@echo "  perf-smoke         - k6 smoke gate against a running stack (also perf-load, perf-stress, perf-statements; see tests/performance/k6/README.md)"
 	@echo "  perf-stack-up      - Start the Compose services the k6 suite needs, with the performance overlay"
 	@echo ""
+	@echo "Local stack:"
+	@echo "  up-all             - Default stack + MQ clearing + payments overlays (down-all stops it)"
+	@echo ""
 	@echo "Kubernetes:"
 	@echo "  k8s-deploy         - Deploy banking application to Kubernetes"
 	@echo "  observability-deploy - Deploy observability stack (Grafana, Prometheus, Jaeger)"
 	@echo "  provider-isolation-deploy - Deploy with provider-fixtures third-party mocks"
 	@echo "  k8s-cleanup        - Clean up all Kubernetes resources"
 	@echo "  k8s-status         - Check deployment status"
+	@echo ""
+	@echo "Reliability:"
+	@echo "  load-smoke         - 30 s k6 smoke test against BASE_URL (default http://localhost:8080)"
+	@echo "  load-test          - k6 ramp/hold load test with SLO thresholds (PROFILE=load)"
+	@echo "  chaos-compose      - Toxiproxy fault injection on a Compose stack, asserts ledger/outbox invariants"
+	@echo "  check-reliability  - Static checks for SLO rules, chaos, backup and load assets"
+	@echo "  dr-restore-drill   - Restore the latest Postgres backup into a scratch DB and check integrity"
 	@echo ""
 	@echo "Testing & Debugging:"
 	@echo "  generate-openapi-temporal - Regenerate Temporal OpenAPI clients"
@@ -408,3 +436,21 @@ perf-stack-up:
 
 perf-stack-down:
 	$(PERF_COMPOSE) down --volumes --remove-orphans
+
+# Reliability evidence: load tests, chaos, SLO/DR asset checks. See docs/load-testing.md,
+# docs/chaos-testing.md, docs/slos.md and docs/disaster-recovery.md.
+.PHONY: load-smoke load-test chaos-compose check-reliability dr-restore-drill
+load-smoke:
+	bash tests/load/run.sh smoke
+
+load-test:
+	bash tests/load/run.sh load
+
+chaos-compose:
+	bash tests/chaos/run.sh
+
+check-reliability:
+	bash scripts/ci/check-reliability-assets.sh
+
+dr-restore-drill:
+	bash scripts/dr/restore-drill.sh

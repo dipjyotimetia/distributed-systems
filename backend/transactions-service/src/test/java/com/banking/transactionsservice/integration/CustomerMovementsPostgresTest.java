@@ -104,6 +104,61 @@ class CustomerMovementsPostgresTest {
         verify(accounts, times(3)).applyExact(eq(id), eq(Action.COMMIT), any(), eq("AUD"));
     }
 
+    @Test
+    void aRetriedReserveDoesNotReEvaluateLimitsForAnExistingHold() {
+        long user = USER + 100;
+        UUID id = movements.submit(user, UUID.randomUUID().toString(), withdrawal("40.00")).getId();
+        when(fraud.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))
+                .thenReturn(decision(true, "approved"));
+        doThrow(Status.UNAVAILABLE.asRuntimeException()).doNothing()
+                .when(accounts).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
+        movements.recover(); // screening, durable charge, then the first reservation attempt fails
+        assertEquals("LEDGER_UNRESOLVED", movements.get(user, id).getReasonCode());
+        assertEquals(1, charges(id));
+
+        // Tighten the limit below what is already charged: a fresh evaluation would now reject.
+        jdbc.update("INSERT INTO transactions_service.customer_limit_overrides (user_id, daily_limit) VALUES (?, 1.00)", user);
+        retry(id);
+        movements.recover();
+        assertEquals(MovementOutcome.StatusEnum.POSTED, movements.get(user, id).getStatus());
+        verify(accounts, times(2)).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
+        verify(accounts, never()).applyExact(eq(id), eq(Action.COMPENSATE), any(), eq("AUD"));
+        assertEquals(1, charges(id));
+    }
+
+    @Test
+    void aDefiniteLedgerRefusalGivesTheLimitChargeBack() {
+        long user = USER + 101;
+        UUID id = movements.submit(user, UUID.randomUUID().toString(), withdrawal("40.00")).getId();
+        when(fraud.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))
+                .thenReturn(decision(true, "approved"));
+        doThrow(Status.FAILED_PRECONDITION.asRuntimeException())
+                .when(accounts).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
+        movements.recover();
+        assertEquals(MovementOutcome.StatusEnum.REJECTED, movements.get(user, id).getStatus());
+        assertEquals(0, charges(id));
+    }
+
+    @Test
+    void anOverLimitMovementIsRefusedAtSubmissionAndNothingIsStored() {
+        long user = USER + 102;
+        jdbc.update("INSERT INTO transactions_service.customer_limit_overrides (user_id, per_transaction_max) VALUES (?, 10.00)", user);
+        var failure = assertThrows(ResponseStatusException.class,
+                () -> movements.submit(user, UUID.randomUUID().toString(), withdrawal("40.00")));
+        assertEquals(422, failure.getStatusCode().value());
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM transactions_service.customer_movements WHERE user_id = ?", Integer.class, user));
+    }
+
+    private int charges(UUID id) {
+        return jdbc.queryForObject("SELECT count(*) FROM transactions_service.limit_events WHERE reference = ?",
+                Integer.class, id.toString());
+    }
+
+    private static MovementIntent withdrawal(String amount) {
+        return new MovementIntent(MovementIntent.TypeEnum.WITHDRAWAL, new MovementMoney("AUD", amount)).fromAccountId(91L);
+    }
+
     private void retry(UUID id) {
         jdbc.update("UPDATE transactions_service.customer_movements SET next_attempt = clock_timestamp() WHERE id = ?", id);
     }

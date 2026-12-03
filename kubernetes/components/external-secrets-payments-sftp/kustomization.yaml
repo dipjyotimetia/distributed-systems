@@ -1,0 +1,22 @@
+# SFTP credentials for kubernetes/overlays/payments-sftp from Vault, instead of the
+# out-of-band `kubectl create secret` steps in docs/iso20022-and-file-exchange.md.
+#
+# Requires the banking-vault SecretStore, so use it together with
+# ../external-secrets in the same overlay:
+#
+#   components:
+#     - ../../components/external-secrets
+#     - ../../components/external-secrets-payments-sftp
+#
+# Vault KV v2 layout (mount `secret`):
+#
+#   banking/payments-sftp  password          SFTP_PASSWORD (no ':')
+#                          host-key-sha256   SHA256:... fingerprint of the host key
+#                          host-key          the server's private ed25519 host key (PEM)
+#
+# The payments-sftp overlay commits no Secret objects, so nothing is deleted here.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - external-secrets.yaml

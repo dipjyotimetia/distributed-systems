@@ -195,6 +195,9 @@ public class AccountService {
             if (status == Account.Status.CLOSED && account.getBalance().signum() != 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Account balance must be zero");
             }
+            if (status == Account.Status.CLOSED) {
+                movementReservations.assertNoPostableInterest(account);
+            }
             account.setStatus(status);
         }
         if (accountType != null) account.setAccountType(accountType);

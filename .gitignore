@@ -115,6 +115,8 @@ thoughts/
 # Local Temporal integration reports
 /tests/integration/temporal/results/
 /tests/performance/k6/results/
+/tests/load/results/
+/tests/chaos/results/
 
 # Local development certificates
 /certs/dev/
@@ -130,3 +132,6 @@ thoughts/
 site/diagrams/
 .hallmark/
 _site/
+
+# Dev-only SFTP host key from `make sftp-dev-hostkey`
+.sftp-dev/

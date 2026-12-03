@@ -19,7 +19,12 @@ spring:
     username: transactions_service_user
     password: transactions_service_pass
     driver-class-name: io.opentelemetry.instrumentation.jdbc.OpenTelemetryDriver
-  
+    # Outbound movements hold a connection while they wait for the customer's limit row and call the
+    # ledger, so the pool is sized explicitly and callers fail fast instead of queueing indefinitely.
+    hikari:
+      maximum-pool-size: ${TRANSACTIONS_DB_POOL_SIZE:20}
+      connection-timeout: ${TRANSACTIONS_DB_CONNECTION_TIMEOUT_MS:5000}
+
   jpa:
     hibernate:
       ddl-auto: validate
@@ -85,6 +90,50 @@ transactions:
     cleanup-delay-ms: ${TRANSACTIONS_OUTBOX_CLEANUP_DELAY_MS:3600000}
     # Must comfortably exceed one encode + Kafka send (5 s timeout); minimum 10.
     lease-seconds: ${TRANSACTIONS_OUTBOX_LEASE_SECONDS:30}
+  # Outbound (withdrawal and transfer) limits per customer, by tier. Amounts are in `currency`;
+  # other currencies are converted at the mid rate. Omit a key for "no limit". Per-customer
+  # overrides live in transactions_service.customer_limit_overrides. See docs/limits-and-fx.md.
+  limits:
+    enabled: ${TRANSACTIONS_LIMITS_ENABLED:true}
+    currency: AUD
+    # The daily window runs from local midnight here (limits are in AUD).
+    zone: Australia/Sydney
+    # Longest wait for a customer's limit row before the movement fails as retryable (PostgreSQL).
+    lock-timeout: 1500ms
+    default-tier: standard
+    tiers:
+      standard:
+        daily-limit: 50000.00
+        per-transaction-max: 20000.00
+        velocity-count: 20
+        velocity-window: 10m
+        hold-threshold: 10000.00
+      premium:
+        daily-limit: 250000.00
+        per-transaction-max: 100000.00
+        velocity-count: 60
+        velocity-window: 10m
+        hold-threshold: 50000.00
+  # Deterministic, config-backed FX. Rates are mid-market units of the inner currency per one unit
+  # of the outer one; inverse pairs are derived. No live rate source is called.
+  fx:
+    quote-ttl: 30s
+    spread-bps: 50
+    # A held FX transfer keeps the rate it locked, but only this long: releasing it later cancels the hold
+    # (FX_HELD_RATE_EXPIRED) instead of settling at a stale rate.
+    held-rate-max-age: 24h
+    # Only currencies the ledger can settle (at most two decimals). KWD has three, so it has no pair here.
+    rates:
+      AUD:
+        USD: 0.65000000
+        EUR: 0.60000000
+        GBP: 0.51000000
+        JPY: 98.50000000
+        NZD: 1.08000000
+      USD:
+        EUR: 0.92000000
+        GBP: 0.78000000
+        JPY: 151.20000000
 
 # Logging Configuration
 logging:
@@ -111,6 +160,10 @@ management:
     export:
       prometheus:
         enabled: true
+    distribution:
+      # Histogram buckets back the latency SLOs (docs/slos.md).
+      percentiles-histogram:
+        http.server.requests: true
   tracing:
     enabled: false  # Disable Spring Boot's built-in tracing, use OpenTelemetry instead
 

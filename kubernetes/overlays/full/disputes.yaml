@@ -1,7 +1,10 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: banking-workflow-bootstrap-v3
+  # A Job's pod template is immutable. schema.sql feeds the hashed ConfigMap, so bump
+  # this suffix (and the references in kubernetes/README.md, temporal-integration.yml
+  # and run-payments-kind.sh) on every schema.sql change, or the schema never re-applies.
+  name: banking-workflow-bootstrap-v4
 spec:
   backoffLimit: 6
   activeDeadlineSeconds: 300
@@ -105,6 +108,30 @@ spec:
                 configMapKeyRef:
                   name: banking-workflow-config
                   key: disputes-operator-ids
+                  optional: true
+            - name: AUDIT_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: banking-audit-secret
+                  key: hmac-key
+            # Four-eyes for dispute resolutions. Unset/empty = off. When set (a
+            # non-negative integer, minor units), disputes whose authoritative transaction
+            # amount is at or above it, or unknown, need a second operator; the declared
+            # amount is not trusted for routing. Set it through the optional
+            # banking-workflow-config ConfigMap key disputes-four-eyes-threshold-minor.
+            - name: DISPUTES_FOUR_EYES_THRESHOLD_MINOR
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-workflow-config
+                  key: disputes-four-eyes-threshold-minor
+                  optional: true
+            # Currency the threshold is in (ISO 4217; default AUD, transactions-service's
+            # limits currency). Disputes in another currency always need a second operator.
+            - name: DISPUTES_FOUR_EYES_CURRENCY
+              valueFrom:
+                configMapKeyRef:
+                  name: banking-workflow-config
+                  key: disputes-four-eyes-currency
                   optional: true
           startupProbe:
             httpGet:

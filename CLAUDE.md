@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-Local stack: `docker compose up -d` (frontend :3000, gateway :8080, Grafana :3001, Prometheus :9090, Jaeger :16686). Host port 8081 is shared by user-service and Schema Registry, so check those from inside the network (`docker compose exec ...`).
+Local stack: `docker compose up -d` (frontend :3000, gateway :8080, Grafana :3001, Prometheus :9090, Jaeger :16686). Host port 8081 is user-service; Schema Registry is published on host port 18082 (in-network it stays `redpanda:8081`).
 
 | Area | Build / run | Test | Single test |
 |---|---|---|---|

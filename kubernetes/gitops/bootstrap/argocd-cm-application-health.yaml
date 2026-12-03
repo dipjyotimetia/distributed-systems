@@ -1,0 +1,24 @@
+# Required for sync waves between Applications (banking-observability at wave 0
+# before banking-full at wave 1). Argo CD has not assessed child Application
+# health since 1.8, so without this entry the root app does not wait for a wave to
+# become healthy. Apply as a patch so the rest of argocd-cm is left alone:
+#   kubectl patch configmap argocd-cm -n argocd --patch-file kubernetes/gitops/bootstrap/argocd-cm-application-health.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+data:
+  resource.customizations.health.argoproj.io_Application: |
+    hs = {}
+    hs.status = "Progressing"
+    hs.message = ""
+    if obj.status ~= nil then
+      if obj.status.health ~= nil then
+        hs.status = obj.status.health.status
+        if obj.status.health.message ~= nil then
+          hs.message = obj.status.health.message
+        end
+      end
+    end
+    return hs

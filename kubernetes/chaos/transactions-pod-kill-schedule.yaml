@@ -1,0 +1,24 @@
+# Repeats the pod kill every two minutes so a load run sees several restarts.
+# Not part of kustomization.yaml: apply it deliberately for soak runs.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: transactions-pod-kill-every-2m
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/name: banking-app
+    app.kubernetes.io/component: chaos
+spec:
+  schedule: '*/2 * * * *'
+  concurrencyPolicy: Forbid
+  historyLimit: 5
+  type: PodChaos
+  podChaos:
+    action: pod-kill
+    mode: one
+    gracePeriod: 0
+    selector:
+      namespaces:
+        - banking-app
+      labelSelectors:
+        app: banking-transactions

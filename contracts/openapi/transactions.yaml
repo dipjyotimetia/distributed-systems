@@ -93,7 +93,11 @@ paths:
                 $ref: '#/components/schemas/MovementError'
               example: {code: IDEMPOTENCY_KEY_REUSED}
         '422':
-          description: Business validation failed before the intent was accepted
+          description: >
+            Business validation failed before the intent was accepted. Codes include INVALID_INPUT,
+            CURRENCY_MISMATCH, LIMIT_EXCEEDED (per-transaction maximum, with no movement created),
+            LIMIT_CURRENCY_UNSUPPORTED and REVIEW_REQUIRED_UNSUPPORTED (the amount would need operator
+            review, which this endpoint cannot do; use the transfer or withdraw endpoint).
           content:
             application/json:
               schema:
@@ -322,6 +326,10 @@ paths:
           $ref: '#/components/responses/TransactionRecord'
         '400':
           description: Insufficient funds return an INSUFFICIENT_FUNDS body. Validation failures return a field map or an empty body.
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
       tags:
       - transactions
       operationId: createTransaction
@@ -365,7 +373,9 @@ paths:
               $ref: '#/components/schemas/WithdrawRequest'
       responses:
         '201':
-          description: Withdrawal successful
+          description: >
+            Withdrawal recorded. status is COMPLETED, or HELD when the amount reaches the customer's
+            hold threshold: nothing has moved and an operator must release or reject it.
           content:
             application/json:
               schema:
@@ -376,6 +386,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rejection'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
       tags:
       - transactions
       operationId: withdraw
@@ -392,7 +406,9 @@ paths:
               $ref: '#/components/schemas/TransferRequest'
       responses:
         '201':
-          description: Transfer successful
+          description: >
+            Transfer recorded. status is COMPLETED, or HELD when the amount reaches the customer's hold
+            threshold: nothing has moved and an operator must release or reject it.
           content:
             application/json:
               schema:
@@ -403,9 +419,95 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rejection'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
       tags:
       - transactions
       operationId: transfer
+  /api/v1/transactions/fx/quotes:
+    post:
+      summary: Lock an FX rate for a cross-currency transfer
+      description: >
+        Returns a single-use rate lock that expires after a short time (30 seconds by default).
+        The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer
+        endpoint to use it: the ledger debits the source account the transfer amount and credits the
+        destination account the converted amount in its own currency, rounded down to the currency's minor unit
+        (never up, so converting back and forth cannot gain). A transfer between accounts in different
+        currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the
+        amount is checked before a quote is issued: more decimals than the source currency allows is rejected
+        with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422
+        FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with
+        422 FX_CURRENCY_UNSUPPORTED.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FxQuoteRequest'
+      responses:
+        '201':
+          description: Rate lock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FxQuote'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - fx
+      operationId: createFxQuote
+  /api/v1/transactions/admin/{id}/release:
+    parameters:
+    - $ref: '#/components/parameters/TransactionId'
+    post:
+      summary: Release a HELD transfer (ADMIN role)
+      description: >
+        Claims the held transfer and runs it as a normal movement. Limits are evaluated at release
+        time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer
+        keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later
+        release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/TransactionRecord'
+        '403':
+          description: Caller lacks the ADMIN role
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - transaction-admin
+      operationId: releaseHeldTransfer
+  /api/v1/transactions/admin/{id}/reject:
+    parameters:
+    - $ref: '#/components/parameters/TransactionId'
+    post:
+      summary: Reject a HELD transfer (ADMIN role)
+      description: Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          $ref: '#/components/responses/TransactionRecord'
+        '403':
+          description: Caller lacks the ADMIN role
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - transaction-admin
+      operationId: rejectHeldTransfer
 components:
   parameters:
     accountId:
@@ -472,6 +574,37 @@ components:
         type: integer
         format: int64
   responses:
+    Problem:
+      description: >
+        problem+json with a stable machine-readable code. Limit rejections use code LIMIT_EXCEEDED and
+        name the limit in "limit" (PER_TRANSACTION, DAILY or VELOCITY). Other codes: LIMIT_CURRENCY_UNSUPPORTED,
+        FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED, FX_RATE_UNAVAILABLE, FX_SAME_CURRENCY,
+        FX_INVALID_CURRENCY, FX_AMOUNT_PRECISION (also when the converted amount needs more decimals than the
+        ledger stores, such as KWD), FX_QUOTE_CURRENCY_MISMATCH, CROSS_CURRENCY_UNSUPPORTED (a transfer between
+        accounts in different currencies sent without a quoteId; the legacy endpoints used to report the ledger's
+        CURRENCY_MISMATCH as a 400 insufficient-funds rejection), FX_AMOUNT_TOO_SMALL (the credit rounds down to
+        zero), FX_CURRENCY_UNSUPPORTED (a currency with more than two decimals), FX_RATE_MISMATCH (the ledger's
+        recomputed credit differs from the quote), FX_HELD_RATE_EXPIRED (a held FX transfer was released after
+        transactions.fx.held-rate-max-age and was cancelled), AMOUNT_PRECISION (a transfer amount with more
+        decimals than the source currency allows), MOVEMENT_INVALID (the ledger rejected the movement as
+        malformed, 422), LEDGER_REFUSED_REQUEST (the ledger refused this service's signed request, 502),
+        NOT_HELD, NOT_FOUND. Retryable 503 codes:
+        LIMIT_CHECK_BUSY (another movement for the customer holds the limit lock) and ACCOUNT_CURRENCY_UNAVAILABLE.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Unprocessable Entity
+            status: 422
+            detail: Amount exceeds the remaining daily outbound limit
+            code: LIMIT_EXCEEDED
+            limit: DAILY
+            limitValue: '50000.00'
+            used: '49000.00'
+            requested: '2000.00'
+            currency: AUD
     InvalidMovementRequest:
       description: Invalid request or missing required idempotency key
       content:
@@ -559,7 +692,12 @@ components:
             confirmation that no posting occurred and any hold was released.
         reasonCode:
           type: string
-          description: Machine-readable reason for a pending or rejected outcome.
+          description: >
+            Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE,
+            LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected:
+            FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS,
+            LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and
+            LIMIT_CURRENCY_UNSUPPORTED.
         createdAt:
           type: string
           format: date-time
@@ -681,11 +819,36 @@ components:
           type: string
         status:
           type: string
+          description: >
+            PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is
+            waiting for an operator; no money has moved.
+          example: HELD
         processedAt:
           type: string
         timestamp:
           type: string
           format: date-time
+        fxQuoteId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Cross-currency transfers only. The quote the transfer consumed.
+        fxRate:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. The applied customer rate (target per one unit of source).
+        fxSourceCurrency:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. Currency of amount, the debit leg.
+        fxTargetCurrency:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. Currency of the destination account.
+        fxConvertedAmount:
+          type: string
+          nullable: true
+          description: Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
     DepositRequest:
       type: object
       required:
@@ -729,6 +892,84 @@ components:
           type: number
         description:
           type: string
+        quoteId:
+          type: string
+          format: uuid
+          description: >
+            FX rate lock for a transfer between accounts in different currencies. Required for those; a
+            cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the
+            caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and
+            match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the
+            movement, or when the transfer is held for review, and single use. The destination is credited the
+            quoted converted amount in its own currency.
+    Problem:
+      type: object
+      required: [code]
+      additionalProperties: true
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        limit:
+          type: string
+          enum: [PER_TRANSACTION, DAILY, VELOCITY]
+        limitValue:
+          type: string
+        used:
+          type: string
+        requested:
+          type: string
+        currency:
+          type: string
+    FxQuoteRequest:
+      type: object
+      required: [sourceCurrency, targetCurrency]
+      properties:
+        sourceCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        targetCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        sourceAmount:
+          type: string
+          pattern: '^(0|[1-9][0-9]*)([.][0-9]+)?$'
+          description: Optional. When given, the response includes the indicative targetAmount.
+    FxQuote:
+      type: object
+      required: [quoteId, sourceCurrency, targetCurrency, rate, midRate, spreadBps, createdAt, expiresAt]
+      properties:
+        quoteId:
+          type: string
+          format: uuid
+        sourceCurrency:
+          type: string
+        targetCurrency:
+          type: string
+        rate:
+          type: string
+          description: Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
+        midRate:
+          type: string
+        spreadBps:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        targetAmount:
+          type: string
+          description: Present when the request carried sourceAmount.
     Rejection:
       description: Confirmed insufficient funds, or a validation field map. Fraud and other rejections use HTTP 400 with an empty body and are not this schema.
       oneOf:

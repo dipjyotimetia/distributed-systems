@@ -1,4 +1,19 @@
 services:
+  # One-shot dev CA + per-service leaf certificates for service-to-service mTLS
+  # (fraud :8080, kyc :8091, cards :8092 and their callers). Writes one directory per service
+  # (ca.crt, tls.crt, tls.key) into mtls_certs; each service mounts only its own directory
+  # (volume subpath). The CA key lives in mtls_ca, which only this service mounts.
+  # Idempotent: the CA and leaves are kept until they near expiry. Opt out for a run with
+  # `MTLS_ENABLED=false MTLS_SPRING_PROFILE=off`. See docs/security-architecture.md. DEV ONLY.
+  certs-init:
+    build:
+      context: ./scripts/certs
+    volumes:
+      - mtls_certs:/certs
+      - mtls_ca:/ca-private
+    networks:
+      - banking-network
+
   # Database
   postgres:
     image: postgres:19.0-alpine
@@ -78,6 +93,16 @@ services:
       TRANSACTIONS_GRPC_ADDRESS: transactions-service:9095
       DISPUTES_GRPC_PORT: "9096"
       DISPUTES_OPERATOR_IDS: ${DISPUTES_OPERATOR_IDS:-}
+      # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required
+      # by the API. Dev-only value; in production keep it in a secret store, not in the database.
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      # Four-eyes for dispute resolutions. Empty (default) = off. A value is an amount in minor
+      # units: disputes whose authoritative transaction amount (from transactions-service) is at
+      # or above it, or unknown, need a second operator. The declared amount is not trusted.
+      DISPUTES_FOUR_EYES_THRESHOLD_MINOR: ${DISPUTES_FOUR_EYES_THRESHOLD_MINOR:-}
+      # Currency the threshold is in (default AUD, transactions-service's limits currency).
+      # Disputes in any other currency always need a second operator.
+      DISPUTES_FOUR_EYES_CURRENCY: ${DISPUTES_FOUR_EYES_CURRENCY:-AUD}
       DISPUTES_INTERNAL_TOKEN: local-disputes-internal
       OTEL_SERVICE_NAME: disputes-service
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -164,6 +189,8 @@ services:
     depends_on:
       - postgres
     environment:
+      # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
+      - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       - SPRING_PROFILES_ACTIVE=docker
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -226,7 +253,7 @@ services:
     image: docker.redpanda.com/redpandadata/redpanda:v26.2.2
     networks: [banking-network]
     ports:
-      - "8081:8081"
+      - "18082:8081"
     command:
       - redpanda
       - start
@@ -258,10 +285,19 @@ services:
         condition: service_started
       fraud-service:
         condition: service_started
+      certs-init:
+        condition: service_completed_successfully
       redpanda:
         condition: service_healthy
     environment:
-      - SPRING_PROFILES_ACTIVE=docker
+      # `mtls` makes the fraud gRPC channel TLS with a client certificate
+      # (application-mtls.yml); MTLS_SPRING_PROFILE=off is the opt-out.
+      - SPRING_PROFILES_ACTIVE=docker,${MTLS_SPRING_PROFILE:-mtls}
+      - MTLS_CA=/certs/ca.crt
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
+      # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
+      - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app
@@ -296,6 +332,13 @@ services:
     ports:
       - "8083:8080"
       - "5005:5005"
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: transactions-service
     networks:
       - banking-network
 
@@ -306,7 +349,17 @@ services:
       context: ./backend/fraud-service
       dockerfile: Dockerfile
     container_name: banking-fraud-service
+    depends_on:
+      certs-init:
+        condition: service_completed_successfully
     environment:
+      # mTLS is on by default: callers must present a certificate signed by the dev CA
+      # and be one of the allowed identities. Opt out with MTLS_ENABLED=false.
+      - MTLS_ENABLED=${MTLS_ENABLED:-true}
+      - MTLS_CA=/certs/ca.crt
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
+      - MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker
       - GRPC_PORT=8080
       - METRICS_PORT=9091
       - OTEL_SERVICE_NAME=fraud-service
@@ -317,6 +370,13 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
     ports:
       - "8086:8080"
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: fraud-service
     networks:
       - banking-network
 
@@ -346,6 +406,7 @@ services:
       - TRANSACTIONS_SERVICE_URL=http://transactions-service:8080
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
+      - OPENBANKING_SERVICE_URL=http://openbanking-service:8097
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - FAULT_INJECTION_RATE=${FAULT_INJECTION_RATE:-0}
@@ -364,8 +425,11 @@ services:
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
       - OTEL_EXPORTER_OTLP_TIMEOUT=10000
       - OTEL_EXPORTER_OTLP_COMPRESSION=none
+    # Published on loopback only. The per-IP rate limits trust the X-Forwarded-For entry that
+    # Next.js appends (GATEWAY_TRUSTED_PROXIES=1), so a client that could reach this port
+    # directly could pick its own "IP" and dodge them. Behind a real ingress, publish nothing.
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     networks:
       - banking-network
 
@@ -390,6 +454,18 @@ services:
       JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       TEMPORAL_ADDRESS: disputes-temporal:7233
       KYC_OPERATOR_IDS: ${KYC_OPERATOR_IDS:-}
+      MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_CA: /certs/ca.crt
+      MTLS_CERT: /certs/tls.crt
+      MTLS_KEY: /certs/tls.key
+      MTLS_ALLOWED_CLIENTS: frontend,cards-service
+      # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required.
+      # Dev-only value; in production keep it in a secret store, not in the database.
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      # Comma-separated document references whose approval needs a second operator. Empty = off.
+      KYC_FOUR_EYES_REFERENCES: ${KYC_FOUR_EYES_REFERENCES:-}
+      # Operator audit routes (/api/v1/operations/kyc/audit/*) listen here, apart from metrics.
+      KYC_AUDIT_PORT: "9093"
       GRPC_PORT: "8091"
       METRICS_PORT: "9092"
       OTEL_SERVICE_NAME: kyc-service
@@ -399,9 +475,18 @@ services:
     depends_on:
       kyc-schema:
         condition: service_completed_successfully
+      certs-init:
+        condition: service_completed_successfully
       disputes-temporal:
         condition: service_healthy
     ports: ["8091:8091"]
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: kyc-service
     networks: [banking-network]
 
   kyc-worker:
@@ -409,6 +494,10 @@ services:
     environment:
       KYC_MODE: worker
       DATABASE_URL: postgres://kyc_service_user:kyc_service_pass@postgres:5432/banking_app?sslmode=disable
+      # The worker records automated decisions in the audit chain with a system actor, and must
+      # treat four-eyes references as REVIEW, so it needs the same key and reference list.
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      KYC_FOUR_EYES_REFERENCES: ${KYC_FOUR_EYES_REFERENCES:-}
       TEMPORAL_ADDRESS: disputes-temporal:7233
       OTEL_SERVICE_NAME: kyc-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -421,6 +510,56 @@ services:
         condition: service_started
       disputes-temporal:
         condition: service_healthy
+    networks: [banking-network]
+
+  openbanking-schema:
+    image: postgres:19.0-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: password
+    # Creates the dev-only openbanking_service_user role, which owns only the openbanking schema.
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-d", "banking_app", "-v", "openbanking_password=openbanking_service_pass", "-f", "/migrations/openbanking-bootstrap.sql"]
+    volumes:
+      - ./kubernetes/base/database:/migrations:ro
+    networks:
+      - banking-network
+
+  # Consent-based third-party read API (CDR-style). See docs/open-banking.md.
+  openbanking-service:
+    build: ./backend/openbanking-service
+    environment:
+      DATABASE_URL: postgres://openbanking_service_user:openbanking_service_pass@postgres:5432/banking_app?sslmode=disable
+      JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
+      # Signs recipient access tokens; must differ from JWT_SECRET. Dev-only value.
+      OPENBANKING_TOKEN_SECRET: dev-only-openbanking-recipient-token-key-not-for-production
+      # Signs the read-only tokens sent to accounts/transactions; distinct from JWT_SECRET.
+      OPENBANKING_INTERNAL_SECRET: dev-only-openbanking-internal-token-key-not-for-production
+      OPENBANKING_ADMIN_IDS: ${OPENBANKING_ADMIN_IDS:-}
+      OPENBANKING_PUBLIC_URL: ${OPENBANKING_PUBLIC_URL:-http://localhost:8097}
+      ACCOUNTS_SERVICE_URL: http://accounts-service:8080
+      TRANSACTIONS_SERVICE_URL: http://transactions-service:8080
+      HTTP_PORT: "8097"
+      METRICS_PORT: "9097"
+      OTEL_SERVICE_NAME: openbanking-service
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_PROPAGATORS: tracecontext
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
+    depends_on:
+      openbanking-schema:
+        condition: service_completed_successfully
+      accounts-service:
+        condition: service_started
+      transactions-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8097/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    ports: ["8097:8097"]
     networks: [banking-network]
 
   cards-schema:
@@ -449,6 +588,11 @@ services:
       ACCOUNTS_GRPC_ADDRESS: accounts-service:9092
       KYC_GRPC_ADDR: kyc-service:8091
       FRAUD_GRPC_ADDR: fraud-service:8080
+      MTLS_ENABLED: ${MTLS_ENABLED:-true}
+      MTLS_CA: /certs/ca.crt
+      MTLS_CERT: /certs/tls.crt
+      MTLS_KEY: /certs/tls.key
+      MTLS_ALLOWED_CLIENTS: frontend
       GRPC_PORT: "8092"
       METRICS_PORT: "9093"
       OTEL_SERVICE_NAME: cards-service
@@ -458,6 +602,8 @@ services:
     depends_on:
       cards-schema:
         condition: service_completed_successfully
+      certs-init:
+        condition: service_completed_successfully
       kyc-service:
         condition: service_started
       fraud-service:
@@ -465,6 +611,13 @@ services:
       accounts-service:
         condition: service_started
     ports: ["8092:8092"]
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: cards-service
     networks: [banking-network]
 
   # S3-compatible object store for knowledge-service blobs (MinIO Docker Hub pulls are blocked).
@@ -630,6 +783,8 @@ services:
         condition: service_started
       ai-service:
         condition: service_healthy
+      certs-init:
+        condition: service_completed_successfully
     environment:
       - NEXT_PUBLIC_API_URL=http://localhost:8080
       - API_GATEWAY_URL=http://api-gateway:8080
@@ -638,6 +793,10 @@ services:
       - NOTIFICATION_SERVICE_URL=http://notification-service:8080
       - KYC_GRPC_ADDR=kyc-service:8091
       - CARDS_GRPC_ADDR=cards-service:8092
+      - MTLS_ENABLED=${MTLS_ENABLED:-true}
+      - MTLS_CA=/certs/ca.crt
+      - MTLS_CERT=/certs/tls.crt
+      - MTLS_KEY=/certs/tls.key
       - NODE_ENV=development
       # OpenTelemetry Configuration
       - OTEL_SERVICE_NAME=frontend
@@ -658,6 +817,13 @@ services:
       - NODE_OPTIONS=--trace-warnings
     ports:
       - "3000:3000"
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: frontend
     networks:
       - banking-network
 
@@ -696,6 +862,7 @@ services:
     volumes:
       - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
       - ./config/money-movement-alerts.yml:/etc/prometheus/money-movement-alerts.yml:ro
+      - ./config/slo-rules.yml:/etc/prometheus/slo-rules.yml:ro
     networks:
       - banking-network
 
@@ -718,6 +885,8 @@ volumes:
   grafana_data:
   mongodb_data:
   rustfs_data:
+  mtls_certs:
+  mtls_ca:
 
 networks:
   banking-network:

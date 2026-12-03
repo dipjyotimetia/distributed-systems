@@ -1,3 +1,19 @@
+# Application-level mutual TLS for the internal gRPC hops, without a service mesh:
+#   frontend -> kyc, frontend -> cards, cards -> kyc, cards -> fraud, transactions -> fraud.
+# Use it OR the Linkerd option in the full overlay, not both (see docs/security-architecture.md).
+# The accounts ledger hop (cards/transactions -> accounts :9092) stays plaintext + HMAC.
+#
+# Each workload mounts its own Secret with ca.crt, tls.crt and tls.key. Create them from the
+# per-service directories that scripts/certs/dev-ca.sh writes (DEV CA, or substitute your PKI):
+#
+#   sh scripts/certs/dev-ca.sh certs/dev
+#   for s in fraud-service kyc-service cards-service frontend transactions-service; do
+#     kubectl -n banking-app create secret generic banking-mtls-$s --from-file=certs/dev/$s
+#   done
+#
+# The leaf certificates carry SANs for both the Compose names and the Kubernetes Service names
+# (banking-fraud, banking-kyc, ...), which the Spring client needs because it verifies the
+# target host name.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -7,25 +23,102 @@ resources:
   - ../../base
 
 patches:
-  - target:
+  - target: {kind: Deployment, name: banking-fraud}
+    patch: |-
+      apiVersion: apps/v1
       kind: Deployment
-      name: banking-kyc
-    patch: |
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value: {name: MTLS_ENABLED, value: "true"}
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value: {name: MTLS_CA, value: /certs/ca.crt}
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value: {name: MTLS_CERT, value: /certs/kyc-service.crt}
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value: {name: MTLS_KEY, value: /certs/kyc-service.key}
-      - op: add
-        path: /spec/template/spec/volumes
-        value: [{name: dev-certs, secret: {secretName: banking-dev-certs}}]
-      - op: add
-        path: /spec/template/spec/containers/0/volumeMounts
-        value: [{name: dev-certs, mountPath: /certs, readOnly: true}]
+      metadata: {name: banking-fraud}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: mtls, secret: {secretName: banking-mtls-fraud-service}}
+            containers:
+              - name: fraud-service
+                volumeMounts:
+                  - {name: mtls, mountPath: /certs, readOnly: true}
+                env:
+                  - {name: MTLS_ENABLED, value: "true"}
+                  - {name: MTLS_CA, value: /certs/ca.crt}
+                  - {name: MTLS_CERT, value: /certs/tls.crt}
+                  - {name: MTLS_KEY, value: /certs/tls.key}
+                  - {name: MTLS_ALLOWED_CLIENTS, value: "transactions-service,cards-service"}
+  - target: {kind: Deployment, name: banking-kyc}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: banking-kyc}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: mtls, secret: {secretName: banking-mtls-kyc-service}}
+            containers:
+              - name: kyc-service
+                volumeMounts:
+                  - {name: mtls, mountPath: /certs, readOnly: true}
+                env:
+                  - {name: MTLS_ENABLED, value: "true"}
+                  - {name: MTLS_CA, value: /certs/ca.crt}
+                  - {name: MTLS_CERT, value: /certs/tls.crt}
+                  - {name: MTLS_KEY, value: /certs/tls.key}
+                  - {name: MTLS_ALLOWED_CLIENTS, value: "frontend,cards-service"}
+  - target: {kind: Deployment, name: banking-cards}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: banking-cards}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: mtls, secret: {secretName: banking-mtls-cards-service}}
+            containers:
+              - name: cards-service
+                volumeMounts:
+                  - {name: mtls, mountPath: /certs, readOnly: true}
+                env:
+                  - {name: MTLS_ENABLED, value: "true"}
+                  - {name: MTLS_CA, value: /certs/ca.crt}
+                  - {name: MTLS_CERT, value: /certs/tls.crt}
+                  - {name: MTLS_KEY, value: /certs/tls.key}
+                  - {name: MTLS_ALLOWED_CLIENTS, value: "frontend"}
+  - target: {kind: Deployment, name: banking-frontend}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: banking-frontend}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: mtls, secret: {secretName: banking-mtls-frontend}}
+            containers:
+              - name: frontend
+                volumeMounts:
+                  - {name: mtls, mountPath: /certs, readOnly: true}
+                env:
+                  - {name: MTLS_ENABLED, value: "true"}
+                  - {name: MTLS_CA, value: /certs/ca.crt}
+                  - {name: MTLS_CERT, value: /certs/tls.crt}
+                  - {name: MTLS_KEY, value: /certs/tls.key}
+  # transactions-service speaks TLS to fraud through the Spring `mtls` profile.
+  - target: {kind: Deployment, name: banking-transactions}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: banking-transactions}
+      spec:
+        template:
+          spec:
+            volumes:
+              - {name: mtls, secret: {secretName: banking-mtls-transactions-service}}
+            containers:
+              - name: transactions-service
+                volumeMounts:
+                  - {name: mtls, mountPath: /certs, readOnly: true}
+                env:
+                  - {name: SPRING_PROFILES_ACTIVE, value: "docker,mtls"}
+                  - {name: MTLS_CA, value: /certs/ca.crt}
+                  - {name: MTLS_CERT, value: /certs/tls.crt}
+                  - {name: MTLS_KEY, value: /certs/tls.key}

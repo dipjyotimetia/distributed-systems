@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 generated="$(mktemp -d)"
-mkdir -p "$generated/cards" "$generated/disputes" "$generated/ai"
+mkdir -p "$generated/cards" "$generated/disputes" "$generated/ai" "$generated/kyc"
 export PATH="$(go env GOPATH)/bin:$PATH"
 
 protoc -I contracts/proto/ledger \
@@ -11,6 +11,18 @@ protoc -I contracts/proto/ledger \
   --go-grpc_out="$generated/cards" --go-grpc_opt=module=github.com/dipjyotimetia/distributed-systems/backend/cards-service \
   contracts/proto/ledger/ledger.proto
 diff -ru backend/cards-service/gen/ledger "$generated/cards/gen/ledger"
+
+protoc -I contracts/proto \
+  --go_out="$generated/cards" --go_opt=module=github.com/dipjyotimetia/distributed-systems/backend/cards-service \
+  --go-grpc_out="$generated/cards" --go-grpc_opt=module=github.com/dipjyotimetia/distributed-systems/backend/cards-service \
+  contracts/proto/cards/cards.proto
+diff -ru backend/cards-service/gen/cards "$generated/cards/gen/cards"
+
+protoc -I contracts/proto/kyc \
+  --go_out="$generated/kyc" --go_opt=module=github.com/dipjyotimetia/distributed-systems/backend/kyc-service \
+  --go-grpc_out="$generated/kyc" --go-grpc_opt=module=github.com/dipjyotimetia/distributed-systems/backend/kyc-service \
+  contracts/proto/kyc/kyc.proto
+diff -ru backend/kyc-service/gen "$generated/kyc/gen"
 
 protoc -I contracts/proto/transactions \
   --go_out="$generated/disputes" --go_opt=module=github.com/dipjyotimetia/distributed-systems/backend/disputes-service \
@@ -56,6 +68,10 @@ PY
 diff -ru backend/notification-service/internal/api/openapi.gen.go "$generated/notifications.go"
 oapi-codegen -generate types,std-http-server -package httpapi -o "$generated/disputes.go" contracts/openapi/disputes.yaml
 diff -ru backend/disputes-service/internal/httpapi/openapi.gen.go "$generated/disputes.go"
+oapi-codegen -generate types,std-http-server -package httpapi -o "$generated/openbanking.go" contracts/openapi/openbanking.yaml
+diff -ru backend/openbanking-service/internal/httpapi/openapi.gen.go "$generated/openbanking.go"
+oapi-codegen -generate types,std-http-server -package contract -o "$generated/kyc-audit.go" contracts/openapi/kyc-audit.yaml
+diff -ru backend/kyc-service/internal/auditapi/contract/openapi.gen.go "$generated/kyc-audit.go"
 bash scripts/generate-openapi-temporal-clients.sh "$generated/temporal"
 diff -ru tests/integration/temporal/openapi "$generated/temporal"
 echo "contract stubs match"

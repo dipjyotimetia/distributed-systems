@@ -1,9 +1,11 @@
 package com.banking.accountsservice.grpc;
 
 import com.banking.accountsservice.security.JwtTokenUtil;
+import com.banking.accountsservice.security.OpenBankingInternalTokens;
 import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.MovementReservations;
 import com.banking.accountsservice.service.MovementReservations.Action;
+import com.banking.accountsservice.service.MovementReservations.Fx;
 import com.banking.accountsservice.service.MovementReservations.Movement;
 import io.grpc.Context;
 import io.grpc.Metadata;
@@ -17,6 +19,7 @@ import ledger.v1.GetAccountRequest;
 import ledger.v1.GetAccountResponse;
 import ledger.v1.MovementRequest;
 import ledger.v1.MovementResult;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatusCode;
@@ -42,6 +45,9 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     private final AccountService accounts;
     private final JwtTokenUtil jwt;
     private final String secret;
+
+    @Autowired(required = false)
+    private OpenBankingInternalTokens internalTokens;
 
     // Movement signing keys are deliberately separate from the JWT key: a service
     // that can verify customer tokens must not be able to sign ledger movements.
@@ -75,15 +81,26 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     @Override
     public void getAccount(GetAccountRequest request, StreamObserver<GetAccountResponse> response) {
         String authorization = header("authorization");
-        if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7) || !jwt.validateToken(authorization.substring(7))) {
+        Long userId = null;
+        if (authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            String token = authorization.substring(7);
+            if (jwt.validateToken(token)) {
+                userId = jwt.getUserIdFromToken(token);
+            } else if (internalTokens != null) {
+                // openbanking-service ownership check: read-only token, GetAccount only.
+                userId = internalTokens.verify(OpenBankingInternalTokens.GRPC, "/ledger.v1.AccountLedger/GetAccount", token)
+                        .map(OpenBankingInternalTokens.Identity::userId).orElse(null);
+            }
+        }
+        if (userId == null) {
             response.onError(Status.UNAUTHENTICATED.withDescription("Sign in to continue").asRuntimeException());
             return;
         }
         try {
-            var account = accounts.getAccountById(request.getAccountId(), jwt.getUserIdFromToken(authorization.substring(7)));
+            var account = accounts.getAccountById(request.getAccountId(), userId);
             response.onNext(GetAccountResponse.newBuilder()
                     .setAccountId(account.getId())
-                    .setUserId(jwt.getUserIdFromToken(authorization.substring(7)))
+                    .setUserId(userId)
                     .setAccountNumber(account.getAccountNumber())
                     .build());
             response.onCompleted();
@@ -146,12 +163,18 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
                     request.hasFromAccountId() ? request.getFromAccountId() : null,
                     request.hasToAccountId() ? request.getToAccountId() : null,
                     new BigDecimal(request.getAmount()));
-            if (!signed(scope, operation, action, movement, header("x-movement-signature"), secret)) {
+            Fx fx = fx(request);
+            if (fx != null && outbound) {
+                throw new IllegalArgumentException("Outbound payments are single currency");
+            }
+            if (!signed(scope, operation, action, movement, fx, header("x-movement-signature"), secret)) {
                 response.onError(Status.PERMISSION_DENIED.asRuntimeException());
                 return;
             }
             if (outbound) {
                 reservations.applyOutbound(operation, action, movement);
+            } else if (fx != null) {
+                reservations.apply(operation, action, movement, fx);
             } else {
                 reservations.apply(operation, action, movement);
             }
@@ -159,12 +182,38 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
             response.onCompleted();
         } catch (ResponseStatusException failure) {
             response.onError(grpc(failure.getStatusCode()).withDescription(failure.getReason()).asRuntimeException());
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException | ArithmeticException invalid) {
             response.onError(Status.INVALID_ARGUMENT.withDescription("Invalid movement").asRuntimeException());
         }
     }
 
+    /** All five cross-currency fields or none; anything else is an invalid request. */
+    private static Fx fx(MovementRequest request) {
+        int present = (request.hasDebitCurrency() ? 1 : 0) + (request.hasCreditAmount() ? 1 : 0)
+                + (request.hasCreditCurrency() ? 1 : 0) + (request.hasFxRate() ? 1 : 0)
+                + (request.hasFxQuoteId() ? 1 : 0);
+        if (present == 0) {
+            return null;
+        }
+        if (present != 5) {
+            throw new IllegalArgumentException("Incomplete cross-currency movement");
+        }
+        return new Fx(request.getDebitCurrency(), new BigDecimal(request.getCreditAmount()),
+                request.getCreditCurrency(), new BigDecimal(request.getFxRate()),
+                UUID.fromString(request.getFxQuoteId()));
+    }
+
     private boolean signed(String scope, UUID operation, Action action, Movement movement, String signature, String key) {
+        return signed(scope, operation, action, movement, null, signature, key);
+    }
+
+    /**
+     * The canonical string of a cross-currency movement extends the same-currency one with the credit leg, so a
+     * signature for one amount cannot be replayed with another rate or quote. Amounts and rate use the scales
+     * {@link Fx} normalises to (2 and 8).
+     */
+    private boolean signed(String scope, UUID operation, Action action, Movement movement, Fx fx, String signature,
+                           String key) {
         if (signature == null) {
             return false;
         }
@@ -173,6 +222,10 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
             mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
             String data = scope + operation + ":" + action + ":" + movement.userId()
                     + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
+            if (fx != null) {
+                data += ":fx:" + fx.debitCurrency() + ":" + fx.creditAmount().toPlainString() + ":" + fx.creditCurrency()
+                        + ":" + fx.rate().toPlainString() + ":" + fx.quoteId();
+            }
             byte[] expected = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
             return MessageDigest.isEqual(expected, HexFormat.of().parseHex(signature));
         } catch (IllegalArgumentException | GeneralSecurityException invalid) {

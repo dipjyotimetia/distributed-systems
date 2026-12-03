@@ -81,6 +81,92 @@ export interface DepositRequest {
     description?: string;
 }
 /**
+ *
+ * @export
+ * @interface FxQuote
+ */
+export interface FxQuote {
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    quoteId: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    sourceCurrency: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    targetCurrency: string;
+    /**
+     * Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.
+     * @type {string}
+     * @memberof FxQuote
+     */
+    rate: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    midRate: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    spreadBps: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    createdAt: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuote
+     */
+    expiresAt: string;
+    /**
+     * Present when the request carried sourceAmount.
+     * @type {string}
+     * @memberof FxQuote
+     */
+    targetAmount?: string;
+}
+/**
+ *
+ * @export
+ * @interface FxQuoteRequest
+ */
+export interface FxQuoteRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuoteRequest
+     */
+    sourceCurrency: string;
+    /**
+     *
+     * @type {string}
+     * @memberof FxQuoteRequest
+     */
+    targetCurrency: string;
+    /**
+     * Optional. When given, the response includes the indicative targetAmount.
+     * @type {string}
+     * @memberof FxQuoteRequest
+     */
+    sourceAmount?: string;
+}
+/**
  * Present when the ledger rejects a confirmed insufficient balance.
  * @export
  * @interface InsufficientFunds
@@ -217,7 +303,8 @@ export interface MovementOutcome {
      */
     status: MovementOutcomeStatusEnum;
     /**
-     * Machine-readable reason for a pending or rejected outcome.
+     * Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE, LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected: FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS, LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and LIMIT_CURRENCY_UNSUPPORTED.
+     *
      * @type {string}
      * @memberof MovementOutcome
      */
@@ -246,6 +333,86 @@ export const MovementOutcomeStatusEnum = {
     Rejected: 'REJECTED'
 } as const;
 export type MovementOutcomeStatusEnum = typeof MovementOutcomeStatusEnum[keyof typeof MovementOutcomeStatusEnum];
+
+/**
+ *
+ * @export
+ * @interface Problem
+ */
+export interface Problem {
+    [key: string]: any | any;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    type?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    title?: string;
+    /**
+     *
+     * @type {number}
+     * @memberof Problem
+     */
+    status?: number;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    detail?: string;
+    /**
+     * Stable machine-readable error code.
+     * @type {string}
+     * @memberof Problem
+     */
+    code: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    limit?: ProblemLimitEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    limitValue?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    used?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    requested?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Problem
+     */
+    currency?: string;
+}
+
+
+/**
+ * @export
+ */
+export const ProblemLimitEnum = {
+    PerTransaction: 'PER_TRANSACTION',
+    Daily: 'DAILY',
+    Velocity: 'VELOCITY'
+} as const;
+export type ProblemLimitEnum = typeof ProblemLimitEnum[keyof typeof ProblemLimitEnum];
 
 /**
  * @type Rejection
@@ -375,6 +542,7 @@ export interface TransactionResponse {
      */
     type?: string;
     /**
+     * PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved.
      *
      * @type {string}
      * @memberof TransactionResponse
@@ -392,6 +560,36 @@ export interface TransactionResponse {
      * @memberof TransactionResponse
      */
     timestamp?: string;
+    /**
+     * Cross-currency transfers only. The quote the transfer consumed.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxQuoteId?: string | null;
+    /**
+     * Cross-currency transfers only. The applied customer rate (target per one unit of source).
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxRate?: string | null;
+    /**
+     * Cross-currency transfers only. Currency of amount, the debit leg.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxSourceCurrency?: string | null;
+    /**
+     * Cross-currency transfers only. Currency of the destination account.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxTargetCurrency?: string | null;
+    /**
+     * Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    fxConvertedAmount?: string | null;
 }
 /**
  *
@@ -484,6 +682,13 @@ export interface TransferRequest {
      * @memberof TransferRequest
      */
     description?: string;
+    /**
+     * FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency.
+     *
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    quoteId?: string;
 }
 /**
  *
