@@ -1,0 +1,13 @@
+# openbanking-service (Go, HTTP :8097) — CDR-style consent API
+
+Read `docs/open-banking.md` before changing behaviour.
+
+- Layout: `cmd/openbanking` (+ 1-minute expiry sweep), `internal/httpapi` (customer + `/cds-au/**` handlers, `openapi.gen.go`), `internal/auth`, `internal/bank` (HTTP client to accounts and transactions, bypassing the gateway), `internal/store` (`Migrate` under an advisory lock), `internal/domain`.
+- Test: `OPENBANKING_TEST_DATABASE_URL=postgres://... go test -race ./...`. Store and e2e tests skip without it. `TestRoutesAreInTheContract` checks served paths against `contracts/openapi/openbanking.yaml`.
+- `openapi.gen.go` is generated (command in `scripts/check-contract-drift.sh`). Params are plain strings on purpose, so CDR errors are handled in the handlers.
+- DB: schema `openbanking`, role `openbanking_service_user`.
+
+## Invariants
+- `JWT_SECRET`, `OPENBANKING_TOKEN_SECRET`, and `OPENBANKING_INTERNAL_SECRET` are all required and must all differ (the last two ≥32 bytes).
+- Upstream calls use a 1-minute internal token (`aud=openbanking-internal`). accounts and transactions accept it only for allowlisted GETs. Adding an upstream path means changing their allowlists too.
+- No consent caching: a revocation applies on the next call. A failed audit write → 500 (fail closed). Expiry is checked on every request.

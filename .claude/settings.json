@@ -1,4 +1,35 @@
 {
+  "permissions": {
+    "deny": [
+      "Read(**/node_modules/**)",
+      "Read(**/.next/**)",
+      "Read(**/.venv/**)",
+      "Read(/backend/*/build/**)",
+      "Read(/backend/*/bin/**)",
+      "Read(/backend/*/obj/**)",
+      "Read(/backend/*/publish/**)",
+      "Read(/backend/*/replay-results/**)",
+      "Read(**/.gradle/**)",
+      "Read(**/coverage/**)",
+      "Read(**/playwright-report/**)",
+      "Read(**/test-results/**)",
+      "Read(/.env)",
+      "Read(**/.env.local)",
+      "Edit(/frontend/src/gen/**)",
+      "Edit(/backend/*/gen/**)",
+      "Edit(/backend/disputes-service/internal/generated/**)",
+      "Edit(/backend/accounts-service/src/main/java/com/banking/accountsservice/statements/generated/**)",
+      "Edit(/backend/notification-service/internal/events/events_gen.go)",
+      "Edit(/backend/*/internal/**/openapi.gen.go)",
+      "Edit(/tests/integration/temporal/openapi/**)"
+    ]
+  },
+  "enabledPlugins": {
+    "gopls-lsp@claude-plugins-official": true,
+    "typescript-lsp@claude-plugins-official": true,
+    "jdtls-lsp@claude-plugins-official": true,
+    "pyright-lsp@claude-plugins-official": true
+  },
   "hooks": {
     "PreToolUse": [
       {
@@ -8,6 +39,29 @@
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/check-pr-base.sh",
             "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-edited-file.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/reflect-on-claude-md.sh",
+            "timeout": 10
           }
         ]
       }

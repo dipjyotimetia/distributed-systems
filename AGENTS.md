@@ -20,7 +20,7 @@ Internal demo orchestration, customer rehearsals, cloud-account-specific runners
 
 Delivery milestones live in `plan.md`. Phases **1–9 are delivered**, except that the Phase 4 coverage item (>80% across all services) is still open. Remaining open work is **Phase 10** (production K8s / security hardening), **Phase 11** (advanced features) and **Phase 12** (platform depth: ledger, limits and FX, ISO 20022, security defaults, audit, resilience testing, GitOps and analytics). The live service inventory is in `README.md` and `architecture.md` — do not treat the historical phase checklists as the feature list.
 
-Current application backends: `api-gateway`, `user-service`, `accounts-service`, `transactions-service`, `fraud-service`, `kyc-service`, `cards-service`, `disputes-service`, `notification-service`, `ai-service` (+ workers), `knowledge-service` (document vault + RAG/MCP), and optional `payments-service` on overlays.
+Current application backends: `api-gateway`, `user-service`, `accounts-service`, `transactions-service`, `fraud-service`, `kyc-service`, `cards-service`, `disputes-service`, `notification-service`, `openbanking-service`, `ai-service` (+ workers), `knowledge-service` (document vault + RAG/MCP), and optional `payments-service` on overlays. Each service directory has a `CLAUDE.md` with its local commands, test env vars and invariants (plain Markdown, useful to any agent).
 
 ## Key Commands Reference
 
@@ -85,3 +85,9 @@ Docs-only or infra-only changes can skip a `gradle.properties` version bump. CI 
 ## Current Status
 
 Phases 1–9 are delivered apart from the open Phase 4 coverage item. Use `plan.md` for remaining Phase 10–12 work and the “Shipped since Phase 9” inventory. Use `README.md` / `architecture.md` / `docs/architecture/` for the current runtime topology.
+
+## Agent Configuration
+
+The Claude Code harness lives in `CLAUDE.md` files (root plus one per service or area), `.claude/settings.json` (permission denies for generated and build output, hooks, code-intelligence plugins), `.claude/hooks/`, `.claude/skills/` and `.claude/agents/`. The repository maintainer owns it. When a fact in a service `CLAUDE.md` changes (a command, env var, port or invariant), update it in the same PR. Review the whole configuration every 3–6 months, or after a major model release, with the `claude-config-review` skill.
+
+Code intelligence (LSP) is enabled for Go, TypeScript, Java and Python. Each developer installs it once per clone. Install the plugins with `claude plugin install <name>@claude-plugins-official --scope project` for `gopls-lsp`, `typescript-lsp`, `jdtls-lsp` and `pyright-lsp`. Put the language servers on `PATH`: `go install golang.org/x/tools/gopls@latest`, `npm i -g typescript-language-server typescript pyright`, and Eclipse `jdtls`. To read generated or build output that settings deny (for example while working on a code generator), override it in your own `.claude/settings.local.json`. The Stop hook asks once per editing session whether a CLAUDE.md fact should change. Set `CLAUDE_SKIP_REFLECT=1` to turn it off.
