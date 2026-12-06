@@ -1,13 +1,14 @@
 'use client';
 
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import { OPERATIONS_ROLES } from '@/lib/auth/roles';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import PageHeader from '@/components/ui/PageHeader';
 import { IncidentList } from '@/components/operations/Incidents';
 
 export default function IncidentsPage() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute roles={OPERATIONS_ROLES}>
       <AuthenticatedLayout>
         <PageHeader
           eyebrow='Operations'

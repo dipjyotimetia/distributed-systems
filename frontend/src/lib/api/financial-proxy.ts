@@ -58,6 +58,7 @@ export async function forwardFinancialRequest(
     });
     proxy.end(response.status);
     const output = new Headers({ 'cache-control': 'no-store' });
+    proxy.expose(output);
     for (const header of ['content-type', 'content-disposition']) {
       const value = response.headers.get(header);
       if (value) output.set(header, value);

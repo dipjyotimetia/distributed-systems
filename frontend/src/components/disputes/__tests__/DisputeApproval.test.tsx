@@ -27,6 +27,10 @@ const decideResolution = jest.fn();
 jest.mock('@/lib/api/disputes', () => ({
   ...jest.requireActual('@/lib/api/disputes'),
   requestDisputes: (...args: unknown[]) => requestDisputes(...args),
+  requestDisputesTraced: async (...args: unknown[]) => ({
+    data: await requestDisputes(...args),
+    traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+  }),
   decideResolution: (...args: unknown[]) => decideResolution(...args),
 }));
 
@@ -269,6 +273,11 @@ it('keeps saying resolved for a resolution that closed the dispute', async () =>
   );
   expect(await screen.findByRole('status')).toHaveTextContent(
     'Dispute #9 was resolved.',
+  );
+  expect(screen.getByRole('status')).toHaveTextContent('Trace: 4bf92f35');
+  expect(screen.getByRole('link', { name: 'open in Jaeger' })).toHaveAttribute(
+    'href',
+    'http://localhost:16686/trace/4bf92f3577b34da6a3ce929d0e0e4736',
   );
 });
 

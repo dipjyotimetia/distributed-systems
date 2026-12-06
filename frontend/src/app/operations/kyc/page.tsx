@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import { OPERATIONS_ROLES } from '@/lib/auth/roles';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusPill from '@/components/ui/StatusPill';
@@ -63,7 +64,7 @@ function formatProposedAt(value?: string) {
 
 export default function KycQueuePage() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute roles={OPERATIONS_ROLES}>
       <AuthenticatedLayout>
         <Queue />
       </AuthenticatedLayout>

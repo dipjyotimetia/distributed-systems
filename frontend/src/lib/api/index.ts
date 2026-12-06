@@ -21,7 +21,6 @@ export type {
 export { TransactionsAPI } from './transactions';
 export type { 
   Transaction, 
-  CreateTransactionRequest, 
   TransactionSummary, 
   TransactionFilters 
 } from './transactions';

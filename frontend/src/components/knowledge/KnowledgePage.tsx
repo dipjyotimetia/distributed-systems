@@ -38,7 +38,10 @@ export default function KnowledgePage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void reload(controller.signal);
+    // Deferred so the loading state is not set synchronously inside the effect.
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void reload(controller.signal);
+    });
     return () => controller.abort();
   }, []);
 

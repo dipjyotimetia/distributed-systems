@@ -11,8 +11,7 @@ import Money from '@/components/ui/Money';
 import StatusPill from '@/components/ui/StatusPill';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { TransactionsAPI, Transaction } from '@/lib/api/transactions';
-import { demoTransfer, demoUser } from '@/lib/demo';
-import { formatAccountType, formatMoney, maskAccount } from '@/lib/format';
+import { formatAccountType, formatMoney, maskAccount, totalsByCurrency } from '@/lib/format';
 
 const DashboardPage: React.FC = () => {
   const { user } = useAuth();
@@ -64,13 +63,11 @@ const DashboardPage: React.FC = () => {
     [accounts]
   );
 
-  const displayName = user?.username === demoUser.username ? demoUser.name : user?.username;
-  const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
-  const currency = accounts[0]?.currency || 'USD';
+  const displayName = user?.username;
+  // Balances in different currencies cannot be added together, so show one total per currency.
+  const balanceTotals = useMemo(() => totalsByCurrency(accounts), [accounts]);
 
-  const transferHref = checkingAccount
-    ? `/accounts/${checkingAccount.id}/transfer?demo=${demoTransfer.queryValue}`
-    : '/accounts';
+  const transferHref = checkingAccount ? `/accounts/${checkingAccount.id}/transfer` : '/accounts';
 
   return (
     <ProtectedRoute requireAuth={true}>
@@ -112,9 +109,22 @@ const DashboardPage: React.FC = () => {
                 <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.4fr_0.8fr] lg:items-end">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#d7b56a]">Total Balance</p>
-                    <p className="money mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-                      {formatMoney(totalBalance, currency)}
-                    </p>
+                    {balanceTotals.length === 0 ? (
+                      <p className="money mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
+                        {formatMoney(0, 'USD')}
+                      </p>
+                    ) : (
+                      <ul className="mt-3 space-y-1">
+                        {balanceTotals.map(([currency, total]) => (
+                          <li
+                            key={currency}
+                            className="money text-4xl font-semibold tracking-tight sm:text-5xl"
+                          >
+                            {formatMoney(total, currency)}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     <p className="mt-3 text-sm text-canvas/70">
                       Available across your Apex accounts.
                     </p>
@@ -215,7 +225,7 @@ const DashboardPage: React.FC = () => {
 
                   <Link href={transferHref} className="mt-5 inline-flex">
                     <Button variant="secondary" disabled={!checkingAccount && accounts.length > 0}>
-                      Start Transfer Review
+                      Start a Transfer
                     </Button>
                   </Link>
                 </section>

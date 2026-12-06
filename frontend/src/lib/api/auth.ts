@@ -49,8 +49,8 @@ export class AuthAPI {
   // User login
   static async login(credentials: LoginRequest): Promise<AuthResponse> {
     try {
-      const response = await authAPI.post('/api/v1/users/login', credentials, { headers: { 'X-Banking-Session': 'cookie' } });
-      // Handle direct token response from server
+      // The route sets HttpOnly session cookies and returns only the profile.
+      const response = await authAPI.post('/api/v1/users/login', credentials);
       const tokenData = response.data;
       return {
         success: true,

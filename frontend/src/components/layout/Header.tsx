@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/context';
+import { canUseOperations } from '@/lib/auth/roles';
 
 const links = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -53,6 +54,7 @@ const Header: React.FC = () => {
   if (!user) {
     return null;
   }
+  const showOperations = canUseOperations(user);
 
   return (
     <>
@@ -117,8 +119,10 @@ const Header: React.FC = () => {
               </Link>
             );
           })}
-          <p className="px-3 pb-1 pt-6 text-xs font-medium uppercase tracking-[0.16em] text-[#d7b56a]">Operations</p>
-          {operations.map((link) => {
+          {showOperations && (
+            <p className="px-3 pb-1 pt-6 text-xs font-medium uppercase tracking-[0.16em] text-[#d7b56a]">Operations</p>
+          )}
+          {showOperations && operations.map((link) => {
             const current = isCurrent(pathname, link.href);
             return (
               <Link

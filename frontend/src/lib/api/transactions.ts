@@ -1,5 +1,4 @@
 import { apiClient, ApiResponse, PaginatedResponse } from './client';
-import { logTransaction } from '../logger';
 
 export interface Transaction {
   id: number;
@@ -12,16 +11,6 @@ export interface Transaction {
   status: 'PENDING' | 'HELD' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   createdAt: string;
   processedAt?: string;
-}
-
-export interface CreateTransactionRequest {
-  accountId: number;
-  toAccountId?: number;
-  type: 'DEPOSIT' | 'WITHDRAWAL' | 'TRANSFER';
-  amount: number;
-  currency?: string;
-  description: string;
-  metadata?: Record<string, unknown>;
 }
 
 export interface TransactionSummary {
@@ -49,10 +38,6 @@ export interface TransactionFilters {
   minAmount?: number;
   maxAmount?: number;
   description?: string;
-}
-
-function idempotencyConfig() {
-  return { headers: { 'Idempotency-Key': crypto.randomUUID() } };
 }
 
 export class TransactionsAPI {
@@ -119,73 +104,6 @@ export class TransactionsAPI {
     });
 
     return await apiClient.get<Transaction[]>(`/api/v1/transactions?${params}`);
-  }
-
-  // Create new transaction
-  static async createTransaction(transactionData: CreateTransactionRequest): Promise<ApiResponse<Transaction>> {
-    return await apiClient.post<Transaction>('/api/v1/transactions', transactionData, idempotencyConfig());
-  }
-
-  // Create deposit transaction
-  static async createDeposit(
-    accountId: number,
-    amount: number,
-    description: string,
-    currency: string = 'USD'
-  ): Promise<ApiResponse<Transaction>> {
-    console.log(`[TRANSACTION] Creating deposit: Account ${accountId}, Amount ${amount} ${currency}`);
-    const depositData = {
-      accountId,
-      amount,
-      description,
-      currency,
-    };
-
-    const result = await apiClient.post<Transaction>('/api/v1/transactions/deposit', depositData, idempotencyConfig());
-    logTransaction('deposit', accountId, amount, result.success);
-    return result;
-  }
-
-  // Create withdrawal transaction
-  static async createWithdrawal(
-    accountId: number,
-    amount: number,
-    description: string,
-    currency: string = 'USD'
-  ): Promise<ApiResponse<Transaction>> {
-    console.log(`[TRANSACTION] Creating withdrawal: Account ${accountId}, Amount ${amount} ${currency}`);
-    const withdrawalData = {
-      accountId,
-      amount,
-      description,
-      currency,
-    };
-
-    const result = await apiClient.post<Transaction>('/api/v1/transactions/withdraw', withdrawalData, idempotencyConfig());
-    logTransaction('withdrawal', accountId, amount, result.success);
-    return result;
-  }
-
-  // Create transfer transaction
-  static async createTransfer(
-    fromAccountId: number,
-    toAccountId: number,
-    amount: number,
-    description: string,
-    currency: string = 'USD'
-  ): Promise<ApiResponse<Transaction>> {
-    console.log(`[TRANSACTION] Creating transfer: From Account ${fromAccountId} to Account ${toAccountId}, Amount ${amount} ${currency}`);
-    const transferData = {
-      fromAccountId,
-      toAccountId,
-      amount,
-      description,
-      currency,
-    };
-
-    const result = await apiClient.post<Transaction>('/api/v1/transactions/transfer', transferData, idempotencyConfig());
-    logTransaction('transfer', fromAccountId, amount, result.success);
-    return result;
   }
 
   // Cancel transaction (if pending)

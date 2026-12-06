@@ -12,7 +12,6 @@ test('reload recovers the same intent after the response is lost', async ({ page
   });
   expect(registration.status()).toBe(201);
   const signIn = await page.request.post('/api/v1/users/login', {
-    headers: { 'X-Banking-Session': 'cookie' },
     data: { usernameOrEmail: username, password },
   });
   expect(signIn.status()).toBe(200);

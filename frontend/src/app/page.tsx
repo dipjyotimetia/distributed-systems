@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/context';
-import { demoUser } from '@/lib/demo';
 
 export default function Home() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -19,8 +18,8 @@ export default function Home() {
   if (isLoading || isAuthenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas">
-        <div className="text-center">
-          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-ink"></div>
+        <div className="text-center" role="status" aria-live="polite">
+          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-b-2 border-ink" aria-hidden="true"></div>
           <p className="mt-4 text-ink/70">Loading...</p>
         </div>
       </div>
@@ -29,7 +28,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-canvas text-ink">
-      <div className="mx-auto grid min-h-screen max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:px-8">
+      <div className="mx-auto grid min-h-screen max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 lg:px-8">
         <section>
           <div className="mb-8 flex h-12 w-12 items-center justify-center rounded-full bg-ink text-lg font-semibold text-canvas">
             A
@@ -57,26 +56,6 @@ export default function Home() {
           </div>
         </section>
 
-        <aside className="rounded-3xl border border-line bg-ink p-6 text-canvas shadow-sm sm:p-8">
-          <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#d7b56a]">
-            Demo customer
-          </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight">{demoUser.name}</h2>
-          <dl className="mt-6 space-y-5 text-sm">
-            <div>
-              <dt className="text-canvas/60">Username</dt>
-              <dd className="mt-1 font-mono text-canvas">{demoUser.username}</dd>
-            </div>
-            <div>
-              <dt className="text-canvas/60">Password</dt>
-              <dd className="mt-1 font-mono text-canvas">{demoUser.password}</dd>
-            </div>
-            <div>
-              <dt className="text-canvas/60">Accounts</dt>
-              <dd className="mt-1 text-canvas">Checking and savings</dd>
-            </div>
-          </dl>
-        </aside>
       </div>
     </main>
   );

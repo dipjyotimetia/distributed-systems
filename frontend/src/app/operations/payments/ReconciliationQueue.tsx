@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
+import { OPERATIONS_ROLES } from '@/lib/auth/roles';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import ReviewQueue from './ReviewQueue';
@@ -99,7 +100,7 @@ function Queue() {
 
 export default function ReconciliationQueue() {
   return (
-    <ProtectedRoute>
+    <ProtectedRoute roles={OPERATIONS_ROLES}>
       <AuthenticatedLayout><Queue /><ReviewQueue /></AuthenticatedLayout>
     </ProtectedRoute>
   );

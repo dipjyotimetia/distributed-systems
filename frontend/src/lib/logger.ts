@@ -63,16 +63,6 @@ export const logError = (error: Error, context?: Record<string, unknown>) => {
   }));
 };
 
-export const logTransaction = (type: 'deposit' | 'withdrawal' | 'transfer', accountId: number, amount: number, success: boolean) => {
-  log(createLogEntry('info', 'Transaction Event', {
-    type: 'transaction',
-    transactionType: type,
-    accountId,
-    amount,
-    success
-  }));
-};
-
 export const logInfo = (message: string, metadata?: Record<string, unknown>) => {
   log(createLogEntry('info', message, metadata));
 };
