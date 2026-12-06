@@ -3,6 +3,7 @@ package consumer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -47,7 +48,11 @@ func (d *AvroDecoder) schema(ctx context.Context, id int) (*avro.Schema, error) 
 
 	registered, err := d.client.SchemaByID(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("fetch schema id %d: %w", id, err)
+		err = fmt.Errorf("fetch schema id %d: %w", id, err)
+		if registryRetryable(err) {
+			return nil, retryable(err)
+		}
+		return nil, err
 	}
 	parsed, err := avro.Parse(registered.Schema)
 	if err != nil {
@@ -91,7 +96,37 @@ func (d *AvroDecoder) DecodeTransaction(ctx context.Context, value []byte) (*Tra
 		n := json.Number(strconv.FormatInt(*raw.AccountID, 10))
 		event.AccountID = &n
 	}
+	if raw.Currency != nil {
+		event.Currency = *raw.Currency
+	}
 	return event, nil
+}
+
+// RetryableError marks a failure that says nothing about the record itself (for example, Schema
+// Registry is unreachable). The record must not be quarantined or committed; it is retried.
+type RetryableError struct{ Err error }
+
+func (e *RetryableError) Error() string { return e.Err.Error() }
+func (e *RetryableError) Unwrap() error { return e.Err }
+
+func retryable(err error) error { return &RetryableError{Err: err} }
+
+// IsRetryable reports whether err (or anything it wraps) is a RetryableError.
+func IsRetryable(err error) bool {
+	var target *RetryableError
+	return errors.As(err, &target)
+}
+
+// registryRetryable classifies a Schema Registry error. A registry answer of 4xx (other than 408 and
+// 429) means the schema id itself is unusable; anything else (transport errors, timeouts, 5xx,
+// throttling, cancellation) is an infrastructure failure worth retrying.
+func registryRetryable(err error) bool {
+	var response *sr.ResponseError
+	if errors.As(err, &response) {
+		code := response.StatusCode
+		return code >= 500 || code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code == 0
+	}
+	return true
 }
 
 func (d *AvroDecoder) DecodePayment(ctx context.Context, value []byte) (events.PaymentEvent, error) {

@@ -33,10 +33,4 @@ var (
 		Name: "notification_events_quarantined_total",
 		Help: "Invalid Kafka records written to the quarantine collection before offset commit.",
 	})
-
-	// BufferEvents reports how many events are currently held in the ring buffer.
-	BufferEvents = promauto.NewGauge(prometheus.GaugeOpts{
-		Name: "notification_buffer_events",
-		Help: "Current number of events held in the in-memory ring buffer.",
-	})
 )
