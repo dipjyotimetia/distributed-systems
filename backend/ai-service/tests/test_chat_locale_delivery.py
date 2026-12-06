@@ -1,10 +1,25 @@
 import re
+import time
 
 import httpx
+import jwt
+import pytest
 import respx
 from fastapi.testclient import TestClient
 
 from main import PROVIDER_URLS, app
+
+SECRET = "unit-test-jwt-secret-that-is-long-enough-for-hs256"
+
+
+@pytest.fixture(autouse=True)
+def _jwt_secret(monkeypatch):
+    monkeypatch.setenv("JWT_SECRET", SECRET)
+
+
+def auth() -> dict:
+    token = jwt.encode({"userId": 7, "iss": "banking-user-service", "aud": "banking-api", "exp": int(time.time()) + 300}, SECRET, algorithm="HS256")
+    return {"Authorization": f"Bearer {token}"}
 
 
 LLM_REPLY = "Balance looks healthy 💰"
@@ -39,6 +54,7 @@ def test_chat_western_locale_allows_model_emoji():
 
     response = client.post(
         "/api/v1/chat",
+        headers=auth(),
         json={
             "message": "What is my checking balance?",
             "accountContext": "Account: checking, balance: 1234.56",
@@ -57,6 +73,7 @@ def test_chat_korean_locale_keeps_delivery_error():
 
     response = client.post(
         "/api/v1/chat",
+        headers=auth(),
         json={
             "message": "내 계좌 잔액을 알려 주세요.",
             "accountContext": "Account: checking, balance: 1234.56",
@@ -70,9 +87,62 @@ def test_chat_korean_locale_keeps_delivery_error():
 
 def test_fixture_mode_returns_every_provider_without_calling_them(monkeypatch):
     monkeypatch.setenv("AI_PROVIDER_MODE", "fixture")
-    response = TestClient(app).post("/api/v1/chat", json={"message": "hello", "locale": "en-US"})
+    response = TestClient(app).post("/api/v1/chat", headers=auth(), json={"message": "hello", "locale": "en-US"})
 
     assert response.status_code == 200
     results = response.json()["results"]
     assert [item["provider"] for item in results] == ["anthropic", "openai", "gemini", "xai", "openrouter"]
     assert all(item["error"] is None and "fixture reply" in item["message"] for item in results)
+
+
+def test_agent_chat_requires_a_verified_token(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_MODE", "fixture")
+    client = TestClient(app)
+    assert client.post("/api/v1/agent/chat", json={"message": "balance?"}).status_code == 401
+    forged = jwt.encode(
+        {"userId": 7, "iss": "banking-user-service", "aud": "banking-api", "exp": int(time.time()) + 300},
+        "wrong-secret-wrong-secret-wrong-secret",
+        algorithm="HS256",
+    )
+    assert (
+        client.post("/api/v1/agent/chat", headers={"Authorization": f"Bearer {forged}"}, json={"message": "hi"}).status_code
+        == 401
+    )
+    assert client.post("/api/v1/agent/chat", json={"message": "balance?", "authToken": "not-a-jwt"}).status_code == 401
+
+
+def test_agent_chat_rejects_non_uuid_claim(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_MODE", "fixture")
+    response = TestClient(app).post(
+        "/api/v1/agent/chat",
+        headers=auth(),
+        json={"message": "hi", "conversationClaim": "../../etc/passwd"},
+    )
+    assert response.status_code == 400
+
+
+def test_agent_chat_passes_verified_user_to_workflow(monkeypatch):
+    import temporal.client as temporal_client
+
+    seen = {}
+
+    async def fake_start(inp, wait=True):
+        seen["inp"] = inp
+        return {"workflowId": "banking-agent-x", "reply": "ok"}
+
+    monkeypatch.setattr(temporal_client, "start_banking_agent", fake_start)
+    response = TestClient(app).post("/api/v1/agent/chat", headers=auth(), json={"message": "hi"})
+    assert response.status_code == 200
+    assert seen["inp"].user_id == "7"
+    assert seen["inp"].auth_token.count(".") == 2
+
+
+def test_agent_chat_rejects_token_for_another_audience(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER_MODE", "fixture")
+    token = jwt.encode(
+        {"userId": 7, "iss": "banking-user-service", "aud": "other", "exp": int(time.time()) + 300},
+        SECRET,
+        algorithm="HS256",
+    )
+    response = TestClient(app).post("/api/v1/agent/chat", headers={"Authorization": f"Bearer {token}"}, json={"message": "hi"})
+    assert response.status_code == 401

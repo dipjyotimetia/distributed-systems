@@ -23,7 +23,7 @@ def _b64(data: bytes) -> str:
 
 def make_jwt(roles="USER", exp_offset=300, secret=JWT_SECRET, alg="HS256"):
     header = _b64(json.dumps({"alg": alg, "typ": "JWT"}).encode())
-    payload = _b64(json.dumps({"sub": "u", "userId": 7, "roles": roles, "exp": int(time.time()) + exp_offset}).encode())
+    payload = _b64(json.dumps({"sub": "u", "userId": 7, "roles": roles, "iss": "banking-user-service", "aud": "banking-api", "exp": int(time.time()) + exp_offset}).encode())
     sig = _b64(hmac.new(secret.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest())
     return f"{header}.{payload}.{sig}"
 

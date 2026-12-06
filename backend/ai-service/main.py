@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 import os
 import time
@@ -17,7 +18,7 @@ from ai_contract.apis.ai_api_base import BaseAiApi
 from ai_contract.models.health import Health as ContractHealth
 
 from agent_payments_api import router as agent_payments_router
-from caller_identity import user_id_from_authorization
+from caller_identity import bearer_token, user_id_from_token
 from delivery import prepare_for_delivery
 from telemetry import init_telemetry
 
@@ -30,12 +31,16 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="AI Service")
 FastAPIInstrumentor.instrument_app(app)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# The browser reaches ai-service only through Next.js server routes, so cross-origin access is
+# off unless AI_CORS_ORIGINS (comma-separated) names origins. Never "*".
+_cors_origins = [o.strip() for o in os.environ.get("AI_CORS_ORIGINS", "").split(",") if o.strip()]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 app.include_router(contract_router)
 app.include_router(agent_payments_router)
 
@@ -336,10 +341,19 @@ class DisputeResearchRequest(BaseModel):
 
 async def agent_chat(req: AgentChatRequest, authorization: str = ""):
     """Start a durable banking agent workflow (tool-calling + guardrails)."""
+    from temporal.claim_check import is_valid_key as is_valid_claim_key
     from temporal.client import start_banking_agent
     from temporal.models import AgentInput
 
-    auth = req.authToken or authorization.removeprefix("Bearer ").strip()
+    # The Authorization header is authoritative; a body token is only a fallback for callers
+    # that cannot set headers. Either way it must verify: tools act as this customer, and there is
+    # no service-token fallback for an anonymous caller.
+    auth = bearer_token(authorization) or req.authToken.strip()
+    user_id = user_id_from_token(auth) if auth else None
+    if user_id is None:
+        return Response(content="A valid bearer token is required", status_code=401)
+    if req.conversationClaim and not is_valid_claim_key(req.conversationClaim):
+        return Response(content="conversationClaim must be a UUID", status_code=400)
     try:
         return await start_banking_agent(
             AgentInput(
@@ -348,7 +362,7 @@ async def agent_chat(req: AgentChatRequest, authorization: str = ""):
                 account_id=req.accountId,
                 locale=req.locale,
                 conversation_claim=req.conversationClaim,
-                user_id=user_id_from_authorization(auth),
+                user_id=user_id,
             ),
             wait=req.wait,
         )
@@ -368,7 +382,7 @@ async def dispute_research(req: DisputeResearchRequest, internal_token: str = ""
 
     expected = os.environ.get("DISPUTES_INTERNAL_TOKEN", "")
     provided = internal_token
-    if not expected or provided != expected:
+    if not expected or not hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8")):
         return Response(content="Internal token required", status_code=401)
 
     try:

@@ -152,6 +152,27 @@ def _fixture_payment_args(message: str) -> dict[str, Any] | None:
     }
 
 
+_LEGACY_TOOL_RESULT = re.compile(r"^Tool (\w+) result: ")
+
+
+def _pending_tool_result(messages: list[LlmMessage]) -> tuple[str, str] | None:
+    """(tool name, output) when the conversation ends with a tool result, else None.
+
+    Handles role="tool" messages and the legacy role="user" "Tool X result: ..." form that
+    histories recorded before the tool-role patch still produce.
+    """
+    if not messages:
+        return None
+    last = messages[-1]
+    if last.role == "tool":
+        return last.name or "", last.content
+    if last.role == "user":
+        match = _LEGACY_TOOL_RESULT.match(last.content)
+        if match:
+            return match.group(1), last.content[match.end():]
+    return None
+
+
 def _fixture_reply(req: LlmRequest) -> LlmResponse:
     last_user = next((m.content for m in reversed(req.messages) if m.role == "user"), "")
     provider = req.provider or "openai"
@@ -198,17 +219,20 @@ def _fixture_reply(req: LlmRequest) -> LlmResponse:
             content = json.dumps({"summary": f"Fixture structured reply: {last_user[:80]}"})
         return LlmResponse(content=content, provider=provider, model=model, duration_ms=1)
 
+    # A tool result ends the fixture turn: answer from it instead of planning the same tool again
+    # (the original question still mentions "balance", which would loop until max_turns).
+    pending = _pending_tool_result(req.messages)
+    if pending is not None:
+        tool_name, output = pending
+        if tool_name == "propose_payment":
+            content = "I submitted your payment proposal. You can follow its status in the app."
+        else:
+            content = f"Fixture banking agent answer from {tool_name or 'tool'}: {output[:300]}"
+        return LlmResponse(content=content, provider=provider, model=model, duration_ms=1)
+
     # Simple heuristic tool plan in fixture mode so agent loops are exercisable.
     lowered = last_user.lower()
     tool_calls: list[dict[str, Any]] = []
-    if last_user.startswith("Tool propose_payment result:"):
-        # Payment proposals are final for the turn (and the result text itself contains "pay").
-        return LlmResponse(
-            content="I submitted your payment proposal. You can follow its status in the app.",
-            provider=provider,
-            model=model,
-            duration_ms=1,
-        )
     payment_args = _fixture_payment_args(last_user)
     if payment_args is not None:
         tool_calls.append(
@@ -314,7 +338,7 @@ async def llm_complete(req: LlmRequest) -> LlmResponse:
         raise ApplicationError("litellm is not installed", non_retryable=True) from exc
 
     model = req.model or PROVIDER_MODELS.get(req.provider, PROVIDER_MODELS["openai"])
-    messages = [{"role": m.role, "content": m.content} for m in req.messages]
+    messages = [_provider_message(m) for m in req.messages]
     kwargs: dict[str, Any] = {
         "model": model,
         "messages": messages,
@@ -367,6 +391,19 @@ async def llm_complete(req: LlmRequest) -> LlmResponse:
         tool_calls=tool_calls,
         duration_ms=int((time.monotonic() - start) * 1000),
     )
+
+
+def _provider_message(m: LlmMessage) -> dict[str, Any]:
+    """OpenAI-format message for LiteLLM (it maps tool roles for the other providers)."""
+    out: dict[str, Any] = {"role": m.role, "content": m.content}
+    if m.role == "tool":
+        out["tool_call_id"] = m.tool_call_id or ""
+        if m.name:
+            out["name"] = m.name
+    elif m.role == "assistant" and m.tool_calls:
+        out["tool_calls"] = m.tool_calls
+        out["content"] = m.content or None
+    return out
 
 
 def default_system_message() -> LlmMessage:

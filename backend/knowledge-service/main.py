@@ -93,12 +93,21 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Knowledge Service", lifespan=lifespan)
 FastAPIInstrumentor.instrument_app(app)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Browsers reach this service through Next.js server routes and the gateway, so no
+# cross-origin access is needed by default. KNOWLEDGE_CORS_ORIGINS (comma-separated)
+# opts specific origins in; "*" is never the default.
+_cors_origins = [
+    o.strip()
+    for o in os.environ.get("KNOWLEDGE_CORS_ORIGINS", "").split(",")
+    if o.strip()
+]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
 _metrics_registry = CollectorRegistry()
 ProcessCollector(registry=_metrics_registry)
@@ -257,7 +266,11 @@ def download_document(
     return FastAPIResponse(
         content=data,
         media_type=row["content_type"],
-        headers={"Content-Disposition": _content_disposition(row["title"])},
+        headers={
+            "Content-Disposition": _content_disposition(row["title"]),
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
     )
 
 
@@ -309,7 +322,8 @@ def _require_visible(
         raise HTTPException(status_code=404, detail="Not found")
     if principal.internal:
         return row
-    if row["visibility"] in ("BANK", "PUBLIC_BANK"):
+    # BANK is internal-only; only PUBLIC_BANK is readable by every customer.
+    if row["visibility"] == "PUBLIC_BANK":
         return row
     if principal.user_id is not None and row["owner_user_id"] == principal.user_id:
         return row

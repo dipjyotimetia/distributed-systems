@@ -400,7 +400,7 @@ def mint_jwt(user_id: int, secret: str = SECRET, exp_offset: int = 3600) -> str:
         return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
     header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    claims = b64(json.dumps({"userId": user_id, "sub": "x", "exp": int(time.time()) + exp_offset}).encode())
+    claims = b64(json.dumps({"userId": user_id, "sub": "x", "iss": "banking-user-service", "aud": "banking-api", "exp": int(time.time()) + exp_offset}).encode())
     signature = hmac.new(secret.encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()
     return f"{header}.{claims}.{b64(signature)}"
 

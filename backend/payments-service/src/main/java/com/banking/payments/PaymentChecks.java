@@ -47,13 +47,20 @@ public class PaymentChecks {
     private final String complianceToken;
     private final SecretKeySpec movementKey;
     private final ObjectMapper json;
+    private final String merchantCategory;
 
     public PaymentChecks(@Value("${FRAUD_SERVICE_ADDRESS}") String fraudAddress,
                          @Value("${PAYMENTS_COMPLIANCE_URL}") URI complianceUrl,
                          @Value("${PAYMENTS_COMPLIANCE_TOKEN}") String complianceToken,
                          @Value("${ACCOUNTS_GRPC_ADDRESS:accounts-service:9092}") String accountsGrpc,
                          @Value("${MOVEMENT_SECRET}") String movementSecret, ObjectMapper json,
-                         OpenTelemetry openTelemetry) {
+                         OpenTelemetry openTelemetry,
+                         // ISO 18245 code the fraud model scores outbound transfers under (4829: money transfer).
+                         @Value("${PAYMENTS_FRAUD_MCC:4829}") String merchantCategory) {
+        if (!merchantCategory.matches("[0-9]{4}")) {
+            throw new IllegalArgumentException("PAYMENTS_FRAUD_MCC must be a 4-digit merchant category code");
+        }
+        this.merchantCategory = merchantCategory;
         // Client spans + traceparent on the fraud and ledger calls made from payment activities.
         ClientInterceptor tracing = GrpcTelemetry.create(openTelemetry).createClientInterceptor();
         this.fraud = FraudChannel.build(fraudAddress, tracing);
@@ -66,10 +73,12 @@ public class PaymentChecks {
     }
 
     boolean approved(long customer, long account, long cents, String destination) {
+        // The fraud contract carries the amount as a double; it is derived from exact minor units here and
+        // only used for risk scoring, never for posting (the ledger gets the exact decimal string).
         FraudCheckResponse risk = FraudCheckerGrpc.newBlockingStub(fraud).withDeadlineAfter(4, TimeUnit.SECONDS)
                 .checkTransaction(TransactionRequest.newBuilder().setAccountId(Long.toString(account))
                         .setUserId(Long.toString(customer)).setAmount(BigDecimal.valueOf(cents, 2).doubleValue())
-                        .setTransactionType("TRANSFER").setMerchantCategory("5812").build());
+                        .setTransactionType("TRANSFER").setMerchantCategory(merchantCategory).build());
         if ("external-verification-unavailable".equals(risk.getReason())) {
             throw new IllegalStateException("Fraud screening unavailable");
         }

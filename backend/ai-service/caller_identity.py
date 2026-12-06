@@ -56,6 +56,15 @@ def verified_claims(token: str, now: float | None = None) -> dict | None:
     elif os.environ.get("AI_PROVIDER_MODE", "live") != "fixture":
         return None
 
+    # user-service issues tokens for aud JWT_AUDIENCE (default banking-api) and iss JWT_ISSUER
+    # (default banking-user-service); a token minted for another audience is not ours to accept.
+    aud = claims.get("aud")
+    audiences = aud if isinstance(aud, list) else [aud]
+    if os.environ.get("JWT_AUDIENCE", "banking-api") not in audiences:
+        return None
+    if claims.get("iss") != os.environ.get("JWT_ISSUER", "banking-user-service"):
+        return None
+
     exp = claims.get("exp")
     if isinstance(exp, bool) or not isinstance(exp, (int, float)):
         return None
