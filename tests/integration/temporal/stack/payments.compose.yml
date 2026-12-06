@@ -12,6 +12,10 @@ services:
   api-gateway:
     environment:
       JWT_SECRET: ${BANKING_PAYMENTS_JWT_SECRET:?}
+  # notification-service validates the customer JWT itself, so it must share the signing secret.
+  notification-service:
+    environment:
+      JWT_SECRET: ${BANKING_PAYMENTS_JWT_SECRET:?}
       FAULT_INJECTION_RATE: "0"
   clearing-simulator:
     environment:
