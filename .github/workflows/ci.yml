@@ -298,7 +298,9 @@ jobs:
       working-directory: backend/openbanking-service
       env:
         OPENBANKING_TEST_DATABASE_URL: postgres://postgres:password@127.0.0.1:${{ job.services.disputes_postgres.ports['5432'] }}/postgres?sslmode=disable
-      run: go test -race ./...
+      # -p 1: the store and httpapi packages share one database; run in parallel they can
+      # deadlock each other (seen as SQLSTATE 40P01 in TestPostgresEndToEnd).
+      run: go test -race -p 1 ./...
 
   # Payments overlay tests that need a real broker, Temporal or Artemis. They are env-gated
   # and skip silently without these variables, so this job provides each dependency.
