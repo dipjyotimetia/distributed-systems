@@ -9,7 +9,7 @@ Current behaviour of identity, tokens and the edge. The original design is in
 
 | Token | Form | Lifetime | Where it lives |
 |---|---|---|---|
-| Access token | JWT, HS256, claims `sub`, `userId`, `roles`, `jti`, header `kid` | 15 min (`ACCESS_TOKEN_TTL_MINUTES`) | HttpOnly `auth_token` cookie (session cookie, `SameSite=Lax`, path `/`) |
+| Access token | JWT, HS256, claims `sub`, `userId`, `roles`, `jti`, `iss`, `aud`, header `kid` | 15 min (`ACCESS_TOKEN_TTL_MINUTES`) | HttpOnly `auth_token` cookie (session cookie, `SameSite=Lax`, path `/`) |
 | Refresh token | 32 random bytes, base64url, opaque | 7 days (`REFRESH_TOKEN_TTL_DAYS`) | HttpOnly `refresh_token` cookie, `SameSite=Strict`, `Secure` behind HTTPS, path `/api/v1/users/refresh` |
 
 The login response body also carries `refreshToken`, `expiresIn` and `refreshExpiresIn`. This is a
@@ -17,6 +17,16 @@ behaviour change for non-cookie clients (scripts, the simulation client, other s
 receive a refresh token they must store and rotate, and their access token expires after 15 minutes
 instead of living for a day. The Next.js login route strips all three token fields and sets the
 cookies instead when the request has `X-Banking-Session: cookie`.
+
+**Issuer and audience.** Access tokens carry `iss` = `JWT_ISSUER` (default `banking-user-service`)
+and `aud` = `JWT_AUDIENCE` (default `banking-api`). `user-service` and the gateway reject tokens
+without both; set the same values on the two. The other services ignore `iss`/`aud` on customer
+tokens today (PyJWT-based verifiers must pass the audience or turn off its audience check, because
+PyJWT rejects any token that has an `aud` it was not told to expect). The gateway also rejects a
+valid token without a `userId` claim.
+
+**Login timing.** When the username or email is unknown, `user-service` still runs one bcrypt
+verification against a dummy hash, so response time does not reveal whether an account exists.
 
 **Async work (ai-worker).** Workflows that call banking tools carry the caller's access token. It
 expires 15 minutes after login or its last refresh, so a workflow that runs longer, or is retried
@@ -33,7 +43,7 @@ refresh token. Every refresh token is single use.
   inserts its successor in the same family. The claim is one conditional `UPDATE ... WHERE used_at
   IS NULL`, so two concurrent requests with the same token cannot both succeed.
 * **Reuse grace.** Presenting a token that was exchanged at most `REFRESH_REUSE_GRACE_SECONDS`
-  ago (default 30) is treated as a duplicate request (two tabs, a retry after a lost response),
+  ago (default 10) is treated as a duplicate request (two tabs, a retry after a lost response),
   not theft. Only hashes are stored, so the first successor cannot be returned again; the
   duplicate is given a *sibling* token in the same family, and the first successor's id is kept in
   `replaced_by_id`. Both successors stay valid.
@@ -87,12 +97,13 @@ as `k0bbe6423` for the secret `secret` in both test suites), so no kid configura
 
 | Variable | Meaning |
 |---|---|
-| `JWT_SECRET` | Current key. `user-service` signs with it; everyone verifies with it. |
+| `JWT_SECRET` | Current key. Required, with no default: `user-service` and the gateway refuse to start without it. `user-service` signs with it; everyone verifies with it. |
 | `JWT_SECRET_PREVIOUS` | Optional, verify-only. Supported by `user-service` and `api-gateway`. |
 | `JWT_KID`, `JWT_KID_PREVIOUS` | Optional explicit key ids, overriding the derived ones. Same value on `user-service` and `api-gateway`. |
-| `JWT_REQUIRE_NON_DEFAULT_SECRET` | `true` refuses to start with a published demo secret. Off by default. |
+| `JWT_ISSUER`, `JWT_AUDIENCE` | `iss` / `aud` stamped by `user-service` and required by `user-service` and `api-gateway`. Defaults `banking-user-service` / `banking-api`; same values on both. |
+| `JWT_REQUIRE_NON_DEFAULT_SECRET` | `true` refuses to start with a published demo secret. Off by default, because the Compose and Kubernetes base manifests still ship one. |
 
-Startup checks (`user-service` and `api-gateway`): a secret shorter than 32 bytes stops the service.
+Startup checks (`user-service` and `api-gateway`): a missing secret, or one shorter than 32 bytes, stops the service.
 A published demo secret (the one in `docker-compose.yml` and the Kubernetes manifests) only logs a
 warning unless `JWT_REQUIRE_NON_DEFAULT_SECRET=true`, so the default local stack still starts. Set
 it, and private secrets, in any real deployment.
@@ -113,7 +124,16 @@ with `JWT_SECRET` only.** Until they are made `kid`-aware, rotate like this:
 Follow-up: give each service a `kid`-aware verifier with a current and a previous key (a small
 change in each JWT utility), after which step 2 disappears and rotation is zero-downtime.
 
+Follow-up: move access tokens from HS256 to an asymmetric algorithm (RS256 or EdDSA) with a JWKS
+endpoint on `user-service`. Today every verifier holds `JWT_SECRET`, so any service that can verify
+tokens can also mint them. With a key pair only `user-service` signs, and the rotation steps above
+become publishing a new key in the JWKS.
+
 ## Edge protections (api-gateway)
+
+**Identity headers.** The gateway strips client-sent `X-User-Id`, `X-User-Roles` and
+`X-Username` from every request, public and health routes included (`IdentityHeaderStripFilter`),
+and sets `X-User-Id` itself only from a validated token. Downstream services still verify the JWT.
 
 **Rate limiting.** Spring Cloud Gateway `RequestRateLimiter` backed by Redis (token bucket per key).
 Rejections are `429` `application/problem+json` with `code: RATE_LIMITED` and `Retry-After`. If
@@ -175,6 +195,23 @@ uploads under `/api/v1/knowledge/` may be 25 MiB (`GATEWAY_MAX_UPLOAD_BYTES`). A
 `src/proxy.ts` adds `Strict-Transport-Security` over HTTPS. The CSP allows `'unsafe-inline'`
 scripts because Next.js emits inline bootstrap scripts; moving to per-request nonces would remove
 that. `'unsafe-eval'` is allowed only outside production builds.
+
+## Identity verification providers
+
+After a registration `user-service` can run advisory checks (Socure email risk, Jumio initiation,
+HIBP breach lookup). They are **off by default**: a provider runs only when its base URL is set
+(`SOCURE_BASE_URL`, `JUMIO_BASE_URL`, `HIBP_BASE_URL`), with its key (`SOCURE_API_KEY`,
+`JUMIO_API_TOKEN`, `HIBP_API_KEY`) if one is set. There are no built-in provider hosts or
+placeholder keys. The provider-isolation overlay, the Temporal test stack and the replay gate point
+the URLs at fixtures. The checks run after the response; each outcome is logged as a status code,
+failures are logged and never affect registration, emails are logged masked (`a***@example.com`)
+and URL-encoded in the HIBP path. Results are not stored or acted on.
+
+## Simulation users
+
+`user-service` seeds the load client's named customer pool at startup only with
+`SEED_SIM_USERS=true`. `SIM_USER_PASSWORD` is then required (there is no built-in password) and
+`SIM_USER_COUNT` sets the pool size (default 1000). Existing usernames are left alone.
 
 ## Registration input rules
 

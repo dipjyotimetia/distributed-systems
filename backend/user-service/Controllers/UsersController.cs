@@ -33,13 +33,13 @@ public class UsersController : UsersApiController
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("already exists"))
         {
-            _logger.LogError("Registration failed: {Message}", ex.Message);
+            _logger.LogWarning("Registration conflict: {Message}", ex.Message);
             return Conflict(ContractError(ex.Message));
         }
         catch (Exception ex)
         {
-            _logger.LogError("Registration failed: {Message}", ex.Message);
-            return BadRequest(ContractError(ex.Message));
+            _logger.LogError(ex, "Registration failed unexpectedly");
+            return StatusCode(500, ContractError("Registration failed"));
         }
     }
 
@@ -61,13 +61,13 @@ public class UsersController : UsersApiController
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("Invalid credentials"))
         {
-            _logger.LogError("Authentication failed: {Message}", ex.Message);
+            _logger.LogWarning("Authentication failed: invalid credentials");
             return Unauthorized(ContractError(ex.Message));
         }
         catch (Exception ex)
         {
-            _logger.LogError("Authentication failed: {Message}", ex.Message);
-            return BadRequest(ContractError(ex.Message));
+            _logger.LogError(ex, "Authentication failed unexpectedly");
+            return StatusCode(500, ContractError("Login failed"));
         }
     }
 
@@ -135,10 +135,15 @@ public class UsersController : UsersApiController
                 Data = ContractUser(user)
             });
         }
+        catch (InvalidOperationException ex) when (ex.Message == "User not found")
+        {
+            // The contract answers a failed lookup with 400.
+            return BadRequest(ContractError("User not found"));
+        }
         catch (Exception ex)
         {
-            _logger.LogError("Profile retrieval failed: {Message}", ex.Message);
-            return BadRequest(ContractError(ex.Message));
+            _logger.LogError(ex, "Profile retrieval failed unexpectedly");
+            return StatusCode(500, ContractError("Profile retrieval failed"));
         }
     }
 

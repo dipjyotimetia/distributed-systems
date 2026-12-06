@@ -41,6 +41,7 @@ class GatewayConfigTest {
         ReflectionTestUtils.setField(config, "transactionsServiceUrl", "http://transactions:8080");
         ReflectionTestUtils.setField(config, "disputesServiceUrl", "http://disputes:8080");
         ReflectionTestUtils.setField(config, "knowledgeServiceUrl", "http://knowledge:8080");
+        ReflectionTestUtils.setField(config, "notificationServiceUrl", "http://notifications:8080");
         ReflectionTestUtils.setField(config, "paymentsServiceUrl", "http://payments:8080");
 
         try (StaticApplicationContext context = new StaticApplicationContext()) {
@@ -69,6 +70,16 @@ class GatewayConfigTest {
             assertEquals("http://knowledge:8080", knowledge.getUri().toString());
             assertTrue(matches(knowledge, "/api/v1/knowledge/documents"));
             assertTrue(matches(knowledge, "/api/v1/knowledge/search"));
+            Route notifications = config.routes(new RouteLocatorBuilder(context)).getRoutes()
+                    .filter(candidate -> candidate.getId().equals("notification-service"))
+                    .blockFirst();
+            assertNotNull(notifications);
+            assertEquals("http://notifications:8080", notifications.getUri().toString());
+            // auth, circuit breaker, retry (the rate limiter is off in this context)
+            assertEquals(3, notifications.getFilters().size());
+            assertTrue(matches(notifications, "/api/v1/notifications"));
+            assertTrue(matches(notifications, "/api/v1/notifications/me"));
+            assertFalse(matches(notifications, "/api/v1/health"));
         }
     }
 
@@ -81,6 +92,7 @@ class GatewayConfigTest {
         ReflectionTestUtils.setField(config, "transactionsServiceUrl", "http://transactions:8080");
         ReflectionTestUtils.setField(config, "disputesServiceUrl", "http://disputes:8080");
         ReflectionTestUtils.setField(config, "knowledgeServiceUrl", "http://knowledge:8080");
+        ReflectionTestUtils.setField(config, "notificationServiceUrl", "http://notifications:8080");
         ReflectionTestUtils.setField(config, "paymentsServiceUrl", "http://payments:8080");
         List<Route> routes;
         try (StaticApplicationContext context = new StaticApplicationContext()) {
@@ -105,6 +117,18 @@ class GatewayConfigTest {
                 String sample = path.replaceAll("\\{[^}]+}", "1");
                 assertTrue(routes.stream().anyMatch(route -> matches(route, sample)), name + " " + sample);
             }
+        }
+        // notification-service's own /api/v1/health is internal; its customer API goes through the gateway.
+        Map<String, Object> notifications = yaml.load(Files.readString(specs.resolve("contracts/openapi/notifications.yaml")));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> notificationPaths = (Map<String, Object>) notifications.get("paths");
+        for (String path : notificationPaths.keySet()) {
+            if (path.equals("/api/v1/health")) {
+                continue;
+            }
+            String sample = path.replaceAll("\\{[^}]+}", "1");
+            assertTrue(routes.stream().anyMatch(route -> route.getId().equals("notification-service")
+                    && matches(route, sample)), "notifications.yaml " + sample);
         }
         assertEquals(List.of(
                 "/api/v1/users/register",
@@ -135,6 +159,7 @@ class GatewayConfigTest {
         ReflectionTestUtils.setField(config, "transactionsServiceUrl", "http://transactions:8080");
         ReflectionTestUtils.setField(config, "disputesServiceUrl", "http://disputes:8080");
         ReflectionTestUtils.setField(config, "knowledgeServiceUrl", "http://knowledge:8080");
+        ReflectionTestUtils.setField(config, "notificationServiceUrl", "http://notifications:8080");
         try (StaticApplicationContext context = new StaticApplicationContext()) {
             context.getBeanFactory().registerSingleton("pathPredicate",
                     new PathRoutePredicateFactory(new org.springframework.boot.webflux.autoconfigure.WebFluxProperties()));

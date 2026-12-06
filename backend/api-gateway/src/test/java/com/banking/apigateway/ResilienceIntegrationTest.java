@@ -119,6 +119,8 @@ class ResilienceIntegrationTest {
         breakers.getCircuitBreakerRegistry().getAllCircuitBreakers().forEach(CircuitBreaker::reset);
         String token = Jwts.builder()
                 .subject("tester")
+                .issuer("banking-user-service")
+                .audience().add("banking-api").and()
                 .claim("userId", "42")
                 .expiration(new Date(System.currentTimeMillis() + 600_000))
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))

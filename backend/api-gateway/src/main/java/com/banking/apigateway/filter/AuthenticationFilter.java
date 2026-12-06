@@ -2,7 +2,6 @@ package com.banking.apigateway.filter;
 
 import com.banking.apigateway.config.RouterValidator;
 import com.banking.apigateway.util.JwtUtil;
-import io.jsonwebtoken.Claims;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
@@ -16,6 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+
 @RefreshScope
 @Component
 public class AuthenticationFilter implements GatewayFilter {
@@ -26,26 +27,53 @@ public class AuthenticationFilter implements GatewayFilter {
     @Autowired
     private JwtUtil jwtUtil;
 
+    /**
+     * Identity headers only this filter may set. They are removed from every incoming request,
+     * public routes included, so a client can never hand a downstream service an identity.
+     */
+    static final List<String> IDENTITY_HEADERS = List.of("X-User-Id", "X-User-Roles", "X-Username");
+
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        ServerHttpRequest request = exchange.getRequest();
+        ServerWebExchange stripped = withoutIdentityHeaders(exchange);
+        ServerHttpRequest request = stripped.getRequest();
 
         // Check if the request requires authentication
         if (routerValidator.requiresAuthentication.test(request)) {
             String authorization = request.getHeaders().getFirst("Authorization");
             if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)
                     || authorization.length() <= 7) {
-                return unauthorized(exchange);
+                return unauthorized(stripped);
             }
 
             String token = authorization.substring(7);
             if (jwtUtil.isInvalid(token)) {
-                return unauthorized(exchange);
+                return unauthorized(stripped);
             }
 
-            return chain.filter(withUserIdHeader(exchange, token));
+            Object userId;
+            try {
+                userId = jwtUtil.getAllClaimsFromToken(token).get("userId");
+            } catch (RuntimeException e) {
+                return unauthorized(stripped);
+            }
+            if (userId == null || String.valueOf(userId).isBlank()) {
+                return unauthorized(stripped);
+            }
+            return chain.filter(withUserIdHeader(stripped, String.valueOf(userId)));
         }
-        return chain.filter(exchange);
+        return chain.filter(stripped);
+    }
+
+    static ServerWebExchange withoutIdentityHeaders(ServerWebExchange exchange) {
+        var headers = exchange.getRequest().getHeaders();
+        if (IDENTITY_HEADERS.stream().noneMatch(headers::containsHeader)) {
+            return exchange;
+        }
+        ServerHttpRequest request = exchange.getRequest().mutate()
+                .headers(h -> IDENTITY_HEADERS.forEach(h::remove))
+                .build();
+        return exchange.mutate().request(request).build();
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange) {
@@ -61,11 +89,10 @@ public class AuthenticationFilter implements GatewayFilter {
     }
 
     // Forward the validated user id so the per-user rate limiter has a key. Any
-    // client-supplied value is overwritten; downstream services still re-validate the JWT.
-    private ServerWebExchange withUserIdHeader(ServerWebExchange exchange, String token) {
-        Claims claims = jwtUtil.getAllClaimsFromToken(token);
+    // client-supplied value was already stripped; downstream services still re-validate the JWT.
+    private static ServerWebExchange withUserIdHeader(ServerWebExchange exchange, String userId) {
         ServerHttpRequest request = exchange.getRequest().mutate()
-                .headers(h -> h.set("X-User-Id", String.valueOf(claims.get("userId"))))
+                .headers(h -> h.set("X-User-Id", userId))
                 .build();
         return exchange.mutate().request(request).build();
     }

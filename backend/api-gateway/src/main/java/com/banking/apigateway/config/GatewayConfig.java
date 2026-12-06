@@ -58,6 +58,9 @@ public class GatewayConfig {
     @Value("${services.knowledge-service.url}")
     private String knowledgeServiceUrl;
 
+    @Value("${services.notification-service.url:http://notification-service:8080}")
+    private String notificationServiceUrl;
+
     @Value("${services.payments-service.url:}")
     private String paymentsServiceUrl;
 
@@ -201,7 +204,12 @@ public class GatewayConfig {
                         .uri(disputesServiceUrl))
                 .route("knowledge-service", r -> r.path("/api/v1/knowledge/**")
                         .filters(f -> protectedRoute("knowledge-service", f))
-                        .uri(knowledgeServiceUrl));
+                        .uri(knowledgeServiceUrl))
+                // The signed-in customer's notification feed (read-only; notification-service
+                // re-validates the JWT and scopes results to the caller).
+                .route("notification-service", r -> r.path("/api/v1/notifications", "/api/v1/notifications/**")
+                        .filters(f -> protectedRoute("notification-service", f))
+                        .uri(notificationServiceUrl));
         if (paymentsServiceUrl != null && !paymentsServiceUrl.isBlank()) {
             routes.route("payments-service", r -> r.path("/api/v1/payments", "/api/v1/payments/**", "/api/v1/operations/payments/**")
                     .filters(f -> protectedRoute("payments-service", f))

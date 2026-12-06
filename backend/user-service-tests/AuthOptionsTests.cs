@@ -18,7 +18,9 @@ public class AuthOptionsTests
         Assert.Equal(TimeSpan.FromMinutes(15), options.AccessTokenTtl);
         Assert.Equal(TimeSpan.FromDays(7), options.RefreshTokenTtl);
         Assert.Equal(TimeSpan.FromDays(30), options.MaxSessionAge);
-        Assert.Equal(TimeSpan.FromSeconds(30), options.ReuseGrace);
+        Assert.Equal(TimeSpan.FromSeconds(10), options.ReuseGrace);
+        Assert.Equal("banking-user-service", options.Issuer);
+        Assert.Equal("banking-api", options.Audience);
         Assert.Equal(10, options.LoginFailureLimit);
         Assert.Equal(TimeSpan.FromMinutes(15), options.LoginFailureWindow);
     }
@@ -52,5 +54,22 @@ public class AuthOptionsTests
             From(("JWT_SECRET", demo), ("JWT_REQUIRE_NON_DEFAULT_SECRET", "true")).Validate());
         Assert.Empty(From(("JWT_SECRET", "a-secret-that-is-comfortably-longer-than-32-bytes"),
             ("JWT_REQUIRE_NON_DEFAULT_SECRET", "true")).Validate());
+    }
+
+    [Fact]
+    public void AMissingSecretIsRefused()
+    {
+        Assert.Throws<InvalidOperationException>(() => From().Validate());
+        Assert.Throws<InvalidOperationException>(() => From(("JWT_SECRET", "  ")).Validate());
+    }
+
+    [Fact]
+    public void IssuerAndAudienceComeFromConfiguration()
+    {
+        var options = From(("JWT_ISSUER", "issuer-x"), ("JWT_AUDIENCE", "aud-x"), ("JWT_SECRET", " "));
+        Assert.Equal("issuer-x", options.Issuer);
+        Assert.Equal("aud-x", options.Audience);
+        var blank = From(("JWT_ISSUER", " "));
+        Assert.Equal(AuthOptions.DefaultIssuer, blank.Issuer);
     }
 }

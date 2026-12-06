@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System.IdentityModel.Tokens.Jwt;
 using UserServiceDotnet.Services;
 using Xunit;
@@ -26,6 +27,8 @@ public class TokenTests
         Assert.Equal(JwtTokenService.KeyId(Current), jwt.Header.Kid);
         Assert.Equal("alice", jwt.Subject);
         Assert.Equal("7", jwt.Claims.First(c => c.Type == "userId").Value);
+        Assert.Equal("banking-user-service", jwt.Issuer);
+        Assert.Equal(new[] { "banking-api" }, jwt.Audiences);
         Assert.InRange((expiresAt - DateTime.UtcNow).TotalMinutes, 14.5, 15.0);
     }
 
@@ -84,5 +87,42 @@ public class TokenTests
         Assert.Equal(RefreshTokenCodec.Hash(a), RefreshTokenCodec.Hash(a));
         Assert.NotEqual(RefreshTokenCodec.Hash(a), RefreshTokenCodec.Hash(b));
         Assert.DoesNotContain(a, RefreshTokenCodec.Hash(a));
+    }
+
+    [Fact]
+    public void TokensFromAnotherIssuerOrAudienceAreRejected()
+    {
+        var otherIssuer = new JwtTokenService(new AuthOptions { Secret = Current, Issuer = "someone-else" })
+            .GenerateToken("alice", 7, "USER").Token;
+        var otherAudience = new JwtTokenService(new AuthOptions { Secret = Current, Audience = "openbanking-internal" })
+            .GenerateToken("alice", 7, "USER").Token;
+
+        Assert.Null(Service(Current).ValidateToken(otherIssuer));
+        Assert.Null(Service(Current).ValidateToken(otherAudience));
+        Assert.NotNull(Service(Current).ValidateToken(Service(Current).GenerateToken("alice", 7, "USER").Token));
+    }
+
+    [Theory]
+    [InlineData("alice@example.com", "a***@example.com")]
+    [InlineData("a@b.io", "a***@b.io")]
+    [InlineData("no-at-sign", "***")]
+    [InlineData("", "***")]
+    [InlineData(null, "***")]
+    public void EmailsAreMaskedForLogs(string? email, string expected)
+    {
+        Assert.Equal(expected, IdentityVerificationService.MaskEmail(email));
+    }
+
+    [Fact]
+    public void IdentityVerificationIsOffWithoutExplicitProviderUrls()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["SOCURE_API_KEY"] = "key" })
+            .Build();
+        var service = new IdentityVerificationService(new HttpClient(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<IdentityVerificationService>.Instance, config);
+
+        Assert.False(service.Enabled);
+        Assert.True(service.VerifyIdentityAsync("alice@example.com", 7).IsCompletedSuccessfully);
     }
 }

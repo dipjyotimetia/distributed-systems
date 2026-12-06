@@ -4,24 +4,33 @@ namespace UserServiceDotnet.Services;
 
 /// <summary>
 /// Token settings read from configuration (environment variables in Compose and Kubernetes):
-/// JWT_SECRET, JWT_SECRET_PREVIOUS (optional, verify-only), JWT_KID / JWT_KID_PREVIOUS (optional
-/// overrides of the derived key ids), ACCESS_TOKEN_TTL_MINUTES (15), REFRESH_TOKEN_TTL_DAYS (7),
+/// JWT_SECRET (required, no default), JWT_SECRET_PREVIOUS (optional, verify-only), JWT_KID /
+/// JWT_KID_PREVIOUS (optional overrides of the derived key ids), JWT_ISSUER (banking-user-service),
+/// JWT_AUDIENCE (banking-api), ACCESS_TOKEN_TTL_MINUTES (15), REFRESH_TOKEN_TTL_DAYS (7),
 /// REFRESH_MAX_SESSION_DAYS (30, absolute cap on a refresh-token family), REFRESH_REUSE_GRACE_SECONDS
-/// (30), LOGIN_FAILURE_LIMIT (10) and LOGIN_FAILURE_WINDOW_MINUTES (15).
+/// (10), LOGIN_FAILURE_LIMIT (10) and LOGIN_FAILURE_WINDOW_MINUTES (15).
 /// </summary>
 public sealed class AuthOptions
 {
-    public const string DefaultSecret = "local-jwt-secret-key-for-banking-app";
     public const int MinSecretBytes = 32;
+    public const string DefaultIssuer = "banking-user-service";
+    public const string DefaultAudience = "banking-api";
 
-    // Demo secrets shipped in docker-compose.yml and the service defaults.
+    // Demo secrets published in this repository (compose, Kubernetes base, old service defaults).
     private static readonly string[] KnownDefaultSecrets =
     {
-        DefaultSecret,
+        "local-jwt-secret-key-for-banking-app",
         "banking-app-super-secret-key-change-this-in-production-256-bit",
     };
 
-    public string Secret { get; init; } = DefaultSecret;
+    /// <summary>HS256 signing secret (JWT_SECRET). There is no default: <see cref="Validate"/> refuses an empty one.</summary>
+    public string Secret { get; init; } = "";
+
+    /// <summary>The <c>iss</c> claim stamped on, and required of, every access token.</summary>
+    public string Issuer { get; init; } = DefaultIssuer;
+
+    /// <summary>The <c>aud</c> claim stamped on, and required of, every access token.</summary>
+    public string Audience { get; init; } = DefaultAudience;
 
     /// <summary>The key that signed tokens before the last rotation. Never used to sign.</summary>
     public string? PreviousSecret { get; init; }
@@ -44,7 +53,7 @@ public sealed class AuthOptions
     /// A refresh token that was exchanged this recently and is presented again is treated as a
     /// duplicate request (two tabs, a retry), not as theft.
     /// </summary>
-    public TimeSpan ReuseGrace { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan ReuseGrace { get; init; } = TimeSpan.FromSeconds(10);
 
     public int LoginFailureLimit { get; init; } = 10;
 
@@ -54,7 +63,9 @@ public sealed class AuthOptions
     {
         return new AuthOptions
         {
-            Secret = configuration["JWT_SECRET"] ?? DefaultSecret,
+            Secret = configuration["JWT_SECRET"] ?? "",
+            Issuer = NullIfBlank(configuration["JWT_ISSUER"])?.Trim() ?? DefaultIssuer,
+            Audience = NullIfBlank(configuration["JWT_AUDIENCE"])?.Trim() ?? DefaultAudience,
             PreviousSecret = NullIfBlank(configuration["JWT_SECRET_PREVIOUS"]),
             Kid = NullIfBlank(configuration["JWT_KID"]),
             PreviousKid = NullIfBlank(configuration["JWT_KID_PREVIOUS"]),
@@ -63,19 +74,23 @@ public sealed class AuthOptions
             AccessTokenTtl = TimeSpan.FromMinutes(PositiveNumber(configuration["ACCESS_TOKEN_TTL_MINUTES"], 15)),
             RefreshTokenTtl = TimeSpan.FromDays(PositiveNumber(configuration["REFRESH_TOKEN_TTL_DAYS"], 7)),
             MaxSessionAge = TimeSpan.FromDays(PositiveNumber(configuration["REFRESH_MAX_SESSION_DAYS"], 30)),
-            ReuseGrace = TimeSpan.FromSeconds(PositiveNumber(configuration["REFRESH_REUSE_GRACE_SECONDS"], 30)),
+            ReuseGrace = TimeSpan.FromSeconds(PositiveNumber(configuration["REFRESH_REUSE_GRACE_SECONDS"], 10)),
             LoginFailureLimit = (int)PositiveNumber(configuration["LOGIN_FAILURE_LIMIT"], 10),
             LoginFailureWindow = TimeSpan.FromMinutes(PositiveNumber(configuration["LOGIN_FAILURE_WINDOW_MINUTES"], 15)),
         };
     }
 
     /// <summary>
-    /// Throws when a secret is too short to be an HS256 key. Returns warnings (not errors) for the
-    /// demo secrets, which Compose still uses; set JWT_REQUIRE_NON_DEFAULT_SECRET=true in any real
-    /// deployment to make them fatal.
+    /// Throws when JWT_SECRET is missing or a secret is too short to be an HS256 key. Returns
+    /// warnings (not errors) for the published demo secrets, which Compose still uses; set
+    /// JWT_REQUIRE_NON_DEFAULT_SECRET=true in any real deployment to make them fatal.
     /// </summary>
     public IReadOnlyList<string> Validate()
     {
+        if (string.IsNullOrWhiteSpace(Secret))
+            throw new InvalidOperationException("JWT_SECRET is required");
+        if (string.IsNullOrWhiteSpace(Issuer) || string.IsNullOrWhiteSpace(Audience))
+            throw new InvalidOperationException("JWT_ISSUER and JWT_AUDIENCE must not be blank");
         var warnings = new List<string>();
         foreach (var (name, secret) in new[] { ("JWT_SECRET", Secret), ("JWT_SECRET_PREVIOUS", PreviousSecret) })
         {

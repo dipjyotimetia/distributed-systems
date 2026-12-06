@@ -156,6 +156,12 @@ They stay symmetric on purpose: HMAC-SHA256 with a 256-bit key is not weakened b
 `MOVEMENT_SECRET` and `JWT_SECRET` are separate on purpose: a service that can verify customer tokens must
 not be able to sign ledger movements.
 
+`api-gateway` and `user-service` have **no fallback** for `JWT_SECRET`, and `user-service` none for
+`DB_PASSWORD` or (with `SEED_SIM_USERS=true`) `SIM_USER_PASSWORD`: each refuses to start when the variable
+is unset. Access tokens carry `iss`/`aud` (`JWT_ISSUER`, `JWT_AUDIENCE`), checked by the gateway and
+`user-service`. Third-party identity providers are off unless their base URLs are configured, so no
+service calls an external host by default. See [authentication.md](authentication.md).
+
 For a real cluster use External Secrets Operator with Vault:
 
 - Component: [`kubernetes/components/external-secrets`](../kubernetes/components/external-secrets)
