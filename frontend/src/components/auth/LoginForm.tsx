@@ -10,7 +10,6 @@ import { useAuth } from '@/lib/auth/context';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import ToastContainer, { useToasts } from '@/components/ui/ToastContainer';
-import { demoUser } from '@/lib/demo';
 
 const LoginForm: React.FC = () => {
   const router = useRouter();
@@ -25,8 +24,8 @@ const LoginForm: React.FC = () => {
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      usernameOrEmail: demoUser.username,
-      password: demoUser.password,
+      usernameOrEmail: '',
+      password: '',
     },
   });
 
@@ -154,18 +153,6 @@ const LoginForm: React.FC = () => {
             </Button>
           </form>
 
-          <div className="mt-4 rounded-2xl border border-line bg-surface p-3">
-            <p className="text-center text-xs text-ink/60">
-              Demo customer:{' '}
-              <span className="font-mono font-medium text-ink">
-                {demoUser.username}
-              </span>{' '}
-              /{' '}
-              <span className="font-mono font-medium text-ink">
-                {demoUser.password}
-              </span>
-            </p>
-          </div>
         </div>
         </div>
       </div>

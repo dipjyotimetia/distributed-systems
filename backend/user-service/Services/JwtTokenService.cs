@@ -9,17 +9,22 @@ namespace UserServiceDotnet.Services;
 /// <summary>
 /// Issues and validates HS256 access tokens. Tokens carry a <c>kid</c> header derived from the
 /// signing secret (see <see cref="KeyId"/>), so a verifier holding a current and a previous
-/// secret can pick the right one. Tokens are always signed with the current secret.
+/// secret can pick the right one. Tokens are always signed with the current secret and carry the
+/// configured <c>iss</c> (JWT_ISSUER) and <c>aud</c> (JWT_AUDIENCE), which validation requires.
 /// </summary>
 public class JwtTokenService
 {
     private readonly SymmetricSecurityKey _signingKey;
     private readonly SymmetricSecurityKey[] _validationKeys;
     private readonly TimeSpan _accessTtl;
+    private readonly string _issuer;
+    private readonly string _audience;
 
     public JwtTokenService(AuthOptions options)
     {
         _accessTtl = options.AccessTokenTtl;
+        _issuer = options.Issuer;
+        _audience = options.Audience;
         _signingKey = BuildKey(options.Secret, options.Kid);
 
         var keys = new List<SymmetricSecurityKey> { _signingKey };
@@ -55,7 +60,10 @@ public class JwtTokenService
             new Claim("roles", roles)
         };
 
+        // iss/aud are checked by this service and the gateway; downstream services ignore them.
         var token = new JwtSecurityToken(
+            issuer: _issuer,
+            audience: _audience,
             claims: claims,
             expires: expiresAt,
             signingCredentials: credentials);
@@ -73,8 +81,10 @@ public class JwtTokenService
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKeys = _validationKeys,
                 ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
-                ValidateIssuer = false,
-                ValidateAudience = false,
+                ValidateIssuer = true,
+                ValidIssuer = _issuer,
+                ValidateAudience = true,
+                ValidAudience = _audience,
                 ClockSkew = TimeSpan.Zero
             }, out _);
         }

@@ -49,8 +49,11 @@ public class TransactionEventOutbox {
     private final int maxAttempts;
     private final int retentionDays;
     private final int leaseSeconds;
+    private final long backoffInitialMs;
+    private final long backoffMaxMs;
     private final AtomicReference<Double> oldestSeconds = new AtomicReference<>(0.0);
     private final Counter quarantined;
+    private final Counter transientFailures;
     // Replaced by the starter's OpenTelemetry bean; the no-op default keeps the stored traceparent as is.
     private Tracer tracer = OpenTelemetry.noop().getTracer(TRACER);
     private static final String TRACER = "com.banking.transactionsservice.outbox";
@@ -62,7 +65,9 @@ public class TransactionEventOutbox {
                                   @Value("${transactions.outbox.publish-enabled:true}") boolean publishEnabled,
                                   @Value("${transactions.outbox.max-attempts:5}") int maxAttempts,
                                   @Value("${transactions.outbox.retention-days:14}") int retentionDays,
-                                  @Value("${transactions.outbox.lease-seconds:30}") int leaseSeconds) {
+                                  @Value("${transactions.outbox.lease-seconds:30}") int leaseSeconds,
+                                  @Value("${transactions.outbox.backoff-initial-ms:1000}") long backoffInitialMs,
+                                  @Value("${transactions.outbox.backoff-max-ms:60000}") long backoffMaxMs) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(manager);
         this.kafka = kafka;
@@ -73,8 +78,11 @@ public class TransactionEventOutbox {
         this.retentionDays = Math.max(1, retentionDays);
         // The lease must outlive one encode + broker send (5 s timeout) with room to spare.
         this.leaseSeconds = Math.max(10, leaseSeconds);
+        this.backoffInitialMs = Math.max(1, backoffInitialMs);
+        this.backoffMaxMs = Math.max(this.backoffInitialMs, backoffMaxMs);
         Gauge.builder("transactions.outbox.oldest.seconds", oldestSeconds, AtomicReference::get).register(registry);
         this.quarantined = Counter.builder("transactions.outbox.quarantined").register(registry);
+        this.transientFailures = Counter.builder("transactions.outbox.transient.failures").register(registry);
     }
 
     @Autowired(required = false)
@@ -135,6 +143,8 @@ public class TransactionEventOutbox {
                 if (failure instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
+                // A quarantined row no longer holds back later rows, so the batch goes on. Otherwise the row
+                // stays leased until its next attempt, which holds back every later row: stop here.
                 boolean quarantinedRow = recordFailure(event, failure);
                 if (!quarantinedRow) {
                     logger.warn("Transaction event outbox publish stopped at id {}: {}",
@@ -166,7 +176,8 @@ public class TransactionEventOutbox {
      * Leases the oldest ready row. The lease is committed before the Kafka send, so another replica
      * skips the row until the lease expires instead of publishing it concurrently. Nothing is claimed
      * while an earlier row is leased elsewhere, which keeps publication in id order across replicas
-     * (a row that keeps failing still holds back later rows until it is quarantined).
+     * (a row that keeps failing still holds back later rows until it is quarantined, and a row backing off
+     * after a failure stays leased until its next attempt, so it holds them back too).
      *
      * <p>Claims are serialized with a transaction-scoped advisory lock: without it, a concurrent claimer
      * cannot see another's uncommitted lease and would skip ahead to a later row. A relay that does not
@@ -203,11 +214,11 @@ public class TransactionEventOutbox {
                         FOR UPDATE OF e SKIP LOCKED
                     )
                     RETURNING o.id, o.transaction_id, o.movement_id, o.topic, o.payload, o.trace_parent,
-                              o.publish_attempts, o.claim_token
+                              o.publish_attempts, o.transient_failures, o.claim_token
                     """, (rs, row) -> new Pending(rs.getLong("id"),
                     rs.getString("transaction_id"), rs.getString("movement_id"), rs.getString("topic"),
                     rs.getString("payload"), rs.getString("trace_parent"), rs.getInt("publish_attempts"),
-                    rs.getString("claim_token")), leaseSeconds, token);
+                    rs.getInt("transient_failures"), rs.getString("claim_token")), leaseSeconds, token);
             return pending.isEmpty() ? null : pending.getFirst();
         });
     }
@@ -228,10 +239,33 @@ public class TransactionEventOutbox {
         return true;
     }
 
-    /** @return true when the row was quarantined */
+    /**
+     * Records a failed send. Only deterministic failures (the payload cannot be encoded, the registry
+     * rejects the schema, the broker refuses the record) count toward {@code max-attempts} and
+     * quarantine. Transient ones (timeouts, broker or registry unavailable) leave the attempt count alone:
+     * the row backs off and is retried for as long as the outage lasts. Either way a row that is not
+     * quarantined stays leased until its next attempt ({@code claimed_until}, exponential backoff capped
+     * at {@code backoff-max-ms}), which keeps later rows behind it.
+     *
+     * @return true when the row was quarantined
+     */
     private boolean recordFailure(Pending event, Exception failure) {
-        int attempts = event.publishAttempts() + 1;
         String error = truncate(failure.toString());
+        if (isTransient(failure)) {
+            int failures = event.transientFailures() + 1;
+            long delayMs = backoffMs(failures);
+            transientFailures.increment();
+            transaction.execute(status -> jdbc.update("""
+                    UPDATE transactions_service.event_outbox
+                    SET transient_failures = ?, last_error = ?,
+                        claimed_until = clock_timestamp() + CAST(? AS BIGINT) * INTERVAL '1 millisecond',
+                        claim_token = NULL
+                    WHERE id = ? AND published_at IS NULL AND failed_at IS NULL
+                      AND claim_token = CAST(? AS UUID)
+                    """, failures, error, delayMs, event.id(), event.claimToken()));
+            return false;
+        }
+        int attempts = event.publishAttempts() + 1;
         return Boolean.TRUE.equals(transaction.execute(status -> {
             if (attempts >= maxAttempts) {
                 int updated = jdbc.update("""
@@ -252,12 +286,50 @@ public class TransactionEventOutbox {
             }
             jdbc.update("""
                     UPDATE transactions_service.event_outbox
-                    SET publish_attempts = ?, last_error = ?, claimed_until = NULL, claim_token = NULL
+                    SET publish_attempts = ?, last_error = ?,
+                        claimed_until = clock_timestamp() + CAST(? AS BIGINT) * INTERVAL '1 millisecond',
+                        claim_token = NULL
                     WHERE id = ? AND published_at IS NULL AND failed_at IS NULL
                       AND claim_token = CAST(? AS UUID)
-                    """, attempts, error, event.id(), event.claimToken());
+                    """, attempts, error, backoffMs(attempts), event.id(), event.claimToken());
             return false;
         }));
+    }
+
+    /** {@code backoff-initial-ms * 2^(n-1)}, capped at {@code backoff-max-ms}. */
+    long backoffMs(int failures) {
+        int shift = Math.min(Math.max(failures, 1) - 1, 30);
+        long delay = backoffInitialMs << shift;
+        return delay <= 0 || delay > backoffMaxMs ? backoffMaxMs : delay;
+    }
+
+    /**
+     * True when the failure is worth retrying without counting it: the broker or Schema Registry could not
+     * be reached or did not answer in time. The cause chain is searched (the Kafka future wraps the client
+     * error) and the first recognised cause decides. Anything unrecognised counts as deterministic, so a
+     * genuinely poisonous row still ends in quarantine.
+     */
+    static boolean isTransient(Throwable failure) {
+        Throwable cause = failure;
+        for (int depth = 0; cause != null && depth < 16; depth++, cause = cause.getCause()) {
+            if (cause instanceof org.apache.kafka.common.errors.RecordTooLargeException
+                    || cause instanceof org.apache.kafka.common.errors.SerializationException
+                    || cause instanceof SchemaRegistryAvroEncoder.SchemaRejectedException
+                    || cause instanceof com.fasterxml.jackson.core.JsonProcessingException
+                    || cause instanceof org.apache.avro.AvroRuntimeException) {
+                return false;
+            }
+            if (cause instanceof SchemaRegistryAvroEncoder.RegistryUnavailableException
+                    || cause instanceof org.apache.kafka.common.errors.RetriableException
+                    || cause instanceof org.apache.kafka.common.errors.BrokerNotAvailableException
+                    || cause instanceof org.apache.kafka.common.errors.InterruptException
+                    || cause instanceof java.util.concurrent.TimeoutException
+                    || cause instanceof InterruptedException
+                    || cause instanceof java.io.IOException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String truncate(String value) {
@@ -340,5 +412,5 @@ public class TransactionEventOutbox {
     }
 
     record Pending(long id, String transactionId, String movementId, String topic, String payload,
-                   String traceParent, int publishAttempts, String claimToken) {}
+                   String traceParent, int publishAttempts, int transientFailures, String claimToken) {}
 }

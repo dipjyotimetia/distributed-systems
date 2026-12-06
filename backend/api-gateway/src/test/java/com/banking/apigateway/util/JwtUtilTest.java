@@ -28,12 +28,22 @@ class JwtUtilTest {
     }
 
     private static String token(String secret, String kid, long ttlMillis) {
+        return token(secret, kid, ttlMillis, "banking-user-service", "banking-api");
+    }
+
+    private static String token(String secret, String kid, long ttlMillis, String issuer, String audience) {
         var builder = Jwts.builder()
                 .subject("alice")
                 .claim("userId", "42")
                 .expiration(new Date(System.currentTimeMillis() + ttlMillis));
         if (kid != null) {
             builder.header().keyId(kid);
+        }
+        if (issuer != null) {
+            builder.issuer(issuer);
+        }
+        if (audience != null) {
+            builder.audience().add(audience).and();
         }
         return builder.signWith(Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8))).compact();
     }
@@ -120,5 +130,34 @@ class JwtUtilTest {
         assertTrue(util.isInvalid(token(CURRENT, JwtUtil.keyId(CURRENT), -60_000)));
         assertTrue(util.isInvalid("not-a-jwt"));
         assertTrue(util.isInvalid(""));
+    }
+
+    @Test
+    void tokensMustCarryTheConfiguredIssuerAndAudience() {
+        JwtUtil util = util(CURRENT, "");
+        String kid = JwtUtil.keyId(CURRENT);
+        assertFalse(util.isInvalid(token(CURRENT, kid, 60_000, "banking-user-service", "banking-api")));
+        assertTrue(util.isInvalid(token(CURRENT, kid, 60_000, null, "banking-api")));
+        assertTrue(util.isInvalid(token(CURRENT, kid, 60_000, "banking-user-service", null)));
+        assertTrue(util.isInvalid(token(CURRENT, kid, 60_000, "someone-else", "banking-api")));
+        assertTrue(util.isInvalid(token(CURRENT, kid, 60_000, "banking-user-service", "openbanking-internal")));
+    }
+
+    @Test
+    void issuerAndAudienceAreConfigurable() {
+        JwtUtil util = new JwtUtil();
+        ReflectionTestUtils.setField(util, "secret", CURRENT);
+        ReflectionTestUtils.setField(util, "previousSecret", "");
+        ReflectionTestUtils.setField(util, "issuer", "issuer-x");
+        ReflectionTestUtils.setField(util, "audience", "aud-x");
+        util.init();
+        String kid = JwtUtil.keyId(CURRENT);
+        assertFalse(util.isInvalid(token(CURRENT, kid, 60_000, "issuer-x", "aud-x")));
+        assertTrue(util.isInvalid(token(CURRENT, kid, 60_000, "banking-user-service", "banking-api")));
+    }
+
+    @Test
+    void aMissingSecretFailsFast() {
+        assertThrows(IllegalStateException.class, () -> util(null, ""));
     }
 }

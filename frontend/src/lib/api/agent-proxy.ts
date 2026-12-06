@@ -83,6 +83,7 @@ export async function forwardAgentRequest(
     );
     proxy.end(response.status);
     const output = new Headers({ 'cache-control': 'no-store' });
+    proxy.expose(output);
     const contentType = response.headers.get('content-type');
     if (contentType) output.set('content-type', contentType);
     return new NextResponse(response.body, {

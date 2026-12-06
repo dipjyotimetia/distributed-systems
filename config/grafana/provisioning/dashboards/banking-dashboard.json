@@ -61,15 +61,15 @@
         "y": 0
       },
       "type": "stat",
-      "title": "Registered Users",
+      "title": "Registrations (time range)",
       "datasource": {
         "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+        "uid": "prometheus"
       },
       "pluginVersion": "10.0.0",
       "targets": [
         {
-          "expr": "sum(users_registered_total)",
+          "expr": "sum(increase(http_requests_received_total{job=\"user-service\", action=\"Register\", code=~\"2..\"}[$__range])) or vector(0)",
           "legendFormat": "Total",
           "refId": "A"
         }
@@ -124,15 +124,15 @@
         "y": 0
       },
       "type": "stat",
-      "title": "Successful Logins",
+      "title": "Successful Logins (time range)",
       "datasource": {
         "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+        "uid": "prometheus"
       },
       "pluginVersion": "10.0.0",
       "targets": [
         {
-          "expr": "sum(users_login_success_total)",
+          "expr": "sum(increase(http_requests_received_total{job=\"user-service\", action=\"Login\", code=~\"2..\"}[$__range])) or vector(0)",
           "legendFormat": "Total",
           "refId": "A"
         }
@@ -187,15 +187,15 @@
         "y": 8
       },
       "type": "stat",
-      "title": "Failed Logins",
+      "title": "Failed Logins (time range)",
       "datasource": {
         "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+        "uid": "prometheus"
       },
       "pluginVersion": "10.0.0",
       "targets": [
         {
-          "expr": "sum(users_login_failure_total)",
+          "expr": "sum(increase(http_requests_received_total{job=\"user-service\", action=\"Login\", code=~\"4..\"}[$__range])) or vector(0)",
           "legendFormat": "Total",
           "refId": "A"
         }
@@ -250,15 +250,15 @@
         "y": 8
       },
       "type": "stat",
-      "title": "Created Accounts",
+      "title": "Created Accounts (time range)",
       "datasource": {
         "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+        "uid": "prometheus"
       },
       "pluginVersion": "10.0.0",
       "targets": [
         {
-          "expr": "sum(accounts_created_total)",
+          "expr": "sum(increase(accounts_created_total[$__range])) or vector(0)",
           "legendFormat": "Total",
           "refId": "A"
         }
@@ -313,25 +313,25 @@
         "y": 16
       },
       "type": "histogram",
-      "title": "Transaction Amounts",
+      "title": "Transaction Amounts, p95 (account currency, major units)",
       "datasource": {
         "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+        "uid": "prometheus"
       },
       "pluginVersion": "10.0.0",
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(transactions_deposit_amount_bucket[5m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate({__name__=~\"transactions_deposit_amount(_usd|_aud)?_bucket\"}[5m])) by (le))",
           "legendFormat": "Deposit 95th Percentile",
           "refId": "A"
         },
         {
-          "expr": "histogram_quantile(0.95, sum(rate(transactions_withdraw_amount_bucket[5m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate({__name__=~\"transactions_withdraw_amount(_usd|_aud)?_bucket\"}[5m])) by (le))",
           "legendFormat": "Withdraw 95th Percentile",
           "refId": "B"
         },
         {
-          "expr": "histogram_quantile(0.95, sum(rate(transactions_transfer_amount_bucket[5m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate({__name__=~\"transactions_transfer_amount(_usd|_aud)?_bucket\"}[5m])) by (le))",
           "legendFormat": "Transfer 95th Percentile",
           "refId": "C"
         }
@@ -374,7 +374,7 @@
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 24 },
       "type": "timeseries",
       "title": "Unpublished outbox age",
-      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "pluginVersion": "10.0.0",
       "targets": [
         {

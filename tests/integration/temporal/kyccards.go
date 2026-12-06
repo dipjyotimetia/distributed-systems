@@ -17,7 +17,11 @@ const (
 	cardsAccountBalance = 100
 	cardsAuthorization  = "10.00"
 	cardsChargeKey      = "kyc-cards-charge"
-	kycReviewLimit      = 45 * time.Second
+	// cardsOverLimit is above fraud-service's per-transaction amount rule (USD 1000), so the
+	// authorization is declined by fraud screening before any ledger movement.
+	cardsOverLimit    = "1200.00"
+	cardsLimitDecline = "Amount exceeds limit"
+	kycReviewLimit    = 45 * time.Second
 )
 
 // kycPendingHold is how many seconds a REVIEW case must be seen waiting.
@@ -73,7 +77,7 @@ type cardAuthorization struct {
 	Merchant  string `json:"merchant"`
 }
 
-// KYCCardsJourney covers the reviewKycV1 workflow through the frontend KYC and
+// KYCCardsJourney covers the KYC Review workflow through the frontend KYC and
 // cards routes: card issuing is gated on KYC, a human decision completes a
 // REVIEW case, the screener decides REJECT references, and card authorizations
 // are idempotent. The operator must be the first registered user: the scenario's
@@ -147,7 +151,7 @@ func KYCCardsJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 	if err := workflow.ExecuteActivity(writes, a.AssertAuthorizationReplay, input, card, cardsChargeKey, charge).Get(ctx, nil); err != nil {
 		return nil, err
 	}
-	if err := workflow.ExecuteActivity(writes, a.AuthorizeCard, input, card, "kyc-cards-decline", cardsAuthorization, "DECLINE", false, "network declined").Get(ctx, nil); err != nil {
+	if err := workflow.ExecuteActivity(writes, a.AuthorizeCard, input, card, "kyc-cards-decline", cardsOverLimit, "COFFEE", false, cardsLimitDecline).Get(ctx, nil); err != nil {
 		return nil, err
 	}
 	if err := workflow.ExecuteActivity(reads, a.AssertAccountBalance, input, accountID, cardsAccountBalance-10).Get(ctx, nil); err != nil {
@@ -174,7 +178,7 @@ func KYCCardsJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 		Observed: "operator and customer roles were enforced; the pending case reached APPROVED after Decide; the REJECT case reached REJECTED; Decide on both returned FailedPrecondition",
 	}, {
 		Boundary: "Cards",
-		Expected: "no card before KYC approval, an owned account, one approved USD 10 authorization and one network decline",
+		Expected: "no card before KYC approval, an owned account, one approved USD 10 authorization and one fraud decline over the amount limit",
 		Observed: "IssueCard returned PermissionDenied until approval and for a foreign account; the card was listed; the key replay returned the same authorization and a conflicting reuse returned FailedPrecondition; the balance stayed USD 90",
 	}}, nil
 }
@@ -495,8 +499,9 @@ func (a *Activities) authorize(ctx context.Context, token string, card cardRecor
 	})
 }
 
-// AuthorizeCard authorizes a purchase and checks the expected decision. The
-// network declines the DECLINE merchant before any fraud check or ledger movement.
+// AuthorizeCard authorizes a purchase and checks the expected decision. Declines come from
+// fraud screening (for example an amount over its limit) before any ledger movement, or from
+// the ledger when funds are insufficient.
 func (a *Activities) AuthorizeCard(ctx context.Context, input Input, card cardRecord, key, amount, merchant string, approved bool, reason string) (cardAuthorization, error) {
 	token, err := a.login(ctx, input)
 	if err != nil {

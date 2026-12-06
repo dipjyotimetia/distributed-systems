@@ -83,18 +83,24 @@ class DisputeResearchWorkflow:
             return resp.content or ""
 
         # Ground the policy agent in knowledge-service RAG (seeded bank policies).
+        # The policy lookup runs with no customer token, so it asks executeTool for the
+        # internal POLICY-only scope explicitly (customer tools never fall back to the internal
+        # token). Patched so histories recorded before the flag replay unchanged.
+        policy_payload: dict[str, Any] = {
+            "name": "search_knowledge",
+            "arguments": {
+                "query": f"dispute policy unauthorized transfer timeframe case {inp.case_id}",
+                "doc_type": "POLICY",
+                "limit": 3,
+            },
+            "call_id": "research-policy-rag",
+            "auth_token": "",
+        }
+        if workflow.patched("research-internal-policy-scope"):
+            policy_payload["internal_scope"] = "policy"
         policy_hits = await workflow.execute_activity(
             "executeTool",
-            {
-                "name": "search_knowledge",
-                "arguments": {
-                    "query": f"dispute policy unauthorized transfer timeframe case {inp.case_id}",
-                    "doc_type": "POLICY",
-                    "limit": 3,
-                },
-                "call_id": "research-policy-rag",
-                "auth_token": "",
-            },
+            policy_payload,
             result_type=ToolResult,
             start_to_close_timeout=timedelta(seconds=15),
             retry_policy=RetryPolicy(maximum_attempts=3),

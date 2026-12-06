@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api/fetch';
+import { traceIdOf } from '@/lib/tracing';
 import { Configuration, DisputesApi, ResponseError, type PendingResolution } from '@/gen/openapi/disputes/src';
 
 export type { PendingResolution };
@@ -32,6 +33,16 @@ export interface DisputeQueue {
 }
 
 export async function requestDisputes<T>(path: string, body?: object, signal?: AbortSignal, key?: string): Promise<T> {
+  return (await requestDisputesTraced<T>(path, body, signal, key)).data;
+}
+
+/** Like requestDisputes, and also returns the trace id the proxy reported for the request. */
+export async function requestDisputesTraced<T>(
+  path: string,
+  body?: object,
+  signal?: AbortSignal,
+  key?: string,
+): Promise<{ data: T; traceId?: string }> {
   const response = await apiFetch(path, {
     method: body ? 'POST' : 'GET',
     ...(body && { headers: { 'Content-Type': 'application/json', ...(key && { 'Idempotency-Key': key }) }, body: JSON.stringify(body) }),
@@ -42,7 +53,7 @@ export async function requestDisputes<T>(path: string, body?: object, signal?: A
   if (!response.ok) {
     throw new Error(payload?.message || 'Could not access disputes');
   }
-  return payload;
+  return { data: payload, traceId: traceIdOf(response) };
 }
 
 export type ResolutionDecision = 'approve' | 'reject';

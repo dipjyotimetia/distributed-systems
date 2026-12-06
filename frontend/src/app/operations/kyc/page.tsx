@@ -63,6 +63,7 @@ function formatProposedAt(value?: string) {
 
 export default function KycQueuePage() {
   return (
+    // No role gate: kyc-service authorizes operators by user ID (KYC_OPERATOR_IDS), not by role.
     <ProtectedRoute>
       <AuthenticatedLayout>
         <Queue />

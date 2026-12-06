@@ -75,8 +75,11 @@ services:
     container_name: !reset null
     ports: !reset []
     environment:
-      STRIPE_RADAR_URL: http://provider-fixtures:8081/radar
+      # Vendors are opt-in: credentials plus endpoint enable them against the fixtures.
+      SIFT_API_KEY: synthetic-sift-key
       SIFT_EVENTS_URL: http://provider-fixtures:8081/sift
+      MAXMIND_ACCOUNT_ID: "100000"
+      MAXMIND_LICENSE_KEY: synthetic-maxmind-license
       MAXMIND_SCORE_URL: http://provider-fixtures:8081/maxmind
     depends_on:
       provider-fixtures:

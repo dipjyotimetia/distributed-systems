@@ -9,6 +9,17 @@ Interactive standalone HTML diagrams for the banking playground, authored with
 | Transfer path | [`transfer-money.sequence.json`](transfer-money.sequence.json) | [`transfer-money.html`](transfer-money.html) |
 | Event pipeline | [`event-pipeline.dataflow.json`](event-pipeline.dataflow.json) | [`event-pipeline.html`](event-pipeline.html) |
 
+> **Historical snapshot.** These diagrams were rendered at revision
+> `30c1ede9` and cover only the original transfer path (browser, frontend,
+> gateway, transactions, accounts, fraud, Postgres, Redpanda, notification,
+> OTel). They do not show openbanking-service, knowledge-service, kyc-service,
+> cards-service, disputes-service, ai-service / ai-worker (which also consumes
+> `transaction-events`), payments-service or ClickHouse analytics, nor the
+> ledger mTLS hop. The generator is an external authoring tool, not part of
+> this repository, so CI cannot regenerate or diff them. For the current
+> topology use [`architecture.md`](../../architecture.md) and
+> [`contracts/avro/README.md`](../../contracts/avro/README.md).
+
 Open an HTML file in a browser (dark/light themes, Live/Still motion, PNG/SVG export).
 Source JSON is pinned to a git revision with `link_mode: local-only` (SSH origin).
 

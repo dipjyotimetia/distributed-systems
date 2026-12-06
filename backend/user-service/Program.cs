@@ -26,7 +26,9 @@ var dbHost = Environment.GetEnvironmentVariable("DB_HOST") ?? "banking-postgres"
 var dbPort = Environment.GetEnvironmentVariable("DB_PORT") ?? "5432";
 var dbName = Environment.GetEnvironmentVariable("DB_NAME") ?? "banking";
 var dbUser = Environment.GetEnvironmentVariable("DB_USERNAME") ?? Environment.GetEnvironmentVariable("DB_USER") ?? "user_service";
-var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD") ?? "";
+var dbPassword = Environment.GetEnvironmentVariable("DB_PASSWORD");
+if (string.IsNullOrEmpty(dbPassword))
+    throw new InvalidOperationException("DB_PASSWORD is required");
 
 var connectionString = $"Host={dbHost};Port={dbPort};Database={dbName};Username={dbUser};Password={dbPassword}";
 
@@ -36,7 +38,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 // Request bodies on this service are tiny JSON documents; cap them well below Kestrel's 30 MB default.
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
 
-// Refuse to start with an unusable signing secret; demo secrets only draw a warning (see AuthOptions).
+// Refuse to start without a usable signing secret; demo secrets only draw a warning (see AuthOptions).
 var authOptions = AuthOptions.From(builder.Configuration);
 foreach (var warning in authOptions.Validate())
     Console.WriteLine($"[startup] WARNING: {warning}");
@@ -119,13 +121,18 @@ using (var scope = app.Services.CreateScope())
         Console.WriteLine("[startup] user_service schema bootstrap did not complete; continuing startup (real Postgres should already be migrated, mocked Postgres answers queries directly).");
 }
 
-// Seed the named customer pool the load client logs into. The simulator reuses
-// these accounts for most sessions, so fresh databases need matching users.
-using (var scope = app.Services.CreateScope())
+// Seed the named customer pool the load client logs into, only when SEED_SIM_USERS=true (the
+// stacks that run the simulation client set it). SIM_USER_PASSWORD is then required: there is no
+// built-in password. SIM_USER_COUNT defaults to 1000.
+if (string.Equals(Environment.GetEnvironmentVariable("SEED_SIM_USERS"), "true", StringComparison.OrdinalIgnoreCase))
 {
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    var simPassword = Environment.GetEnvironmentVariable("SIM_USER_PASSWORD") ?? "SimUser123!";
+    var simPassword = Environment.GetEnvironmentVariable("SIM_USER_PASSWORD");
+    if (string.IsNullOrEmpty(simPassword))
+        throw new InvalidOperationException("SIM_USER_PASSWORD is required when SEED_SIM_USERS=true");
     var simCount = int.TryParse(Environment.GetEnvironmentVariable("SIM_USER_COUNT"), out var c) ? c : 1000;
+
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var simHash = BCrypt.Net.BCrypt.HashPassword(simPassword);
     try
     {

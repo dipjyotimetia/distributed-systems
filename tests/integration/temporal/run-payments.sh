@@ -76,7 +76,10 @@ end = datetime.now(ZoneInfo("Australia/Sydney")) + timedelta(minutes=minutes)
 print(end.strftime("%H:%M"), end.date().isoformat())
 PY
 )
-export BANKING_SETTLEMENT_CUTOFF BANKING_SETTLEMENT_BUSINESS_DATE
+# The cutoff is minutes away on whatever day the run happens, so every day is a business day here
+# (the default calendar is Monday to Friday and would move a weekend run's settlement to Monday).
+BANKING_SETTLEMENT_WEEKDAYS=MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY
+export BANKING_SETTLEMENT_CUTOFF BANKING_SETTLEMENT_BUSINESS_DATE BANKING_SETTLEMENT_WEEKDAYS
 "${compose[@]}" up -d frontend payments-worker clearing-simulator notification-service jaeger otel-collector
 export MICROSVC_FRONTEND="http://$("${compose[@]}" port frontend 3000)"
 export MICROSVC_GATEWAY="http://$("${compose[@]}" port api-gateway 8080)"

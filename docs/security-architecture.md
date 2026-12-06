@@ -156,6 +156,12 @@ They stay symmetric on purpose: HMAC-SHA256 with a 256-bit key is not weakened b
 `MOVEMENT_SECRET` and `JWT_SECRET` are separate on purpose: a service that can verify customer tokens must
 not be able to sign ledger movements.
 
+`api-gateway` and `user-service` have **no fallback** for `JWT_SECRET`, and `user-service` none for
+`DB_PASSWORD` or (with `SEED_SIM_USERS=true`) `SIM_USER_PASSWORD`: each refuses to start when the variable
+is unset. Access tokens carry `iss`/`aud` (`JWT_ISSUER`, `JWT_AUDIENCE`), checked by the gateway and
+`user-service`. Third-party identity providers are off unless their base URLs are configured, so no
+service calls an external host by default. See [authentication.md](authentication.md).
+
 For a real cluster use External Secrets Operator with Vault:
 
 - Component: [`kubernetes/components/external-secrets`](../kubernetes/components/external-secrets)
@@ -202,7 +208,7 @@ For a real cluster use External Secrets Operator with Vault:
    `kubectl apply -k kubernetes/overlays/external-secrets`.
 4. Check `kubectl -n banking-app get externalsecret` shows `SecretSynced`, then restart the Deployments.
    The existing Secrets are replaced in place (same names); roll the database role passwords with the bootstrap
-   job (`banking-service-db-bootstrap-v1`) after changing them in Vault.
+   job (`banking-service-db-bootstrap-v2`) after changing them in Vault.
 
 Third-party API keys (`banking-thirdparty-keys`) are dummy fixtures and are not part of the component.
 

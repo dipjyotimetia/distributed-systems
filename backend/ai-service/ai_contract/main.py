@@ -14,12 +14,16 @@
 
 from fastapi import FastAPI
 
+from ai_contract.apis.agent_payments_api import router as AgentPaymentsApiRouter
 from ai_contract.apis.ai_api import router as AiApiRouter
+from ai_contract.apis.ops_incidents_api import router as OpsIncidentsApiRouter
 
 app = FastAPI(
     title="AI Service",
     description="Banking assistant chat and dispute research entry points.",
-    version="1.0.0",
+    version="v1",
 )
 
+app.include_router(AgentPaymentsApiRouter)
 app.include_router(AiApiRouter)
+app.include_router(OpsIncidentsApiRouter)

@@ -15,6 +15,11 @@ public sealed record SessionTokens(
 
 public class UserService
 {
+    // A valid hash of a random value, at the default work factor, used only to spend the same time
+    // on unknown accounts as on real ones. No password matches it in practice.
+    private static readonly string DummyPasswordHash =
+        BCrypt.Net.BCrypt.HashPassword(Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)));
+
     private readonly AppDbContext _db;
     private readonly IdentityVerificationService _idVerification;
     private readonly ILogger<UserService> _logger;
@@ -61,14 +66,9 @@ public class UserService
         await _db.SaveChangesAsync();
         _logger.LogInformation("User registered successfully: {Username}", username);
 
-        try
-        {
-            _idVerification.VerifyIdentityAsync(user.Email, user.Id);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Identity verification dispatch failed for user: {Username}", username);
-        }
+        // Advisory and off unless provider URLs are configured. The returned task logs its own
+        // failures and never faults, so registration does not wait for it.
+        _ = _idVerification.VerifyIdentityAsync(user.Email, user.Id);
 
         return user;
     }
@@ -83,7 +83,10 @@ public class UserService
         var user = await _db.Users
             .FirstOrDefaultAsync(u => u.Username == usernameOrEmail || u.Email == usernameOrEmail);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(password, user.PasswordHash))
+        // Always run one bcrypt verification, against a dummy hash when the user does not exist,
+        // so response time does not reveal whether an account exists.
+        var passwordOk = BCrypt.Net.BCrypt.Verify(password, user?.PasswordHash ?? DummyPasswordHash);
+        if (user == null || !passwordOk)
         {
             _logger.LogError("Invalid credentials for: {UsernameOrEmail}", usernameOrEmail);
             await _throttle.RecordFailureAsync(usernameOrEmail);

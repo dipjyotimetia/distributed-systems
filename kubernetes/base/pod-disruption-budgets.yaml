@@ -1,0 +1,40 @@
+# PodDisruptionBudgets for the request path's core services. They limit voluntary disruptions
+# (node drains, cluster autoscaler scale-down) to one pod at a time.
+#
+# The base runs one replica of each, so maxUnavailable: 1 still lets a drain evict the pod
+# (a minAvailable: 1 budget on a single replica would block every drain forever). Raise
+# replicas in an overlay to get real availability during drains; the budgets then keep at
+# least replicas-1 serving. accounts-service stays single-replica on purpose (Recreate
+# strategy for the general-ledger cutover, docs/general-ledger.md).
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: banking-gateway-pdb
+  namespace: banking-app
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: banking-gateway
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: banking-accounts-pdb
+  namespace: banking-app
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: banking-accounts
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: banking-transactions-pdb
+  namespace: banking-app
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: banking-transactions

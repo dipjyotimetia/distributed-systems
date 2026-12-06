@@ -61,7 +61,7 @@ public class LedgerGrpcServer {
         server.shutdown().awaitTermination(3, TimeUnit.SECONDS);
     }
 
-    private static final class HeaderInterceptor implements ServerInterceptor {
+    static final class HeaderInterceptor implements ServerInterceptor {
         @Override
         public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(ServerCall<ReqT, RespT> call, Metadata headers,
                                                                      ServerCallHandler<ReqT, RespT> next) {

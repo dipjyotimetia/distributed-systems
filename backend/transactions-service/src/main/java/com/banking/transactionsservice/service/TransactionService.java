@@ -36,7 +36,6 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Set;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 @Service
@@ -45,34 +44,26 @@ public class TransactionService {
     
     private static final Logger logger = LoggerFactory.getLogger(TransactionService.class);
 
-    // ISO 18245 merchant category codes used to tag outbound txns for the
-    // fraud engine. Distribution mirrors the live merchant mix observed in
-    // prod billing data: grocery is the long tail, dining/pharma/electronics
-    // are episodic, gambling is rare. Withdrawals/deposits at the bank's own
-    // ATM/branch are tagged 6011 (financial institutions).
-    private static final String[] MCC_POOL = {
-            "5411", "5411", "5411", "5411",   // grocery stores
-            "5812", "5812", "5812",            // restaurants
-            "5912", "5912",                    // drug stores
-            "5732",                            // consumer electronics
-            "7995",                            // gambling
-            "5999", "5999", "5999",            // misc retail
-            "5541",                            // service stations
-    };
+    /** ISO 18245 merchant category sent to fraud for deposits and withdrawals: financial institutions. */
+    static final String BRANCH_MERCHANT_CATEGORY = "6011";
+    /** Default for transfers: 4829, money transfer. The request carries no merchant category. */
+    static final String DEFAULT_TRANSFER_MERCHANT_CATEGORY = "4829";
 
-    @Value("${fraud.transfer-merchant-category:}")
-    private String transferMerchantCategory;
+    @Value("${fraud.transfer-merchant-category:" + DEFAULT_TRANSFER_MERCHANT_CATEGORY + "}")
+    private String transferMerchantCategory = DEFAULT_TRANSFER_MERCHANT_CATEGORY;
 
-    private String pickMerchantCategory(String transactionType) {
+    @Value("${transactions.legacy.require-idempotency-key:false}")
+    private boolean requireIdempotencyKey;
+
+    /** Deterministic, so the same transfer always gets the same fraud decision. */
+    String merchantCategory(String transactionType) {
         if ("DEPOSIT".equals(transactionType) || "WITHDRAWAL".equals(transactionType)) {
-            return "6011"; // financial institutions
+            return BRANCH_MERCHANT_CATEGORY;
         }
-        if (transferMerchantCategory != null && !transferMerchantCategory.isBlank()) {
-            return transferMerchantCategory;
-        }
-        return MCC_POOL[ThreadLocalRandom.current().nextInt(MCC_POOL.length)];
+        return transferMerchantCategory == null || transferMerchantCategory.isBlank()
+                ? DEFAULT_TRANSFER_MERCHANT_CATEGORY : transferMerchantCategory;
     }
-    
+
     @Autowired
     private TransactionRepository transactionRepository;
 
@@ -272,14 +263,14 @@ public class TransactionService {
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
                 String.valueOf(request.getAccountId()), String.valueOf(userId),
-                request.getAmount(), "DEPOSIT", pickMerchantCategory("DEPOSIT"));
+                request.getAmount(), "DEPOSIT", merchantCategory("DEPOSIT"));
         if (!fraudResult.getApproved()) {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
 
         return complete(draft, httpRequest,
                 () -> depositAmountHistogram.record(request.getAmount().doubleValue()),
-                saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "DEPOSIT", request.getAmount()));
+                saved -> paymentComplianceService.notifyProviders(saved.getId(), "DEPOSIT", request.getAmount()));
     }
     
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -297,7 +288,7 @@ public class TransactionService {
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
                 String.valueOf(request.getAccountId()), String.valueOf(userId),
-                request.getAmount(), "WITHDRAWAL", pickMerchantCategory("WITHDRAWAL"));
+                request.getAmount(), "WITHDRAWAL", merchantCategory("WITHDRAWAL"));
         if (!fraudResult.getApproved()) {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
@@ -307,7 +298,7 @@ public class TransactionService {
         }
         return complete(draft, httpRequest,
                 () -> withdrawAmountHistogram.record(request.getAmount().doubleValue()),
-                saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "WITHDRAWAL", request.getAmount()));
+                saved -> paymentComplianceService.notifyProviders(saved.getId(), "WITHDRAWAL", request.getAmount()));
     }
     
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -335,7 +326,7 @@ public class TransactionService {
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
                 String.valueOf(request.getFromAccountId()), String.valueOf(userId),
-                request.getAmount(), "TRANSFER", pickMerchantCategory("TRANSFER"));
+                request.getAmount(), "TRANSFER", merchantCategory("TRANSFER"));
         if (!fraudResult.getApproved()) {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
@@ -348,12 +339,17 @@ public class TransactionService {
         }
         return complete(draft, httpRequest,
                 () -> transferAmountHistogram.record(request.getAmount().doubleValue()),
-                saved -> paymentComplianceService.fanOutPaymentAndCompliance(saved.getId(), "TRANSFER", request.getAmount()));
+                saved -> paymentComplianceService.notifyProviders(saved.getId(), "TRANSFER", request.getAmount()));
     }
 
     private TransactionResponse recoverLegacyIntent(Transaction draft, HttpServletRequest request) {
         String key = Idempotency.key(request);
-        if (key == null) return null;
+        if (key == null) {
+            if (requireIdempotencyKey && request != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required");
+            }
+            return null;
+        }
         return transactionRepository.findByUserIdAndIdempotencyKey(draft.getUserId(), key)
                 .map(existing -> replay(existing, Idempotency.fingerprint(draft))).orElse(null);
     }

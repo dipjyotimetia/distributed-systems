@@ -80,11 +80,9 @@ the code, not from guesswork:
    `SCREENING_UNAVAILABLE` and retry every 30 s. Deposits and withdrawals skip compliance. The overlay
    adds the `provider-fixtures` server from `tests/integration/temporal/` and points the
    service at it.
-2. **`transactions-service` injects errors by default.** `ErrorSpikeFilter` is enabled unless
-   `ERROR_SPIKE_ENABLED=false`, and at minutes `:10`-`:11` and `:40`-`:41` of every hour it
-   answers 30% of requests with 503. A run that overlaps those minutes measures the injected
-   errors, and the gateway circuit breaker may open. The overlay turns it off (the Temporal
-   integration stack does the same).
+2. **`transactions-service` can inject errors.** `ErrorSpikeFilter` is off unless
+   `ERROR_SPIKE_ENABLED=true`; when on, at minutes `:10`-`:11` and `:40`-`:41` of every hour it
+   answers 30% of requests with 503. The overlay pins it off explicitly.
 3. **Outbound limits cap each customer at 20 debits per 10 minutes.** The standard tier's
    `velocity-count` (`transactions.limits`, see `docs/limits-and-fx.md`) applies to every
    withdrawal and transfer. Every scenario exceeds it: smoke makes two per iteration, so a user
@@ -109,7 +107,7 @@ All scenarios provision their own users in `setup()` (register, login, two accou
 deposit on each account, then verify the seeded balances), so every run starts from known
 numbers.
 
-### `smoke.ts`: the CI gate
+### `smoke.ts`: the scheduled smoke gate (weekly `performance.yml`, not a PR check)
 
 1-2 constant VUs for about a minute. Not a load test: it proves the money path works end to end
 and the latency thresholds hold at idle. Each VU owns one user exclusively, so it can track the

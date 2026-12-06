@@ -29,6 +29,9 @@ func Open(url string) (*Postgres, error) {
 
 func (s *Postgres) Close() error { return s.db.Close() }
 
+// Ping checks database connectivity (used by the health endpoints).
+func (s *Postgres) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+
 func (s *Postgres) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
 		-- Serialise concurrent migrations (replicas, parallel test packages): the statements

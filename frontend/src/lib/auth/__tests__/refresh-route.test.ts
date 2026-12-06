@@ -55,7 +55,7 @@ describe('login', () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(sessionBody('1')));
     const response = await login(
       request('/api/v1/users/login', {
-        headers: { 'x-banking-session': 'cookie', 'x-forwarded-for': '203.0.113.9' },
+        headers: { 'x-forwarded-for': '203.0.113.9' },
         body: JSON.stringify({ usernameOrEmail: 'alice', password: 'Password123' }),
       }),
     );
@@ -76,6 +76,16 @@ describe('login', () => {
     expect(refreshCookie).toContain(`Path=${refreshCookiePath}`);
     expect(refreshCookie).toMatch(/Max-Age=604800/i);
     expect(refreshCookie).not.toMatch(/Secure/i);
+  });
+
+  it('never returns tokens in the body, whatever headers the caller sends', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(sessionBody('1')));
+    const response = await login(request('/api/v1/users/login', { body: '{}' }));
+    const body = await response.json();
+    expect(body).not.toHaveProperty('token');
+    expect(body).not.toHaveProperty('refreshToken');
+    expect(JSON.stringify(body)).not.toMatch(/access-1|refresh-1/);
+    expect(setCookies(response)[sessionCookieName]).toMatch(/HttpOnly/i);
   });
 
   describe('client address for the gateway rate limit', () => {
@@ -119,7 +129,7 @@ describe('login', () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(sessionBody('1')));
     const response = await login(
       request('/api/v1/users/login', {
-        headers: { 'x-banking-session': 'cookie', 'x-forwarded-proto': 'https' },
+        headers: { 'x-forwarded-proto': 'https' },
         body: '{}',
       }),
     );
@@ -129,7 +139,7 @@ describe('login', () => {
   it('does not set cookies when the credentials are rejected', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({ message: 'Invalid credentials' }, 401));
     const response = await login(
-      request('/api/v1/users/login', { headers: { 'x-banking-session': 'cookie' }, body: '{}' }),
+      request('/api/v1/users/login', { body: '{}' }),
     );
     expect(response.status).toBe(401);
     expect(response.headers.getSetCookie()).toEqual([]);

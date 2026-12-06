@@ -43,7 +43,9 @@ patches:
                   - {name: MTLS_CA, value: /certs/ca.crt}
                   - {name: MTLS_CERT, value: /certs/tls.crt}
                   - {name: MTLS_KEY, value: /certs/tls.key}
-                  - {name: MTLS_ALLOWED_CLIENTS, value: "transactions-service,cards-service"}
+                  # payments-worker screens payments through fraud when the payments overlays
+                  # are layered on; listing it here is harmless without them.
+                  - {name: MTLS_ALLOWED_CLIENTS, value: "transactions-service,cards-service,payments-worker"}
   - target: {kind: Deployment, name: banking-kyc}
     patch: |-
       apiVersion: apps/v1

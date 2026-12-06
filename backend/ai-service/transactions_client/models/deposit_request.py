@@ -17,8 +17,8 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt
-from typing import Any, ClassVar, Dict, List, Union
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -28,7 +28,8 @@ class DepositRequest(BaseModel):
     """ # noqa: E501
     account_id: StrictInt = Field(alias="accountId")
     amount: Union[StrictFloat, StrictInt]
-    __properties: ClassVar[List[str]] = ["accountId", "amount"]
+    description: Optional[StrictStr] = None
+    __properties: ClassVar[List[str]] = ["accountId", "amount", "description"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -82,7 +83,8 @@ class DepositRequest(BaseModel):
 
         _obj = cls.model_validate({
             "accountId": obj.get("accountId"),
-            "amount": obj.get("amount")
+            "amount": obj.get("amount"),
+            "description": obj.get("description")
         })
         return _obj
 

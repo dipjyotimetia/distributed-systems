@@ -49,12 +49,12 @@ describe('LoginForm Component', () => {
     expect(screen.getByText('create a new account')).toBeInTheDocument()
   })
 
-  it('prefills the seeded demo customer credentials', () => {
+  it('starts with empty credentials and shows no demo account', () => {
     render(<LoginForm />)
 
-    expect(screen.getByPlaceholderText('Enter your username or email')).toHaveValue('harper.clark.001')
-    expect(screen.getByPlaceholderText('Enter your password')).toHaveValue('SimUser123!')
-    expect(screen.getByText(/Demo customer/)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Enter your username or email')).toHaveValue('')
+    expect(screen.getByPlaceholderText('Enter your password')).toHaveValue('')
+    expect(screen.queryByText(/Demo customer/i)).not.toBeInTheDocument()
   })
 
   it('displays validation errors for empty fields', async () => {

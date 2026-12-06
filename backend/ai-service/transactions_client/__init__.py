@@ -18,6 +18,10 @@ __version__ = "1.0.0"
 
 # Define package exports
 __all__ = [
+    "AgentMandatesApi",
+    "FxApi",
+    "MovementsApi",
+    "TransactionAdminApi",
     "TransactionsApi",
     "ApiResponse",
     "ApiClient",
@@ -28,17 +32,44 @@ __all__ = [
     "ApiKeyError",
     "ApiAttributeError",
     "ApiException",
+    "AgentPaymentRequest",
     "CreateTransactionRequest",
     "DepositRequest",
+    "FxQuote",
+    "FxQuoteRequest",
+    "HeldAiIndicator",
+    "HeldAiReview",
+    "HeldAiReviewRequest",
+    "HeldAiReviewSummary",
+    "HeldCustomerStats",
+    "HeldReviewContext",
+    "HeldTransferList",
+    "HeldTransferListItem",
+    "InsufficientFunds",
+    "Mandate",
+    "MandateConfirmation",
+    "MandateConfirmationRequest",
+    "MandateCreateRequest",
+    "MandatePayment",
+    "MovementError",
+    "MovementIntent",
+    "MovementMoney",
+    "MovementOutcome",
+    "Problem",
+    "Rejection",
+    "TransactionListOrPage",
     "TransactionPage",
     "TransactionResponse",
     "TransactionSummary",
     "TransferRequest",
-    "Withdraw400Response",
     "WithdrawRequest",
 ]
 
 # import apis into sdk package
+from transactions_client.api.agent_mandates_api import AgentMandatesApi as AgentMandatesApi
+from transactions_client.api.fx_api import FxApi as FxApi
+from transactions_client.api.movements_api import MovementsApi as MovementsApi
+from transactions_client.api.transaction_admin_api import TransactionAdminApi as TransactionAdminApi
 from transactions_client.api.transactions_api import TransactionsApi as TransactionsApi
 
 # import ApiClient
@@ -53,11 +84,34 @@ from transactions_client.exceptions import ApiAttributeError as ApiAttributeErro
 from transactions_client.exceptions import ApiException as ApiException
 
 # import models into sdk package
+from transactions_client.models.agent_payment_request import AgentPaymentRequest as AgentPaymentRequest
 from transactions_client.models.create_transaction_request import CreateTransactionRequest as CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest as DepositRequest
+from transactions_client.models.fx_quote import FxQuote as FxQuote
+from transactions_client.models.fx_quote_request import FxQuoteRequest as FxQuoteRequest
+from transactions_client.models.held_ai_indicator import HeldAiIndicator as HeldAiIndicator
+from transactions_client.models.held_ai_review import HeldAiReview as HeldAiReview
+from transactions_client.models.held_ai_review_request import HeldAiReviewRequest as HeldAiReviewRequest
+from transactions_client.models.held_ai_review_summary import HeldAiReviewSummary as HeldAiReviewSummary
+from transactions_client.models.held_customer_stats import HeldCustomerStats as HeldCustomerStats
+from transactions_client.models.held_review_context import HeldReviewContext as HeldReviewContext
+from transactions_client.models.held_transfer_list import HeldTransferList as HeldTransferList
+from transactions_client.models.held_transfer_list_item import HeldTransferListItem as HeldTransferListItem
+from transactions_client.models.insufficient_funds import InsufficientFunds as InsufficientFunds
+from transactions_client.models.mandate import Mandate as Mandate
+from transactions_client.models.mandate_confirmation import MandateConfirmation as MandateConfirmation
+from transactions_client.models.mandate_confirmation_request import MandateConfirmationRequest as MandateConfirmationRequest
+from transactions_client.models.mandate_create_request import MandateCreateRequest as MandateCreateRequest
+from transactions_client.models.mandate_payment import MandatePayment as MandatePayment
+from transactions_client.models.movement_error import MovementError as MovementError
+from transactions_client.models.movement_intent import MovementIntent as MovementIntent
+from transactions_client.models.movement_money import MovementMoney as MovementMoney
+from transactions_client.models.movement_outcome import MovementOutcome as MovementOutcome
+from transactions_client.models.problem import Problem as Problem
+from transactions_client.models.rejection import Rejection as Rejection
+from transactions_client.models.transaction_list_or_page import TransactionListOrPage as TransactionListOrPage
 from transactions_client.models.transaction_page import TransactionPage as TransactionPage
 from transactions_client.models.transaction_response import TransactionResponse as TransactionResponse
 from transactions_client.models.transaction_summary import TransactionSummary as TransactionSummary
 from transactions_client.models.transfer_request import TransferRequest as TransferRequest
-from transactions_client.models.withdraw400_response import Withdraw400Response as Withdraw400Response
 from transactions_client.models.withdraw_request import WithdrawRequest as WithdrawRequest

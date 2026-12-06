@@ -46,7 +46,8 @@ func (f *fakeStatementFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request
 	if r.URL.Path == "/api/v1/users/login" {
 		var body struct{ UsernameOrEmail string }
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		fakeReply(w, http.StatusOK, map[string]string{"token": "token-" + body.UsernameOrEmail})
+		http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "token-" + body.UsernameOrEmail, Path: "/", HttpOnly: true})
+		fakeReply(w, http.StatusOK, map[string]string{"username": body.UsernameOrEmail})
 		return
 	}
 	token := r.Header.Get("Authorization")

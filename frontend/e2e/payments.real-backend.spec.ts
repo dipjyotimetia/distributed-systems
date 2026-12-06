@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { type APIRequestContext, expect, test } from '@playwright/test';
+import { moveMoney } from './support/movements';
 
 type Payment = { id: string; status: string; clearingReference: string | null; settlementBusinessDate: string | null };
 const acceptance = process.env.MICROSVC_PAYMENTS === '1';
-const notificationBase = process.env.MICROSVC_NOTIFICATIONS;
 
 test.skip(!acceptance, 'Requires an isolated hybrid stack with real ActiveMQ Artemis and synthetic providers');
 
@@ -30,7 +30,6 @@ async function register(request: APIRequestContext) {
   });
   expect(response.status()).toBe(201);
   const login = await request.post('/api/v1/users/login', {
-    headers: { 'X-Banking-Session': 'cookie' },
     data: { usernameOrEmail: username, password },
   });
   expect(login.status()).toBe(200);
@@ -70,10 +69,9 @@ async function submit(request: APIRequestContext, accountId: number, destination
   return await response.json() as Payment;
 }
 
-test('outbound payment settles through ActiveMQ Artemis and delivers one notification', async ({ page, browser, request }) => {
+test('outbound payment settles through ActiveMQ Artemis and delivers one notification', async ({ page, browser }) => {
   test.setTimeout(150000);
-  if (!notificationBase) throw new Error('MICROSVC_NOTIFICATIONS is required');
-  const customer = await register(page.request);
+  await register(page.request);
   const account = await openAccount(page.request);
   await page.goto('/payments');
   await page.getByLabel('Source account').selectOption(String(account));
@@ -109,18 +107,20 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
 
   await expect.poll(async () => (await getPayment(page.request, initial.id)).status, { timeout: 50000 }).toBe('ACCEPTED');
   expect(await balance(page.request, account)).toBe(10000);
-  const blockedDebit = await page.request.post('/api/v1/transactions/withdraw', {
-    data: { accountId: account, amount: 76, description: 'Check that clearing acceptance retains the hold' },
+  const blockedDebit = await moveMoney(page.request, {
+    type: 'WITHDRAWAL', fromAccountId: account,
+    money: { currency: 'AUD', amount: '76.00' }, description: 'Check that clearing acceptance retains the hold',
   });
-  expect(blockedDebit.ok()).toBe(false);
+  expect(blockedDebit.status).toBe('REJECTED');
 
   const exact = await page.request.get('/api/v2/accounts/' + account + '/balances');
   expect(exact.status()).toBe(200);
   expect(await exact.json()).toMatchObject({ currency: 'AUD', heldAmount: '25.00', availableBalance: '75.00' });
-  const independentDebit = await page.request.post('/api/v1/transactions/withdraw', {
-    data: { accountId: account, amount: 1, description: 'Post within available funds' },
+  const independentDebit = await moveMoney(page.request, {
+    type: 'WITHDRAWAL', fromAccountId: account,
+    money: { currency: 'AUD', amount: '1.00' }, description: 'Post within available funds',
   });
-  expect(independentDebit.status()).toBe(201);
+  expect(independentDebit.status).toBe('POSTED');
 
   const stranger = await browser.newContext();
   try {
@@ -141,7 +141,9 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
   await expect(page.getByRole('status')).toContainText(settlement.clearingReference!);
 
   await expect.poll(async () => {
-    const notifications = await request.get(notificationBase + '/api/v1/notifications/' + customer);
+    // The signed-in customer's inbox: the frontend forwards the session to the gateway, which
+    // routes to notification-service /api/v1/notifications/me.
+    const notifications = await page.request.get('/api/v1/notifications');
     expect(notifications.status()).toBe(200);
     const rows = await notifications.json() ?? [];
     return rows.filter((row: { payment_id?: string }) => row.payment_id === initial.id);
@@ -178,14 +180,16 @@ test('outbound payment rejection and missing-reply scenarios preserve booked bal
     expect(await balance(request, account)).toBe(scenario.opening * 100);
 
     // Another debit is the externally visible difference between a released hold and a retained hold.
-    const withdrawal = await request.post('/api/v1/transactions/withdraw', {
-      data: { accountId: account, amount: scenario.status === 'REVIEW_REQUIRED' ? 76 : 1, description: 'Payment hold acceptance check' },
+    const withdrawal = await moveMoney(request, {
+      type: 'WITHDRAWAL', fromAccountId: account,
+      money: { currency: 'AUD', amount: scenario.status === 'REVIEW_REQUIRED' ? '76.00' : '1.00' },
+      description: 'Payment hold acceptance check',
     });
     if (scenario.status === 'REVIEW_REQUIRED') {
-      expect(withdrawal.ok()).toBe(false);
+      expect(withdrawal.status).toBe('REJECTED');
       expect(await balance(request, account)).toBe(scenario.opening * 100);
     } else {
-      expect(withdrawal.status()).toBe(201);
+      expect(withdrawal.status).toBe('POSTED');
       expect(await balance(request, account)).toBe(scenario.opening * 100 - 100);
     }
   }

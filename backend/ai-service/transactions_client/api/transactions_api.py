@@ -17,10 +17,11 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
 from pydantic import Field, StrictFloat, StrictInt, StrictStr
-from typing import Any, List, Optional, Union
+from typing import List, Optional, Union
 from typing_extensions import Annotated
 from transactions_client.models.create_transaction_request import CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest
+from transactions_client.models.transaction_list_or_page import TransactionListOrPage
 from transactions_client.models.transaction_response import TransactionResponse
 from transactions_client.models.transaction_summary import TransactionSummary
 from transactions_client.models.transfer_request import TransferRequest
@@ -363,6 +364,8 @@ class TransactionsApi:
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
             '400': None,
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -430,6 +433,8 @@ class TransactionsApi:
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
             '400': None,
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -497,6 +502,8 @@ class TransactionsApi:
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
             '400': None,
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -541,7 +548,8 @@ class TransactionsApi:
         if 'Accept' not in _header_params:
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
-                    'application/json'
+                    'application/json', 
+                    'application/problem+json'
                 ]
             )
 
@@ -636,6 +644,7 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
+            '400': "Rejection",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -702,6 +711,7 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
+            '400': "Rejection",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -768,6 +778,7 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
+            '400': "Rejection",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1140,7 +1151,7 @@ class TransactionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> object:
+    ) -> TransactionListOrPage:
         """Get all transactions for the authenticated user
 
 
@@ -1207,7 +1218,7 @@ class TransactionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "TransactionListOrPage",
             '404': None,
         }
         response_data = self.api_client.call_api(
@@ -1247,7 +1258,7 @@ class TransactionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[object]:
+    ) -> ApiResponse[TransactionListOrPage]:
         """Get all transactions for the authenticated user
 
 
@@ -1314,7 +1325,7 @@ class TransactionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "TransactionListOrPage",
             '404': None,
         }
         response_data = self.api_client.call_api(
@@ -1421,7 +1432,7 @@ class TransactionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "TransactionListOrPage",
             '404': None,
         }
         response_data = self.api_client.call_api(
@@ -1834,7 +1845,7 @@ class TransactionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> object:
+    ) -> TransactionListOrPage:
         """Search owned transactions
 
 
@@ -1904,7 +1915,7 @@ class TransactionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "TransactionListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1944,7 +1955,7 @@ class TransactionsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[object]:
+    ) -> ApiResponse[TransactionListOrPage]:
         """Search owned transactions
 
 
@@ -2014,7 +2025,7 @@ class TransactionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "TransactionListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2124,7 +2135,7 @@ class TransactionsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "TransactionListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2571,7 +2582,9 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
-            '400': "Withdraw400Response",
+            '400': "Rejection",
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2638,7 +2651,9 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
-            '400': "Withdraw400Response",
+            '400': "Rejection",
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2705,7 +2720,9 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
-            '400': "Withdraw400Response",
+            '400': "Rejection",
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2750,7 +2767,8 @@ class TransactionsApi:
         if 'Accept' not in _header_params:
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
-                    'application/json'
+                    'application/json', 
+                    'application/problem+json'
                 ]
             )
 
@@ -2845,7 +2863,9 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
-            '400': "Withdraw400Response",
+            '400': "Rejection",
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2912,7 +2932,9 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
-            '400': "Withdraw400Response",
+            '400': "Rejection",
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2979,7 +3001,9 @@ class TransactionsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '201': "TransactionResponse",
-            '400': "Withdraw400Response",
+            '400': "Rejection",
+            '422': "Problem",
+            '503': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -3024,7 +3048,8 @@ class TransactionsApi:
         if 'Accept' not in _header_params:
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
-                    'application/json'
+                    'application/json', 
+                    'application/problem+json'
                 ]
             )
 

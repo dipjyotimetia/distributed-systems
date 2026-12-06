@@ -229,6 +229,16 @@ jobs:
         ports:
           - 5432/tcp
         options: --health-cmd=pg_isready --health-interval=5s --health-retries=10
+      # notification-service delivery dedup test (internal/store/deliveries_test.go).
+      notification_mongo:
+        image: mongo:9.0.8
+        ports:
+          - 27017/tcp
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ping: 1}).ok ? 0 : 1)'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
 
     steps:
     - uses: actions/checkout@v7.0.1
@@ -251,6 +261,8 @@ jobs:
         go test ./...
 
     - name: Test notification-service
+      env:
+        NOTIFICATION_TEST_MONGO_URI: mongodb://127.0.0.1:${{ job.services.notification_mongo.ports['27017'] }}
       run: |
         cd backend/notification-service
         go test ./...
@@ -286,7 +298,129 @@ jobs:
       working-directory: backend/openbanking-service
       env:
         OPENBANKING_TEST_DATABASE_URL: postgres://postgres:password@127.0.0.1:${{ job.services.disputes_postgres.ports['5432'] }}/postgres?sslmode=disable
-      run: go test -race ./...
+      # -p 1: the store and httpapi packages share one database; run in parallel they can
+      # deadlock each other (seen as SQLSTATE 40P01 in TestPostgresEndToEnd).
+      run: go test -race -p 1 ./...
+
+  # Payments overlay tests that need a real broker, Temporal or Artemis. They are env-gated
+  # and skip silently without these variables, so this job provides each dependency.
+  # MqClearingRecoveryTest needs the full payments stack and runs in
+  # tests/integration/temporal/run-payments.sh instead.
+  test-payments-distributed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:19.0
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: payments_kafka_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    env:
+      BANKING_MQ_APP_PASSWORD: ci-artemis-app-password
+    steps:
+    - uses: actions/checkout@v7.0.1
+
+    - name: Set up Java 25
+      uses: ./.github/actions/setup-java-gradle
+
+    - name: Start Redpanda, Temporal and Artemis
+      run: |
+        bash scripts/ci/docker-pull-retry.sh \
+          docker.redpanda.com/redpandadata/redpanda:v26.2.2 \
+          temporalio/temporal:1.10.1 \
+          apache/activemq-artemis:2.44.0-alpine
+        docker run -d --name payments-test-redpanda -p 127.0.0.1:19092:19092 \
+          docker.redpanda.com/redpandadata/redpanda:v26.2.2 redpanda start --mode=dev-container --smp=1 \
+          --kafka-addr=0.0.0.0:19092 --advertise-kafka-addr=127.0.0.1:19092
+        docker run -d --name payments-test-temporal -p 127.0.0.1:7233:7233 \
+          temporalio/temporal:1.10.1 server start-dev --ip 0.0.0.0 --headless
+        # Same broker.xml as docker-compose.mq.yml (queues, roles, delivery attempts).
+        docker run -d --name payments-test-artemis -p 127.0.0.1:61616:61616 \
+          -e ARTEMIS_USER=app -e ARTEMIS_PASSWORD="$BANKING_MQ_APP_PASSWORD" \
+          -e ANONYMOUS_LOGIN=false -e EXTRA_ARGS=--no-web \
+          -v "$PWD/config/artemis/broker.xml:/var/lib/artemis-instance/etc-override/broker.xml:ro" \
+          apache/activemq-artemis:2.44.0-alpine
+        ready() {
+          docker exec payments-test-redpanda rpk cluster info -X brokers=127.0.0.1:19092 >/dev/null 2>&1 &&
+            docker exec payments-test-temporal temporal operator cluster health >/dev/null 2>&1 &&
+            (exec 3<>/dev/tcp/127.0.0.1/61616) 2>/dev/null
+        }
+        for attempt in {1..60}; do
+          if ready; then exit 0; fi
+          sleep 2
+        done
+        for name in payments-test-redpanda payments-test-temporal payments-test-artemis; do docker logs --tail 40 "$name"; done
+        exit 1
+
+    - name: Kafka, Temporal and Artemis payments tests
+      env:
+        PAYMENTS_DB_USER: postgres
+        PAYMENTS_DB_PASSWORD: password
+        PAYMENTS_TRACES_EXPORTER: none
+        PAYMENTS_TEST_KAFKA_BROKERS: 127.0.0.1:19092
+        PAYMENTS_KAFKA_TEST_DB_URL: jdbc:postgresql://localhost:5432/payments_kafka_test
+        PAYMENTS_TEST_TEMPORAL_ADDRESS: 127.0.0.1:7233
+        PAYMENTS_TEST_ARTEMIS_ADDRESS: tcp://127.0.0.1:61616
+      run: |
+        ./gradlew :payments-service:test \
+          --tests "*PaymentKafkaPostgresTest" --tests "*PaymentTemporalTest" --tests "*ArtemisTransportTest"
+        # Fail if a gate skipped the tests (a skipped class leaves no testcase with zero skips).
+        python3 - <<'PY'
+        import pathlib, sys, xml.etree.ElementTree as ET
+        results = pathlib.Path("backend/payments-service/build/test-results/test")
+        wanted = {"PaymentKafkaPostgresTest", "PaymentTemporalTest", "ArtemisTransportTest"}
+        ran = set()
+        for report in results.glob("TEST-*.xml"):
+            suite = ET.parse(report).getroot()
+            name = suite.get("name", "").rsplit(".", 1)[-1]
+            if name in wanted and int(suite.get("tests", 0)) > int(suite.get("skipped", 0)):
+                ran.add(name)
+        missing = wanted - ran
+        if missing:
+            sys.exit(f"payments distributed tests did not run: {sorted(missing)}")
+        print("ran:", sorted(ran))
+        PY
+
+    - name: Container logs
+      if: failure()
+      run: for name in payments-test-redpanda payments-test-temporal payments-test-artemis; do docker logs --tail 80 "$name" || true; done
+
+  # Unit tests for the Python services (no external services: in-memory stores, fixture LLM).
+  test-python-services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ai-service, knowledge-service]
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        version: "0.13.9"
+        enable-cache: true
+        python-version: "3.15.2"
+        cache-dependency-glob: backend/${{ matrix.service }}/uv.lock
+    - name: Test ${{ matrix.service }}
+      working-directory: backend/${{ matrix.service }}
+      env:
+        KNOWLEDGE_STORE: memory
+        STORAGE_BACKEND: local
+      run: |
+        uv sync --frozen
+        uv run pytest
+
+  # Generated-code drift (proto, OpenAPI, Avro copies, ai-service clients) plus, on PRs,
+  # buf / oasdiff / Avro BACKWARD compatibility against the base branch.
+  contract-drift:
+    uses: ./.github/workflows/workflow-proto.yml
 
   build-and-push:
     # e2e runs in parallel; ci-gate still requires it. Decoupling starts the
@@ -540,6 +674,9 @@ jobs:
       - test-user-service
       - replay-gate
       - analytics-ddl-check
+      - test-payments-distributed
+      - test-python-services
+      - contract-drift
       - e2e-test
       - build-and-push
     if: ${{ always() }}
@@ -555,6 +692,9 @@ jobs:
           echo "  test-user-service=${{ needs.test-user-service.result }}"
           echo "  replay-gate=${{ needs.replay-gate.result }}"
           echo "  analytics-ddl-check=${{ needs.analytics-ddl-check.result }}"
+          echo "  test-payments-distributed=${{ needs.test-payments-distributed.result }}"
+          echo "  test-python-services=${{ needs.test-python-services.result }}"
+          echo "  contract-drift=${{ needs.contract-drift.result }}"
           echo "  e2e-test=${{ needs.e2e-test.result }}"
           echo "  build-and-push=${{ needs.build-and-push.result }}"
           exit 1

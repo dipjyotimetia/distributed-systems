@@ -77,7 +77,15 @@ func main() {
 
 	go func() {
 		mux := http.NewServeMux()
-		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := repo.Ping(ctx); err != nil {
+				http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		})
 		mux.Handle("/metrics", promhttp.Handler())
 		port := env("METRICS_PORT", "9097")
 		log.Println("openbanking metrics", port)

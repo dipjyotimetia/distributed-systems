@@ -22,6 +22,21 @@ public class JwtTokenUtil {
     @Value("${jwt.expiration}")
     private int jwtExpiration;
 
+    /** HS256 keys shorter than this are refused at startup; JWT_SECRET has no default or fallback. */
+    static final int MIN_SECRET_BYTES = 32;
+
+    @jakarta.annotation.PostConstruct
+    void requireStrongSecret() {
+        requireStrong(jwtSecret);
+    }
+
+    static void requireStrong(String secret) {
+        if (secret == null || secret.isBlank()
+                || secret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException("JWT_SECRET (jwt.secret) must be set to at least " + MIN_SECRET_BYTES + " bytes");
+        }
+    }
+
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes());
     }

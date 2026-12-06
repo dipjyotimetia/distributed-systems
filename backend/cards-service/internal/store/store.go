@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/cards-service/internal/service"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -20,6 +21,9 @@ func Open(url string) (*Store, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+// Ping checks database connectivity (used by the health endpoint).
+func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
 
 func (s *Store) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
@@ -45,7 +49,10 @@ func (s *Store) Migrate(ctx context.Context) error {
 			approved BOOLEAN NOT NULL,
 			reason TEXT NOT NULL,
 			UNIQUE (card_token, idempotency_key)
-		);`)
+		);
+		-- Claim protocol (see service.Repository): rows written before it existed are final.
+		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'FINAL';
+		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ NOT NULL DEFAULT now();`)
 	return err
 }
 
@@ -80,17 +87,45 @@ func (s *Store) FindCard(ctx context.Context, customer int64, token string) (ser
 }
 
 func (s *Store) FindAuthorization(ctx context.Context, token, key string) (service.Authorization, bool, error) {
-	var item service.Authorization
-	err := s.db.QueryRowContext(ctx, `SELECT id, card_token, amount, merchant, approved, reason FROM cards.authorizations WHERE card_token=$1 AND idempotency_key=$2`, token, key).
-		Scan(&item.ID, &item.CardToken, &item.Amount, &item.Merchant, &item.Approved, &item.Reason)
+	item := service.Authorization{Key: key}
+	err := s.db.QueryRowContext(ctx, `SELECT id, card_token, amount, merchant, approved, reason, state
+		FROM cards.authorizations WHERE card_token=$1 AND idempotency_key=$2`, token, key).
+		Scan(&item.ID, &item.CardToken, &item.Amount, &item.Merchant, &item.Approved, &item.Reason, &item.State)
 	if errors.Is(err, sql.ErrNoRows) {
 		return service.Authorization{}, false, nil
 	}
 	return item, err == nil, err
 }
 
-func (s *Store) SaveAuthorization(ctx context.Context, item service.Authorization) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.authorizations (id, card_token, idempotency_key, amount, merchant, approved, reason)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`, item.ID, item.CardToken, item.Key, item.Amount, item.Merchant, item.Approved, item.Reason)
+// ClaimAuthorization inserts a PENDING row. ON CONFLICT DO NOTHING makes the unique
+// (card_token, idempotency_key) constraint the arbiter between concurrent attempts.
+func (s *Store) ClaimAuthorization(ctx context.Context, item service.Authorization, lease time.Duration) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `INSERT INTO cards.authorizations
+		(id, card_token, idempotency_key, amount, merchant, approved, reason, state, lease_until)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now() + make_interval(secs => $9))
+		ON CONFLICT DO NOTHING`,
+		item.ID, item.CardToken, item.Key, item.Amount, item.Merchant, item.Approved, item.Reason, item.State, lease.Seconds())
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	return inserted == 1, err
+}
+
+func (s *Store) AcquireAuthorization(ctx context.Context, token, key string, lease time.Duration) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE cards.authorizations SET lease_until = now() + make_interval(secs => $3)
+		WHERE card_token=$1 AND idempotency_key=$2 AND state <> 'FINAL' AND lease_until <= now()`, token, key, lease.Seconds())
+	if err != nil {
+		return false, err
+	}
+	updated, err := result.RowsAffected()
+	return updated == 1, err
+}
+
+func (s *Store) UpdateAuthorization(ctx context.Context, item service.Authorization, release bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE cards.authorizations SET state=$3, approved=$4, reason=$5,
+		lease_until = CASE WHEN $6 THEN now() ELSE lease_until END
+		WHERE card_token=$1 AND idempotency_key=$2 AND state <> 'FINAL'`,
+		item.CardToken, item.Key, item.State, item.Approved, item.Reason, release)
 	return err
 }

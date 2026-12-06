@@ -10,7 +10,7 @@ async def test_execute_tool_balance_fixture(monkeypatch):
     monkeypatch.setenv("AI_PROVIDER_MODE", "fixture")
     monkeypatch.delenv("AI_TOOLS_LIVE", raising=False)
     result = await execute_tool(
-        {"name": "get_balance", "arguments": {"account_id": "42"}, "call_id": "c1"}
+        {"name": "get_balance", "arguments": {"account_id": "42"}, "call_id": "c1", "auth_token": "cust-jwt"}
     )
     body = json.loads(result.content)
     assert body["accountId"] == "42"

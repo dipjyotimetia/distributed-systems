@@ -92,7 +92,7 @@ end = datetime.now(ZoneInfo("Australia/Sydney")) + timedelta(minutes=minutes)
 print(end.strftime("%H:%M"), end.date().isoformat())
 PY
 )
-kubectl -n banking-app patch configmap banking-payments-config --type merge -p "{\"data\":{\"SETTLEMENT_CUTOFF\":\"$cutoff\",\"SETTLEMENT_BUSINESS_DATE\":\"$date\"}}"
+kubectl -n banking-app patch configmap banking-payments-config --type merge -p "{\"data\":{\"SETTLEMENT_CUTOFF\":\"$cutoff\",\"SETTLEMENT_BUSINESS_DATE\":\"$date\",\"SETTLEMENT_WEEKDAYS\":\"MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY\"}}"
 kubectl -n banking-app scale deployment/banking-clearing-simulator --replicas=1
 kubectl -n banking-app rollout status deployment/banking-clearing-simulator --timeout=2m
 

@@ -10,7 +10,7 @@ import StatusPill from '@/components/ui/StatusPill';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
-import { formatAccountType, formatMoney } from '@/lib/format';
+import { formatAccountType, formatMoney, totalsByCurrency } from '@/lib/format';
 
 const AccountsPage: React.FC = () => {
   const router = useRouter();
@@ -47,7 +47,7 @@ const AccountsPage: React.FC = () => {
     });
   };
 
-  const totalBalance = accounts.reduce((sum, account) => sum + account.balance, 0);
+  const balanceTotals = totalsByCurrency(accounts);
 
   return (
     <ProtectedRoute requireAuth={true}>
@@ -65,8 +65,8 @@ const AccountsPage: React.FC = () => {
           />
 
           {isLoading && (
-            <div className="flex items-center justify-center py-12">
-              <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-ink"></div>
+            <div className="flex items-center justify-center py-12" role="status" aria-live="polite">
+              <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-ink" aria-hidden="true"></div>
               <span className="ml-4 text-ink/70">Loading accounts...</span>
             </div>
           )}
@@ -131,7 +131,15 @@ const AccountsPage: React.FC = () => {
                 </div>
                 <div className="rounded-2xl bg-emerald-50 p-4">
                   <p className="text-sm font-medium text-emerald-800">Total Balance</p>
-                  <p className="money mt-1 text-2xl font-semibold text-ink">{formatMoney(totalBalance, 'USD')}</p>
+                  {balanceTotals.length === 0 ? (
+                    <p className="money mt-1 text-2xl font-semibold text-ink">{formatMoney(0, 'USD')}</p>
+                  ) : (
+                    balanceTotals.map(([currency, total]) => (
+                      <p key={currency} className="money mt-1 text-2xl font-semibold text-ink">
+                        {formatMoney(total, currency)}
+                      </p>
+                    ))
+                  )}
                 </div>
                 <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
                   <p className="text-sm font-medium text-ink/70">Active Accounts</p>

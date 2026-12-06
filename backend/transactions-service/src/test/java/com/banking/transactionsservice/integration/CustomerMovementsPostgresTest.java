@@ -150,6 +150,107 @@ class CustomerMovementsPostgresTest {
                 "SELECT count(*) FROM transactions_service.customer_movements WHERE user_id = ?", Integer.class, user));
     }
 
+    @Test
+    void aPermissionDeniedReserveIsRejectedAndReleasesTheLimit() {
+        long user = USER + 103;
+        UUID id = movements.submit(user, UUID.randomUUID().toString(), withdrawal("40.00")).getId();
+        approveFraud();
+        doThrow(Status.PERMISSION_DENIED.asRuntimeException())
+                .when(accounts).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
+        movements.recover();
+        var outcome = movements.get(user, id);
+        assertEquals(MovementOutcome.StatusEnum.REJECTED, outcome.getStatus());
+        assertEquals("LEDGER_REFUSED", outcome.getReasonCode());
+        assertEquals(0, charges(id));
+        assertEquals(1, lifecycleEvents(id, "REJECTED"));
+    }
+
+    @Test
+    void anUnresolvedPostStopsRetryingAndAnOperatorCanCompensate() {
+        long user = USER + 104;
+        UUID id = movements.submit(user, UUID.randomUUID().toString(), withdrawal("40.00")).getId();
+        approveFraud();
+        doThrow(Status.UNAVAILABLE.asRuntimeException())
+                .when(accounts).applyExact(eq(id), eq(Action.COMMIT), any(), eq("AUD"));
+        movements.recover(); // screening, charge, reserve, then the first commit attempt fails
+        assertEquals(1, attempts(id));
+        // Simulate the remaining retries: the movement is one failure away from the limit (20).
+        jdbc.update("UPDATE transactions_service.customer_movements SET attempts = 19 WHERE id = ?", id);
+        retry(id);
+        movements.recover();
+        assertEquals("REVIEW_REQUIRED", stage(id));
+        assertEquals(MovementOutcome.StatusEnum.PENDING, movements.get(user, id).getStatus());
+        retry(id);
+        movements.recover();
+        verify(accounts, times(2)).applyExact(eq(id), eq(Action.COMMIT), any(), eq("AUD"));
+
+        // Operator procedure (docs/money-movement-recovery.md).
+        jdbc.update("""
+                UPDATE transactions_service.customer_movements
+                SET stage = 'COMPENSATE', attempts = 0, next_attempt = clock_timestamp()
+                WHERE id = ? AND stage = 'REVIEW_REQUIRED'
+                """, id);
+        movements.recover();
+        var outcome = movements.get(user, id);
+        assertEquals(MovementOutcome.StatusEnum.REJECTED, outcome.getStatus());
+        assertEquals("OPERATOR_COMPENSATED", outcome.getReasonCode());
+        verify(accounts).applyExact(eq(id), eq(Action.COMPENSATE), any(), eq("AUD"));
+        assertEquals(0, charges(id));
+        assertEquals(1, lifecycleEvents(id, "REJECTED"));
+    }
+
+    @Test
+    void aDefiniteCommitRefusalNeedsReviewAtOnce() {
+        long user = USER + 105;
+        UUID id = movements.submit(user, UUID.randomUUID().toString(), deposit("5.00")).getId();
+        approveFraud();
+        doThrow(Status.ABORTED.withDescription("Movement reservation missing").asRuntimeException())
+                .when(accounts).applyExact(eq(id), eq(Action.COMMIT), any(), eq("AUD"));
+        movements.recover();
+        assertEquals("REVIEW_REQUIRED", stage(id));
+        assertEquals("LEDGER_REFUSED", movements.get(USER + 105, id).getReasonCode());
+    }
+
+    @Test
+    void anUnexpectedErrorBacksOffInsteadOfBlockingTheWorker() {
+        long user = USER + 106;
+        UUID id = movements.submit(user, UUID.randomUUID().toString(), deposit("6.00")).getId();
+        approveFraud();
+        doThrow(new IllegalStateException("Unexpected ledger outcome"))
+                .when(accounts).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
+        movements.recover();
+        assertEquals("RESERVE", stage(id));
+        assertEquals(1, attempts(id));
+        assertEquals("WORKER_ERROR", movements.get(user, id).getReasonCode());
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM transactions_service.customer_movements
+                WHERE id = ? AND next_attempt > clock_timestamp() AND last_error LIKE '%Unexpected ledger outcome%'
+                """, Integer.class, id));
+        verify(accounts, times(1)).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
+    }
+
+    private void approveFraud() {
+        when(fraud.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))
+                .thenReturn(decision(true, "approved"));
+    }
+
+    private String stage(UUID id) {
+        return jdbc.queryForObject("SELECT stage FROM transactions_service.customer_movements WHERE id = ?",
+                String.class, id);
+    }
+
+    private int attempts(UUID id) {
+        return jdbc.queryForObject("SELECT attempts FROM transactions_service.customer_movements WHERE id = ?",
+                Integer.class, id);
+    }
+
+    private int lifecycleEvents(UUID id, String status) {
+        return jdbc.queryForObject("""
+                SELECT count(*) FROM transactions_service.event_outbox
+                WHERE movement_id = ? AND payload::jsonb->>'status' = ?
+                """, Integer.class, id, status);
+    }
+
     private int charges(UUID id) {
         return jdbc.queryForObject("SELECT count(*) FROM transactions_service.limit_events WHERE reference = ?",
                 Integer.class, id.toString());

@@ -128,6 +128,7 @@ export function disputeProxy(operations: boolean) {
       );
       proxy.end(response.status);
       const responseHeaders = new Headers({ 'cache-control': 'no-store' });
+      proxy.expose(responseHeaders);
       const contentType = response.headers.get('content-type');
       if (contentType) responseHeaders.set('content-type', contentType);
       return new NextResponse(

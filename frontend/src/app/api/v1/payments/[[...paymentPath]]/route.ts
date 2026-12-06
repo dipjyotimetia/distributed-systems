@@ -77,6 +77,7 @@ async function forward(
     });
     proxy.end(response.status);
     const resultHeaders = new Headers({ 'cache-control': 'no-store' });
+    proxy.expose(resultHeaders);
     const contentType = response.headers.get('content-type');
     if (contentType) resultHeaders.set('content-type', contentType);
     const location = response.headers.get('location');

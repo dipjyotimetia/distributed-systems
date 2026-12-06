@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	ledgerv1 "github.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/ledger/v1"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 type API interface {
@@ -51,10 +53,28 @@ func (c Client) Withdraw(ctx context.Context, user, account int64, amount, opera
 		return err
 	}
 	if err := c.action(ctx, "COMMIT", user, account, amount, operation); err != nil {
+		if Ambiguous(err) {
+			// The COMMIT may have been applied (for example, it timed out after the ledger committed).
+			// Compensating now could fight a posted movement; leave the reservation for a retry, which
+			// replays RESERVE and COMMIT with the same operation id idempotently.
+			return err
+		}
+		// The ledger refused the COMMIT: release the hold.
 		_ = c.action(ctx, "COMPENSATE", user, account, amount, operation)
 		return err
 	}
 	return nil
+}
+
+// Ambiguous reports whether a ledger error is a transport or server failure that says nothing about
+// whether the movement was applied, as opposed to a business refusal (invalid argument, permission
+// denied, not found, aborted, failed precondition).
+func Ambiguous(err error) bool {
+	switch status.Code(err) {
+	case codes.Unavailable, codes.DeadlineExceeded, codes.Internal, codes.Unknown, codes.Canceled:
+		return true
+	}
+	return false
 }
 
 func (c Client) action(ctx context.Context, action string, user, account int64, amount, operation string) error {

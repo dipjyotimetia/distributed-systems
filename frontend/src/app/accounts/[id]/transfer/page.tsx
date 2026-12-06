@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
@@ -11,11 +11,9 @@ import { useMovement } from '@/lib/api/movements';
 import MovementStatus from '@/components/accounts/MovementStatus';
 import FxTransferPanel from '@/components/accounts/FxTransferPanel';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
-import { demoTransfer } from '@/lib/demo';
 
 const TransferPage: React.FC = () => {
   const params = useParams();
-  const searchParams = useSearchParams();
   const [fromAccount, setFromAccount] = useState<Account | null>(null);
   const [toAccountId, setToAccountId] = useState('');
   const [amount, setAmount] = useState('');
@@ -28,7 +26,6 @@ const TransferPage: React.FC = () => {
   const fromAccountId = params.id as string;
   const movement = useMovement('TRANSFER', fromAccountId);
   const submitted = movement.submission;
-  const isDemoTransfer = searchParams.get('demo') === demoTransfer.queryValue;
 
   useEffect(() => {
     const fetchAccountDetails = async () => {
@@ -51,12 +48,6 @@ const TransferPage: React.FC = () => {
         if (listRes.success && listRes.data) {
           const destinations = listRes.data.filter((a) => a.id !== id);
           setAvailableAccounts(destinations);
-
-          if (isDemoTransfer && destinations.length > 0) {
-            setToAccountId(String(destinations[0].id));
-            setAmount(demoTransfer.amount);
-            setDescription(demoTransfer.description);
-          }
         }
       } catch {
         setError('Failed to load account details');
@@ -68,7 +59,7 @@ const TransferPage: React.FC = () => {
     if (fromAccountId) {
       fetchAccountDetails();
     }
-  }, [fromAccountId, isDemoTransfer]);
+  }, [fromAccountId]);
 
   const movementLocked = fromAccount != null && fromAccount.status !== 'ACTIVE';
   const toAccount = availableAccounts.find((account) => String(account.id) === toAccountId);
@@ -117,8 +108,8 @@ const TransferPage: React.FC = () => {
       <ProtectedRoute requireAuth={true}>
         <AuthenticatedLayout>
           <div className="min-h-screen flex items-center justify-center">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-ink mx-auto"></div>
+            <div className="text-center" role="status" aria-live="polite">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-ink mx-auto" aria-hidden="true"></div>
               <p className="mt-4 text-ink/70">Loading account details...</p>
             </div>
           </div>

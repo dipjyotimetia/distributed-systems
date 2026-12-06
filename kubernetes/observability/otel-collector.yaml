@@ -14,6 +14,12 @@ data:
             endpoint: 0.0.0.0:4318
 
     processors:
+      # First in every pipeline: refuses data (receivers return a retryable error) before the
+      # collector is OOM-killed under a burst. Percentages follow the container memory limit.
+      memory_limiter:
+        check_interval: 1s
+        limit_percentage: 80
+        spike_limit_percentage: 20
       batch: {}
       # --- PII / PCI scrubbing -------------------------------------------------------
       # Keep this block identical in config/otel-collector.yaml and
@@ -151,17 +157,17 @@ data:
       pipelines:
         traces:
           receivers: [otlp]
-          processors: [filter, attributes/pii, redaction/pii, transform/pii, batch]
+          processors: [memory_limiter, filter, attributes/pii, redaction/pii, transform/pii, batch]
           exporters: [otlp, spanmetrics, servicegraph]
         # SDK metrics sent over OTLP plus the span-metrics / service-graph connector output,
         # scraped by Prometheus from :8889 (job otel-collector).
         metrics:
           receivers: [otlp, spanmetrics, servicegraph]
-          processors: [attributes/pii, redaction/pii, transform/pii, batch]
+          processors: [memory_limiter, attributes/pii, redaction/pii, transform/pii, batch]
           exporters: [prometheus]
         logs:
           receivers: [otlp]
-          processors: [attributes/pii, redaction/pii, transform/pii, batch]
+          processors: [memory_limiter, attributes/pii, redaction/pii, transform/pii, batch]
           exporters: [otlphttp/loki, debug]
 ---
 apiVersion: apps/v1

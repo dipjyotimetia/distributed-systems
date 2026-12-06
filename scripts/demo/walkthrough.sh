@@ -18,7 +18,7 @@ curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
   "${base}/api/v1/users/register" >/dev/null
 
 echo "Sign in"
-curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' -H 'X-Banking-Session: cookie' \
+curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
   -d "{\"usernameOrEmail\":\"${username}\",\"password\":\"${password}\"}" \
   "${base}/api/v1/users/login" >/dev/null
 

@@ -181,7 +181,8 @@ func (f *fakeEdge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := fakeUsers[body.UsernameOrEmail]
 		header := map[string]any{"alg": "HS256", "typ": "JWT"}
 		claims := map[string]any{"sub": body.UsernameOrEmail, "userId": strconv.FormatInt(id, 10), "roles": "USER", "exp": time.Now().Unix() + 3600}
-		_ = json.NewEncoder(w).Encode(map[string]any{"token": signJWT(defaultJWTSecret, header, claims)})
+		http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: signJWT(defaultJWTSecret, header, claims), Path: "/", HttpOnly: true})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
 		return
 	case path == "/api/v1/users/check-username":
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "available": true})

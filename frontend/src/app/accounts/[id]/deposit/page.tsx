@@ -81,8 +81,8 @@ const DepositPage: React.FC = () => {
       <ProtectedRoute requireAuth={true}>
         <AuthenticatedLayout>
           <div className="min-h-screen flex items-center justify-center">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-ink mx-auto"></div>
+            <div className="text-center" role="status" aria-live="polite">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-ink mx-auto" aria-hidden="true"></div>
               <p className="mt-4 text-ink/70">Loading account details...</p>
             </div>
           </div>

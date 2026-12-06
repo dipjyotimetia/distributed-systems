@@ -151,7 +151,8 @@ def list_documents(
     if internal:
         pass
     elif user_id is not None:
-        clauses.append("(owner_user_id = %s OR visibility IN ('BANK', 'PUBLIC_BANK'))")
+        # BANK is internal-only; customers see their own documents and PUBLIC_BANK.
+        clauses.append("(owner_user_id = %s OR visibility = 'PUBLIC_BANK')")
         params.append(user_id)
     else:
         clauses.append("visibility = 'PUBLIC_BANK'")
@@ -187,7 +188,7 @@ def visible_chunks(
         pass
     elif user_id is not None:
         clauses.append(
-            "(d.owner_user_id = %s OR d.visibility IN ('BANK', 'PUBLIC_BANK'))"
+            "(d.owner_user_id = %s OR d.visibility = 'PUBLIC_BANK')"
         )
         params.append(user_id)
     else:

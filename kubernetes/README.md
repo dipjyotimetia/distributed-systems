@@ -53,22 +53,55 @@ them out of band for any shared cluster.
 | --- | --- | --- |
 | `banking-jwt-secret` | JWT signing key | every service that validates customer tokens |
 | `banking-movement-secret` | `MOVEMENT_SECRET` | accounts (verifies), transactions and cards (sign ledger movements); deliberately separate from the JWT key |
-| `banking-service-db-credentials` | `kyc-password`, `cards-password` | kyc-service, kyc-worker, cards-service |
+| `banking-db-credentials` | `user-service-password`, `accounts-service-password`, `transactions-service-password`, `knowledge-service-password` | those services (knowledge builds `DATABASE_URL` from it, so keep it URL-safe) and the bootstrap Job |
+| `banking-service-db-credentials` | `kyc-password`, `cards-password`, `openbanking-password` | kyc-service, kyc-worker, cards-service, openbanking-service |
+| `banking-knowledge-secret` | `internal-token` | knowledge-service, ai-service, ai-worker (no defaults in code) |
+| `banking-ai-payload-secret` | `temporal-payload-key` (base64 of 32 bytes) | ai-service and ai-worker: AES key for Temporal payloads; generate with `openssl rand -base64 32` |
+| `banking-sim-secret` | `SIM_USER_PASSWORD` | simulation-client and user-service (`SEED_SIM_USERS=true` seeds the `sim_user_*` accounts) |
 
 To source these Secrets from Vault instead, apply `kubernetes/overlays/external-secrets`
 (External Secrets Operator); to restrict who can reach fraud, kyc and cards, the base ships
 NetworkPolicies and the full overlay carries a Linkerd injection annotation. See
 [docs/security-architecture.md](../docs/security-architecture.md).
 
-The `banking-service-db-bootstrap-v1` Job runs
-`database/kyc-bootstrap.sql` and `database/cards-bootstrap.sql`. They create
-`kyc_service_user` and `cards_service_user`, which own only their own schema and
-have no superuser, `CREATEDB` or `CREATEROLE` rights. The scripts are safe to
-re-run and take ownership of tables created earlier by `postgres`.
+The `banking-service-db-bootstrap-v2` Job runs `database/core-roles-bootstrap.sql`
+(user, accounts, transactions and knowledge roles), `database/kyc-bootstrap.sql`,
+`database/cards-bootstrap.sql` and `database/openbanking-bootstrap.sql`. Each role gets
+rights on its own schema only and no superuser, `CREATEDB` or `CREATEROLE` rights. Every
+script creates its role if missing and then re-applies the password from the Secret, so
+no password is a literal in a manifest and rotation works on an existing volume: change
+the Secret (or Vault), re-run the Job (delete it and re-apply, or bump the `-vN` suffix,
+since a Job's pod template is immutable) and restart the services. The Postgres init
+ConfigMap only creates the schemas. Services that start before the Job finishes fail
+authentication and are restarted until it has run.
 
 ```bash
-kubectl -n banking-app wait --for=condition=complete job/banking-service-db-bootstrap-v1 --timeout=5m
+kubectl -n banking-app wait --for=condition=complete job/banking-service-db-bootstrap-v2 --timeout=5m
 ```
+
+Base Jobs carry `sidecar.istio.io/inject: "false"` (and the full overlay adds
+`linkerd.io/inject: disabled`): a mesh sidecar never exits, so an injected Job would
+never complete.
+
+### Storage, disruption budgets and network policies
+
+- Postgres, MongoDB (`banking-mongodb-data`), Redpanda (`banking-kafka-data`) and the
+  knowledge blobs each use a ReadWriteOnce PVC, so those Deployments use the `Recreate`
+  strategy. The payments overlays keep their older `banking-payment-kafka-data` claim for
+  Redpanda and drop the base one.
+- Redpanda runs with `auto_create_topics_enabled=true`; producers create their topics on
+  first publish. Create topics explicitly (`rpk topic create ...`) before turning that off.
+- `pod-disruption-budgets.yaml` gives the gateway, accounts and transactions
+  `maxUnavailable: 1`. With the base's single replicas this documents intent without
+  blocking node drains; raise replicas in an overlay for real drain-time availability
+  (accounts stays at one: its `Recreate` strategy serialises general-ledger writers).
+- NetworkPolicies (`network-policies/`): fraud, kyc and cards gRPC accept only their known
+  callers; the accounts ledger gRPC port 9092 accepts only transactions and cards (the
+  payments-shared overlay adds payments-worker) while its REST port stays open in-cluster;
+  notification-service accepts only the gateway and the observability namespace.
+- kyc-worker is not in the base. It only does work for Temporal workflows, and Temporal
+  runs only in `overlays/full`, which adds the worker. The base kyc-service keeps
+  serving without Temporal and skips workflow signals.
 
 ## Full banking overlay
 

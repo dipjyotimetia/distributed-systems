@@ -134,7 +134,7 @@ public class ClearingSimulator {
         var span = tracing.start("clearing.mq.reply", reply.paymentId(), entry.traceParent());
         try (var scope = span.makeCurrent()) {
             var date = reply.kind() == Kind.SETTLED
-                    ? calendar.latestClosed(entry.dueAt().toInstant()).plusDays(1) : null;
+                    ? calendar.settlementDate(entry.dueAt().toInstant()) : null;
             mq.send(replyQueue, reply, date);
         } catch (JMSException failure) {
             throw new IllegalStateException("Could not publish clearing reply", failure);

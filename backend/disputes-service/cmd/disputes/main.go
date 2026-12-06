@@ -6,6 +6,7 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/approval"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/audit"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/httpapi"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/mtls"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/postgres"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/telemetry"
 	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/temporal"
@@ -125,6 +126,8 @@ func run(ctx context.Context, mode string) error {
 		if _, err := db.ExecContext(startup, "SELECT 1 FROM disputes.cases,disputes.workflow_outbox, disputes.signal_outbox, disputes.audit_events, disputes.audit_chain_head LIMIT 0"); err != nil {
 			return fmt.Errorf("check dispute schema: %w", err)
 		}
+		// transactions-service serves query gRPC (:9095) in plaintext; this client stays plaintext
+		// until it supports mTLS. The caller's JWT is forwarded on every call.
 		conn, err := grpc.NewClient(transactionsAddress,
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
 			grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
@@ -163,7 +166,21 @@ func serveResearch(ctx context.Context, api httpapi.API) error {
 	if err != nil {
 		return err
 	}
-	server := grpc.NewServer(grpc.StatsHandler(otelgrpc.NewServerHandler()))
+	options := []grpc.ServerOption{grpc.StatsHandler(otelgrpc.NewServerHandler())}
+	// Mutual TLS with the shared MTLS_* convention (MTLS_ENABLED=true + MTLS_CERT/MTLS_KEY/MTLS_CA,
+	// optional MTLS_ALLOWED_CLIENTS). x-internal-token is still required on every call.
+	option, err := mtls.ServerOption()
+	if err != nil {
+		listener.Close()
+		return fmt.Errorf("research gRPC mtls: %w", err)
+	}
+	if option != nil {
+		options = append(options, option)
+		slog.Info("Dispute research gRPC requires mutual TLS")
+	} else {
+		slog.Warn("Dispute research gRPC is plaintext (MTLS_ENABLED != true)")
+	}
+	server := grpc.NewServer(options...)
 	researchv1.RegisterDisputeResearchServer(server, httpapi.ResearchServer{API: api})
 	go func() {
 		<-ctx.Done()

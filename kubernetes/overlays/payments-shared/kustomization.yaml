@@ -91,6 +91,9 @@ patches:
                       secretKeyRef:
                         name: banking-payment-movement
                         key: MOVEMENT_SECRET
+  # Base Redpanda already mounts a `kafka-data` PVC and uses Recreate. Payments keeps its
+  # existing claim (so clusters created before the base volume keep their data) and drops
+  # the base claim, which would otherwise sit unused.
   - patch: |
       apiVersion: apps/v1
       kind: Deployment
@@ -98,19 +101,19 @@ patches:
         name: banking-kafka
         namespace: banking-app
       spec:
-        strategy:
-          type: Recreate
         template:
           spec:
-            containers:
-              - name: redpanda
-                volumeMounts:
-                  - name: kafka-data
-                    mountPath: /var/lib/redpanda/data
             volumes:
               - name: kafka-data
                 persistentVolumeClaim:
                   claimName: banking-payment-kafka-data
+  - patch: |
+      $patch: delete
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: banking-kafka-data
+        namespace: banking-app
   - target:
       kind: Deployment
       name: banking-payments-worker

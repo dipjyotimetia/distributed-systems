@@ -1,6 +1,8 @@
 """Verify shared banking journeys and, when configured, a Kubernetes W3C trace."""
 
+import http.cookies
 import json
+import os
 import secrets
 import sys
 import time
@@ -23,6 +25,28 @@ def get_json(base, path, expected=200, body=None, headers=None):
         raise RuntimeError(f"{path} returned HTTP {error.code}, expected {expected}") from None
 
 
+def frontend_login(base, username, password):
+    """Log in through the frontend, which keeps the access token in an HttpOnly cookie
+    (never in the body). Returns the body with the cookie's token added as "token"."""
+    request = urllib.request.Request(
+        base + "/api/v1/users/login",
+        data=json.dumps({"usernameOrEmail": username, "password": password}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=6) as response:
+            body = json.load(response)
+            cookies = http.cookies.SimpleCookie()
+            for header in response.headers.get_all("Set-Cookie") or []:
+                cookies.load(header)
+    except urllib.error.HTTPError as error:
+        raise AssertionError(f"/api/v1/users/login returned HTTP {error.code}, expected 200") from None
+    name = os.environ.get("MICROSVC_SESSION_COOKIE", "auth_token")
+    if name not in cookies or not cookies[name].value:
+        raise AssertionError(f"frontend login set no {name} cookie")
+    return {**body, "token": cookies[name].value}
+
+
 def main(frontend, jaeger, notifications):
     health = get_json(frontend, "/api/v1/healthz")
     assert health["status"] == "UP" and health["service"] == "frontend"
@@ -34,7 +58,7 @@ def main(frontend, jaeger, notifications):
     })
     assert registration["username"] == user and registration["id"] > 0
 
-    login = get_json(frontend, "/api/v1/users/login", body={"usernameOrEmail": user, "password": password})
+    login = frontend_login(frontend, user, password)
     assert login["id"] == registration["id"]
     trace_id, parent_id = secrets.token_hex(16), secrets.token_hex(8)
     accounts = get_json(frontend, "/api/v1/accounts", headers={
@@ -84,7 +108,8 @@ def verify_notification(frontend, notifications, login):
     }, auth)
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        events = get_json(notifications, f"/api/v1/notifications/{login['id']}") or []
+        # notification-service requires the caller's JWT and returns only their own notifications.
+        events = get_json(notifications, "/api/v1/notifications/me", headers=auth) or []
         if any(event["transaction_id"] == transaction["id"] and event["status"] == "COMPLETED"
                for event in events):
             print("The deposit notification reached the consumer through Redpanda")

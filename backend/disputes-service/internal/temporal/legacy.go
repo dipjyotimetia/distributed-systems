@@ -111,15 +111,24 @@ func Dispatch(ctx context.Context, db *sql.DB, temporal WorkflowStarter) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	// One failing row must not hold back the rest of the batch: log it, keep its outbox row for the
+	// next pass, and carry on.
+	var failures []error
 	for _, input := range batch {
+		if ctx.Err() != nil {
+			return errors.Join(append(failures, ctx.Err())...)
+		}
 		if err := dispatchOne(ctx, temporal, input.Escalation, input.modern, input.traceParent); err != nil {
-			return err
+			slog.Warn("Dispute workflow start failed; will retry", "case_id", input.CaseID, "error", err)
+			failures = append(failures, fmt.Errorf("case %d: %w", input.CaseID, err))
+			continue
 		}
 		if _, err := db.ExecContext(ctx, "DELETE FROM disputes.workflow_outbox WHERE case_id=$1", input.CaseID); err != nil {
-			return err
+			slog.Warn("Dispute workflow outbox delete failed; will retry", "case_id", input.CaseID, "error", err)
+			failures = append(failures, fmt.Errorf("case %d: %w", input.CaseID, err))
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
 func Run(ctx context.Context, db *sql.DB, s *postgres.Store, serve func(context.Context, *http.ServeMux) error) error {
 	tracing, err := opentelemetry.NewTracingInterceptor(opentelemetry.TracerOptions{})

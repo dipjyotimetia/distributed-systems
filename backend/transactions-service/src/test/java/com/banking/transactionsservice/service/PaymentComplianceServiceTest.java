@@ -53,6 +53,47 @@ class PaymentComplianceServiceTest {
         assertDoesNotThrow(() -> service.verifyTransferCompliance(1L, 2L));
     }
 
+    @Test
+    void withoutAProviderTheLocalRuleApprovesUnlistedAccounts() {
+        PaymentComplianceService local = new PaymentComplianceService();
+        ReflectionTestUtils.setField(local, "blockedAccounts", "13, 99");
+        local.init();
+
+        assertDoesNotThrow(() -> local.verifyTransferCompliance(1L, 2L));
+        assertThrows(RuntimeException.class, () -> local.verifyTransferCompliance(13L, 2L));
+        assertThrows(RuntimeException.class, () -> local.verifyTransferCompliance(1L, 99L));
+    }
+
+    @Test
+    void withoutProviderUrlsNoNotificationIsSent() {
+        PaymentComplianceService local = new PaymentComplianceService();
+        local.init();
+        assertDoesNotThrow(() -> local.notifyProviders(1L, "TRANSFER", 10.0));
+    }
+
+    @Test
+    void configuredProvidersAreNotifiedWithoutAPlaceholderKey() throws Exception {
+        java.util.concurrent.CountDownLatch calls = new java.util.concurrent.CountDownLatch(3);
+        java.util.List<String> auth = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        for (String path : new String[]{"/v1/payment_intents", "/v2/checkout/orders", "/searches"}) {
+            server.createContext(path, exchange -> {
+                auth.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+                exchange.sendResponseHeaders(201, -1);
+                exchange.close();
+                calls.countDown();
+            });
+        }
+        String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        ReflectionTestUtils.setField(service, "stripeUrl", base + "/v1/payment_intents");
+        ReflectionTestUtils.setField(service, "paypalUrl", base + "/v2/checkout/orders");
+
+        service.notifyProviders(7L, "DEPOSIT", 10.0);
+
+        assertTrue(calls.await(5, java.util.concurrent.TimeUnit.SECONDS));
+        assertTrue(auth.contains("Token test-key"));
+        assertTrue(auth.stream().filter("null"::equals).count() == 2, auth.toString());
+    }
+
     private void respondWith(String body) {
         server.createContext("/searches", exchange -> {
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);

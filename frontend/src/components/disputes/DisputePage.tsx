@@ -6,7 +6,8 @@ import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import PendingApproval from '@/components/disputes/PendingApproval';
 import { useAuth } from '@/lib/auth/context';
-import { Dispute, DisputeQueue, requestDisputes } from '@/lib/api/disputes';
+import TraceLink from '@/components/ui/TraceLink';
+import { Dispute, DisputeQueue, requestDisputes, requestDisputesTraced } from '@/lib/api/disputes';
 
 function DisputeForm({ label, limit, submitLabel, onSubmit }: {
   label: string;
@@ -62,7 +63,8 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
   const [revision, refresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeText] = useState('');
+  const [noticeTrace, setNoticeTrace] = useState<string>();
   const [filed, setFiled] = useState(false);
   const { user } = useAuth();
   const prefix = operations ? '/api/v1/operations/disputes' : '/api/v1/disputes';
@@ -93,6 +95,11 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
     return () => controller.abort();
   }, [operations, page, prefix, revision]);
 
+  function setNotice(message: string, traceId?: string) {
+    setNoticeText(message);
+    setNoticeTrace(traceId);
+  }
+
   function reload() {
     setLoading(true);
     setError('');
@@ -103,13 +110,18 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
     <div className="mx-auto max-w-3xl space-y-5">
       <p className="text-xs font-medium uppercase tracking-[0.18em] text-brass">{operations ? 'Operations' : 'Disputes'}</p>
       <h1 className="text-3xl font-semibold tracking-tight text-ink">{operations ? 'Dispute operations' : 'Transfer disputes'}</h1>
-      {notice && <p role="status" className="rounded-2xl border border-line bg-[#f6f1e6] px-4 py-3 text-sm text-ink">{notice}</p>}
+      {notice && (
+        <div role="status" className="rounded-2xl border border-line bg-[#f6f1e6] px-4 py-3 text-sm text-ink">
+          <p>{notice}</p>
+          <TraceLink traceId={noticeTrace} className="mt-1" />
+        </div>
+      )}
       {transferId && !filed && (
         <section className="rounded-3xl border border-line bg-surface p-5">
           <h2 className="font-semibold">Dispute transfer #{transferId}</h2>
           <DisputeForm label="Reason" limit={500} submitLabel="File dispute" onSubmit={async reason => {
-            const dispute = await requestDisputes<Dispute>(prefix, { transferId, reason });
-            setNotice(`Dispute #${dispute.id} is on file.`);
+            const { data: dispute, traceId } = await requestDisputesTraced<Dispute>(prefix, { transferId, reason });
+            setNotice(`Dispute #${dispute.id} is on file.`, traceId);
             setFiled(true);
             reload();
           }} />
@@ -169,10 +181,10 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
           )}
           {operations && !item.pendingResolution && (
             <DisputeForm label="Resolution summary" limit={2000} submitLabel="Resolve dispute" onSubmit={async resolution => {
-              const result = await requestDisputes<Dispute>(`${prefix}/${item.id}/resolve`, { resolution });
+              const { data: result, traceId } = await requestDisputesTraced<Dispute>(`${prefix}/${item.id}/resolve`, { resolution });
               setNotice(result.pendingResolution && result.status !== 'RESOLVED'
                 ? `Resolution for dispute #${item.id} was proposed. A different operator must approve it before the dispute closes.`
-                : `Dispute #${item.id} was resolved.`);
+                : `Dispute #${item.id} was resolved.`, traceId);
               setPage(1);
               reload();
             }} />
@@ -193,6 +205,8 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
 
 export default function DisputePage({ operations = false, transferId }: { operations?: boolean; transferId?: number }) {
   return (
+    // No role gate: disputes-service authorizes operators by user ID (DISPUTES_OPERATOR_IDS), not by
+    // role, so a USER-role operator must still reach this page. The API answers 403 to everyone else.
     <ProtectedRoute>
       <AuthenticatedLayout>
         <Cases operations={operations} transferId={transferId} />

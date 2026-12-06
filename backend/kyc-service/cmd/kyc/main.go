@@ -33,6 +33,9 @@ import (
 	"google.golang.org/grpc"
 )
 
+// minJWTSecretBytes is the shortest JWT HMAC key accepted (HS256), as in the other Go services.
+const minJWTSecretBytes = 32
+
 func main() {
 	ctx := context.Background()
 	shutdown, err := otelsetup.Init(ctx, "kyc-service")
@@ -81,12 +84,24 @@ func runAPI(cases *store.Store) {
 	}
 	server := grpc.NewServer(options...)
 	allowed := operators()
-	secret := []byte(env("JWT_SECRET", ""))
+	// Customer and operator JWTs are verified with JWT_SECRET; there is no default.
+	secret := []byte(os.Getenv("JWT_SECRET"))
+	if len(secret) < minJWTSecretBytes {
+		log.Fatalf("JWT_SECRET must be at least %d bytes", minJWTSecretBytes)
+	}
 	kycv1.RegisterKycServer(server, &rpc.Server{Store: cases, Secret: secret, Operators: allowed, Temporal: temporal})
 	go serveAudit(cases, secret, allowed)
 	go func() {
 		mux := http.NewServeMux()
-		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := cases.Ping(ctx); err != nil {
+				http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		})
 		mux.Handle("/metrics", promhttp.Handler())
 		log.Println("kyc metrics", env("METRICS_PORT", "9092"))
 		log.Fatal(http.ListenAndServe(":"+env("METRICS_PORT", "9092"), mux))

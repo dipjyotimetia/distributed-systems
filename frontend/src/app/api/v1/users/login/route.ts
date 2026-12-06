@@ -25,9 +25,9 @@ export async function POST(request: NextRequest) {
     const data = await response.json();
     proxy.end(response.status);
 
-    if (response.ok && request.headers.get('x-banking-session') === 'cookie') {
+    if (response.ok) {
       // Neither token is ever returned to the browser: the access token goes into the
-      // session cookie and the refresh token into its own path-scoped cookie.
+      // HttpOnly session cookie and the refresh token into its own path-scoped cookie.
       const {
         token,
         refreshToken,
@@ -53,7 +53,17 @@ export async function POST(request: NextRequest) {
       });
       return session;
     }
-    return NextResponse.json(data, {
+    // Failed sign-in: pass the error through, minus anything that looks like a credential.
+    const {
+      token: _token,
+      refreshToken: _refreshToken,
+      accessToken: _accessToken,
+      ...failure
+    } = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+    void _token;
+    void _refreshToken;
+    void _accessToken;
+    return NextResponse.json(failure, {
       status: response.status,
       headers: { 'Cache-Control': 'no-store' },
     });

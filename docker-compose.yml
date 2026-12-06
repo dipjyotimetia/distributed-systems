@@ -29,11 +29,26 @@ services:
       POSTGRES_DB: banking_app
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
+    # Loopback only: the dev superuser password is a literal.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data_19:/var/lib/postgresql
       - ./database/init:/docker-entrypoint-initdb.d
+    networks:
+      - banking-network
+
+  # pg_* metrics for Prometheus (job "postgres" in config/prometheus.yml). Not published on the host.
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    container_name: banking-postgres-exporter
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+    environment:
+      # Dev-only superuser credentials (same literal as the postgres service above).
+      DATA_SOURCE_NAME: postgresql://postgres:password@postgres:5432/banking_app?sslmode=disable
     networks:
       - banking-network
 
@@ -68,6 +83,12 @@ services:
       OTEL_TRACES_EXPORTER: otlp
       OTEL_PROPAGATORS: tracecontext
       OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
 
   # Backend Services
   disputes-schema:
@@ -88,16 +109,29 @@ services:
     depends_on:
       disputes-schema:
         condition: service_completed_successfully
+      certs-init:
+        condition: service_completed_successfully
     restart: on-failure
     environment:
+      # Server-side mTLS on the research gRPC port (:9096), same env convention as kyc/cards.
+      # Off by default: its callers (ai-service, ai-worker) still dial it in plaintext and have
+      # no dev-CA client certificate yet. DISPUTES_MTLS_ENABLED=true turns it on.
+      MTLS_ENABLED: ${DISPUTES_MTLS_ENABLED:-false}
+      MTLS_PQ_REQUIRED: ${MTLS_PQ_REQUIRED:-true}
+      MTLS_CA: /certs/ca.crt
+      MTLS_CERT: /certs/tls.crt
+      MTLS_KEY: /certs/tls.key
+      MTLS_ALLOWED_CLIENTS: ai-service,ai-worker
       DATABASE_URL: postgres://disputes_service_user:disputes_service_pass@postgres:5432/banking_app?sslmode=disable
       JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       TRANSACTIONS_GRPC_ADDRESS: transactions-service:9095
       DISPUTES_GRPC_PORT: "9096"
       DISPUTES_OPERATOR_IDS: ${DISPUTES_OPERATOR_IDS:-}
       # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required
-      # by the API. Dev-only value; in production keep it in a secret store, not in the database.
-      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      # by the API. Dev-only literal with no env fallback (same pattern as MOVEMENT_SECRET); it
+      # keeps the old default so existing dev chains still verify. In production keep it in a
+      # secret store, not in the database.
+      AUDIT_HMAC_KEY: local-dev-audit-hmac-key-change-me-0123456789
       # Four-eyes for dispute resolutions. Empty (default) = off. A value is an amount in minor
       # units: disputes whose authoritative transaction amount (from transactions-service) is at
       # or above it, or unknown, need a second operator. The declared amount is not trusted.
@@ -115,6 +149,13 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+    volumes:
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: disputes-service
     networks:
       - banking-network
 
@@ -163,7 +204,9 @@ services:
     labels:
       banking.logs: otlp
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+    restart: on-failure
     environment:
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -174,6 +217,10 @@ services:
       # JWT Configuration
       - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       - JWT_EXPIRATION=86400000
+      # Simulation users (sim_user_*) for the traffic simulator and load tests. Opt-in;
+      # the password is a dev-only literal matching simulation-client's default.
+      - SEED_SIM_USERS=true
+      - SIM_USER_PASSWORD=SimUser123!
       # OpenTelemetry Configuration
       - OTEL_SERVICE_NAME=user-service
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
@@ -198,9 +245,16 @@ services:
       banking.logs: otlp
     depends_on:
       postgres:
-        condition: service_started
+        condition: service_healthy
       certs-init:
         condition: service_completed_successfully
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 30s
     environment:
       # Also accept openbanking-service's read-only tokens (allowlisted GETs only).
       - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
@@ -251,6 +305,8 @@ services:
     labels:
       banking.logs: otlp
     depends_on:
+      postgres:
+        condition: service_healthy
       accounts-service:
         condition: service_started
       disputes-temporal:
@@ -262,6 +318,10 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: banking_app
+      DB_USERNAME: accounts_service_user
+      DB_PASSWORD: accounts_service_pass
+      DB_SCHEMA: accounts_service
+      JWT_SECRET: banking-app-super-secret-key-change-this-in-production-256-bit
       TEMPORAL_ADDRESS: disputes-temporal:7233
       OTEL_SERVICE_NAME: statement-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
@@ -303,6 +363,19 @@ services:
       timeout: 10s
       retries: 15
 
+  # One-shot: sets BACKWARD compatibility on the Avro subjects once Schema Registry is up, so
+  # an incompatible producer schema is rejected at registration. Idempotent (PUT /config).
+  schema-registry-init:
+    image: alpine:3.24
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    command: ["sh", "-ec", "apk add --no-cache bash curl >/dev/null && bash /scripts/schema-registry-compat.sh http://redpanda:8081"]
+    volumes:
+      - ./scripts/schema-registry-compat.sh:/scripts/schema-registry-compat.sh:ro
+    networks:
+      - banking-network
+
   transactions-service:
     build:
       context: .
@@ -312,13 +385,20 @@ services:
       banking.logs: otlp
     depends_on:
       postgres:
-        condition: service_started
+        condition: service_healthy
       fraud-service:
         condition: service_started
       certs-init:
         condition: service_completed_successfully
       redpanda:
         condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 30s
     environment:
       # `mtls` makes the fraud gRPC channel TLS with a client certificate
       # (application-mtls.yml); MTLS_SPRING_PROFILE=off is the opt-out.
@@ -346,6 +426,9 @@ services:
       - TRANSACTIONS_GRPC_PORT=9095
       - FRAUD_SERVICE_HOST=fraud-service
       - FRAUD_SERVICE_PORT=8080
+      # Local dev keeps transfers flowing when fraud-service is down (fail open). This is a
+      # dev convenience only: set FRAUD_FAIL_OPEN=false to fail closed, as any real deployment
+      # should. See docs/security-architecture.md.
       - FRAUD_FAIL_OPEN=${FRAUD_FAIL_OPEN:-true}
       - KAFKA_BROKERS=redpanda:9092
       - SCHEMA_REGISTRY_URL=http://redpanda:8081
@@ -360,10 +443,13 @@ services:
       - OTEL_TRACES_SAMPLER=always_on
       - OTEL_PROPAGATORS=tracecontext
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
-      - JAVA_TOOL_OPTIONS=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      # Remote debugging (JDWP) is opt-in: set TRANSACTIONS_JAVA_TOOL_OPTIONS to
+      # -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005
+      # The debug port below is published on loopback only.
+      - JAVA_TOOL_OPTIONS=${TRANSACTIONS_JAVA_TOOL_OPTIONS:-}
     ports:
       - "8083:8080"
-      - "5005:5005"
+      - "127.0.0.1:5005:5005"
     volumes:
       - type: volume
         source: mtls_certs
@@ -401,6 +487,12 @@ services:
       - OTEL_TRACES_EXPORTER=otlp
       - OTEL_PROPAGATORS=tracecontext
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9091/metrics"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
     ports:
       - "8086:8080"
     volumes:
@@ -418,7 +510,12 @@ services:
     image: redis:8.12.0-alpine
     container_name: banking-redis
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     networks:
       - banking-network
 
@@ -430,10 +527,21 @@ services:
     labels:
       banking.logs: otlp
     depends_on:
-      - user-service
-      - accounts-service
-      - transactions-service
-      - redis
+      user-service:
+        condition: service_started
+      accounts-service:
+        condition: service_started
+      transactions-service:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 30s
     environment:
       - SPRING_PROFILES_ACTIVE=docker
       - USER_SERVICE_URL=http://user-service:8080
@@ -442,12 +550,12 @@ services:
       - DISPUTES_SERVICE_URL=http://disputes-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
       - OPENBANKING_SERVICE_URL=http://openbanking-service:8097
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8080
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - FAULT_INJECTION_RATE=${FAULT_INJECTION_RATE:-0}
-      # JWT Configuration
+      # JWT Configuration (the gateway only verifies tokens, so no expiration setting)
       - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
-      - JWT_EXPIRATION=86400000
       # OpenTelemetry Configuration
       - OTEL_SERVICE_NAME=api-gateway
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
@@ -496,8 +604,9 @@ services:
       MTLS_KEY: /certs/tls.key
       MTLS_ALLOWED_CLIENTS: frontend,cards-service
       # Key for the tamper-evident audit hash chain (HMAC-SHA256, at least 32 bytes). Required.
-      # Dev-only value; in production keep it in a secret store, not in the database.
-      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      # Dev-only literal with no env fallback (same pattern as MOVEMENT_SECRET). In production
+      # keep it in a secret store, not in the database.
+      AUDIT_HMAC_KEY: local-dev-audit-hmac-key-change-me-0123456789
       # Comma-separated document references whose approval needs a second operator. Empty = off.
       KYC_FOUR_EYES_REFERENCES: ${KYC_FOUR_EYES_REFERENCES:-}
       # Operator audit routes (/api/v1/operations/kyc/audit/*) listen here, apart from metrics.
@@ -515,6 +624,13 @@ services:
         condition: service_completed_successfully
       disputes-temporal:
         condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9092/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
     ports: ["8091:8091"]
     volumes:
       - type: volume
@@ -532,7 +648,7 @@ services:
       DATABASE_URL: postgres://kyc_service_user:kyc_service_pass@postgres:5432/banking_app?sslmode=disable
       # The worker records automated decisions in the audit chain with a system actor, and must
       # treat four-eyes references as REVIEW, so it needs the same key and reference list.
-      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:-local-dev-audit-hmac-key-change-me-0123456789}
+      AUDIT_HMAC_KEY: local-dev-audit-hmac-key-change-me-0123456789
       KYC_FOUR_EYES_REFERENCES: ${KYC_FOUR_EYES_REFERENCES:-}
       TEMPORAL_ADDRESS: disputes-temporal:7233
       OTEL_SERVICE_NAME: kyc-worker
@@ -647,6 +763,13 @@ services:
         condition: service_started
       accounts-service:
         condition: service_started
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/api/v1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
     ports: ["8092:8092"]
     volumes:
       - type: volume
@@ -682,9 +805,10 @@ services:
       RUSTFS_SECRET_KEY: rustfsadmin
       RUSTFS_REGION: us-east-1
       RUSTFS_CHECK_UPDATE: "false"
+    # Loopback only: the root credentials are dev literals.
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - rustfs_data:/data
     healthcheck:
@@ -754,6 +878,10 @@ services:
       - AI_MODE=api
       - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       - TEMPORAL_ADDRESS=disputes-temporal:7233
+      # AES-256 key (base64, 32 bytes) that encrypts Temporal payloads; API and worker must match.
+      # Dev-only literal (base64 of "dev-only-temporal-payload-key-32"), same pattern as
+      # MOVEMENT_SECRET; never reuse it outside local development.
+      - TEMPORAL_PAYLOAD_KEY=ZGV2LW9ubHktdGVtcG9yYWwtcGF5bG9hZC1rZXktMzI=
       # Ops incident triage: Alertmanager webhook token (matches config/alertmanager.yml).
       # JWT_SECRET above also checks the ADMIN role on GET /api/v1/ops/incidents.
       - OPS_WEBHOOK_TOKEN=dev-only-ops-webhook-token-not-for-production
@@ -794,6 +922,9 @@ services:
       - AI_PROVIDER_MODE=fixture
       - AI_MODE=worker
       - TEMPORAL_ADDRESS=disputes-temporal:7233
+      # Must equal ai-service's TEMPORAL_PAYLOAD_KEY (dev-only literal).
+      - TEMPORAL_PAYLOAD_KEY=ZGV2LW9ubHktdGVtcG9yYWwtcGF5bG9hZC1rZXktMzI=
+      - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       # Read-only evidence sources for opsIncidentTriageV1 (GET only).
       - PROMETHEUS_URL=http://prometheus:9090
       - JAEGER_QUERY_URL=http://jaeger:16686
@@ -840,12 +971,20 @@ services:
         condition: service_healthy
       certs-init:
         condition: service_completed_successfully
+    restart: on-failure
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8080
+      # Server routes reach the gateway by service name; the browser only uses relative URLs.
       - API_GATEWAY_URL=http://api-gateway:8080
       - AI_SERVICE_URL=http://ai-service:8080
       - KNOWLEDGE_SERVICE_URL=http://knowledge-service:8080
-      - NOTIFICATION_SERVICE_URL=http://notification-service:8080
+      # Browser-facing Jaeger UI base for trace deep links.
+      - NEXT_PUBLIC_JAEGER_URL=http://localhost:16686
       - KYC_GRPC_ADDR=kyc-service:8091
       - CARDS_GRPC_ADDR=cards-service:8092
       - MTLS_ENABLED=${MTLS_ENABLED:-true}
@@ -863,13 +1002,10 @@ services:
       - OTEL_TRACES_SAMPLER=always_on
       - OTEL_PROPAGATORS=tracecontext
       - OTEL_RESOURCE_ATTRIBUTES=service.namespace=banking-app
-      # Debug logging for OpenTelemetry
-      - OTEL_LOG_LEVEL=DEBUG
+      - OTEL_LOG_LEVEL=info
       - OTEL_TRACES_SAMPLER_ARG=1.0
       - OTEL_EXPORTER_OTLP_TIMEOUT=10000
       - OTEL_EXPORTER_OTLP_COMPRESSION=none
-      # Node.js debug logging
-      - DEBUG=*
       - NODE_OPTIONS=--trace-warnings
     ports:
       - "3000:3000"
@@ -891,6 +1027,8 @@ services:
     image: otel/opentelemetry-collector-contrib:0.166.0
     container_name: banking-otel-collector
     command: ["--config=/etc/otelcol/config.yaml"]
+    # memory_limiter in config/otel-collector.yaml works as a percentage of this limit.
+    mem_limit: 512m
     volumes:
       - ./config/otel-collector.yaml:/etc/otelcol/config.yaml:ro
     ports:

@@ -96,3 +96,10 @@ patches:
       kind: Secret
       metadata:
         name: banking-knowledge-secret
+  - target: {kind: Secret, name: banking-ai-payload-secret}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: banking-ai-payload-secret

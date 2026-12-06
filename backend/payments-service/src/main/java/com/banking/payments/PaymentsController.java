@@ -63,9 +63,22 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
     private final JdbcTemplate db;
     private final Set<Long> operators;
     private final ContractJson contractJson;
+    private final java.time.Clock clock;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public PaymentsController(PaymentStore store, JdbcTemplate db, ContractJson contractJson, @Value("${JWT_SECRET}") String secret,
-                              @Value("${PAYMENTS_OPERATOR_IDS:}") String operatorIds) {
+                              @Value("${PAYMENTS_OPERATOR_IDS:}") String operatorIds,
+                              @Value("${SETTLEMENT_ZONE:Australia/Sydney}") String settlementZone) {
+        this(store, db, contractJson, secret, operatorIds, java.time.Clock.system(java.time.ZoneId.of(settlementZone)));
+    }
+
+    PaymentsController(PaymentStore store, JdbcTemplate db, ContractJson contractJson, String secret, String operatorIds) {
+        this(store, db, contractJson, secret, operatorIds, java.time.Clock.system(java.time.ZoneId.of("Australia/Sydney")));
+    }
+
+    PaymentsController(PaymentStore store, JdbcTemplate db, ContractJson contractJson, String secret, String operatorIds,
+                       java.time.Clock clock) {
+        this.clock = clock;
         this.store = store;
         this.db = db;
         this.contractJson = contractJson;
@@ -112,6 +125,7 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
         } catch (java.io.IOException unreadable) {
             throw new Iso20022Exception("Message could not be read", unreadable);
         }
+        Pain001Parser.requireExecutable(message, LocalDate.now(clock));
         var stored = store.initiateAll(customer, message.transactions().stream()
                 .map(transaction -> new PaymentStore.Keyed(message.idempotencyKey(transaction), transaction.instruction())).toList());
         var accepted = new java.util.ArrayList<Pain001Payment>();

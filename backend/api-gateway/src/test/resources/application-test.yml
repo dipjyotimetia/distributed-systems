@@ -5,7 +5,6 @@ spring:
 # JWT Configuration
 jwt:
   secret: testSecretKey123456789012345678901234567890
-  expiration: 86400000
 
 logging:
   level:

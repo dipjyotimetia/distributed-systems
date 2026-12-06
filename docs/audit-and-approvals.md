@@ -157,7 +157,9 @@ Kubernetes. The API and the worker must have the same value.
    decision row and no Temporal signal** are written.
 2. Operator B (a different allowlisted operator) calls `Decide`:
    - `approve = true` makes the case `APPROVED`, stores the decision and signals
-     the `reviewKycV1` workflow (`kycDecisionV1`).
+     the KYC review workflow (signal `kycDecisionV1`). The worker registers it
+     under its function name, so its Temporal workflow type is `Review`
+     (`workflow.ReviewWorkflow`), not `reviewKycV1`.
    - `approve = false` rejects the proposal; the case returns to `PENDING`
      (the same as disputes, where a rejection leaves the dispute open).
 3. Operator A calling `Decide` with `approve = true` on their own proposal gets

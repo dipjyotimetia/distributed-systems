@@ -56,41 +56,8 @@ jobs:
           path: tests/integration/temporal/results/*.json
           if-no-files-found: ignore
 
-
-  ai-service-tests:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.13.9"
-          enable-cache: true
-          python-version: "3.15.2"
-          cache-dependency-glob: backend/ai-service/uv.lock
-      - name: Test AI service
-        working-directory: backend/ai-service
-        run: |
-          uv sync --frozen
-          uv run pytest
-
-  knowledge-service-tests:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.13.9"
-          enable-cache: true
-          python-version: "3.15.2"
-          cache-dependency-glob: backend/knowledge-service/uv.lock
-      - name: Test knowledge service
-        working-directory: backend/knowledge-service
-        env:
-          KNOWLEDGE_STORE: memory
-          STORAGE_BACKEND: local
-        run: |
-          uv sync --frozen
-          uv run pytest
+  # ai-service and knowledge-service unit tests run in ci.yml (job test-python-services),
+  # which ci-gate requires on every PR.
 
   scheduled-traffic-replay:
     if: github.event_name != 'pull_request'

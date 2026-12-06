@@ -38,15 +38,34 @@ Which journal each path writes (all in the transaction that changes the balance)
 
 | Path | Entry |
 |---|---|
-| Account opening with funds (`OPENING`) | Dr `CLEARING_NOSTRO`, Cr customer |
+| Account opening with funds (`OPENING`) | Dr `CLEARING_NOSTRO`, Cr customer. Treated like a cash deposit: a customer's `initialBalance` is capped at `accounts.max-customer-opening-balance` (default 10000.00); above the cap needs an `ADMIN` caller, anyone else gets 400 |
 | Committed movement between accounts (`MOVEMENT`) | Dr source, Cr destination (one entry for both legs) |
 | Committed cross-currency movement (`FX_MOVEMENT`) | Dr source (source currency), Cr `FX_POSITION_BOUGHT` (source currency), Dr `FX_POSITION_SOLD` (destination currency), Cr destination (destination currency); one entry, balanced in each currency |
 | Committed one-sided movement (`OUTBOUND_PAYMENT`, or inbound) | Dr customer, Cr `CLEARING_NOSTRO` (reversed for inbound) |
 | Admin balance overwrite (`MANUAL_ADJUSTMENT`) | delta > 0: Dr `SUSPENSE`, Cr customer; delta < 0: the reverse |
 | Month-end interest (`INTEREST`) | Dr `INTEREST_EXPENSE`, Cr customer |
 | Maintenance fee (`MAINT_FEE`) | Dr customer, Cr `FEE_INCOME` |
-| Reversal (`REVERSAL`) | Contra-entry of a `OPENING`, `MOVEMENT`, `OUTBOUND_PAYMENT`, `MANUAL_ADJUSTMENT` or `MAINT_FEE` entry |
+| Reversal (`REVERSAL`) | Contra-entry of a `OPENING`, `MOVEMENT`, `FX_MOVEMENT`, `OUTBOUND_PAYMENT`, `MANUAL_ADJUSTMENT` or `MAINT_FEE` entry. An `FX_MOVEMENT` reversal swaps every line, the `FX_POSITION_*` legs included, so it stays balanced in each currency and returns the original amounts (no revaluation at today's rate) |
 | Conversion / repair (`GL_CONVERSION`) | Dr or Cr `OPENING_BALANCE_EQUITY` against the customer |
+
+### Same-owner limitation
+
+A ledger movement (`ApplyMovement`, `ApplyOutboundAud`, `Reserve`/`Post`/`Release`) carries one `user_id`, and
+`MovementReservations` locks **both** the source and the destination with `findOwnedForUpdate(id, user_id)`. A
+movement between accounts of two different users therefore fails with `NOT_FOUND` ("Account not found"): the ledger
+can only move money between accounts owned by the same user, or debit/credit one account against a clearing GL
+(one-sided movements). Person-to-person transfers are not supported by the ledger as built; a P2P design needs a
+second owner on the movement (and in the HMAC canonical string) or two one-sided legs through a clearing account.
+This is a known limitation, not a bug to work around in callers.
+
+### Who may sign which movement
+
+Every ledger caller shares `MOVEMENT_SECRET`, so the HMAC proves "a trusted service" but not which one. With the
+`mtls` profile the ledger also maps the caller's certificate identity (CN or DNS SAN) to the movement shapes it may
+request: identities in `MTLS_DEBIT_ONLY_CLIENTS` (`ledger.grpc.tls.debit-only-clients`, default `cards-service`)
+may only send debit-only movements (source account set, no destination, no FX) and get `PERMISSION_DENIED`
+otherwise. transactions-service and payments-worker are not listed and keep full access. With mTLS off there is no
+caller identity and every correctly signed movement is accepted, as before.
 
 Reservations (`RESERVED`) are holds, not postings, so they are not journaled. Only `COMMIT` is. A compensated
 or rejected movement leaves no journal.
@@ -118,7 +137,13 @@ rolling update that happens after V7 has run, so those writes drift from the jou
   after reading the reconciliation report.
 
 Demo data: `database/migrations/user-service/V2__Seed_simulation_users.sql` inserts accounts directly into
-`accounts_service.accounts`. It is an applied migration and is not edited. If it runs after V7, those accounts
+`accounts_service.accounts` (and transactions into `transactions_service.transactions`), which breaks the
+one-schema-per-service rule. Nothing in this repository applies `database/migrations/user-service/` (the .NET
+user-service bootstraps its own table, and Compose/Kubernetes do not mount that folder), but a deployment may have
+applied it by hand with Flyway, and editing it would change its checksum and fail `flyway validate` there, so it is
+left untouched. Do not apply it to new environments; seed accounts through the accounts API or
+`database/seeds/accounts-demo-seed.sql` instead. Deleting the file is safe only where it was never applied by
+Flyway, or together with `ignoreMigrationPatterns: "*:missing"` where it was. If it runs after V7, those accounts
 show up as drift and are fixed with the repair endpoint. `database/seeds/accounts-demo-seed.sql` includes the same
 conversion pattern (in one transaction, idempotent) for the accounts it loads.
 

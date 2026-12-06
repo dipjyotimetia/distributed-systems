@@ -56,7 +56,7 @@ data:
   KNOWLEDGE_STORE: "postgres"
   STORAGE_BACKEND: "local"
   LOCAL_BLOB_ROOT: "/data/knowledge-blobs"
-  DATABASE_URL: "postgres://knowledge_service_user:knowledge_service_pass@banking-postgres:5432/banking_app?sslmode=disable"
+  # DATABASE_URL is built in the Deployment from banking-db-credentials (no password here).
   OTEL_SERVICE_NAME: "knowledge-service"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability:4318"
   OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
@@ -133,6 +133,9 @@ data:
   SERVER_PORT: "8080"
   SPRING_PROFILES_ACTIVE: "docker"
   ERROR_SPIKE_ENABLED: "false"
+  # Fail closed: when fraud-service is unreachable, transfers are rejected instead of
+  # skipping screening. Compose keeps the dev default (true) for local convenience.
+  FRAUD_FAIL_OPEN: "false"
   MANAGEMENT_TRACING_ENABLED: "true"
   MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
   MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
@@ -233,4 +236,4 @@ data:
   OTEL_PROPAGATORS: "tracecontext"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=banking-app,deployment.environment=decoy"
   KNOWLEDGE_SERVICE_URL: "http://banking-knowledge:80"
-  KNOWLEDGE_INTERNAL_TOKEN: "local-knowledge-internal-token-0123456789"
+  # KNOWLEDGE_INTERNAL_TOKEN comes from the banking-knowledge-secret Secret (see the Deployments).

@@ -69,3 +69,11 @@ spec:
           timeoutSeconds: 5
           successThreshold: 1
           failureThreshold: 6
+        livenessProbe:
+          httpGet:
+            path: /api/v1/health
+            port: 8080
+          initialDelaySeconds: 20
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 3

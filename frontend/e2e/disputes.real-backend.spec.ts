@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { APIRequestContext, expect, test } from '@playwright/test';
+import { moveMoney } from './support/movements';
 
 const exec = promisify(execFile);
 const project = process.env.MICROSVC_DISPUTES_PROJECT;
@@ -28,7 +29,6 @@ async function createSession(request: APIRequestContext, kind: string) {
   expect(registered.status()).toBe(201);
   const login = await request.post('/api/v1/users/login', {
     data: { usernameOrEmail: username, password },
-    headers: { 'X-Banking-Session': 'cookie' },
   });
   expect(login.status()).toBe(200);
   return (await registered.json()).id as number;
@@ -62,11 +62,17 @@ test('transfer dispute survives replacement of the application worker', async ({
 
     const from = await createAccount('CHECKING', 100);
     const to = await createAccount('SAVINGS', 20);
-    const transfer = await page.request.post('/api/v1/transactions/transfer', {
-      data: { fromAccountId: from, toAccountId: to, amount: 25, description: 'Disputed transfer' },
+    const transfer = await moveMoney(page.request, {
+      type: 'TRANSFER', fromAccountId: from, toAccountId: to,
+      money: { currency: 'USD', amount: '25.00' }, description: 'Disputed transfer',
     });
-    expect(transfer.status()).toBe(201);
-    const transferID = (await transfer.json()).id;
+    expect(transfer.status).toBe('POSTED');
+    // Disputes reference the posted transaction, which the customer's history lists.
+    const listed = await page.request.get('/api/v1/transactions');
+    expect(listed.status()).toBe(200);
+    const transferID = ((await listed.json()) as Array<{ id: number; type: string }>)
+      .find(entry => entry.type === 'TRANSFER')?.id;
+    expect(transferID).toBeTruthy();
 
     async function ledger() {
       const entries = await page.request.get('/api/v1/transactions');

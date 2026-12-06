@@ -3,7 +3,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
-import { TokenManager } from '@/lib/auth/token';
 import { apiFetch } from '@/lib/api/fetch';
 import { PendingApprovalsBanner } from '@/components/agent/AgentPayments';
 
@@ -47,13 +46,10 @@ const AIAssistantPage: React.FC = () => {
     setIsLoading(true);
 
     try {
+      // The session is an HttpOnly cookie: the Next.js proxy turns it into Authorization.
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
-      const token = TokenManager.getToken();
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
 
       const res = await apiFetch('/api/v1/ai/chat', {
         method: 'POST',

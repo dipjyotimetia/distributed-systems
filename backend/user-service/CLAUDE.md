@@ -5,3 +5,5 @@
 - Issues JWTs. It is the only backend without JWT validation middleware. Token, refresh-rotation, and option rules are unit-tested in `user-service-tests`.
 - `Generated/` looks like openapi-generator output, but **no generator exists in the repo**. Keep it in line with `contracts/openapi/users.yaml` by hand (see `docs/authentication.md`). CI does not diff it.
 - Replay: `make replay-validation` (expects `publish/user-service-dotnet.dll`).
+- Required env, no fallbacks: `JWT_SECRET`, `DB_PASSWORD`, and `SIM_USER_PASSWORD` when `SEED_SIM_USERS=true` (sim-user seeding is off otherwise). Tokens carry `iss`/`aud` from `JWT_ISSUER`/`JWT_AUDIENCE`, which must match the gateway's.
+- Identity providers (Socure/Jumio/HIBP) are off unless `*_BASE_URL` is set. Never log a raw email; use `IdentityVerificationService.MaskEmail`.

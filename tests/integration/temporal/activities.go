@@ -97,11 +97,18 @@ func (a *Activities) login(ctx context.Context, input Input) (string, error) {
 	if result.StatusCode() != http.StatusOK {
 		return "", unexpectedStatus(http.MethodPost, "/api/v1/users/login", result.StatusCode(), http.StatusOK)
 	}
-	if result.JSON200 == nil || result.JSON200.Token == nil || *result.JSON200.Token == "" {
-		return "", fmt.Errorf("login returned an empty token")
+	// The frontend keeps the access token in an HttpOnly session cookie and never returns it in
+	// the body, so read it from Set-Cookie as a browser would store it.
+	for _, cookie := range result.HTTPResponse.Cookies() {
+		if cookie.Name == sessionCookieName && cookie.Value != "" {
+			return cookie.Value, nil
+		}
 	}
-	return *result.JSON200.Token, nil
+	return "", fmt.Errorf("login set no %s cookie", sessionCookieName)
 }
+
+// sessionCookieName is the frontend's access-token cookie (frontend/src/lib/auth/session.ts).
+const sessionCookieName = "auth_token"
 
 func (a *Activities) Register(ctx context.Context, input Input) (int64, error) {
 	client, err := a.usersAPI()
@@ -314,7 +321,10 @@ func (a *Activities) VerifyFraudRejections(ctx context.Context, transfer Transfe
 			return BoundaryEvidence{}, fmt.Errorf("wrong Sift evidence for transfer amount %d", amount)
 		}
 	}
-	for _, provider := range []string{"radar", "sift", "maxmind"} {
+	// 25, 90 and 1200 reach both vendors (low-risk answers; 1200 is declined by the amount rule).
+	// 700 passes the rules with risk 0.35 > 0.3, so when every vendor answers 503 fraud-service
+	// declines it as external-verification-unavailable.
+	for _, provider := range []string{"sift", "maxmind"} {
 		if !slices.Equal(checks.ProviderStatuses[provider], []int{200, 200, 200, 503}) {
 			return BoundaryEvidence{}, fmt.Errorf("wrong fraud request status sequence for %s", provider)
 		}
@@ -324,5 +334,5 @@ func (a *Activities) VerifyFraudRejections(ctx context.Context, transfer Transfe
 		return BoundaryEvidence{}, fmt.Errorf("fraud-rejected transfer reached compliance")
 	}
 	return BoundaryEvidence{"Fraud and compliance", "approval, rule denial and all-provider failure without new ledger entries",
-		"real fraud service called Radar, Sift and MaxMind; balances, ledger and compliance counts held after both denials"}, nil
+		"real fraud service called Sift and MaxMind; balances, ledger and compliance counts held after both denials"}, nil
 }

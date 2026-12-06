@@ -14,6 +14,7 @@ from temporalio.worker import Worker
 
 from temporal import TASK_QUEUE
 from temporal.agent_workflow import BankingAgentWorkflow
+from temporal.codec import data_converter
 from temporal.claim_check import claim_check_get, claim_check_put
 from temporal.guardrails import guardrail_check
 from temporal.held_review_activities import get_held_review_context, save_held_ai_review
@@ -26,6 +27,7 @@ from temporal.research_workflow import DisputeResearchWorkflow
 from temporal.ops_activities import find_error_logs, find_error_traces, query_prometheus
 from temporal.ops_triage_workflow import OpsIncidentTriageWorkflow
 from temporal.tools import (
+    check_tool_credentials,
     execute_tool,
     get_balance,
     get_dispute_status,
@@ -73,7 +75,15 @@ async def run_worker() -> None:
     address = os.environ.get("TEMPORAL_ADDRESS", "localhost:7233")
     namespace = os.environ.get("TEMPORAL_NAMESPACE", "default")
     logger.info("Connecting to Temporal at %s namespace=%s queue=%s", address, namespace, TASK_QUEUE)
-    _client = await Client.connect(address, namespace=namespace, interceptors=temporal_interceptors())
+    # Fails fast without TEMPORAL_PAYLOAD_KEY: payloads carry customer JWTs and must be encrypted.
+    converter = data_converter()
+    check_tool_credentials()
+    _client = await Client.connect(
+        address,
+        namespace=namespace,
+        interceptors=temporal_interceptors(),
+        data_converter=converter,
+    )
     Thread(target=_serve_health, daemon=True).start()
     worker = Worker(
         _client,

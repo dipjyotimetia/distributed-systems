@@ -109,6 +109,7 @@ public class SchemaRegistryAvroEncoder {
     }
 
     private int register(String subject, Schema schema) {
+        HttpResponse<String> response;
         try {
             String body = json.writeValueAsString(Map.of("schema", schema.toString()));
             HttpRequest request = HttpRequest.newBuilder(URI.create(registryUrl + "/subjects/" + subject + "/versions"))
@@ -116,16 +117,40 @@ public class SchemaRegistryAvroEncoder {
                     .header("Content-Type", "application/vnd.schemaregistry.v1+json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
-            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() >= 300) {
-                throw new IllegalStateException("schema registry HTTP " + response.statusCode() + ": " + response.body());
-            }
-            return json.readTree(response.body()).path("id").asInt();
+            response = http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException | InterruptedException failure) {
             if (failure instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
-            throw new IllegalStateException("register schema for " + subject, failure);
+            throw new RegistryUnavailableException("register schema for " + subject, failure);
+        }
+        int status = response.statusCode();
+        if (status >= 500 || status == 408 || status == 429) {
+            throw new RegistryUnavailableException("schema registry HTTP " + status + ": " + response.body(), null);
+        }
+        if (status >= 300) {
+            // 409 (incompatible), 422 (invalid schema) and other client errors: retrying the same schema
+            // gets the same answer.
+            throw new SchemaRejectedException("schema registry HTTP " + status + ": " + response.body());
+        }
+        try {
+            return json.readTree(response.body()).path("id").asInt();
+        } catch (IOException unreadable) {
+            throw new RegistryUnavailableException("unreadable schema registry response for " + subject, unreadable);
+        }
+    }
+
+    /** The registry could not be reached, timed out or answered 5xx/408/429: worth retrying later. */
+    public static class RegistryUnavailableException extends IllegalStateException {
+        RegistryUnavailableException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** The registry refused the schema (for example 409 incompatible or 422 invalid): retrying will not help. */
+    public static class SchemaRejectedException extends IllegalStateException {
+        SchemaRejectedException(String message) {
+            super(message);
         }
     }
 

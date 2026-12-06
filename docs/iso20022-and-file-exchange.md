@@ -45,7 +45,14 @@ Rules: `PmtMtd` is `TRF`; at most 100 transfers and 1 MiB; `NbOfTxs` (required i
 match; `MsgId` and `EndToEndId` match `[A-Za-z0-9._-]{1,35}` and `EndToEndId` is unique in the message; when
 `CdtrAgt` carries a BSB it must equal the BSB in the account. The 12-character clearing destination is why BSB
 accounts must have a 6-digit account number; other account numbers go through `CLEARING_DEST`. `ReqdExctnDt` is
-validated but not used for scheduling: payments start immediately.
+honoured by refusal: there is no scheduler for warehoused payments, so a message whose latest `ReqdExctnDt` (`Dt`, or
+the date part of `DtTm`) is after today in `SETTLEMENT_ZONE` is rejected whole with `400 INVALID_PAIN001`
+("Future-dated ReqdExctnDt … is not supported"). Dates today or in the past start immediately.
+
+Business dates are Monday to Friday in `SETTLEMENT_ZONE`, closing at `SETTLEMENT_CUTOFF` (public holidays are not
+modelled). A settlement after Friday's cutoff or at the weekend carries Monday's business date, lands in Monday's
+settlement file, and is reconciled with Monday; no settlement file or reconciliation run is produced for a weekend.
+The business days come from `SETTLEMENT_WEEKDAYS` (default Monday to Friday).
 
 The idempotency key of each credit transfer is `iso:MsgId:EndToEndId`, per customer. The `iso:` prefix is its own
 namespace: the JSON endpoint refuses client `Idempotency-Key` values that start with `iso:`, so a JSON payment can

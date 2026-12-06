@@ -34,6 +34,8 @@ def _token(user_id: int = 42) -> str:
     return jwt.encode(
         {
             "userId": user_id,
+            "iss": "banking-user-service",
+            "aud": "banking-api",
             "exp": datetime.now(UTC) + timedelta(hours=1),
         },
         os.environ["JWT_SECRET"],
@@ -236,3 +238,76 @@ def test_short_internal_token_rejected_at_import(monkeypatch):
             "KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789"
         )
         importlib.reload(auth)
+
+
+
+def _internal_upload(client, *, visibility: str, doc_type: str = "DISPUTE_EVIDENCE", case_id: str = "555"):
+    files = {"file": ("note.txt", b"bank internal investigator note zebra", "text/plain")}
+    data = {"title": "Investigator note", "docType": doc_type, "caseId": case_id, "visibility": visibility}
+    created = client.post(
+        "/api/v1/knowledge/documents",
+        headers={"X-Internal-Token": os.environ["KNOWLEDGE_INTERNAL_TOKEN"]},
+        files=files,
+        data=data,
+    )
+    assert created.status_code == 201, created.text
+    return created.json()["id"]
+
+
+def test_bank_visibility_is_internal_only():
+    with TestClient(app) as client:
+        doc_id = _internal_upload(client, visibility="BANK")
+        customer = {"Authorization": f"Bearer {_token(7)}"}
+        assert client.get(f"/api/v1/knowledge/documents/{doc_id}", headers=customer).status_code == 404
+        listed = client.get("/api/v1/knowledge/documents", headers=customer).json()["items"]
+        assert doc_id not in {d["id"] for d in listed}
+        hits = client.post(
+            "/api/v1/knowledge/search", headers=customer, json={"query": "investigator note zebra"}
+        ).json()["hits"]
+        assert doc_id not in {h["documentId"] for h in hits}
+
+        internal = {"X-Internal-Token": os.environ["KNOWLEDGE_INTERNAL_TOKEN"]}
+        assert client.get(f"/api/v1/knowledge/documents/{doc_id}", headers=internal).status_code == 200
+
+
+def test_public_bank_visible_to_customers():
+    with TestClient(app) as client:
+        doc_id = _internal_upload(client, visibility="PUBLIC_BANK", doc_type="OTHER")
+        resp = client.get(
+            f"/api/v1/knowledge/documents/{doc_id}", headers={"Authorization": f"Bearer {_token(7)}"}
+        )
+        assert resp.status_code == 200
+
+
+def test_download_sets_nosniff():
+    with TestClient(app) as client:
+        token = _token(12)
+        created = client.post(
+            "/api/v1/knowledge/documents",
+            headers={"Authorization": f"Bearer {token}"},
+            files={"file": ("page.html", b"<script>alert(1)</script>", "text/html")},
+            data={"title": "page", "docType": "OTHER", "visibility": "OWNER"},
+        )
+        doc_id = created.json()["id"]
+        download = client.get(
+            f"/api/v1/knowledge/documents/{doc_id}/content", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert download.headers["x-content-type-options"] == "nosniff"
+        assert "sandbox" in download.headers["content-security-policy"]
+
+
+def test_no_wildcard_cors_by_default():
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/health", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in resp.headers
+
+
+def test_token_for_another_audience_is_rejected():
+    token = jwt.encode(
+        {"userId": 7, "iss": "banking-user-service", "aud": "other-api", "exp": datetime.now(UTC) + timedelta(hours=1)},
+        os.environ["JWT_SECRET"],
+        algorithm="HS256",
+    )
+    with TestClient(app) as client:
+        resp = client.get("/api/v1/knowledge/documents", headers={"Authorization": f"Bearer {token}"})
+        assert resp.status_code == 401

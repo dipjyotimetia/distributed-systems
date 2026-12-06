@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import Button from '@/components/ui/Button';
@@ -10,6 +10,33 @@ import { formatAccountType, maskAccount } from '@/lib/format';
 import { apiFetch } from '@/lib/api/fetch';
 
 type IssuedCard = { token: string; accountId: string | number; lastFour: string };
+
+/** One authorization attempt: the request it sends and the idempotency key minted for it. */
+type AuthorizeAttempt = { request: string; key: string };
+const attemptStorageKey = (token: string) => `banking.card-authorize.${token}`;
+
+/**
+ * Returns the idempotency key for this authorization request. A retry of the same request
+ * (same card, amount and merchant) after a failure that gave no answer reuses the saved key,
+ * so the card is not charged twice; any other request is a new attempt with a fresh key.
+ */
+function attemptFor(token: string, request: string, current: AuthorizeAttempt | null): AuthorizeAttempt {
+  if (current?.request === request) return current;
+  let saved: AuthorizeAttempt | null = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(attemptStorageKey(token)) ?? 'null');
+  } catch {
+    saved = null;
+  }
+  if (saved?.request === request && typeof saved.key === 'string') return saved;
+  const next = { request, key: crypto.randomUUID() };
+  try {
+    sessionStorage.setItem(attemptStorageKey(token), JSON.stringify(next));
+  } catch {
+    // The key still protects retries made from this page.
+  }
+  return next;
+}
 
 export default function CardsPage() {
   return (
@@ -34,6 +61,7 @@ function Form() {
   const [error, setError] = useState('');
   const [issuing, setIssuing] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
+  const attempt = useRef<AuthorizeAttempt | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -125,26 +153,42 @@ function Form() {
 
   async function authorize(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!token || authorizing) return;
     const data = new FormData(event.currentTarget);
+    const request = JSON.stringify({
+      cardToken: token,
+      amount: String(data.get('amount') ?? ''),
+      merchant: String(data.get('merchant') ?? ''),
+    });
+    const current = attemptFor(token, request, attempt.current);
+    attempt.current = current;
+    const settle = () => {
+      // The server gave a definite answer, so the next authorization is a new attempt.
+      attempt.current = null;
+      try {
+        sessionStorage.removeItem(attemptStorageKey(token));
+      } catch {
+        // Nothing saved.
+      }
+    };
     setError('');
+    setResult('');
     setAuthorizing(true);
     try {
       const response = await apiFetch('/api/v1/cards/authorize', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          cardToken: token,
-          idempotencyKey: data.get('idempotencyKey'),
-          amount: data.get('amount'),
-          merchant: data.get('merchant'),
-        }),
+        body: JSON.stringify({ ...JSON.parse(request), idempotencyKey: current.key }),
       });
       const body = await response.json().catch(() => ({}));
+      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429)) {
+        settle();
+      }
       if (!response.ok) setError(body.message || 'Authorization failed');
       else
         setResult(`${body.approved ? 'Approved' : 'Declined'}: ${body.reason}`);
     } catch {
-      setError('Authorization failed');
+      setError('Authorization failed. Authorizing again retries the same request safely.');
     } finally {
       setAuthorizing(false);
     }
@@ -271,7 +315,7 @@ function Form() {
           <Button
             type='submit'
             isLoading={issuing}
-            disabled={accounts.length === 0 || accountsLoading}
+            disabled={accounts.length === 0 || accountsLoading || issuing}
           >
             Issue card
           </Button>
@@ -307,20 +351,7 @@ function Form() {
               required
             />
           </label>
-          <label
-            className='block text-sm font-medium text-ink'
-            htmlFor='card-idempotency'
-          >
-            Idempotency key
-            <input
-              id='card-idempotency'
-              name='idempotencyKey'
-              defaultValue='card-demo'
-              className={fieldClass}
-              required
-            />
-          </label>
-          <Button type='submit' isLoading={authorizing} disabled={!token}>
+          <Button type='submit' isLoading={authorizing} disabled={!token || authorizing}>
             Authorize
           </Button>
           {result && <p className='text-sm text-ink'>{result}</p>}

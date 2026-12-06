@@ -10,6 +10,9 @@
 
 ## Invariants
 - `MOVEMENT_SECRET` (≥32 bytes, no fallback, separate from `JWT_SECRET`) verifies the HMAC in gRPC metadata `x-movement-signature`. Callers are transactions, cards, and payments-worker.
-- Compose enables the `mtls` profile. Ledger callers must be in `MTLS_ALLOWED_CLIENTS`. A new caller needs a cert and an allowlist entry.
+- Compose enables the `mtls` profile. Ledger callers must be in `MTLS_ALLOWED_CLIENTS`. A new caller needs a cert and an allowlist entry. Identities in `MTLS_DEBIT_ONLY_CLIENTS` (default `cards-service`) may only send debit-only movements (source set, no destination, no FX); others get `PERMISSION_DENIED`. HMAC golden vectors: `LedgerSignatureVectorsTest` (callers sign the scale-2 amount).
+- **Same-owner limitation:** a movement carries one `user_id` and both accounts are locked with `findOwnedForUpdate(id, userId)`, so the ledger cannot move money between two different users' accounts (it answers `NOT_FOUND`). See `docs/general-ledger.md`. Don't change this without a design.
+- A customer's `initialBalance` is capped at `accounts.max-customer-opening-balance` (default 10000.00), since it posts Dr `CLEARING_NOSTRO` like a cash deposit; above the cap needs `ROLE_ADMIN`, otherwise 400.
+- No config fallbacks: `JWT_SECRET` (≥32 bytes, checked at startup), `DB_USERNAME`, `DB_PASSWORD` must be set. CORS allows only explicit `CORS_ALLOWED_ORIGINS` (empty by default; `*` refused).
 - The **statement-worker** is this same image with profile `statement-worker` and `LEDGER_GRPC_ENABLED=false`, on Temporal queue `accounts-statement-exports`. A change to statements code ships in both containers.
 - Keep OpenTelemetry instrumentation (`jdbc:otel:` datasource, OTel agent).

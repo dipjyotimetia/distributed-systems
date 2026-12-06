@@ -26,14 +26,22 @@ spec:
         envFrom:
         - configMapRef:
             name: app-config
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "200m"
         readinessProbe:
           httpGet:
             path: /api/v1/health
             port: http
           periodSeconds: 10
+        # /api/v1/health pings the database, so it gates readiness only; liveness checks the
+        # listener so a database outage does not restart the pod.
         livenessProbe:
-          httpGet:
-            path: /api/v1/health
+          tcpSocket:
             port: http
           initialDelaySeconds: 15
           periodSeconds: 20

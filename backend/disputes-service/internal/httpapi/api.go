@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -165,7 +166,7 @@ func (a API) Routes() *http.ServeMux {
 }
 
 func (a API) authorizeInternal(token string) error {
-	if a.internalToken == "" || token != a.internalToken {
+	if a.internalToken == "" || subtle.ConstantTimeCompare([]byte(token), []byte(a.internalToken)) != 1 {
 		return ErrInternalAuth
 	}
 	return nil

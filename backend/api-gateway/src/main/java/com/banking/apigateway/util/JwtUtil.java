@@ -27,7 +27,9 @@ import java.util.regex.Pattern;
  * key rotation, an optional previous one ({@code JWT_SECRET_PREVIOUS}). Tokens from
  * user-service carry a {@code kid} header (see {@link #keyId}); it picks the key directly.
  * Tokens without a {@code kid} (issued before rotation support) are tried against both keys.
- * A token with a {@code kid} that matches neither key is rejected.
+ * A token with a {@code kid} that matches neither key is rejected. Every token must also carry
+ * the configured issuer ({@code JWT_ISSUER}) and audience ({@code JWT_AUDIENCE}) that
+ * user-service stamps on the tokens it issues.
  *
  * <p>Only the gateway understands the previous key. Downstream services still verify with
  * {@code JWT_SECRET} alone, so tokens signed with the previous key stop working there once
@@ -60,6 +62,14 @@ public class JwtUtil {
     @Value("${jwt.require-non-default-secret:false}")
     private boolean requireNonDefaultSecret;
 
+    /** Required {@code iss} claim; user-service issues tokens with the same value. */
+    @Value("${jwt.issuer:banking-user-service}")
+    private String issuer = "banking-user-service";
+
+    /** Required {@code aud} claim; user-service issues tokens with the same value. */
+    @Value("${jwt.audience:banking-api}")
+    private String audience = "banking-api";
+
     private SecretKey currentKey;
     private SecretKey previousKey;
     private String currentKid;
@@ -68,6 +78,9 @@ public class JwtUtil {
     @PostConstruct
     public void init() {
         requireStrong("JWT_SECRET", secret);
+        if (isBlank(issuer) || isBlank(audience)) {
+            throw new IllegalStateException("JWT_ISSUER and JWT_AUDIENCE must not be blank");
+        }
         boolean hasPrevious = previousSecret != null && !previousSecret.isBlank() && !previousSecret.equals(secret);
         if (hasPrevious) {
             requireStrong("JWT_SECRET_PREVIOUS", previousSecret);
@@ -129,7 +142,10 @@ public class JwtUtil {
         JwtException failure = null;
         for (SecretKey key : candidateKeys(headerKid(token))) {
             try {
-                return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+                return Jwts.parser().verifyWith(key)
+                        .requireIssuer(issuer.trim())
+                        .requireAudience(audience.trim())
+                        .build().parseSignedClaims(token).getPayload();
             } catch (JwtException e) {
                 failure = e;
             }

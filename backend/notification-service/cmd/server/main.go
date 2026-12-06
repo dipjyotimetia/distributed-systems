@@ -17,6 +17,9 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
+// minJWTSecretBytes is the shortest JWT HMAC key accepted (HS256), as in the other Go services.
+const minJWTSecretBytes = 32
+
 func main() {
 	port := envOrDefault("HTTP_PORT", "8080")
 	brokers := strings.Split(envOrDefault("KAFKA_BROKERS", "banking-kafka:9092"), ",")
@@ -26,6 +29,12 @@ func main() {
 		Mechanism: os.Getenv("KAFKA_SASL_MECHANISM"),
 		Username:  os.Getenv("KAFKA_SASL_USERNAME"),
 		Password:  os.Getenv("KAFKA_SASL_PASSWORD"),
+	}
+
+	// Every notification read is authenticated with JWT_SECRET; there is no default.
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < minJWTSecretBytes {
+		log.Fatalf("JWT_SECRET must be at least %d bytes", minJWTSecretBytes)
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -54,18 +63,26 @@ func main() {
 		log.Fatalf("Kafka configuration error: %v", err)
 	}
 	go func(c *consumer.Consumer) {
+		// Reconnect with exponential backoff (1s..30s), reset after a run that lasted a while. An
+		// uncommitted record (for example, Schema Registry was unreachable) is consumed again.
+		backoff := time.Second
 		for {
+			started := time.Now()
 			runErr := c.Run(ctx)
 			c.Close()
 			if runErr == nil || ctx.Err() != nil {
 				return
 			}
-			log.Printf("Kafka consumer stopped, reconnecting: %v", runErr)
+			if time.Since(started) > time.Minute {
+				backoff = time.Second
+			}
+			log.Printf("Kafka consumer stopped, reconnecting in %s: %v", backoff, runErr)
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(time.Second):
+			case <-time.After(backoff):
 			}
+			backoff = min(backoff*2, 30*time.Second)
 			next, err := newConsumer()
 			if err != nil {
 				log.Fatalf("Kafka configuration error: %v", err)
@@ -74,7 +91,7 @@ func main() {
 		}
 	}(c)
 
-	handler := api.NewHandler(mongoStore, []byte(os.Getenv("JWT_SECRET")))
+	handler := api.NewHandler(mongoStore, []byte(jwtSecret))
 	srv := &http.Server{
 		Addr: ":" + port,
 		Handler: otelhttp.NewHandler(handler, "notification.http", otelhttp.WithFilter(func(r *http.Request) bool {

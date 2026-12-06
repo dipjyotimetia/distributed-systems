@@ -183,4 +183,32 @@ describe('Header', () => {
     expect(mockLogout).toHaveBeenCalled();
     await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/login'));
   });
-}); 
+
+  it('hides the operations links from customers', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { username: 'customer', email: 'c@example.com', roles: ['USER'] },
+      logout: jest.fn(),
+    });
+
+    render(<Header />);
+
+    expect(screen.queryByText('Operations')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'KYC review' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+  });
+
+  it('shows the operations links to admins', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { username: 'operator', email: 'o@example.com', roles: ['ADMIN'] },
+      logout: jest.fn(),
+    });
+
+    render(<Header />);
+
+    expect(screen.getByText('Operations')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Held transfers' })).toHaveAttribute(
+      'href',
+      '/operations/held-transfers',
+    );
+  });
+});
