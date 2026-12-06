@@ -1,4 +1,5 @@
 """Exercise payment recovery on a disposable Compose project or Kind cluster."""
+import http.cookies
 import json
 import os
 import secrets
@@ -22,6 +23,28 @@ def eventually(check, message, timeout=75):
     raise AssertionError(message)
 
 
+def frontend_login(base, username, password):
+    """Log in through the frontend, which keeps the access token in an HttpOnly cookie
+    (never in the body). Returns the body with the cookie's token added as "token"."""
+    request = urllib.request.Request(
+        base + "/api/v1/users/login",
+        data=json.dumps({"usernameOrEmail": username, "password": password}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=6) as response:
+            body = json.load(response)
+            cookies = http.cookies.SimpleCookie()
+            for header in response.headers.get_all("Set-Cookie") or []:
+                cookies.load(header)
+    except urllib.error.HTTPError as error:
+        raise AssertionError(f"/api/v1/users/login returned HTTP {error.code}, expected 200") from None
+    name = os.environ.get("MICROSVC_SESSION_COOKIE", "auth_token")
+    if name not in cookies or not cookies[name].value:
+        raise AssertionError(f"frontend login set no {name} cookie")
+    return {**body, "token": cookies[name].value}
+
+
 class Journey:
     def __init__(self, compose):
         self.kind = compose == ["--kind"]
@@ -34,9 +57,7 @@ class Journey:
         self.customer = self.request(self.frontend, "/api/v1/users/register", 201, {
             "username": username, "email": username + "@example.test", "password": password,
         })["id"]
-        login = self.request(self.frontend, "/api/v1/users/login", 200, {
-            "usernameOrEmail": username, "password": password,
-        })
+        login = frontend_login(self.frontend, username, password)
         self.auth = {"Authorization": "Bearer " + login["token"]}
 
     @staticmethod

@@ -97,11 +97,18 @@ func (a *Activities) login(ctx context.Context, input Input) (string, error) {
 	if result.StatusCode() != http.StatusOK {
 		return "", unexpectedStatus(http.MethodPost, "/api/v1/users/login", result.StatusCode(), http.StatusOK)
 	}
-	if result.JSON200 == nil || result.JSON200.Token == nil || *result.JSON200.Token == "" {
-		return "", fmt.Errorf("login returned an empty token")
+	// The frontend keeps the access token in an HttpOnly session cookie and never returns it in
+	// the body, so read it from Set-Cookie as a browser would store it.
+	for _, cookie := range result.HTTPResponse.Cookies() {
+		if cookie.Name == sessionCookieName && cookie.Value != "" {
+			return cookie.Value, nil
+		}
 	}
-	return *result.JSON200.Token, nil
+	return "", fmt.Errorf("login set no %s cookie", sessionCookieName)
 }
+
+// sessionCookieName is the frontend's access-token cookie (frontend/src/lib/auth/session.ts).
+const sessionCookieName = "auth_token"
 
 func (a *Activities) Register(ctx context.Context, input Input) (int64, error) {
 	client, err := a.usersAPI()
