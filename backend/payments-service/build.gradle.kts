@@ -50,7 +50,7 @@ dependencies {
     // Test-only: a TLS 1.3 server that can be pinned to X25519MLKEM768, to prove the JDK client negotiates the hybrid group.
     testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("org.bouncycastle:bctls-jdk18on:1.87")
-    implementation("software.amazon.awssdk:s3:2.59.8")
+    implementation("software.amazon.awssdk:s3:2.59.16")
     implementation("org.apache.sshd:sshd-sftp:2.20.1")
     // Optional in MINA SSHD, but required for its hybrid post-quantum KEX (ML-KEM, sntrup761).
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
