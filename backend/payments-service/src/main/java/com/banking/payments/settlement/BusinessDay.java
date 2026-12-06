@@ -4,22 +4,47 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.*;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
- * Settlement calendar: business days are Monday to Friday in {@code zone}, each closing at {@code cutoff}.
- * Public holidays are not modelled. Activity after Friday's cutoff or at the weekend belongs to Monday.
+ * Settlement calendar: business days are {@code days} (Monday to Friday unless {@code SETTLEMENT_WEEKDAYS}
+ * says otherwise) in {@code zone}, each closing at {@code cutoff}. Public holidays are not modelled.
+ * Activity after the last business day's cutoff belongs to the next business day (by default, after
+ * Friday's cutoff or at the weekend it belongs to Monday).
  */
 @Component
-public record BusinessDay(ZoneId zone, LocalTime cutoff) {
-    @org.springframework.beans.factory.annotation.Autowired
-    public BusinessDay(@Value("${SETTLEMENT_ZONE:Australia/Sydney}") String zone,
-                       @Value("${SETTLEMENT_CUTOFF:17:00}") String cutoff) {
-        this(ZoneId.of(zone), LocalTime.parse(cutoff));
+public record BusinessDay(ZoneId zone, LocalTime cutoff, Set<DayOfWeek> days) {
+    public static final Set<DayOfWeek> WEEKDAYS = Collections.unmodifiableSet(
+            EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY));
+
+    public BusinessDay {
+        if (days == null || days.isEmpty()) throw new IllegalArgumentException("At least one business day is required");
+        days = Collections.unmodifiableSet(EnumSet.copyOf(days));
     }
 
-    public static boolean isBusinessDay(LocalDate date) {
-        DayOfWeek day = date.getDayOfWeek();
-        return day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY;
+    public BusinessDay(ZoneId zone, LocalTime cutoff) {
+        this(zone, cutoff, WEEKDAYS);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public BusinessDay(@Value("${SETTLEMENT_ZONE:Australia/Sydney}") String zone,
+                       @Value("${SETTLEMENT_CUTOFF:17:00}") String cutoff,
+                       @Value("${SETTLEMENT_WEEKDAYS:MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY}") String days) {
+        this(ZoneId.of(zone), LocalTime.parse(cutoff), parseDays(days));
+    }
+
+    static Set<DayOfWeek> parseDays(String value) {
+        EnumSet<DayOfWeek> parsed = EnumSet.noneOf(DayOfWeek.class);
+        for (String day : value.split(",")) {
+            if (!day.isBlank()) parsed.add(DayOfWeek.valueOf(day.trim().toUpperCase(java.util.Locale.ROOT)));
+        }
+        return parsed;
+    }
+
+    public boolean isBusinessDay(LocalDate date) {
+        return days.contains(date.getDayOfWeek());
     }
 
     /** The first business day strictly after {@code date}. */

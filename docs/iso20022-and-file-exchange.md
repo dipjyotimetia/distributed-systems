@@ -52,6 +52,7 @@ the date part of `DtTm`) is after today in `SETTLEMENT_ZONE` is rejected whole w
 Business dates are Monday to Friday in `SETTLEMENT_ZONE`, closing at `SETTLEMENT_CUTOFF` (public holidays are not
 modelled). A settlement after Friday's cutoff or at the weekend carries Monday's business date, lands in Monday's
 settlement file, and is reconciled with Monday; no settlement file or reconciliation run is produced for a weekend.
+The business days come from `SETTLEMENT_WEEKDAYS` (default Monday to Friday).
 
 The idempotency key of each credit transfer is `iso:MsgId:EndToEndId`, per customer. The `iso:` prefix is its own
 namespace: the JSON endpoint refuses client `Idempotency-Key` values that start with `iso:`, so a JSON payment can

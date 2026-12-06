@@ -67,7 +67,7 @@ public class ReconciliationJob {
         LocalDate start = last == null ? (firstDate.isBlank() ? latest : LocalDate.parse(firstDate)) : calendar.next(last);
         for (LocalDate date = start; !date.isAfter(latest); date = calendar.next(date)) {
             // Weekends are not business dates: nothing settles on them (see BusinessDay).
-            if (BusinessDay.isBusinessDay(date)) reconcile(date);
+            if (calendar.isBusinessDay(date)) reconcile(date);
         }
     }
 

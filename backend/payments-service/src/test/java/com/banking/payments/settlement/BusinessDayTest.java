@@ -23,9 +23,9 @@ class BusinessDayTest {
 
     @Test
     void weekendsAreNotBusinessDays() {
-        assertTrue(BusinessDay.isBusinessDay(FRIDAY));
-        assertFalse(BusinessDay.isBusinessDay(FRIDAY.plusDays(1)));
-        assertFalse(BusinessDay.isBusinessDay(FRIDAY.plusDays(2)));
+        assertTrue(calendar.isBusinessDay(FRIDAY));
+        assertFalse(calendar.isBusinessDay(FRIDAY.plusDays(1)));
+        assertFalse(calendar.isBusinessDay(FRIDAY.plusDays(2)));
         assertEquals(MONDAY, calendar.next(FRIDAY));
         assertEquals(FRIDAY, calendar.previous(MONDAY));
     }
@@ -46,5 +46,15 @@ class BusinessDayTest {
         assertEquals(MONDAY, calendar.settlementDate(at(FRIDAY.plusDays(1), 12)));
         assertEquals(MONDAY, calendar.settlementDate(at(FRIDAY.plusDays(2), 23)));
         assertEquals(MONDAY.plusDays(1), calendar.settlementDate(at(MONDAY, 17)));
+    }
+
+    @Test
+    void configuredDaysReplaceTheWeekdayDefault() {
+        var everyDay = new BusinessDay(ZoneOffset.UTC, LocalTime.of(17, 0),
+                BusinessDay.parseDays("monday,tuesday,wednesday,thursday,friday,saturday,sunday"));
+        LocalDate saturday = FRIDAY.plusDays(1);
+        assertTrue(everyDay.isBusinessDay(saturday));
+        assertEquals(saturday, everyDay.next(FRIDAY));
+        assertEquals(saturday, everyDay.latestClosed(at(saturday, 18)));
     }
 }
