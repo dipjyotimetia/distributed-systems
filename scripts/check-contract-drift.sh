@@ -74,6 +74,11 @@ oapi-codegen -generate types,std-http-server -package contract -o "$generated/ky
 diff -ru backend/kyc-service/internal/auditapi/contract/openapi.gen.go "$generated/kyc-audit.go"
 bash scripts/generate-openapi-temporal-clients.sh "$generated/temporal"
 diff -ru tests/integration/temporal/openapi "$generated/temporal"
+# ai-service OpenAPI clients (python) and contract server stubs (python-fastapi).
+bash scripts/generate-openapi-ai-clients.sh "$generated/ai-openapi"
+for package in transactions_client accounts_client disputes_client ai_contract; do
+  diff -ru -x __pycache__ "backend/ai-service/$package" "$generated/ai-openapi/$package"
+done
 # ai-service ships its own copy of the transaction-event schema (Docker context is backend/ai-service).
 diff -u contracts/avro/transaction-event.avsc backend/ai-service/temporal/avro/transaction-event.avsc
 echo "contract stubs match"

@@ -18,6 +18,9 @@ on:
       - 'kubernetes/chaos/**'
       - 'kubernetes/backup/**'
       - 'docker-compose.chaos.yml'
+  # Nightly chaos run (Toxiproxy faults on the Compose stack); live suites otherwise run on dispatch.
+  schedule:
+    - cron: '17 15 * * *'
   workflow_dispatch:
     inputs:
       suite:
@@ -60,17 +63,20 @@ jobs:
       - name: Validate Toxiproxy overlay renders
         run: docker compose -f docker-compose.yml -f docker-compose.chaos.yml config --quiet
 
-  # Starts the whole Compose stack: manual only, because it builds every image.
+  # Starts the whole Compose stack, so it is not a PR check: it runs on dispatch, and the
+  # nightly schedule runs the chaos suite.
   live-suite:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      SUITE: ${{ inputs.suite || 'chaos' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - name: SLO journeys against the Compose stack
-        if: inputs.suite != 'chaos'
+        if: env.SUITE != 'chaos'
         env:
-          PROFILE: ${{ inputs.suite == 'slo-load' && 'load' || 'smoke' }}
+          PROFILE: ${{ env.SUITE == 'slo-load' && 'load' || 'smoke' }}
         run: |
           # The performance overlay points transfer screening at the local compliance fixture
           # and turns off the error spike; without it transfers cannot post.
@@ -83,7 +89,7 @@ jobs:
           make perf-pull
           make perf-slo
       - name: Chaos test against the Toxiproxy stack
-        if: inputs.suite == 'chaos'
+        if: env.SUITE == 'chaos'
         run: make chaos-compose
       - uses: actions/upload-artifact@v7.0.2
         if: always()

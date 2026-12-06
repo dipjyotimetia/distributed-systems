@@ -11,6 +11,11 @@ import os
 import time
 
 
+# The gateway requires user-service's issuer and audience on every JWT.
+ISSUER = "banking-user-service"
+AUDIENCE = "banking-api"
+
+
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
@@ -20,7 +25,8 @@ def mint(secret: str, sub: str, user_id: str, roles: str = "USER", ttl: int = 36
     now = int(time.time())
     payload = _b64url(
         json.dumps(
-            {"sub": sub, "userId": user_id, "roles": roles, "iat": now, "exp": now + ttl},
+            {"sub": sub, "userId": user_id, "roles": roles, "iss": ISSUER, "aud": AUDIENCE,
+             "iat": now, "exp": now + ttl},
             separators=(",", ":"),
         ).encode()
     )

@@ -14,11 +14,34 @@
 
 
 # import models into model package
+from transactions_client.models.agent_payment_request import AgentPaymentRequest
 from transactions_client.models.create_transaction_request import CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest
+from transactions_client.models.fx_quote import FxQuote
+from transactions_client.models.fx_quote_request import FxQuoteRequest
+from transactions_client.models.held_ai_indicator import HeldAiIndicator
+from transactions_client.models.held_ai_review import HeldAiReview
+from transactions_client.models.held_ai_review_request import HeldAiReviewRequest
+from transactions_client.models.held_ai_review_summary import HeldAiReviewSummary
+from transactions_client.models.held_customer_stats import HeldCustomerStats
+from transactions_client.models.held_review_context import HeldReviewContext
+from transactions_client.models.held_transfer_list import HeldTransferList
+from transactions_client.models.held_transfer_list_item import HeldTransferListItem
+from transactions_client.models.insufficient_funds import InsufficientFunds
+from transactions_client.models.mandate import Mandate
+from transactions_client.models.mandate_confirmation import MandateConfirmation
+from transactions_client.models.mandate_confirmation_request import MandateConfirmationRequest
+from transactions_client.models.mandate_create_request import MandateCreateRequest
+from transactions_client.models.mandate_payment import MandatePayment
+from transactions_client.models.movement_error import MovementError
+from transactions_client.models.movement_intent import MovementIntent
+from transactions_client.models.movement_money import MovementMoney
+from transactions_client.models.movement_outcome import MovementOutcome
+from transactions_client.models.problem import Problem
+from transactions_client.models.rejection import Rejection
+from transactions_client.models.transaction_list_or_page import TransactionListOrPage
 from transactions_client.models.transaction_page import TransactionPage
 from transactions_client.models.transaction_response import TransactionResponse
 from transactions_client.models.transaction_summary import TransactionSummary
 from transactions_client.models.transfer_request import TransferRequest
-from transactions_client.models.withdraw400_response import Withdraw400Response
 from transactions_client.models.withdraw_request import WithdrawRequest

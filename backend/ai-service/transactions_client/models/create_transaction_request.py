@@ -19,6 +19,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from typing_extensions import Annotated
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -30,7 +31,7 @@ class CreateTransactionRequest(BaseModel):
     to_account_id: Optional[StrictInt] = Field(default=None, alias="toAccountId")
     type: StrictStr
     amount: Union[StrictFloat, StrictInt]
-    currency: StrictStr
+    currency: Annotated[str, Field(strict=True)]
     description: Optional[StrictStr] = None
     __properties: ClassVar[List[str]] = ["accountId", "toAccountId", "type", "amount", "currency", "description"]
 
