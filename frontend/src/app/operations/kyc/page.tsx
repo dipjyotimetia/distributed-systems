@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
-import { OPERATIONS_ROLES } from '@/lib/auth/roles';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusPill from '@/components/ui/StatusPill';
@@ -64,7 +63,8 @@ function formatProposedAt(value?: string) {
 
 export default function KycQueuePage() {
   return (
-    <ProtectedRoute roles={OPERATIONS_ROLES}>
+    // No role gate: kyc-service authorizes operators by user ID (KYC_OPERATOR_IDS), not by role.
+    <ProtectedRoute>
       <AuthenticatedLayout>
         <Queue />
       </AuthenticatedLayout>

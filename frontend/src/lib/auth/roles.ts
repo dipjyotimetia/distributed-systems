@@ -1,7 +1,9 @@
 /**
- * Roles come from the `roles` claim user-service issues (`USER` or `ADMIN`); the backends
- * authorize operations endpoints on `ADMIN`. The UI only hides what the caller cannot use:
- * every operations API still enforces the role itself.
+ * Roles come from the `roles` claim user-service issues (`USER` or `ADMIN`). Held transfers,
+ * incidents and payments operations authorize on `ADMIN`, so their pages gate on it. Disputes
+ * and KYC operations authorize by user ID (DISPUTES_OPERATOR_IDS / KYC_OPERATOR_IDS) instead,
+ * so their pages are not role-gated. The UI only hides what the caller cannot use: every
+ * operations API still enforces its own rule.
  */
 export const OPERATIONS_ROLES = ['ADMIN'] as const;
 

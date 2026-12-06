@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
-import { OPERATIONS_ROLES } from '@/lib/auth/roles';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import PendingApproval from '@/components/disputes/PendingApproval';
@@ -206,7 +205,9 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
 
 export default function DisputePage({ operations = false, transferId }: { operations?: boolean; transferId?: number }) {
   return (
-    <ProtectedRoute roles={operations ? OPERATIONS_ROLES : undefined}>
+    // No role gate: disputes-service authorizes operators by user ID (DISPUTES_OPERATOR_IDS), not by
+    // role, so a USER-role operator must still reach this page. The API answers 403 to everyone else.
+    <ProtectedRoute>
       <AuthenticatedLayout>
         <Cases operations={operations} transferId={transferId} />
       </AuthenticatedLayout>
