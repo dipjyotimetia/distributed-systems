@@ -110,6 +110,18 @@ func TestListingsRequireAuthenticationAndOwnership(t *testing.T) {
 	if code := get(t, handler, "/api/v1/notifications/8", tokenWith(t, "7", "USER")).Code; code != http.StatusForbidden {
 		t.Fatalf("non-admin role listing: %d", code)
 	}
+
+	// user-service tokens carry iss/aud; they are accepted, and /me is not mistaken for a user id.
+	issued, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"userId": "8", "roles": "USER", "iss": "user-service", "aud": "banking-app", "exp": time.Now().Add(time.Hour).Unix(),
+	}).SignedString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me := get(t, handler, "/api/v1/notifications/me", issued)
+	if err := json.Unmarshal(me.Body.Bytes(), &events); me.Code != http.StatusOK || err != nil || len(events) != 1 || events[0].UserID.String() != "8" {
+		t.Fatalf("/me with iss/aud %d %s", me.Code, me.Body.String())
+	}
 }
 
 func token(t *testing.T, userID string) string {

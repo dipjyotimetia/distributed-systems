@@ -11,6 +11,9 @@ import (
 // Checker implements fraudv1.FraudCheckerServer.
 type Checker struct {
 	fraudv1.UnimplementedFraudCheckerServer
+	// Vendors are the optional external providers (see VendorsFromEnv). With none configured,
+	// requests are scored on the rules alone.
+	Vendors Vendors
 }
 
 // highRiskMCCs are merchant category codes (ISO 18245) that warrant
@@ -34,19 +37,22 @@ func (c *Checker) CheckTransaction(ctx context.Context, req *fraudv1.Transaction
 	_, escalate := highRiskMCCs[req.GetMerchantCategory()]
 	var results []ExternalResult
 	if escalate {
-		results = fanOutExternalChecks(ctx, req)
+		results = c.Vendors.fanOut(ctx, req)
 	}
 
+	// allFailed is only possible when vendors are configured: missing vendors never decline.
 	allFailed := len(results) > 0
 	for _, r := range results {
 		if r.OK() {
 			allFailed = false
-			break
+			if resp.GetApproved() && r.Score >= vendorDeclineScore {
+				resp = &fraudv1.FraudCheckResponse{Approved: false, RiskScore: r.Score, Reason: "external-high-risk:" + r.Provider}
+			}
 		}
 	}
 
 	// Medium-risk transactions that pass rule-based scoring still need
-	// external provider verification. Reject them when all providers are down.
+	// external provider verification. Reject them when all configured providers are down.
 	if allFailed && resp.GetApproved() && resp.GetRiskScore() > 0.3 {
 		resp = &fraudv1.FraudCheckResponse{
 			Approved:  false,

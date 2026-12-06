@@ -5,9 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -18,88 +18,136 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
-func envOrDefault(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
+// Vendor integrations are optional. A vendor is called only when both its credentials and its
+// endpoint URL are configured; there are no placeholder keys or default endpoints. Without any
+// configured vendor the checker scores on its rules alone.
+//
+//	Sift:    SIFT_API_KEY + SIFT_EVENTS_URL (e.g. https://api.sift.com/v205/events)
+//	MaxMind: MAXMIND_ACCOUNT_ID + MAXMIND_LICENSE_KEY + MAXMIND_SCORE_URL
+//	         (e.g. https://minfraud.maxmind.com/minfraud/v2.0/score)
+//
+// A check never changes vendor state: nothing is added to vendor block or value lists.
 
 // externalClient injects traceparent and records a client span for each vendor call.
 var externalClient = &http.Client{Timeout: 5 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}
 
+// maxVendorBody bounds how much of a vendor response is read.
+const maxVendorBody = 1 << 20
+
+// vendorDeclineScore is the normalised (0..1) vendor risk at or above which a request is declined.
+const vendorDeclineScore = 0.9
+
 type ExternalResult struct {
 	Provider string
 	Status   int
-	Err      error
+	// Score is the vendor's risk, normalised to 0..1. It is meaningful only when OK() is true.
+	Score float64
+	Err   error
 }
 
 func (r ExternalResult) OK() bool {
 	return r.Err == nil && r.Status >= 200 && r.Status < 300
 }
 
-func fanOutExternalChecks(ctx context.Context, req *fraudv1.TransactionRequest) []ExternalResult {
+// vendor is one configured external risk provider.
+type vendor struct {
+	name  string
+	check func(context.Context, *fraudv1.TransactionRequest) ExternalResult
+}
+
+// Vendors holds the configured vendors. It is read from the environment once.
+type Vendors []vendor
+
+// VendorsFromEnv returns the vendors whose credentials and endpoint are all configured.
+func VendorsFromEnv() Vendors {
+	return vendorsFrom(os.Getenv)
+}
+
+func vendorsFrom(getenv func(string) string) Vendors {
+	var vendors Vendors
+	if key, endpoint := getenv("SIFT_API_KEY"), getenv("SIFT_EVENTS_URL"); key != "" && endpoint != "" {
+		vendors = append(vendors, vendor{name: "sift", check: func(ctx context.Context, req *fraudv1.TransactionRequest) ExternalResult {
+			return callSiftScience(ctx, endpoint, key, req)
+		}})
+	}
+	if account, license, endpoint := getenv("MAXMIND_ACCOUNT_ID"), getenv("MAXMIND_LICENSE_KEY"), getenv("MAXMIND_SCORE_URL"); account != "" && license != "" && endpoint != "" {
+		vendors = append(vendors, vendor{name: "maxmind", check: func(ctx context.Context, req *fraudv1.TransactionRequest) ExternalResult {
+			return callMaxMind(ctx, endpoint, account, license, req)
+		}})
+	}
+	return vendors
+}
+
+// Names lists the configured vendors (for the startup log).
+func (v Vendors) Names() []string {
+	names := make([]string, 0, len(v))
+	for _, vendor := range v {
+		names = append(names, vendor.name)
+	}
+	return names
+}
+
+func (v Vendors) fanOut(ctx context.Context, req *fraudv1.TransactionRequest) []ExternalResult {
+	if len(v) == 0 {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	results := make([]ExternalResult, 3)
+	results := make([]ExternalResult, len(v))
 	var wg sync.WaitGroup
-	wg.Add(3)
-
-	go func() {
-		defer wg.Done()
-		results[0] = callStripeRadar(ctx, req)
-	}()
-
-	go func() {
-		defer wg.Done()
-		results[1] = callSiftScience(ctx, req)
-	}()
-
-	go func() {
-		defer wg.Done()
-		results[2] = callMaxMind(ctx, req)
-	}()
-
+	for i, vendor := range v {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i] = vendor.check(ctx, req)
+		}()
+	}
 	wg.Wait()
 	return results
 }
 
-func callStripeRadar(ctx context.Context, req *fraudv1.TransactionRequest) ExternalResult {
-	apiKey := envOrDefault("STRIPE_API_KEY", "sk_test_placeholder_key")
-
-	form := url.Values{}
-	form.Set("value_list", "rsl_fraud_demo")
-	form.Set("value", req.GetUserId())
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		envOrDefault("STRIPE_RADAR_URL", "https://api.stripe.com/v1/radar/value_list_items"),
-		strings.NewReader(form.Encode()))
+// post sends a JSON body and decodes a JSON answer into out. A non-2xx status is returned without
+// decoding; an undecodable 2xx answer is an error.
+func post(ctx context.Context, provider, endpoint string, body any, out any, prepare func(*http.Request)) ExternalResult {
+	payload, err := json.Marshal(body)
 	if err != nil {
-		log.Printf("stripe: build request: %v", err)
-		return ExternalResult{Provider: "stripe", Err: err}
+		return ExternalResult{Provider: provider, Err: err}
 	}
-	httpReq.Header.Set("Authorization", "Bearer "+apiKey)
-	httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+	if err != nil {
+		log.Printf("%s: build request: %v", provider, err)
+		return ExternalResult{Provider: provider, Err: err}
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "application/json")
+	if prepare != nil {
+		prepare(httpReq)
+	}
 	start := time.Now()
 	resp, err := externalClient.Do(httpReq)
 	dur := time.Since(start)
 	if err != nil {
-		log.Printf("stripe: %v", err)
-		metrics.ObserveExternal("stripe", 0, dur)
-		return ExternalResult{Provider: "stripe", Err: err}
+		log.Printf("%s: %v", provider, err)
+		metrics.ObserveExternal(provider, 0, dur)
+		return ExternalResult{Provider: provider, Err: err}
 	}
-	resp.Body.Close()
-	log.Printf("stripe: status %d", resp.StatusCode)
-	metrics.ObserveExternal("stripe", resp.StatusCode, dur)
-	return ExternalResult{Provider: "stripe", Status: resp.StatusCode}
+	defer resp.Body.Close()
+	metrics.ObserveExternal(provider, resp.StatusCode, dur)
+	result := ExternalResult{Provider: provider, Status: resp.StatusCode}
+	if !result.OK() {
+		log.Printf("%s: status %d", provider, resp.StatusCode)
+		return result
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxVendorBody)).Decode(out); err != nil {
+		result.Err = fmt.Errorf("%s: decode response: %w", provider, err)
+		log.Print(result.Err)
+	}
+	return result
 }
 
-func callSiftScience(ctx context.Context, req *fraudv1.TransactionRequest) ExternalResult {
-	apiKey := envOrDefault("SIFT_API_KEY", "placeholder_sift_key")
-
-	body := map[string]interface{}{
+func callSiftScience(ctx context.Context, endpoint, apiKey string, req *fraudv1.TransactionRequest) ExternalResult {
+	body := map[string]any{
 		"$api_key":        apiKey,
 		"$type":           "$transaction",
 		"$amount":         int64(req.GetAmount() * 1e6),
@@ -108,75 +156,57 @@ func callSiftScience(ctx context.Context, req *fraudv1.TransactionRequest) Exter
 		"$transaction_id": fmt.Sprintf("%s-%d", req.GetAccountId(), time.Now().UnixMilli()),
 		"$mcc":            req.GetMerchantCategory(),
 	}
-
-	payload, err := json.Marshal(body)
-	if err != nil {
-		log.Printf("sift: marshal: %v", err)
-		return ExternalResult{Provider: "sift", Err: err}
+	var answer struct {
+		Status        *int `json:"status"`
+		ScoreResponse struct {
+			Scores struct {
+				PaymentAbuse struct {
+					Score *float64 `json:"score"`
+				} `json:"payment_abuse"`
+			} `json:"scores"`
+		} `json:"score_response"`
 	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		envOrDefault("SIFT_EVENTS_URL", "https://api.sift.com/v205/events"),
-		bytes.NewReader(payload))
-	if err != nil {
-		log.Printf("sift: build request: %v", err)
-		return ExternalResult{Provider: "sift", Err: err}
+	result := post(ctx, "sift", withQuery(endpoint, "return_score=true"), body, &answer, nil)
+	if !result.OK() {
+		return result
 	}
-	httpReq.Header.Set("Content-Type", "application/json")
-
-	start := time.Now()
-	resp, err := externalClient.Do(httpReq)
-	dur := time.Since(start)
-	if err != nil {
-		log.Printf("sift: %v", err)
-		metrics.ObserveExternal("sift", 0, dur)
-		return ExternalResult{Provider: "sift", Err: err}
+	score := answer.ScoreResponse.Scores.PaymentAbuse.Score
+	if answer.Status == nil || *answer.Status != 0 || score == nil || *score < 0 || *score > 1 {
+		result.Err = fmt.Errorf("sift: response without a payment abuse score")
+		return result
 	}
-	resp.Body.Close()
-	log.Printf("sift: status %d", resp.StatusCode)
-	metrics.ObserveExternal("sift", resp.StatusCode, dur)
-	return ExternalResult{Provider: "sift", Status: resp.StatusCode}
+	result.Score = *score
+	return result
 }
 
-func callMaxMind(ctx context.Context, req *fraudv1.TransactionRequest) ExternalResult {
-	accountID := envOrDefault("MAXMIND_ACCOUNT_ID", "000000")
-	licenseKey := envOrDefault("MAXMIND_LICENSE_KEY", "placeholder_maxmind_key")
-
-	body := map[string]interface{}{
-		"device": map[string]string{
-			"ip_address": "198.51.100.1",
-		},
+func callMaxMind(ctx context.Context, endpoint, accountID, licenseKey string, req *fraudv1.TransactionRequest) ExternalResult {
+	body := map[string]any{
 		"event": map[string]string{
 			"transaction_id": fmt.Sprintf("%s-%d", req.GetAccountId(), time.Now().UnixMilli()),
+			"type":           "purchase",
 		},
+		"account": map[string]string{"user_id": req.GetUserId()},
+		"order":   map[string]any{"amount": req.GetAmount()},
 	}
+	var answer struct {
+		RiskScore *float64 `json:"risk_score"`
+	}
+	result := post(ctx, "maxmind", endpoint, body, &answer, func(r *http.Request) { r.SetBasicAuth(accountID, licenseKey) })
+	if !result.OK() {
+		return result
+	}
+	// minFraud risk_score is a percentage (0.01..99).
+	if answer.RiskScore == nil || *answer.RiskScore < 0 || *answer.RiskScore > 100 {
+		result.Err = fmt.Errorf("maxmind: response without a risk score")
+		return result
+	}
+	result.Score = *answer.RiskScore / 100
+	return result
+}
 
-	payload, err := json.Marshal(body)
-	if err != nil {
-		log.Printf("maxmind: marshal: %v", err)
-		return ExternalResult{Provider: "maxmind", Err: err}
+func withQuery(endpoint, query string) string {
+	if strings.Contains(endpoint, "?") {
+		return endpoint + "&" + query
 	}
-
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		envOrDefault("MAXMIND_SCORE_URL", "https://minfraud.maxmind.com/minfraud/v2.0/score"),
-		bytes.NewReader(payload))
-	if err != nil {
-		log.Printf("maxmind: build request: %v", err)
-		return ExternalResult{Provider: "maxmind", Err: err}
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.SetBasicAuth(accountID, licenseKey)
-
-	start := time.Now()
-	resp, err := externalClient.Do(httpReq)
-	dur := time.Since(start)
-	if err != nil {
-		log.Printf("maxmind: %v", err)
-		metrics.ObserveExternal("maxmind", 0, dur)
-		return ExternalResult{Provider: "maxmind", Err: err}
-	}
-	resp.Body.Close()
-	log.Printf("maxmind: status %d", resp.StatusCode)
-	metrics.ObserveExternal("maxmind", resp.StatusCode, dur)
-	return ExternalResult{Provider: "maxmind", Status: resp.StatusCode}
+	return endpoint + "?" + query
 }
