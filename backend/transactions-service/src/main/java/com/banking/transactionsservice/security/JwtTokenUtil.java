@@ -22,6 +22,14 @@ public class JwtTokenUtil {
     @Value("${jwt.expiration}")
     private int jwtExpiration;
 
+    /** There is no fallback secret: refuse to start rather than validate tokens with a blank key. */
+    @jakarta.annotation.PostConstruct
+    void requireSecret() {
+        if (jwtSecret == null || jwtSecret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET (jwt.secret) must be set");
+        }
+    }
+
     private SecretKey getSigningKey() {
         return Keys.hmacShaKeyFor(jwtSecret.getBytes());
     }

@@ -168,6 +168,31 @@ class TransactionServiceTest {
     }
 
     @Test
+    void transfersUseAFixedMerchantCategory() {
+        org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "transferMerchantCategory", "4829");
+        for (int i = 0; i < 20; i++) {
+            assertEquals("4829", transactionService.merchantCategory("TRANSFER"));
+        }
+        assertEquals("6011", transactionService.merchantCategory("DEPOSIT"));
+        assertEquals("6011", transactionService.merchantCategory("WITHDRAWAL"));
+        org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "transferMerchantCategory", "");
+        assertEquals("4829", transactionService.merchantCategory("TRANSFER"));
+    }
+
+    @Test
+    void aMissingIdempotencyKeyIsRefusedWhenRequired() {
+        org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "requireIdempotencyKey", true);
+        DepositRequest request = new DepositRequest(testAccountId, 100.00, "Test deposit");
+
+        var refused = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> transactionService.deposit(request, testUserId, httpServletRequest));
+
+        assertEquals(400, refused.getStatusCode().value());
+        verify(movementCoordinator, never()).execute(any());
+        verifyNoInteractions(fraudServiceClient);
+    }
+
+    @Test
     void rejectsAReusedIdempotencyKeyForADifferentDeposit() {
         DepositRequest request = new DepositRequest(testAccountId, 100.00, "Test deposit");
         Transaction existing = new Transaction(testUserId, null, testAccountId, 50.00,

@@ -9,8 +9,11 @@
 
 ## Invariants (read `docs/money-movement-recovery.md` before touching these)
 - The ledger row and the outbox event (`event/TransactionEventOutbox.java`) are written in **one DB transaction**. Never publish to Kafka directly from request code.
-- Outbox relay: leases one row (`claimed_until` + `claim_token`), sends outside the claim transaction, and marks it published only if the token still matches. Poison rows are quarantined via `failed_at`.
-- `Idempotency-Key` must match `[A-Za-z0-9._:-]{1,128}`. The fingerprint is type+from+to+amount(scale 2)+description (`service/Idempotency.java`).
+- Outbox relay: leases one row (`claimed_until` + `claim_token`), sends outside the claim transaction, and marks it published only if the token still matches. Only deterministic failures count toward quarantine (`failed_at`); transient ones (broker/registry unavailable, timeouts) back off via `claimed_until`, which also holds later rows back to keep ordering.
+- Movement worker: unresolved or failing movements go to `REVIEW_REQUIRED` after `transactions.movements.max-attempts` / `max-age`; operators compensate or resume them in SQL (`docs/money-movement-recovery.md`).
+- `Idempotency-Key`: the legacy `/transactions` endpoints and mandate payments accept `[A-Za-z0-9._:-]{1,128}` (`service/Idempotency.java`); `/api/v1/movements` accepts any printable ASCII, `[!-~]{1,128}` (`CustomerMovements.submit`). The legacy fingerprint is type+from+to+amount(scale 2)+description. Legacy keys are optional unless `TRANSACTIONS_REQUIRE_IDEMPOTENCY_KEY=true`.
 - `MOVEMENT_SECRET` signs ledger calls. The mandate key is derived from it (`mandates/MandateSigner.java`). There is no fallback.
-- Fraud fails open unless `FRAUD_FAIL_OPEN=false`. Compliance screening (`PaymentComplianceService`) throws when the provider is unreachable.
-- `ErrorSpikeFilter` is **on unless `ERROR_SPIKE_ENABLED=false`**: 503s for 30% of requests at minutes :10–11 and :40–41. Check this before debugging "random" 503s locally.
+- Fraud fails open unless `FRAUD_FAIL_OPEN=false`. Legacy transfers send fraud the fixed MCC `FRAUD_TRANSFER_MERCHANT_CATEGORY` (default 4829).
+- External providers are opt-in. Without `PAYMENT_COMPLY_BASE_URL`, compliance uses the local rule (refuse accounts in `PAYMENT_COMPLY_BLOCKED_ACCOUNTS`, approve the rest); with it, the provider decides and screening throws when it is unreachable. Stripe/PayPal notifications are sent only when `PAYMENT_STRIPE_URL` / `PAYMENT_PAYPAL_URL` are set.
+- `JWT_SECRET`, `DB_USERNAME` and `DB_PASSWORD` have no defaults; startup fails without them.
+- `ErrorSpikeFilter` is **off unless `ERROR_SPIKE_ENABLED=true`**. When on, it returns 503 for 30% of requests at minutes :10–11 and :40–41.

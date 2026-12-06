@@ -139,4 +139,69 @@ class SchemaRegistryAvroEncoderTest {
         assertEquals(org.apache.avro.SchemaCompatibility.SchemaCompatibilityType.COMPATIBLE,
                 result.getType(), result.getDescription());
     }
+
+    private static final String DEPOSIT = "{\"transaction_id\":5,\"account_id\":61,\"user_id\":3,\"amount\":10.5,"
+            + "\"transaction_type\":\"DEPOSIT\",\"status\":\"COMPLETED\",\"timestamp\":\"2026-12-01T00:00:00Z\"}";
+
+    @Test
+    void aRegistryServerErrorIsTransient() throws Exception {
+        SchemaRegistryAvroEncoder.trustGeneratedEventClasses();
+        var server = answering(503);
+        try {
+            var encoder = new SchemaRegistryAvroEncoder("http://127.0.0.1:" + server.getAddress().getPort(), "avro");
+            var failure = assertThrows(SchemaRegistryAvroEncoder.RegistryUnavailableException.class,
+                    () -> encoder.encode("transaction-events", DEPOSIT));
+            assertTrue(TransactionEventOutbox.isTransient(failure));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void anIncompatibleSchemaIsDeterministic() throws Exception {
+        SchemaRegistryAvroEncoder.trustGeneratedEventClasses();
+        for (int status : new int[]{409, 422}) {
+            var server = answering(status);
+            try {
+                var encoder = new SchemaRegistryAvroEncoder("http://127.0.0.1:" + server.getAddress().getPort(), "avro");
+                var failure = assertThrows(SchemaRegistryAvroEncoder.SchemaRejectedException.class,
+                        () -> encoder.encode("transaction-events", DEPOSIT));
+                assertFalse(TransactionEventOutbox.isTransient(failure), "HTTP " + status);
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    @Test
+    void anUnreachableRegistryIsTransient() throws Exception {
+        SchemaRegistryAvroEncoder.trustGeneratedEventClasses();
+        int port;
+        try (var socket = new java.net.ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        var encoder = new SchemaRegistryAvroEncoder("http://127.0.0.1:" + port, "avro");
+        var failure = assertThrows(SchemaRegistryAvroEncoder.RegistryUnavailableException.class,
+                () -> encoder.encode("transaction-events", DEPOSIT));
+        assertTrue(TransactionEventOutbox.isTransient(failure));
+    }
+
+    @Test
+    void anUnparseablePayloadIsDeterministic() {
+        var encoder = new SchemaRegistryAvroEncoder("http://127.0.0.1:1", "avro");
+        var failure = assertThrows(RuntimeException.class, () -> encoder.encode("transaction-events", "{not json"));
+        assertFalse(TransactionEventOutbox.isTransient(failure));
+    }
+
+    private static com.sun.net.httpserver.HttpServer answering(int status) throws java.io.IOException {
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] body = "{\"error_code\":1}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
 }

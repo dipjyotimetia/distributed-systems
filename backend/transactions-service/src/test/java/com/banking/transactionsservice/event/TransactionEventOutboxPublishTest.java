@@ -53,7 +53,7 @@ class TransactionEventOutboxPublishTest {
         metrics = new SimpleMeterRegistry();
         lenient().when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         outbox = new TransactionEventOutbox(jdbc, manager, kafka, encoder, metrics,
-                "transaction-events", true, 5, 14, 30);
+                "transaction-events", true, 5, 14, 30, 1000, 60000);
         lenient().when(jdbc.queryForObject(contains("pg_try_advisory_xact_lock"), eq(Boolean.class), any()))
                 .thenReturn(true);
         lenient().when(encoder.encode(anyString(), anyString())).thenAnswer(invocation ->
@@ -111,35 +111,87 @@ class TransactionEventOutboxPublishTest {
     }
 
     @Test
-    void publishPendingStopsBatchOnTransientFailureWithoutMarking() throws Exception {
+    void transientFailureBacksOffWithoutCountingAnAttempt() throws Exception {
         stubOldestAge(1.0);
-        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 0));
+        // Already four counted attempts: a transient failure must not push it into quarantine.
+        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4, 2),
+                row(2L, "20", null, null, "{\"transaction_id\":20}", null, 0, 0));
+        // (row 2 would be next if the batch did not stop)
         when(kafka.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.failedFuture(new TimeoutException("broker unreachable")));
 
         outbox.publishPending();
 
+        // The batch stops at the backing-off row; the row behind it is not even claimed.
+        verify(jdbc, times(1)).query(contains("FOR UPDATE OF e SKIP LOCKED"), any(RowMapper.class), any(), any());
         verify(kafka, times(1)).send(any(ProducerRecord.class));
-        verify(jdbc).update(contains("publish_attempts = ?"), eq(1), contains("TimeoutException"), eq(1L), eq("token-1"));
+        verify(jdbc).update(contains("transient_failures = ?"), eq(3), contains("TimeoutException"), eq(4000L),
+                eq(1L), eq("token-1"));
+        verify(jdbc, never()).update(contains("publish_attempts = ?"), any(), any(), any(), any(), any());
         verify(jdbc, never()).update(contains("published_at = CURRENT_TIMESTAMP"), any(), any());
         verify(jdbc, never()).update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any());
+        assertEquals(0.0, metrics.counter("transactions.outbox.quarantined").count());
+        assertEquals(1.0, metrics.counter("transactions.outbox.transient.failures").count());
+    }
+
+    @Test
+    void brokerUnavailableIsTransient() throws Exception {
+        stubOldestAge(1.0);
+        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4, 0));
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.failedFuture(
+                new org.apache.kafka.common.errors.NotEnoughReplicasException("isr")));
+
+        outbox.publishPending();
+
+        verify(jdbc).update(contains("transient_failures = ?"), eq(1), anyString(), eq(1000L), eq(1L), eq("token-1"));
+        verify(jdbc, never()).update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any());
+    }
+
+    @Test
+    void deterministicFailureBelowMaxCountsAndBacksOff() throws Exception {
+        stubOldestAge(1.0);
+        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 1, 0));
+        when(kafka.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.failedFuture(
+                new org.apache.kafka.common.errors.RecordTooLargeException("too big")));
+
+        outbox.publishPending();
+
+        verify(kafka, times(1)).send(any(ProducerRecord.class));
+        verify(jdbc).update(contains("publish_attempts = ?"), eq(2), contains("RecordTooLargeException"), eq(2000L),
+                eq(1L), eq("token-1"));
+        verify(jdbc, never()).update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any());
+    }
+
+    @Test
+    void encodingFailureIsDeterministic() throws Exception {
+        stubOldestAge(0.0);
+        stubClaimSequence(row(1L, "10", null, null, "{bad", null, 4, 0));
+        when(encoder.encode(anyString(), eq("{bad"))).thenThrow(new IllegalStateException("Avro encode failed",
+                new com.fasterxml.jackson.core.JsonParseException(null, "bad json")));
+        when(jdbc.update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any())).thenReturn(1);
+
+        outbox.publishPending();
+
+        verify(kafka, never()).send(any(ProducerRecord.class));
+        verify(jdbc).update(contains("failed_at = CURRENT_TIMESTAMP"), eq(5), anyString(), eq(1L), eq("token-1"));
+        assertEquals(1.0, metrics.counter("transactions.outbox.quarantined").count());
     }
 
     @Test
     void publishPendingQuarantinesAndContinuesAfterMaxAttempts() throws Exception {
         stubOldestAge(0.0);
         stubClaimSequence(
-                row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4),
-                row(2L, "20", null, null, "{\"transaction_id\":20}", null, 0));
+                row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4, 0),
+                row(2L, "20", null, null, "{\"transaction_id\":20}", null, 0, 0));
         when(jdbc.update(contains("failed_at = CURRENT_TIMESTAMP"), any(), any(), any(), any())).thenReturn(1);
         when(kafka.send(any(ProducerRecord.class)))
-                .thenReturn(CompletableFuture.failedFuture(new TimeoutException("poison")))
+                .thenReturn(CompletableFuture.failedFuture(new org.apache.kafka.common.errors.RecordTooLargeException("poison")))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
 
         outbox.publishPending();
 
         verify(kafka, times(2)).send(any(ProducerRecord.class));
-        verify(jdbc).update(contains("failed_at = CURRENT_TIMESTAMP"), eq(5), contains("TimeoutException"), eq(1L), eq("token-1"));
+        verify(jdbc).update(contains("failed_at = CURRENT_TIMESTAMP"), eq(5), contains("RecordTooLargeException"), eq(1L), eq("token-1"));
         verify(jdbc).update(contains("published_at = CURRENT_TIMESTAMP"), eq(2L), eq("token-2"));
         assertEquals(1.0, metrics.counter("transactions.outbox.quarantined").count());
     }
@@ -147,14 +199,23 @@ class TransactionEventOutboxPublishTest {
     @Test
     void lostLeaseDuringQuarantineStopsTheBatchWithoutCounting() throws Exception {
         stubOldestAge(0.0);
-        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4));
+        stubClaimSequence(row(1L, "10", null, null, "{\"transaction_id\":10}", null, 4, 0));
         when(kafka.send(any(ProducerRecord.class)))
-                .thenReturn(CompletableFuture.failedFuture(new TimeoutException("poison")));
+                .thenReturn(CompletableFuture.failedFuture(new org.apache.kafka.common.errors.RecordTooLargeException("poison")));
 
         outbox.publishPending();
 
         verify(kafka, times(1)).send(any(ProducerRecord.class));
         assertEquals(0.0, metrics.counter("transactions.outbox.quarantined").count());
+    }
+
+    @Test
+    void backoffDoublesUpToTheCap() {
+        assertEquals(1000L, outbox.backoffMs(1));
+        assertEquals(2000L, outbox.backoffMs(2));
+        assertEquals(32000L, outbox.backoffMs(6));
+        assertEquals(60000L, outbox.backoffMs(7));
+        assertEquals(60000L, outbox.backoffMs(500));
     }
 
     @Test
@@ -201,7 +262,7 @@ class TransactionEventOutboxPublishTest {
     @Test
     void cleanupPublishedRunsWhenPublishDisabled() {
         TransactionEventOutbox disabled = new TransactionEventOutbox(jdbc, manager, kafka, encoder, metrics,
-                "transaction-events", false, 5, 14, 30);
+                "transaction-events", false, 5, 14, 30, 1000, 60000);
         when(jdbc.update(contains("DELETE FROM transactions_service.event_outbox"), eq(14), eq(14)))
                 .thenReturn(1);
 
@@ -230,7 +291,12 @@ class TransactionEventOutboxPublishTest {
 
     private static ResultSet row(long id, String transactionId, String movementId, String topic, String payload,
                                  String traceParent, int publishAttempts) throws Exception {
-        ResultSet rs = mock(ResultSet.class);
+        return row(id, transactionId, movementId, topic, payload, traceParent, publishAttempts, 0);
+    }
+
+    private static ResultSet row(long id, String transactionId, String movementId, String topic, String payload,
+                                 String traceParent, int publishAttempts, int transientFailures) throws Exception {
+        ResultSet rs = mock(ResultSet.class, withSettings().strictness(org.mockito.quality.Strictness.LENIENT));
         when(rs.getLong("id")).thenReturn(id);
         when(rs.getString("transaction_id")).thenReturn(transactionId);
         when(rs.getString("movement_id")).thenReturn(movementId);
@@ -238,6 +304,7 @@ class TransactionEventOutboxPublishTest {
         when(rs.getString("payload")).thenReturn(payload);
         when(rs.getString("trace_parent")).thenReturn(traceParent);
         when(rs.getInt("publish_attempts")).thenReturn(publishAttempts);
+        when(rs.getInt("transient_failures")).thenReturn(transientFailures);
         when(rs.getString("claim_token")).thenReturn("token-" + id);
         return rs;
     }

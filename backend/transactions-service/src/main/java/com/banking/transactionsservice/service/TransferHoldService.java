@@ -109,7 +109,7 @@ public class TransferHoldService {
             throw failure;
         }
         transferAmountHistogram.record(settled.getAmount().doubleValue());
-        compliance.fanOutPaymentAndCompliance(settled.getId(), settled.getType().name(), settled.getAmount().doubleValue());
+        compliance.notifyProviders(settled.getId(), settled.getType().name(), settled.getAmount().doubleValue());
         logger.info("Held transaction {} released by {}", id, adminId);
         return settled;
     }

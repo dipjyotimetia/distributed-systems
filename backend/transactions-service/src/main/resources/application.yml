@@ -16,8 +16,9 @@ spring:
   
   datasource:
     url: jdbc:otel:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:banking_app}
-    username: transactions_service_user
-    password: transactions_service_pass
+    # No defaults: credentials come from the environment (DB_USERNAME / DB_PASSWORD) or startup fails.
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: io.opentelemetry.instrumentation.jdbc.OpenTelemetryDriver
     # Outbound movements hold a connection while they wait for the customer's limit row and call the
     # ledger, so the pool is sized explicitly and callers fail fast instead of queueing indefinitely.
@@ -45,8 +46,8 @@ spring:
     baseline-on-migrate: true
     locations: classpath:db/migration
     schemas: transactions_service
-    user: transactions_service_user
-    password: transactions_service_pass
+    user: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:banking_app}
   main:
     web-application-type: servlet
@@ -61,7 +62,8 @@ spring:
 
 # JWT Configuration
 jwt:
-  secret: ${JWT_SECRET:banking-app-super-secret-key-change-this-in-production-256-bit}
+  # No default: startup fails when JWT_SECRET is unset (JwtTokenUtil also rejects a blank value).
+  secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}
 
 # Service URLs for inter-service communication
@@ -76,6 +78,28 @@ kafka:
 
 fraud:
   fail-open: ${FRAUD_FAIL_OPEN:true}
+  # Merchant category sent to fraud for legacy transfers (ISO 18245 4829: money transfer).
+  transfer-merchant-category: ${FRAUD_TRANSFER_MERCHANT_CATEGORY:4829}
+
+# External payment and compliance providers are opt-in. With PAYMENT_COMPLY_BASE_URL unset, transfer
+# compliance uses the local rule in PaymentComplianceService (refuse accounts listed in
+# PAYMENT_COMPLY_BLOCKED_ACCOUNTS, approve the rest). With PAYMENT_STRIPE_URL / PAYMENT_PAYPAL_URL unset, no
+# provider notification is sent after a completed legacy transaction. API keys have no defaults.
+payment:
+  stripe:
+    url: ${PAYMENT_STRIPE_URL:}
+    api-key: ${PAYMENT_STRIPE_API_KEY:}
+  paypal:
+    url: ${PAYMENT_PAYPAL_URL:}
+    access-token: ${PAYMENT_PAYPAL_ACCESS_TOKEN:}
+  comply:
+    base-url: ${PAYMENT_COMPLY_BASE_URL:}
+    api-key: ${PAYMENT_COMPLY_API_KEY:}
+    blocked-accounts: ${PAYMENT_COMPLY_BLOCKED_ACCOUNTS:}
+
+# ErrorSpikeFilter injects 503s for resilience drills. Off unless ERROR_SPIKE_ENABLED=true.
+error-spike:
+  enabled: ${ERROR_SPIKE_ENABLED:false}
 
 transactions:
   grpc:
@@ -90,6 +114,21 @@ transactions:
     cleanup-delay-ms: ${TRANSACTIONS_OUTBOX_CLEANUP_DELAY_MS:3600000}
     # Must comfortably exceed one encode + Kafka send (5 s timeout); minimum 10.
     lease-seconds: ${TRANSACTIONS_OUTBOX_LEASE_SECONDS:30}
+    # Backoff after a failed send (doubling per failure, capped). Transient failures (broker or registry
+    # unavailable, timeouts) do not count toward max-attempts; deterministic ones do.
+    backoff-initial-ms: ${TRANSACTIONS_OUTBOX_BACKOFF_INITIAL_MS:1000}
+    backoff-max-ms: ${TRANSACTIONS_OUTBOX_BACKOFF_MAX_MS:60000}
+  movements:
+    # A movement whose worker attempts keep failing (ledger unresolved, unexpected errors) moves to
+    # REVIEW_REQUIRED after max-attempts in one stage, or after its next failure once older than max-age.
+    max-attempts: ${TRANSACTIONS_MOVEMENTS_MAX_ATTEMPTS:20}
+    max-age: ${TRANSACTIONS_MOVEMENTS_MAX_AGE:24h}
+    retry-initial-seconds: ${TRANSACTIONS_MOVEMENTS_RETRY_INITIAL_SECONDS:15}
+    retry-max-seconds: ${TRANSACTIONS_MOVEMENTS_RETRY_MAX_SECONDS:900}
+  legacy:
+    # When true, POST /transactions, /deposit, /withdraw and /transfer refuse requests without an
+    # Idempotency-Key (400). Off until the contract and its callers send the header.
+    require-idempotency-key: ${TRANSACTIONS_REQUIRE_IDEMPOTENCY_KEY:false}
   # Outbound (withdrawal and transfer) limits per customer, by tier. Amounts are in `currency`;
   # other currencies are converted at the mid rate. Omit a key for "no limit". Per-customer
   # overrides live in transactions_service.customer_limit_overrides. See docs/limits-and-fx.md.

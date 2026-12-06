@@ -18,6 +18,8 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -38,19 +40,33 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class CustomerMovements {
-    private enum Stage { SCREENING, RESERVE, POST, POSTED, REJECTED }
+    /**
+     * REVIEW_REQUIRED: the worker gave up (too many attempts, too old, or a ledger refusal while a reservation
+     * may be held) and waits for an operator. COMPENSATE: an operator asked the worker to release the ledger
+     * reservation and the limit charge, then reject the movement. Both report PENDING to the customer.
+     */
+    private enum Stage { SCREENING, RESERVE, POST, POSTED, REJECTED, REVIEW_REQUIRED, COMPENSATE }
+
+    private static final Logger logger = LoggerFactory.getLogger(CustomerMovements.class);
+    private static final int ERROR_MAX_LEN = 1000;
+    /** ABORTED descriptions from the accounts ledger that a retry will get again (accounts MovementReservations). */
+    private static final Set<String> FINAL_ABORTS = Set.of("Account is not active",
+            "Movement does not match reservation", "Movement already resolved",
+            "Destination balance exceeds the supported range");
 
     private record Intent(MovementIntent.TypeEnum type, Long from, Long to, String currency,
                           BigDecimal amount, String description) {}
 
     private record Entry(UUID id, long userId, Intent intent, Stage stage, String reason,
-                         OffsetDateTime created, OffsetDateTime updated) {
+                         OffsetDateTime created, OffsetDateTime updated, int attempts) {
         MovementOutcome outcome() {
             var status = switch (stage) {
+                // REVIEW_REQUIRED and COMPENSATE are still unresolved for the customer.
                 case POSTED -> MovementOutcome.StatusEnum.POSTED;
                 case REJECTED -> MovementOutcome.StatusEnum.REJECTED;
                 default -> MovementOutcome.StatusEnum.PENDING;
@@ -65,10 +81,25 @@ public class CustomerMovements {
                     row.getObject("from_account_id", Long.class), row.getObject("to_account_id", Long.class),
                     row.getString("currency"), row.getBigDecimal("amount"), row.getString("description")),
             Stage.valueOf(row.getString("stage")), row.getString("reason_code"),
-            row.getObject("created_at", OffsetDateTime.class), row.getObject("updated_at", OffsetDateTime.class));
+            row.getObject("created_at", OffsetDateTime.class), row.getObject("updated_at", OffsetDateTime.class),
+            row.getInt("attempts"));
 
     @Value("${transactions.movements.worker-enabled:true}")
     private boolean workerEnabled;
+
+    /** Unresolved or failed worker attempts in one stage before the movement waits for an operator. */
+    @Value("${transactions.movements.max-attempts:20}")
+    private int maxAttempts = 20;
+
+    /** A movement still unresolved this long after acceptance waits for an operator after its next failure. */
+    @Value("${transactions.movements.max-age:24h}")
+    private Duration maxAge = Duration.ofHours(24);
+
+    @Value("${transactions.movements.retry-initial-seconds:15}")
+    private long retryInitialSeconds = 15;
+
+    @Value("${transactions.movements.retry-max-seconds:900}")
+    private long retryMaxSeconds = 900;
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -80,8 +111,11 @@ public class CustomerMovements {
     // Jackson 2 for outbox JSON; Boot auto-configures tools.jackson (Jackson 3) as the ObjectMapper bean.
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicReference<Double> oldestPendingSeconds = new AtomicReference<>(0.0);
+    private final AtomicReference<Double> reviewRequiredCount = new AtomicReference<>(0.0);
     private final Timer postingLatency;
     private final Counter screeningOutages;
+    private final Counter reviewRequired;
+    private final Counter workerFailures;
 
     public CustomerMovements(JdbcTemplate jdbc, PlatformTransactionManager manager, AccountsServiceClient accounts,
                              FraudServiceClient fraud, PaymentComplianceService compliance,
@@ -95,6 +129,10 @@ public class CustomerMovements {
         this.outbox = outbox;
         postingLatency = metrics.timer("transactions.movements.accepted.to.posted");
         screeningOutages = metrics.counter("transactions.movements.screening.outages");
+        reviewRequired = metrics.counter("transactions.movements.review.required.total");
+        workerFailures = metrics.counter("transactions.movements.worker.failures");
+        Gauge.builder("transactions.movements.review.required", reviewRequiredCount, AtomicReference::get)
+                .register(metrics);
         Gauge.builder("transactions.movements.oldest.pending.seconds", oldestPendingSeconds, AtomicReference::get)
                 .register(metrics);
     }
@@ -147,29 +185,68 @@ public class CustomerMovements {
                 SELECT COALESCE(EXTRACT(EPOCH FROM (clock_timestamp() - MIN(created_at))), 0)
                 FROM transactions_service.customer_movements WHERE stage IN ('SCREENING', 'RESERVE', 'POST')
                 """, Double.class));
+        reviewRequiredCount.set(jdbc.queryForObject("""
+                SELECT CAST(count(*) AS DOUBLE PRECISION)
+                FROM transactions_service.customer_movements WHERE stage = 'REVIEW_REQUIRED'
+                """, Double.class));
     }
 
     public void recover() {
         for (int i = 0; i < 20; i++) {
-            if (!Boolean.TRUE.equals(transaction.execute(ignored -> processNext()))) return;
+            AtomicReference<Entry> claimed = new AtomicReference<>();
+            try {
+                if (!Boolean.TRUE.equals(transaction.execute(ignored -> processNext(claimed)))) return;
+            } catch (RuntimeException failure) {
+                if (claimed.get() == null) {
+                    // Nothing was claimed (the selection itself failed): try again on the next pass.
+                    logger.warn("Movement worker could not claim work: {}", failure.toString());
+                    return;
+                }
+                // The claim transaction rolled back, so the movement is unchanged and due again at once. Push its
+                // next attempt out in a transaction of its own, otherwise it would block the worker every pass.
+                workerFailures.increment();
+                logger.error("Movement {} failed in stage {}", claimed.get().id(), claimed.get().stage(), failure);
+                try {
+                    transaction.executeWithoutResult(ignored -> recordUnexpected(claimed.get(), failure));
+                } catch (RuntimeException unrecorded) {
+                    logger.error("Movement {} failure could not be recorded: {}", claimed.get().id(),
+                            unrecorded.toString());
+                    return;
+                }
+            }
         }
     }
 
-    private boolean processNext() {
+    private boolean processNext(AtomicReference<Entry> claimed) {
         var ready = jdbc.query("""
                 SELECT * FROM transactions_service.customer_movements
-                WHERE stage IN ('SCREENING', 'RESERVE', 'POST') AND next_attempt <= clock_timestamp()
+                WHERE stage IN ('SCREENING', 'RESERVE', 'POST', 'COMPENSATE') AND next_attempt <= clock_timestamp()
                 ORDER BY next_attempt, id LIMIT 1 FOR UPDATE SKIP LOCKED
                 """, ENTRY);
         if (ready.isEmpty()) return false;
         Entry entry = ready.getFirst();
+        claimed.set(entry);
         switch (entry.stage()) {
             case SCREENING -> screen(entry);
             case RESERVE -> reserve(entry);
             case POST -> post(entry);
+            case COMPENSATE -> compensate(entry);
             default -> throw new IllegalStateException("Unexpected movement stage");
         }
         return true;
+    }
+
+    /**
+     * A non-gRPC failure rolled the worker transaction back. Count it as an attempt and back off, or hand the
+     * movement to an operator once it has failed too often or is too old. Runs in its own transaction; the row
+     * is locked again and only touched if it is still in the stage that failed.
+     */
+    private void recordUnexpected(Entry entry, RuntimeException failure) {
+        var current = jdbc.query("""
+                SELECT * FROM transactions_service.customer_movements WHERE id = ? AND stage = ? FOR UPDATE SKIP LOCKED
+                """, ENTRY, entry.id(), entry.stage().name());
+        if (current.isEmpty()) return;
+        retry(current.getFirst(), entry.stage(), "WORKER_ERROR", failure.toString());
     }
 
     private void screen(Entry entry) {
@@ -220,12 +297,15 @@ public class CustomerMovements {
         try {
             apply(entry, Action.RESERVE);
         } catch (StatusRuntimeException failure) {
+            String description = failure.getStatus().getDescription();
             String rejection = switch (failure.getStatus().getCode()) {
                 case NOT_FOUND -> "ACCOUNT_NOT_FOUND";
-                case ABORTED -> "Account is not active".equals(failure.getStatus().getDescription())
-                        ? "ACCOUNT_INACTIVE" : null;
-                case FAILED_PRECONDITION -> "CURRENCY_MISMATCH".equals(failure.getStatus().getDescription())
+                case ABORTED -> "Account is not active".equals(description) ? "ACCOUNT_INACTIVE"
+                        : FINAL_ABORTS.contains(description) ? "LEDGER_REFUSED" : null;
+                case FAILED_PRECONDITION -> "CURRENCY_MISMATCH".equals(description)
                         ? "CURRENCY_MISMATCH" : "INSUFFICIENT_AVAILABLE_FUNDS";
+                // A bad signature or an invalid command is refused the same way on every retry.
+                case PERMISSION_DENIED, INVALID_ARGUMENT -> "LEDGER_REFUSED";
                 default -> null;
             };
             if (rejection != null) {
@@ -233,7 +313,7 @@ public class CustomerMovements {
                 limits.release(reference);
                 transition(entry, Stage.REJECTED, rejection, null, 0);
             } else {
-                transition(entry, Stage.RESERVE, "LEDGER_UNRESOLVED", null, 15);
+                retry(entry, Stage.RESERVE, "LEDGER_UNRESOLVED", describe(failure));
             }
             return;
         }
@@ -244,7 +324,13 @@ public class CustomerMovements {
         try {
             apply(entry, Action.COMMIT);
         } catch (StatusRuntimeException failure) {
-            transition(entry, Stage.POST, "LEDGER_UNRESOLVED", null, 15);
+            if (finalRefusal(failure)) {
+                // The reservation may still be held, so the movement cannot simply be rejected: an operator
+                // decides whether to compensate it (docs/money-movement-recovery.md).
+                escalate(entry, "LEDGER_REFUSED", entry.attempts() + 1, describe(failure));
+            } else {
+                retry(entry, Stage.POST, "LEDGER_UNRESOLVED", describe(failure));
+            }
             return;
         }
         Intent intent = entry.intent();
@@ -278,6 +364,85 @@ public class CustomerMovements {
                 WHERE id = ?
                 """, now, entry.id());
         postingLatency.record(Duration.between(entry.created(), now));
+    }
+
+    /**
+     * Operator-requested compensation of a movement in REVIEW_REQUIRED: release whatever the ledger holds for
+     * it (a release without a reservation also blocks a late reserve), give the limit charge back and reject.
+     */
+    private void compensate(Entry entry) {
+        try {
+            apply(entry, Action.COMPENSATE);
+        } catch (StatusRuntimeException failure) {
+            if (finalRefusal(failure) || failure.getStatus().getCode() == io.grpc.Status.Code.FAILED_PRECONDITION
+                    || failure.getStatus().getCode() == io.grpc.Status.Code.NOT_FOUND) {
+                // For example "Movement already resolved": the ledger has posted it. Back to the operator.
+                escalate(entry, "COMPENSATE_REFUSED", entry.attempts() + 1, describe(failure));
+            } else {
+                retry(entry, Stage.COMPENSATE, "LEDGER_UNRESOLVED", describe(failure));
+            }
+            return;
+        }
+        limits.release(entry.id().toString());
+        transition(entry, Stage.REJECTED, "OPERATOR_COMPENSATED", null, 0);
+    }
+
+    /** A ledger answer that a retry of the same command will get again. */
+    private static boolean finalRefusal(StatusRuntimeException failure) {
+        return switch (failure.getStatus().getCode()) {
+            case PERMISSION_DENIED, INVALID_ARGUMENT -> true;
+            case ABORTED -> FINAL_ABORTS.contains(failure.getStatus().getDescription())
+                    || "Movement reservation missing".equals(failure.getStatus().getDescription())
+                    || "Posted balance is outside the supported range".equals(failure.getStatus().getDescription());
+            default -> false;
+        };
+    }
+
+    /**
+     * Same stage again after an unresolved or failed attempt, with exponential backoff. After
+     * {@code max-attempts} attempts, or once the movement is older than {@code max-age}, it stops retrying
+     * and waits for an operator instead.
+     */
+    private void retry(Entry entry, Stage stage, String reason, String error) {
+        int attempts = entry.attempts() + 1;
+        if (attempts >= Math.max(1, maxAttempts)
+                || Duration.between(entry.created(), OffsetDateTime.now(ZoneOffset.UTC)).compareTo(maxAge) > 0) {
+            escalate(entry, reason, attempts, error);
+            return;
+        }
+        jdbc.update("""
+                UPDATE transactions_service.customer_movements
+                SET stage = ?, reason_code = ?, attempts = ?, last_error = ?, updated_at = clock_timestamp(),
+                    next_attempt = clock_timestamp() + ? * interval '1 second'
+                WHERE id = ?
+                """, stage.name(), reason, attempts, truncate(error), retrySeconds(attempts), entry.id());
+    }
+
+    long retrySeconds(int attempts) {
+        int shift = Math.min(Math.max(attempts, 1) - 1, 30);
+        long delay = Math.max(1, retryInitialSeconds) << shift;
+        return delay <= 0 || delay > retryMaxSeconds ? Math.max(1, retryMaxSeconds) : delay;
+    }
+
+    private void escalate(Entry entry, String reason, int attempts, String error) {
+        jdbc.update("""
+                UPDATE transactions_service.customer_movements
+                SET stage = 'REVIEW_REQUIRED', reason_code = ?, attempts = ?, last_error = ?,
+                    updated_at = clock_timestamp()
+                WHERE id = ?
+                """, reason, attempts, truncate(error), entry.id());
+        reviewRequired.increment();
+        logger.error("Movement {} needs operator review after {} attempt(s) in {}: {} ({})", entry.id(), attempts,
+                entry.stage(), reason, error);
+    }
+
+    private static String describe(StatusRuntimeException failure) {
+        String description = failure.getStatus().getDescription();
+        return failure.getStatus().getCode() + (description == null ? "" : ": " + description);
+    }
+
+    private static String truncate(String value) {
+        return value == null || value.length() <= ERROR_MAX_LEN ? value : value.substring(0, ERROR_MAX_LEN);
     }
 
     private void enqueueLifecycle(Entry entry, String status, OffsetDateTime at) {
@@ -318,6 +483,7 @@ public class CustomerMovements {
         jdbc.update("""
                 UPDATE transactions_service.customer_movements
                 SET stage = ?, reason_code = ?, screening_decision = COALESCE(?, screening_decision),
+                    attempts = 0, last_error = NULL,
                     updated_at = clock_timestamp(), next_attempt = clock_timestamp() + ? * interval '1 second'
                 WHERE id = ?
                 """, stage.name(), reason, screening, retrySeconds, entry.id());
