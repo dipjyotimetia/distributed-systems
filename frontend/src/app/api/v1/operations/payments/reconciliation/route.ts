@@ -4,7 +4,6 @@ import { withTraceparent } from '@/lib/api/trace-proxy';
 const gateway = process.env.API_GATEWAY_URL || 'http://localhost:8080';
 
 export async function GET(request: NextRequest) {
-  let proxy: ReturnType<typeof withTraceparent> | undefined;
   if (process.env.OUTBOUND_PAYMENTS_ENABLED !== 'true')
     return new NextResponse(null, { status: 404 });
   const authorization = request.headers.get('authorization');
@@ -13,7 +12,7 @@ export async function GET(request: NextRequest) {
   if (!/^\d{1,9}$/.test(offset)) return new NextResponse(null, { status: 400 });
 
   const headers = new Headers({ authorization });
-  proxy = withTraceparent(request, headers, 'frontend.proxy');
+  const proxy = withTraceparent(request, headers, 'frontend.proxy');
   try {
     const response = await fetch(
       gateway + '/api/v1/operations/payments/reconciliation?offset=' + offset,

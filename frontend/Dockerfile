@@ -15,6 +15,11 @@ COPY . .
 # Set production environment for optimal build
 ENV NODE_ENV=production
 
+# Browser-side link target for "open in Jaeger" (not a secret). NEXT_PUBLIC_* values are
+# inlined at build time, so override it with --build-arg for deployments.
+ARG NEXT_PUBLIC_JAEGER_URL=http://localhost:16686
+ENV NEXT_PUBLIC_JAEGER_URL=$NEXT_PUBLIC_JAEGER_URL
+
 # Build the application with standalone output
 RUN npm run build
 

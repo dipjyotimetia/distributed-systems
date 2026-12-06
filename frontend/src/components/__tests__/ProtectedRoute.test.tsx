@@ -222,4 +222,43 @@ describe('ProtectedRoute', () => {
       expect(mockRouter.push).toHaveBeenCalledWith('/login');
     });
   });
-}); 
+
+  it('renders a role-gated page only for a user with one of the roles', () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      isAuthenticated: true,
+      isLoading: false,
+      user: { id: 1, username: 'customer', roles: ['USER'] },
+    });
+
+    const { rerender } = render(
+      <ProtectedRoute roles={['ADMIN']}>
+        <div>Operations Content</div>
+      </ProtectedRoute>
+    );
+
+    expect(screen.queryByText('Operations Content')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('does not have access');
+
+    (useAuth as jest.Mock).mockReturnValue({
+      isAuthenticated: true,
+      isLoading: false,
+      user: { id: 2, username: 'operator', roles: ['ADMIN'] },
+    });
+    rerender(
+      <ProtectedRoute roles={['ADMIN']}>
+        <div>Operations Content</div>
+      </ProtectedRoute>
+    );
+    expect(screen.getByText('Operations Content')).toBeInTheDocument();
+  });
+
+  it('announces the loading state to assistive technology', () => {
+    (useAuth as jest.Mock).mockReturnValue({ isAuthenticated: false, isLoading: true });
+    render(
+      <ProtectedRoute>
+        <div>Protected Content</div>
+      </ProtectedRoute>
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Loading...');
+  });
+});

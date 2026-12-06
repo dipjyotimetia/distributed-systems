@@ -7,6 +7,8 @@ import Button from '@/components/ui/Button';
 import { useAuth } from '@/lib/auth/context';
 import { AccountsAPI, type Account } from '@/lib/api/accounts';
 import { apiFetch } from '@/lib/api/fetch';
+import TraceLink from '@/components/ui/TraceLink';
+import { traceIdOf } from '@/lib/tracing';
 
 type Payment = {
   id: string;
@@ -25,6 +27,7 @@ function Form() {
   const retry = useRef<{ body: string; key: string } | null>(null);
   const recordedPayment = useRef(false);
   const [payment, setPayment] = useState<Payment>();
+  const [traceId, setTraceId] = useState<string>();
   const [payments, setPayments] = useState<Payment[]>();
   const [paymentsError, setPaymentsError] = useState(false);
   const [pending, setPending] = useState(false);
@@ -103,6 +106,7 @@ function Form() {
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submission.key },
         }),
       });
+      setTraceId(traceIdOf(response));
       if (submission && storageKey && (response.status === 400 || response.status === 422)) {
         sessionStorage.removeItem(storageKey);
         retry.current = null;
@@ -186,7 +190,8 @@ function Form() {
             <p>Payment <span className="break-all">{payment.id}</span></p>
             <p>{payment.status.replaceAll('_', ' ')}</p>
             {payment.clearingReference && <p>Clearing reference {payment.clearingReference}</p>}
-              {payment.settlementBusinessDate && <p>Settlement date {payment.settlementBusinessDate}</p>}
+            {payment.settlementBusinessDate && <p>Settlement date {payment.settlementBusinessDate}</p>}
+            <TraceLink traceId={traceId} />
           </div>
           <Button type="button" disabled={pending} onClick={() => void request(payment.id)}>Refresh status</Button>
         </div>

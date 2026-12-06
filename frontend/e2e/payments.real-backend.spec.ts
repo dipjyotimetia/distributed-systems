@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { type APIRequestContext, expect, test } from '@playwright/test';
+import { moveMoney } from './support/movements';
 
 type Payment = { id: string; status: string; clearingReference: string | null; settlementBusinessDate: string | null };
 const acceptance = process.env.MICROSVC_PAYMENTS === '1';
@@ -30,7 +31,6 @@ async function register(request: APIRequestContext) {
   });
   expect(response.status()).toBe(201);
   const login = await request.post('/api/v1/users/login', {
-    headers: { 'X-Banking-Session': 'cookie' },
     data: { usernameOrEmail: username, password },
   });
   expect(login.status()).toBe(200);
@@ -109,18 +109,20 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
 
   await expect.poll(async () => (await getPayment(page.request, initial.id)).status, { timeout: 50000 }).toBe('ACCEPTED');
   expect(await balance(page.request, account)).toBe(10000);
-  const blockedDebit = await page.request.post('/api/v1/transactions/withdraw', {
-    data: { accountId: account, amount: 76, description: 'Check that clearing acceptance retains the hold' },
+  const blockedDebit = await moveMoney(page.request, {
+    type: 'WITHDRAWAL', fromAccountId: account,
+    money: { currency: 'AUD', amount: '76.00' }, description: 'Check that clearing acceptance retains the hold',
   });
-  expect(blockedDebit.ok()).toBe(false);
+  expect(blockedDebit.status).toBe('REJECTED');
 
   const exact = await page.request.get('/api/v2/accounts/' + account + '/balances');
   expect(exact.status()).toBe(200);
   expect(await exact.json()).toMatchObject({ currency: 'AUD', heldAmount: '25.00', availableBalance: '75.00' });
-  const independentDebit = await page.request.post('/api/v1/transactions/withdraw', {
-    data: { accountId: account, amount: 1, description: 'Post within available funds' },
+  const independentDebit = await moveMoney(page.request, {
+    type: 'WITHDRAWAL', fromAccountId: account,
+    money: { currency: 'AUD', amount: '1.00' }, description: 'Post within available funds',
   });
-  expect(independentDebit.status()).toBe(201);
+  expect(independentDebit.status).toBe('POSTED');
 
   const stranger = await browser.newContext();
   try {
@@ -178,14 +180,16 @@ test('outbound payment rejection and missing-reply scenarios preserve booked bal
     expect(await balance(request, account)).toBe(scenario.opening * 100);
 
     // Another debit is the externally visible difference between a released hold and a retained hold.
-    const withdrawal = await request.post('/api/v1/transactions/withdraw', {
-      data: { accountId: account, amount: scenario.status === 'REVIEW_REQUIRED' ? 76 : 1, description: 'Payment hold acceptance check' },
+    const withdrawal = await moveMoney(request, {
+      type: 'WITHDRAWAL', fromAccountId: account,
+      money: { currency: 'AUD', amount: scenario.status === 'REVIEW_REQUIRED' ? '76.00' : '1.00' },
+      description: 'Payment hold acceptance check',
     });
     if (scenario.status === 'REVIEW_REQUIRED') {
-      expect(withdrawal.ok()).toBe(false);
+      expect(withdrawal.status).toBe('REJECTED');
       expect(await balance(request, account)).toBe(scenario.opening * 100);
     } else {
-      expect(withdrawal.status()).toBe(201);
+      expect(withdrawal.status).toBe('POSTED');
       expect(await balance(request, account)).toBe(scenario.opening * 100 - 100);
     }
   }

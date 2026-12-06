@@ -40,6 +40,17 @@ export function createTraceParent(): string {
   return `00-${randomHex(16)}-${randomHex(8)}-01`;
 }
 
+/** Response header that tells the browser which trace its request joined (for a Jaeger link). */
+export const TRACE_ID_HEADER = 'x-trace-id';
+
+/** The 32-hex trace id of a W3C traceparent, or null when the header is not valid. */
+export function traceIdFrom(traceparent: string | null | undefined): string | null {
+  const match = /^[0-9a-f]{2}-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(
+    traceparent?.trim().toLowerCase() ?? '',
+  );
+  return match && !/^0+$/.test(match[1]) ? match[1] : null;
+}
+
 /**
  * Start (or continue) a proxy span from inbound W3C context and inject
  * traceparent/tracestate onto the upstream header carrier.
@@ -65,9 +76,17 @@ export function withTraceparent(
     setHeader(headers, 'traceparent', inbound || createTraceParent());
   }
 
+  const traceId = traceIdFrom(getHeader(headers, 'traceparent'));
+
   return {
     span,
     context: spanCtx,
+    /** Trace id sent upstream, or null when none could be determined. */
+    traceId,
+    /** Copies the trace id onto a response header carrier so the page can link to the trace. */
+    expose(target: Headers) {
+      if (traceId) target.set(TRACE_ID_HEADER, traceId);
+    },
     end(status?: number, error?: unknown) {
       if (error) {
         span.recordException(
