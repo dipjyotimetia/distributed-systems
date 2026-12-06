@@ -10,12 +10,22 @@ import jwt
 from fastapi import Depends, Header, HTTPException, status
 
 
-JWT_SECRET = os.environ.get(
-    "JWT_SECRET",
-    "banking-app-super-secret-key-change-this-in-production-256-bit",
-)
 MIN_INTERNAL_TOKEN_BYTES = 32
-INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789")
+
+
+def _required(name: str) -> str:
+    """Secrets have no fallback: the service refuses to start without them."""
+    value = os.environ.get(name, "")
+    if not value:
+        raise RuntimeError(f"{name} must be set (no default)")
+    return value
+
+
+JWT_SECRET = _required("JWT_SECRET")
+# user-service issues tokens with iss/aud (JWT_ISSUER / JWT_AUDIENCE there); these must match.
+JWT_AUDIENCE = os.environ.get("JWT_AUDIENCE", "banking-api")
+JWT_ISSUER = os.environ.get("JWT_ISSUER", "banking-user-service")
+INTERNAL_TOKEN = _required("KNOWLEDGE_INTERNAL_TOKEN")
 if len(INTERNAL_TOKEN.encode("utf-8")) < MIN_INTERNAL_TOKEN_BYTES:
     raise RuntimeError(
         f"KNOWLEDGE_INTERNAL_TOKEN must be at least {MIN_INTERNAL_TOKEN_BYTES} bytes"
@@ -37,7 +47,9 @@ def _parse_bearer(authorization: str | None) -> int:
             token,
             JWT_SECRET,
             algorithms=["HS256"],
-            options={"require": ["exp"]},
+            audience=JWT_AUDIENCE,
+            issuer=JWT_ISSUER,
+            options={"require": ["exp", "aud", "iss"]},
         )
     except jwt.PyJWTError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc

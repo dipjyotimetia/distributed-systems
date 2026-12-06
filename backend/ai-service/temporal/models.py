@@ -10,6 +10,11 @@ from typing import Any
 class LlmMessage:
     role: str
     content: str
+    # role="tool": the id of the assistant tool call this answers, and the tool's name.
+    tool_call_id: str | None = None
+    name: str | None = None
+    # role="assistant": the tool calls the model asked for (OpenAI format).
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 @dataclass

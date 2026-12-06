@@ -196,8 +196,10 @@ def to_api_document(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def _visible(row: dict[str, Any], *, user_id: int | None, internal: bool) -> bool:
+    # BANK is internal-only (dispute/KYC evidence shared with the bank, not with other
+    # customers); PUBLIC_BANK is readable by everyone; OWNER only by its owner.
     if internal:
         return True
-    if row["visibility"] in ("BANK", "PUBLIC_BANK"):
+    if row["visibility"] == "PUBLIC_BANK":
         return True
     return user_id is not None and row["owner_user_id"] == user_id

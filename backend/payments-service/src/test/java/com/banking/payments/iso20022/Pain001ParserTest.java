@@ -45,6 +45,17 @@ class Pain001ParserTest {
     }
 
     @Test
+    void futureDatedExecutionIsRejectedNotExecutedEarly() throws Exception {
+        var message = Pain001Parser.parse(sample().getBytes(StandardCharsets.UTF_8));
+        var requested = message.latestExecutionDate();
+        Pain001Parser.requireExecutable(message, requested);
+        Pain001Parser.requireExecutable(message, requested.plusDays(30));
+        var future = assertThrows(Iso20022Exception.class,
+                () -> Pain001Parser.requireExecutable(message, requested.minusDays(1)));
+        org.junit.jupiter.api.Assertions.assertTrue(future.getMessage().contains("Future-dated ReqdExctnDt"));
+    }
+
+    @Test
     void rejectsWrongNamespaceAndRootElement() throws Exception {
         reject(sample().replace("pain.001.001.09", "pain.001.001.03"));
         reject(sample().replace("<Document ", "<Other ").replace("</Document>", "</Other>"));

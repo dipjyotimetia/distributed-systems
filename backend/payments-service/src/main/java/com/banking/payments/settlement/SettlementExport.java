@@ -105,8 +105,11 @@ public class SettlementExport {
         Instant now = db.queryForObject("SELECT clock_timestamp()", OffsetDateTime.class).toInstant();
         LocalDate latest = calendar.latestClosed(now);
         LocalDate last = db.queryForObject("SELECT max(business_date) FROM clearing.settlement_export", LocalDate.class);
-        LocalDate date = last == null ? firstDay(latest) : last.plusDays(1);
+        LocalDate date = last == null ? firstDay(latest) : calendar.next(last);
         if (date.isAfter(latest)) return;
+        // A business day's window opens at the previous export's cutoff, so settlements after Friday's
+        // cutoff or at the weekend land in Monday's file (and a legacy weekend export is never repeated).
+        Instant from = calendar.end(last == null ? calendar.previous(date) : last);
 
         var records = db.query("""
                 SELECT i.payment_id, i.amount_minor, i.reference
@@ -114,7 +117,7 @@ public class SettlementExport {
                 WHERE r.kind = 'SETTLED' AND r.due_at >= ? AND r.due_at < ?
                 ORDER BY r.due_at, i.payment_id LIMIT ?
                 """, (row, index) -> new ClearingRecord(ClearingRecord.Kind.SETTLED, row.getObject("payment_id", UUID.class),
-                row.getLong("amount_minor"), row.getString("reference")), at(calendar.end(date.minusDays(1))),
+                row.getLong("amount_minor"), row.getString("reference")), at(from),
                 at(calendar.end(date)), SettlementFile.MAX_RECORDS + 1);
         int sequence = db.queryForObject("SELECT nextval('clearing.settlement_sequence')", Integer.class);
         var file = new SettlementFile(date, sequence, records);
@@ -126,7 +129,7 @@ public class SettlementExport {
         OffsetDateTime earliest = db.queryForObject("SELECT min(due_at) FROM clearing.reply WHERE kind = 'SETTLED'",
                 OffsetDateTime.class);
         if (earliest == null) return latest;
-        LocalDate oldest = calendar.latestClosed(earliest.toInstant()).plusDays(1);
+        LocalDate oldest = calendar.settlementDate(earliest.toInstant());
         return oldest.isBefore(latest) ? oldest : latest;
     }
 

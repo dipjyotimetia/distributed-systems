@@ -8,3 +8,7 @@
 - Payments are unique on `(customer_id, idempotency_key)`. The worker requires `MOVEMENT_SECRET` (no default).
 - Integration: `make test-integration-payments`. There is no replay suite for this service.
 - Bump `serviceVersion` for code changes.
+- Known trade-off: `PaymentSteps.process` holds a `SELECT … FOR UPDATE` row lock and a pooled connection across the fraud gRPC, compliance HTTP and ledger gRPC calls (each ≤4 s). The lock is what serialises overlapping activity attempts for one payment. Ledger moves are idempotent by operation id, but moving the remote calls out of the transaction needs a conditional-update design and Postgres tests (`PAYMENTS_DB_URL`) first. Size the worker and connection pools for it.
+- Business days are Mon–Fri in `SETTLEMENT_ZONE`, closing at `SETTLEMENT_CUTOFF` (`settlement/BusinessDay`, no holidays). Settlements after Friday's cutoff or at the weekend are dated Monday. There is no weekend export or reconciliation run.
+- A pain.001 with a future `ReqdExctnDt` is rejected (`400 INVALID_PAIN001`). There is no scheduler for future-dated payments.
+- Fraud screening scores outbound payments under MCC `PAYMENTS_FRAUD_MCC` (default `4829`, money transfer).

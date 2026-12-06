@@ -23,6 +23,7 @@ dependencies = [
   "pyjwt==2.15.1",
   "aiokafka==0.15.0",
   "fastavro==1.14.0",
+  "cryptography==51.0.1",
 ]
 
 [project.optional-dependencies]

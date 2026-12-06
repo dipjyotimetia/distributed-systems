@@ -31,9 +31,30 @@ ACCOUNTS_URL = os.environ.get("ACCOUNTS_SERVICE_URL", "http://accounts-service:8
 TRANSACTIONS_URL = os.environ.get("TRANSACTIONS_SERVICE_URL", "http://transactions-service:8080").rstrip("/")
 DISPUTES_URL = os.environ.get("DISPUTES_SERVICE_URL", "http://disputes-service:8080").rstrip("/")
 KNOWLEDGE_URL = os.environ.get("KNOWLEDGE_SERVICE_URL", "http://knowledge-service:8080").rstrip("/")
-KNOWLEDGE_INTERNAL_TOKEN = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "local-knowledge-internal-token-0123456789")
+# Internal (operator) token for knowledge-service. It sees every document, so it is used ONLY for
+# the research workflow's POLICY lookup (payload internal_scope="policy"), never on a customer's
+# behalf. No default: check_tool_credentials() fails worker start-up without it in live-tools mode.
+INTERNAL_POLICY_SCOPE = "policy"
 KYC_HTTP_URL = os.environ.get("KYC_STATUS_URL", "").rstrip("/")  # optional HTTP facade
 FRONTEND_KYC_URL = os.environ.get("KYC_PROXY_URL", "").rstrip("/")
+_NO_TOKEN = "This tool needs the signed-in customer's token; none was provided."
+
+
+def _tools_live() -> bool:
+    return os.environ.get("AI_PROVIDER_MODE", "live") != "fixture" or bool(os.environ.get("AI_TOOLS_LIVE"))
+
+
+def _knowledge_internal_token() -> str:
+    token = os.environ.get("KNOWLEDGE_INTERNAL_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("KNOWLEDGE_INTERNAL_TOKEN must be set (no default)")
+    return token
+
+
+def check_tool_credentials() -> None:
+    """Called at worker start-up: live tools need their service credentials (no fallbacks)."""
+    if _tools_live():
+        _knowledge_internal_token()
 
 
 def _auth_headers(token: str) -> dict[str, str]:
@@ -155,6 +176,7 @@ async def search_knowledge(
     auth_token: str = "",
     doc_type: str | None = None,
     limit: int = 5,
+    internal_policy: bool = False,
 ) -> ToolResult:
     if os.environ.get("AI_PROVIDER_MODE", "live") == "fixture" and not os.environ.get("AI_TOOLS_LIVE"):
         return ToolResult(
@@ -177,7 +199,11 @@ async def search_knowledge(
                 }
             ),
         )
-    loaded = await asyncio.to_thread(_knowledge_search, query, auth_token, doc_type, limit)
+    if internal_policy:
+        doc_type = "POLICY"
+    elif not auth_token:
+        return ToolResult(name="search_knowledge", call_id="", content="", error=_NO_TOKEN)
+    loaded = await asyncio.to_thread(_knowledge_search, query, auth_token, doc_type, limit, internal_policy)
     if isinstance(loaded, str) and loaded.startswith("ERROR:"):
         return ToolResult(name="search_knowledge", call_id="", content="", error=loaded)
     return ToolResult(name="search_knowledge", call_id="", content=loaded)
@@ -199,6 +225,8 @@ async def get_document_excerpt(document_id: str, auth_token: str = "", max_chars
                 }
             ),
         )
+    if not auth_token:
+        return ToolResult(name="get_document_excerpt", call_id="", content="", error=_NO_TOKEN)
     loaded = await asyncio.to_thread(_knowledge_excerpt, document_id, auth_token, max_chars)
     if isinstance(loaded, str) and loaded.startswith("ERROR:"):
         return ToolResult(name="get_document_excerpt", call_id="", content="", error=loaded)
@@ -216,6 +244,22 @@ async def execute_tool(payload: dict[str, Any]) -> ToolResult:
     auth_token = str(payload.get("auth_token") or "")
     name = call.name
     args = call.arguments or {}
+    if payload.get("internal_scope") == INTERNAL_POLICY_SCOPE:
+        # Set only by workflow code (research workflow), never from model output: the agent
+        # workflow builds executeTool payloads from fixed keys. POLICY search is the only
+        # operation allowed with the internal token.
+        if name != "search_knowledge":
+            return ToolResult(name=name, call_id=call.call_id, content="", error="internal scope allows POLICY search only")
+        result = await search_knowledge(
+            query=str(args.get("query") or ""),
+            limit=int(args.get("limit") or 5),
+            internal_policy=True,
+        )
+        result.call_id = call.call_id
+        return result
+    if not auth_token:
+        # Customer tools act as the customer only; there is no service-token fallback.
+        return ToolResult(name=name, call_id=call.call_id, content="", error=_NO_TOKEN)
     if name == "get_balance":
         result = await get_balance(str(args.get("account_id", "")), auth_token)
     elif name == "list_transactions":
@@ -348,23 +392,40 @@ def _research_draft(case_id: int, token: str, draft: dict[str, Any]) -> dict[str
 
 
 def _knowledge_headers(token: str) -> dict[str, str]:
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    else:
-        headers["X-Internal-Token"] = KNOWLEDGE_INTERNAL_TOKEN
-    return headers
+    """Customer-scoped headers. Never falls back to the internal token."""
+    if not token:
+        raise ValueError(_NO_TOKEN)
+    return {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
 
 
-def _knowledge_search(query: str, token: str, doc_type: str | None, limit: int) -> str:
+def _knowledge_internal_headers() -> dict[str, str]:
+    return {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "X-Internal-Token": _knowledge_internal_token(),
+    }
+
+
+def _knowledge_search(
+    query: str, token: str, doc_type: str | None, limit: int, internal_policy: bool = False
+) -> str:
     payload: dict[str, Any] = {"query": query, "limit": max(1, min(limit, 20))}
-    if doc_type:
-        payload["docType"] = doc_type
+    if internal_policy:
+        payload["docType"] = "POLICY"
+        headers = _knowledge_internal_headers()
+    else:
+        if doc_type:
+            payload["docType"] = doc_type
+        headers = _knowledge_headers(token)
     try:
         with httpx.Client(timeout=10.0) as client:
             resp = client.post(
                 f"{KNOWLEDGE_URL}/api/v1/knowledge/search",
-                headers=_knowledge_headers(token),
+                headers=headers,
                 json=payload,
             )
             if resp.status_code >= 400:
