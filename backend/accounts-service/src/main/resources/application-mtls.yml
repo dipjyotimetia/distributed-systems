@@ -10,3 +10,7 @@ ledger:
       key: ${MTLS_KEY:/certs/tls.key}
       ca: ${MTLS_CA:/certs/ca.crt}
       allowed-clients: ${MTLS_ALLOWED_CLIENTS:}
+      # Identities (CN or DNS SAN) limited to debit-only movements: a source account, no destination,
+      # single currency. cards-service shares MOVEMENT_SECRET, so without this it could sign credits.
+      # transactions-service and payments-worker are not listed and keep full access. Empty = no limit.
+      debit-only-clients: ${MTLS_DEBIT_ONLY_CLIENTS:cards-service}

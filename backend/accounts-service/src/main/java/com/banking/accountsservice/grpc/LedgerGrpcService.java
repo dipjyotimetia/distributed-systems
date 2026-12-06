@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
@@ -57,6 +58,15 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
 
     @Value("${movement.exact-outbound-secret:${movement.secret}}")
     private String exactOutboundSecret;
+
+    // mTLS identities limited to debit-only movements (source set, no destination). The movement HMAC key is
+    // shared, so without this a card-service key holder could sign a credit to any account.
+    private Set<String> debitOnlyClients = LedgerMtls.clientSet("cards-service");
+
+    @Value("${ledger.grpc.tls.debit-only-clients:cards-service}")
+    void setDebitOnlyClients(String csv) {
+        this.debitOnlyClients = LedgerMtls.clientSet(csv);
+    }
 
     public LedgerGrpcService(MovementReservations reservations, AccountService accounts, JwtTokenUtil jwt,
                              @Value("${movement.secret}") String secret) {
@@ -154,6 +164,10 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
             Movement movement = new Movement(command.getUserId(),
                     command.hasFromAccountId() ? command.getFromAccountId() : null,
                     command.hasToAccountId() ? command.getToAccountId() : null, new BigDecimal(command.getAmount()));
+            if (!shapeAllowed(movement, null)) {
+                response.onError(debitOnlyDenied());
+                return;
+            }
             String scope = outbound ? "exact-outbound-movement:v1:" : "exact-internal-movement:v1:";
             if (!signed(scope + currency + ":", operation, action, movement,
                     header("x-movement-signature"), outbound ? exactOutboundSecret : exactInternalSecret)) {
@@ -182,6 +196,10 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
             if (fx != null && outbound) {
                 throw new IllegalArgumentException("Outbound payments are single currency");
             }
+            if (!shapeAllowed(movement, fx)) {
+                response.onError(debitOnlyDenied());
+                return;
+            }
             if (!signed(scope, operation, action, movement, fx, header("x-movement-signature"), secret)) {
                 response.onError(Status.PERMISSION_DENIED.asRuntimeException());
                 return;
@@ -200,6 +218,22 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
         } catch (IllegalArgumentException | ArithmeticException invalid) {
             response.onError(Status.INVALID_ARGUMENT.withDescription("Invalid movement").asRuntimeException());
         }
+    }
+
+    /**
+     * Callers listed in {@code ledger.grpc.tls.debit-only-clients} (cards-service by default) may only take money
+     * out of an account: a source account, no destination, single currency. Without mTLS there is no caller
+     * identity and every signed movement is allowed, as before.
+     */
+    private boolean shapeAllowed(Movement movement, Fx fx) {
+        if (!LedgerMtls.debitOnly(LedgerMtls.CLIENT_IDENTITIES.get(), debitOnlyClients)) {
+            return true;
+        }
+        return movement.fromAccountId() != null && movement.toAccountId() == null && fx == null;
+    }
+
+    private static RuntimeException debitOnlyDenied() {
+        return Status.PERMISSION_DENIED.withDescription("Caller may only debit an account").asRuntimeException();
     }
 
     /** All five cross-currency fields or none; anything else is an invalid request. */
@@ -233,19 +267,31 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
             return false;
         }
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            String data = scope + operation + ":" + action + ":" + movement.userId()
-                    + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
-            if (fx != null) {
-                data += ":fx:" + fx.debitCurrency() + ":" + fx.creditAmount().toPlainString() + ":" + fx.creditCurrency()
-                        + ":" + fx.rate().toPlainString() + ":" + fx.quoteId();
-            }
-            byte[] expected = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            byte[] expected = mac(key, canonical(scope, operation, action, movement, fx));
             return MessageDigest.isEqual(expected, HexFormat.of().parseHex(signature));
         } catch (IllegalArgumentException | GeneralSecurityException invalid) {
             return false;
         }
+    }
+
+    /**
+     * The string every ledger caller signs. Absent account ids render as {@code null}; amounts use
+     * {@link BigDecimal#toPlainString()}. Golden vectors: {@code LedgerSignatureVectorsTest}.
+     */
+    static String canonical(String scope, UUID operation, Action action, Movement movement, Fx fx) {
+        String data = scope + operation + ":" + action + ":" + movement.userId()
+                + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
+        if (fx != null) {
+            data += ":fx:" + fx.debitCurrency() + ":" + fx.creditAmount().toPlainString() + ":" + fx.creditCurrency()
+                    + ":" + fx.rate().toPlainString() + ":" + fx.quoteId();
+        }
+        return data;
+    }
+
+    static byte[] mac(String key, String data) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String header(String name) {

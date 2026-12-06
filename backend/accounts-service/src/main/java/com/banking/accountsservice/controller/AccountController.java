@@ -99,6 +99,14 @@ public class AccountController implements AccountsApi {
 
     @Override
     public ResponseEntity<AccountResponse> createAccount(AccountCreateRequest accountCreateRequest) {
+        // A non-zero opening balance is posted Dr CLEARING_NOSTRO / Cr customer: it creates money, so only an
+        // admin may ask for one. Customers open at zero and fund the account through ledger-backed movements.
+        BigDecimal opening = accountCreateRequest == null ? null : accountCreateRequest.getInitialBalance();
+        if (opening != null && opening.signum() != 0 && !hasRole(ADMIN_AUTHORITY)) {
+            logger.warn("Rejected non-zero opening balance from a non-admin caller");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "initialBalance must be 0 unless the caller is an administrator");
+        }
         Span span = tracer.spanBuilder("create-account").startSpan();
         try {
             var request = contractJson.convert(accountCreateRequest, com.banking.accountsservice.dto.AccountCreateRequest.class);
