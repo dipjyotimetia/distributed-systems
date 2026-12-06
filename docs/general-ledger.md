@@ -38,7 +38,7 @@ Which journal each path writes (all in the transaction that changes the balance)
 
 | Path | Entry |
 |---|---|
-| Account opening with funds (`OPENING`) | Dr `CLEARING_NOSTRO`, Cr customer. Only an `ADMIN` caller may open an account with a non-zero `initialBalance`; anyone else gets 400 and opens at zero (a customer-chosen opening balance would create money) |
+| Account opening with funds (`OPENING`) | Dr `CLEARING_NOSTRO`, Cr customer. Treated like a cash deposit: a customer's `initialBalance` is capped at `accounts.max-customer-opening-balance` (default 10000.00); above the cap needs an `ADMIN` caller, anyone else gets 400 |
 | Committed movement between accounts (`MOVEMENT`) | Dr source, Cr destination (one entry for both legs) |
 | Committed cross-currency movement (`FX_MOVEMENT`) | Dr source (source currency), Cr `FX_POSITION_BOUGHT` (source currency), Dr `FX_POSITION_SOLD` (destination currency), Cr destination (destination currency); one entry, balanced in each currency |
 | Committed one-sided movement (`OUTBOUND_PAYMENT`, or inbound) | Dr customer, Cr `CLEARING_NOSTRO` (reversed for inbound) |

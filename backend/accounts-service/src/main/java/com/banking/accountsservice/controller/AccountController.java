@@ -46,6 +46,9 @@ public class AccountController implements AccountsApi {
     @Autowired
     private AccountService accountService;
 
+    @org.springframework.beans.factory.annotation.Value("${accounts.max-customer-opening-balance:10000.00}")
+    private BigDecimal maxCustomerOpeningBalance = new BigDecimal("10000.00");
+
     @Autowired
     private FinancialDataService financialDataService;
 
@@ -99,13 +102,13 @@ public class AccountController implements AccountsApi {
 
     @Override
     public ResponseEntity<AccountResponse> createAccount(AccountCreateRequest accountCreateRequest) {
-        // A non-zero opening balance is posted Dr CLEARING_NOSTRO / Cr customer: it creates money, so only an
-        // admin may ask for one. Customers open at zero and fund the account through ledger-backed movements.
+        // An opening balance is posted Dr CLEARING_NOSTRO / Cr customer, the same shape as a cash deposit. Customers
+        // may open with a modest balance (capped like a deposit); anything larger needs an admin.
         BigDecimal opening = accountCreateRequest == null ? null : accountCreateRequest.getInitialBalance();
-        if (opening != null && opening.signum() != 0 && !hasRole(ADMIN_AUTHORITY)) {
-            logger.warn("Rejected non-zero opening balance from a non-admin caller");
+        if (opening != null && opening.compareTo(maxCustomerOpeningBalance) > 0 && !hasRole(ADMIN_AUTHORITY)) {
+            logger.warn("Rejected opening balance above the customer cap from a non-admin caller");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "initialBalance must be 0 unless the caller is an administrator");
+                    "initialBalance exceeds the customer opening-balance limit of " + maxCustomerOpeningBalance.toPlainString());
         }
         Span span = tracer.spanBuilder("create-account").startSpan();
         try {

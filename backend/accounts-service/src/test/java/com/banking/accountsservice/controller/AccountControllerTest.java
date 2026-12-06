@@ -200,7 +200,7 @@ class AccountControllerTest {
     }
 
     @Test
-    void createAccount_NonZeroOpeningBalanceRejectedForCustomer() throws Exception {
+    void createAccount_OpeningBalanceAboveCapRejectedForCustomer() throws Exception {
         mockMvc.perform(post("/api/v1/accounts")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"accountType\": \"SAVINGS\", \"initialBalance\": 1000000.00}"))
@@ -220,13 +220,23 @@ class AccountControllerTest {
     }
 
     @Test
+    void createAccount_OpeningBalanceWithinCapAllowedForCustomer() throws Exception {
+        when(accountService.createAccount(any(AccountCreateRequest.class), eq(testUserId))).thenReturn(testAccountResponse);
+
+        mockMvc.perform(post("/api/v1/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accountType\": \"CHECKING\", \"initialBalance\": 5000.00}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void createAccount_NonZeroOpeningBalanceAllowedForAdmin() throws Exception {
         authenticateWithRoles("ROLE_ADMIN");
         when(accountService.createAccount(any(AccountCreateRequest.class), eq(testUserId))).thenReturn(testAccountResponse);
 
         mockMvc.perform(post("/api/v1/accounts")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"accountType\": \"SAVINGS\", \"initialBalance\": 250.00}"))
+                .content("{\"accountType\": \"SAVINGS\", \"initialBalance\": 250000.00}"))
                 .andExpect(status().isCreated());
     }
 
