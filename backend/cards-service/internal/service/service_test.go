@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,18 +17,30 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// memory is an in-memory Repository with the same claim/lease semantics as the Postgres store.
 type memory struct {
-	cards map[string]Card
-	auths map[string]Authorization
-	owner map[string]int64
+	mu     sync.Mutex
+	cards  map[string]Card
+	auths  map[string]Authorization
+	leases map[string]time.Time
+	owner  map[string]int64
+	now    func() time.Time
+}
+
+func newMemory() *memory {
+	return &memory{cards: map[string]Card{}, auths: map[string]Authorization{}, leases: map[string]time.Time{}, owner: map[string]int64{}, now: time.Now}
 }
 
 func (m *memory) InsertCard(_ context.Context, customer int64, card Card) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.cards[card.Token] = card
 	m.owner[card.Token] = customer
 	return nil
 }
 func (m *memory) ListCards(_ context.Context, customer int64) ([]Card, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	cards := make([]Card, 0)
 	for token, owner := range m.owner {
 		if owner == customer {
@@ -37,18 +50,66 @@ func (m *memory) ListCards(_ context.Context, customer int64) ([]Card, error) {
 	return cards, nil
 }
 func (m *memory) FindCard(_ context.Context, customer int64, token string) (Card, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.owner[token] != customer {
 		return Card{}, status.Error(codes.NotFound, "missing")
 	}
 	return m.cards[token], nil
 }
 func (m *memory) FindAuthorization(_ context.Context, token, key string) (Authorization, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	item, ok := m.auths[token+"/"+key]
 	return item, ok, nil
 }
-func (m *memory) SaveAuthorization(_ context.Context, item Authorization) error {
-	m.auths[item.CardToken+"/"+item.Key] = item
+func (m *memory) ClaimAuthorization(_ context.Context, item Authorization, lease time.Duration) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := item.CardToken + "/" + item.Key
+	if _, ok := m.auths[id]; ok {
+		return false, nil
+	}
+	m.auths[id] = item
+	m.leases[id] = m.now().Add(lease)
+	return true, nil
+}
+func (m *memory) AcquireAuthorization(_ context.Context, token, key string, lease time.Duration) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := token + "/" + key
+	item, ok := m.auths[id]
+	if !ok || item.State == StateFinal || m.leases[id].After(m.now()) {
+		return false, nil
+	}
+	m.leases[id] = m.now().Add(lease)
+	return true, nil
+}
+func (m *memory) UpdateAuthorization(_ context.Context, item Authorization, release bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := item.CardToken + "/" + item.Key
+	if existing, ok := m.auths[id]; !ok || existing.State == StateFinal {
+		return nil
+	}
+	m.auths[id] = item
+	if release {
+		m.leases[id] = m.now()
+	}
 	return nil
+}
+
+func (m *memory) only(t *testing.T) Authorization {
+	t.Helper()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.auths) != 1 {
+		t.Fatalf("authorizations: %v", m.auths)
+	}
+	for _, item := range m.auths {
+		return item
+	}
+	return Authorization{}
 }
 
 type fakeKyc struct{ status string }
@@ -73,44 +134,139 @@ func (fakeLedger) Withdraw(context.Context, int64, int64, string, string) error 
 	return nil
 }
 
-type fakeFraud struct{ approved bool }
+// recordingLedger models the ledger's per-operation idempotency: an operation moves money once,
+// however many times it is replayed. errs are returned (in order) before the movement is applied.
+type recordingLedger struct {
+	mu         sync.Mutex
+	calls      []string
+	moved      map[string]string
+	errs       []error
+	afterApply []error
+	hold       chan struct{}
+}
 
-func (f fakeFraud) CheckTransaction(context.Context, *fraudv1.TransactionRequest, ...grpc.CallOption) (*fraudv1.FraudCheckResponse, error) {
-	return &fraudv1.FraudCheckResponse{Approved: f.approved, Reason: "rule"}, nil
+func (*recordingLedger) Owns(context.Context, string, int64) error { return nil }
+func (l *recordingLedger) Withdraw(_ context.Context, _, _ int64, amount, operation string) error {
+	if l.hold != nil {
+		<-l.hold
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls = append(l.calls, operation)
+	if len(l.errs) > 0 {
+		err := l.errs[0]
+		l.errs = l.errs[1:]
+		return err
+	}
+	if l.moved == nil {
+		l.moved = map[string]string{}
+	}
+	l.moved[operation] = amount
+	if len(l.afterApply) > 0 {
+		// The movement was applied but the answer was lost (e.g. COMMIT deadline exceeded).
+		err := l.afterApply[0]
+		l.afterApply = l.afterApply[1:]
+		return err
+	}
+	return nil
+}
+
+type fakeFraud struct {
+	approved bool
+	reason   string
+	err      error
+	mu       *sync.Mutex
+	seen     *[]*fraudv1.TransactionRequest
+}
+
+func (f fakeFraud) CheckTransaction(_ context.Context, request *fraudv1.TransactionRequest, _ ...grpc.CallOption) (*fraudv1.FraudCheckResponse, error) {
+	if f.seen != nil {
+		f.mu.Lock()
+		*f.seen = append(*f.seen, request)
+		f.mu.Unlock()
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	reason := f.reason
+	if reason == "" {
+		reason = "rule"
+	}
+	return &fraudv1.FraudCheckResponse{Approved: f.approved, Reason: reason}, nil
+}
+
+func signedIn(t *testing.T) context.Context {
+	return metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token(t)))
+}
+
+func issue(t *testing.T, server *Server) *cardsv1.Card {
+	t.Helper()
+	card, err := server.IssueCard(signedIn(t), &cardsv1.IssueCardRequest{AccountId: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return card
 }
 
 func TestIssueRequiresKycAndAuthorizeIsIdempotent(t *testing.T) {
 	server := &Server{
-		Repo:   &memory{cards: map[string]Card{}, auths: map[string]Authorization{}, owner: map[string]int64{}},
+		Repo:   newMemory(),
 		Secret: []byte("secret"),
 		Ledger: fakeLedger{},
 		Kyc:    fakeKyc{status: "PENDING"}, Fraud: fakeFraud{approved: true},
 	}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token(t)))
+	ctx := signedIn(t)
 	if _, err := server.IssueCard(ctx, &cardsv1.IssueCardRequest{AccountId: 4}); status.Code(err) != codes.PermissionDenied {
 		t.Fatal(err)
 	}
 	server.Kyc = fakeKyc{status: "APPROVED"}
-	card, err := server.IssueCard(ctx, &cardsv1.IssueCardRequest{AccountId: 4})
-	if err != nil {
-		t.Fatal(err)
-	}
+	card := issue(t, server)
 	first, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "retry", Amount: "10.50", Merchant: "Cafe"})
 	if err != nil || !first.Approved {
 		t.Fatal(err, first)
+	}
+	if first.Id != OperationID(card.Token, "retry") {
+		t.Fatalf("authorization id %s is not the ledger operation id", first.Id)
 	}
 	second, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "retry", Amount: "10.50", Merchant: "Cafe"})
 	if err != nil || second.Id != first.Id {
 		t.Fatal(err, second)
 	}
-	declined, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "other", Amount: "3.00", Merchant: "DECLINE"})
-	if err != nil || declined.Approved {
+	if _, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "retry", Amount: "11.00", Merchant: "Cafe"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("reused key with another amount: %v", err)
+	}
+}
+
+func TestFraudDeclineIsRecordedWithoutTouchingTheLedger(t *testing.T) {
+	ledger := &recordingLedger{}
+	server := &Server{Repo: newMemory(), Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger,
+		Fraud: fakeFraud{approved: false, reason: "Amount exceeds limit"}}
+	card := issue(t, server)
+	declined, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "other", Amount: "3.00", Merchant: "Cafe"})
+	if err != nil || declined.Approved || declined.Reason != "Amount exceeds limit" {
 		t.Fatal(err, declined)
+	}
+	if len(ledger.calls) != 0 {
+		t.Fatalf("ledger called %v", ledger.calls)
+	}
+}
+
+func TestFraudScreeningGetsCardPurchaseAndConfiguredMCC(t *testing.T) {
+	var mu sync.Mutex
+	var seen []*fraudv1.TransactionRequest
+	server := &Server{Repo: newMemory(), Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: fakeLedger{},
+		Fraud: fakeFraud{approved: true, mu: &mu, seen: &seen}, DefaultMCC: "5411"}
+	card := issue(t, server)
+	if _, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k", Amount: "600.00", Merchant: "DECLINE"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 1 || seen[0].GetTransactionType() != CardPurchase || seen[0].GetMerchantCategory() != "5411" || seen[0].GetAmount() != 600 {
+		t.Fatalf("fraud request %v", seen)
 	}
 }
 
 func TestListCardsReturnsOnlyTheSignedInCustomer(t *testing.T) {
-	repo := &memory{cards: map[string]Card{}, auths: map[string]Authorization{}, owner: map[string]int64{}}
+	repo := newMemory()
 	if err := repo.InsertCard(context.Background(), 7, Card{Token: "mine", AccountID: 4, LastFour: "1111"}); err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +274,7 @@ func TestListCardsReturnsOnlyTheSignedInCustomer(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := &Server{Repo: repo, Secret: []byte("secret")}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token(t)))
-	listed, err := server.ListCards(ctx, &cardsv1.ListCardsRequest{})
+	listed, err := server.ListCards(signedIn(t), &cardsv1.ListCardsRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,13 +300,10 @@ func (f failingLedger) Withdraw(context.Context, int64, int64, string, string) e
 }
 
 func TestAuthorizeDistinguishesLedgerOutageFromInsufficientFunds(t *testing.T) {
-	repo := &memory{cards: map[string]Card{}, auths: map[string]Authorization{}, owner: map[string]int64{}}
+	repo := newMemory()
 	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Fraud: fakeFraud{approved: true}, Ledger: fakeLedger{}}
-	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token(t)))
-	card, err := server.IssueCard(ctx, &cardsv1.IssueCardRequest{AccountId: 4})
-	if err != nil {
-		t.Fatal(err)
-	}
+	ctx := signedIn(t)
+	card := issue(t, server)
 	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k1", Amount: "5.00", Merchant: "Cafe"}
 
 	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.Internal} {
@@ -159,8 +311,8 @@ func TestAuthorizeDistinguishesLedgerOutageFromInsufficientFunds(t *testing.T) {
 		if _, err := server.Authorize(ctx, request); status.Code(err) != codes.Unavailable {
 			t.Fatalf("ledger %v: got %v, want Unavailable", code, err)
 		}
-		if len(repo.auths) != 0 {
-			t.Fatalf("ledger %v: an authorization was recorded", code)
+		if item := repo.only(t); item.State == StateFinal {
+			t.Fatalf("ledger %v: an outcome was recorded: %+v", code, item)
 		}
 	}
 
@@ -168,5 +320,131 @@ func TestAuthorizeDistinguishesLedgerOutageFromInsufficientFunds(t *testing.T) {
 	declined, err := server.Authorize(ctx, request)
 	if err != nil || declined.Approved || declined.Reason != "insufficient funds" {
 		t.Fatal(err, declined)
+	}
+}
+
+func TestRetryAfterLedgerOutageReplaysTheSameOperation(t *testing.T) {
+	ledger := &recordingLedger{errs: []error{status.Error(codes.Unavailable, "down")}}
+	var mu sync.Mutex
+	var screened []*fraudv1.TransactionRequest
+	server := &Server{Repo: newMemory(), Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger,
+		Fraud: fakeFraud{approved: true, mu: &mu, seen: &screened}}
+	card := issue(t, server)
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k", Amount: "5.00", Merchant: "Cafe"}
+	if _, err := server.Authorize(signedIn(t), request); status.Code(err) != codes.Unavailable {
+		t.Fatal(err)
+	}
+	approved, err := server.Authorize(signedIn(t), request)
+	if err != nil || !approved.Approved {
+		t.Fatal(err, approved)
+	}
+	want := OperationID(card.Token, "k")
+	if len(ledger.calls) != 2 || ledger.calls[0] != want || ledger.calls[1] != want {
+		t.Fatalf("ledger operations %v, want %s twice", ledger.calls, want)
+	}
+	if len(screened) != 1 {
+		t.Fatalf("a resumed authorization was screened again: %d", len(screened))
+	}
+}
+
+func TestCommitTimeoutAfterLedgerCommittedIsNotChargedTwice(t *testing.T) {
+	ledger := &recordingLedger{afterApply: []error{status.Error(codes.DeadlineExceeded, "commit timed out")}}
+	repo := newMemory()
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger, Fraud: fakeFraud{approved: true}}
+	card := issue(t, server)
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k", Amount: "5.00", Merchant: "Cafe"}
+	if _, err := server.Authorize(signedIn(t), request); status.Code(err) != codes.Unavailable {
+		t.Fatal(err)
+	}
+	if item := repo.only(t); item.State != StateLedger {
+		t.Fatalf("ambiguous commit must stay unfinished, got %+v", item)
+	}
+	approved, err := server.Authorize(signedIn(t), request)
+	if err != nil || !approved.Approved {
+		t.Fatal(err, approved)
+	}
+	if len(ledger.moved) != 1 || ledger.calls[0] != ledger.calls[1] {
+		t.Fatalf("moved %v via %v", ledger.moved, ledger.calls)
+	}
+}
+
+func TestConcurrentAuthorizationsWithOneKeyMoveMoneyOnce(t *testing.T) {
+	ledger := &recordingLedger{hold: make(chan struct{})}
+	repo := newMemory()
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger, Fraud: fakeFraud{approved: true}}
+	card := issue(t, server)
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "same", Amount: "5.00", Merchant: "Cafe"}
+	ctx := signedIn(t)
+
+	const attempts = 8
+	var wg sync.WaitGroup
+	results := make(chan error, attempts)
+	for range attempts {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := server.Authorize(ctx, request)
+			results <- err
+		}()
+	}
+	// Let the other attempts see the claimed row before the owner reaches the ledger.
+	time.Sleep(50 * time.Millisecond)
+	close(ledger.hold)
+	wg.Wait()
+	close(results)
+	var ok, inProgress int
+	for err := range results {
+		switch status.Code(err) {
+		case codes.OK:
+			ok++
+		case codes.Aborted:
+			inProgress++
+		default:
+			t.Fatalf("unexpected %v", err)
+		}
+	}
+	if ok < 1 || ok+inProgress != attempts {
+		t.Fatalf("ok %d in progress %d", ok, inProgress)
+	}
+	if len(ledger.calls) != 1 || len(ledger.moved) != 1 {
+		t.Fatalf("ledger calls %v", ledger.calls)
+	}
+	final, err := server.Authorize(ctx, request)
+	if err != nil || !final.Approved || final.Id != OperationID(card.Token, "same") {
+		t.Fatal(err, final)
+	}
+}
+
+func TestExpiredLeaseIsResumedWithTheSameOperation(t *testing.T) {
+	ledger := &recordingLedger{}
+	repo := newMemory()
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger, Fraud: fakeFraud{approved: true}}
+	card := issue(t, server)
+	// A crashed attempt left a LEDGER row behind with a live lease.
+	stale := Authorization{ID: OperationID(card.Token, "k"), CardToken: card.Token, Key: "k", Amount: "5.00", Merchant: "Cafe", State: StateLedger}
+	if _, err := repo.ClaimAuthorization(context.Background(), stale, AuthorizationLease); err != nil {
+		t.Fatal(err)
+	}
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k", Amount: "5.00", Merchant: "Cafe"}
+	if _, err := server.Authorize(signedIn(t), request); status.Code(err) != codes.Aborted {
+		t.Fatalf("live lease: %v", err)
+	}
+	repo.now = func() time.Time { return time.Now().Add(2 * AuthorizationLease) }
+	approved, err := server.Authorize(signedIn(t), request)
+	if err != nil || !approved.Approved {
+		t.Fatal(err, approved)
+	}
+	if len(ledger.calls) != 1 || ledger.calls[0] != stale.ID {
+		t.Fatalf("ledger operations %v", ledger.calls)
+	}
+}
+
+func TestOperationIDIsDeterministicAndKeyed(t *testing.T) {
+	a := OperationID("card", "key")
+	if a != OperationID("card", "key") || a == OperationID("card", "key2") || a == OperationID("card2", "key") {
+		t.Fatal("operation id must depend on exactly card token and idempotency key")
+	}
+	if OperationID("ab", "c") == OperationID("a", "bc") {
+		t.Fatal("operation id inputs must be delimited")
 	}
 }

@@ -11,7 +11,10 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-const ReviewWorkflow = "reviewKycV1"
+// ReviewWorkflow is the workflow type the worker registers: the Go function name of Review (the
+// worker calls RegisterWorkflow(Review) without a name). Earlier docs called it "reviewKycV1", but
+// histories are recorded as "Review"; renaming the registration would orphan running reviews.
+const ReviewWorkflow = "Review"
 const DecisionSignal = "kycDecisionV1"
 
 type Input struct{ CaseID string }
@@ -28,7 +31,16 @@ func Review(ctx workflow.Context, in Input) error {
 	if err := workflow.ExecuteActivity(ctx, "PendingDecision", in.CaseID).Get(ctx, &decided); err != nil {
 		return err
 	}
-	status := screen.Outcome(reference)
+	var status string
+	// Screening is an activity: a screener is I/O (and may change), which workflow code must not do.
+	// Histories recorded before this change screened inline and have no Screen activity.
+	if workflow.GetVersion(ctx, "kyc-screen-activity", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		status = screen.Outcome(reference)
+	} else if decided == nil {
+		if err := workflow.ExecuteActivity(ctx, "Screen", reference).Get(ctx, &status); err != nil {
+			return err
+		}
+	}
 	if decided != nil {
 		status = statusFrom(*decided)
 	} else if status == "REVIEW" {
@@ -98,6 +110,11 @@ func (a *Activities) LoadReference(ctx context.Context, id string) (string, erro
 		return "REVIEW", nil
 	}
 	return reference, nil
+}
+
+// Screen returns the screening outcome (APPROVED, REJECTED or REVIEW) of a reference.
+func (a *Activities) Screen(_ context.Context, reference string) (string, error) {
+	return screen.Outcome(reference), nil
 }
 
 func (a *Activities) PendingDecision(ctx context.Context, id string) (*bool, error) {

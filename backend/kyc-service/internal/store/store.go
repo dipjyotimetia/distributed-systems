@@ -71,6 +71,9 @@ func Open(url string, auditKey []byte) (*Store, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+// Ping checks database connectivity (used by the health endpoint).
+func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
+
 // migrationLock serialises concurrent Migrate calls (API and worker start together,
 // and tests run packages in parallel): CREATE ... IF NOT EXISTS is not safe to race.
 const migrationLock = 7316001
