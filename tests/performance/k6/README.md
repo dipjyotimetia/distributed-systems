@@ -109,7 +109,7 @@ All scenarios provision their own users in `setup()` (register, login, two accou
 deposit on each account, then verify the seeded balances), so every run starts from known
 numbers.
 
-### `smoke.ts`: the CI gate
+### `smoke.ts`: the scheduled smoke gate (weekly `performance.yml`, not a PR check)
 
 1-2 constant VUs for about a minute. Not a load test: it proves the money path works end to end
 and the latency thresholds hold at idle. Each VU owns one user exclusively, so it can track the

@@ -2,8 +2,8 @@
 
 A guided, illustrated version of this document is published at
 <https://dipjyotimetia.github.io/distributed-systems/> (source in [`site/`](site/)).
-Interactive Archify diagrams for the runtime topology, transfer path, and
-event pipeline are under [`docs/architecture/`](docs/architecture/).
+Interactive Archify diagrams (a historical snapshot of the original transfer path) are
+under [`docs/architecture/`](docs/architecture/).
 
 ## Local Development with Colima
 
@@ -40,7 +40,7 @@ Client → Frontend Service → API Gateway → Backend Services
 
 Kafka event shapes live under [`contracts/avro/`](contracts/avro/README.md) (not protobuf). Producers and notification-service use Confluent wire-format Avro via Redpanda Schema Registry (`SCHEMA_REGISTRY_URL`, default `http://banking-kafka:8081`).
 
-KYC stores the case and starts a Temporal review on the `kyc-review` task queue. Cards calls `fraud-service` over gRPC and the accounts ledger over gRPC (`ACCOUNTS_GRPC_ADDRESS`, default `accounts-service:9092`) before it issues a card. Mutual TLS between the frontend, KYC, cards, fraud and their callers is on by default in Compose (the `certs-init` service issues a dev CA and leaf certificates); see [docs/security-architecture.md](docs/security-architecture.md).
+KYC stores the case and starts a Temporal review on the `kyc-review` task queue. Cards calls `fraud-service` over gRPC and the accounts ledger over gRPC (`ACCOUNTS_GRPC_ADDRESS`, default `accounts-service:9092`) before it issues a card. Mutual TLS is on by default in Compose for the gRPC servers of the accounts ledger (`:9092`, callers transactions-service, cards-service and payments-worker), fraud, KYC and cards, and their callers (the `certs-init` service issues a dev CA and leaf certificates); see [docs/security-architecture.md](docs/security-architecture.md).
 
 ## Application services and infrastructure
 
@@ -49,8 +49,8 @@ See the [deployment matrix](README.md#quick-start) for which services each envir
 The application backend services are `api-gateway`, `user-service`,
 `accounts-service`, `transactions-service`, `fraud-service`,
 `kyc-service`, `cards-service`, `notification-service`,
-`disputes-service`, `ai-service`, `knowledge-service`, and the optional
-`payments-service`. Knowledge-service owns document blobs (RustFS/S3 or local)
+`disputes-service`, `openbanking-service`, `ai-service`, `knowledge-service`,
+and the optional `payments-service`. Knowledge-service owns document blobs (RustFS/S3 or local)
 plus metadata/embeddings for RAG and MCP. MongoDB provides infrastructure
 for notification event storage. Redpanda carries `transaction-events`,
 `payment-events.v1`, and `movement-lifecycle-v1` (Confluent Avro via Schema
@@ -64,6 +64,7 @@ flowchart LR
   tx -->|outbox| ml[movement-lifecycle-v1]
   pay[payments-service] -->|outbox| pe[payment-events.v1]
   te --> notif[notification-service]
+  te --> aiw[ai-worker held-transfer review]
   pe --> notif
   ml --> future[external consumers]
   tx & pay & notif -.-> sr[(Schema Registry)]
@@ -71,7 +72,7 @@ flowchart LR
 
 Local Compose uses one PostgreSQL database with a schema per service
 (`user_service`, `accounts_service`, `transactions_service`, `payments`,
-`disputes`, `kyc`, `cards`, `knowledge_service`). That is a demo shortcut.
+`disputes`, `kyc`, `cards`, `openbanking`, `knowledge_service`). That is a demo shortcut.
 Each service connects with its own Postgres role; `kyc_service_user` and
 `cards_service_user` own only their schema and are created by the `kyc-schema`
 / `cards-schema` Compose services and the `banking-service-db-bootstrap-v1`
@@ -86,7 +87,8 @@ transaction) so replicas never publish the same row concurrently, quarantines po
 (`failed_at`), and deletes published/quarantined rows after a retention window.
 `movement-lifecycle-v1` remains for external consumers (dedupe by `eventId`);
 notification-service consumes `transaction-events` and, on the payments overlay,
-`payment-events.v1`. Fraud screening fails open unless `FRAUD_FAIL_OPEN=false`.
+`payment-events.v1`; ai-worker consumes `transaction-events` for held-transfer
+review; on the analytics overlay ClickHouse reads all three topics. Fraud screening fails open unless `FRAUD_FAIL_OPEN=false`.
 The gateway fault filter stays off unless `FAULT_INJECTION_RATE` is set above
 zero. Default Compose runs `ai-service` in fixture mode so chat does not call
 live LLM providers. `payments-service` stays on the Artemis and payments Compose
@@ -109,7 +111,7 @@ user routes are matched exactly after path normalisation.
 
 | Contract | Default address | Callers |
 |---|---|---|
-| Accounts ledger (`contracts/proto/ledger/ledger.proto`) | `accounts-service:9092` | transactions-service, cards-service |
+| Accounts ledger (`contracts/proto/ledger/ledger.proto`) | `accounts-service:9092` (mTLS) | transactions-service, cards-service, payments-worker |
 | Transactions query (`contracts/proto/transactions/query.proto`) | `transactions-service:9095` | disputes-service |
 | Dispute research (`contracts/proto/disputes/research.proto`) | disputes research port | ai-worker / dispute research path |
 | KYC / cards / fraud | `:8091` / `:8092` / h2c `:8080` | frontend (KYC/cards), cards→fraud, transactions→fraud |

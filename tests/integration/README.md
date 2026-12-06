@@ -230,7 +230,9 @@ browser, settlement-file, MQ backout, and broker recovery assertions. The
 **Hybrid payments acceptance** workflow runs both environments on pull
 requests that touch payments paths, weekly, and on manual dispatch.
 
-The payments Maven tests also support focused checks on disposable services.
+The payments Gradle tests also support focused checks on disposable services
+(CI runs the Kafka, Temporal and Artemis ones in the `test-payments-distributed`
+job of `ci.yml`; `MqClearingRecoveryTest` runs inside `run-payments.sh`).
 Set `PAYMENTS_TEST_TEMPORAL_ADDRESS` for workflow replacement,
 `PAYMENTS_TEST_KAFKA_BROKERS` and a dedicated `PAYMENTS_KAFKA_TEST_DB_URL`
 for Kafka acknowledgement replay, and `PAYMENTS_TEST_CLEARING_DB_URL`

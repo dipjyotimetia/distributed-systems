@@ -17,9 +17,10 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
 from pydantic import Field, StrictInt, StrictStr, field_validator
-from typing import Any, Optional
+from typing import Optional
 from typing_extensions import Annotated
 from accounts_client.models.account_create_request import AccountCreateRequest
+from accounts_client.models.account_list_or_page import AccountListOrPage
 from accounts_client.models.account_response import AccountResponse
 from accounts_client.models.account_status import AccountStatus
 from accounts_client.models.account_summary import AccountSummary
@@ -1378,7 +1379,7 @@ class AccountsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> object:
+    ) -> AccountListOrPage:
         """Get all accounts for the authenticated user
 
 
@@ -1427,7 +1428,7 @@ class AccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "AccountListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1460,7 +1461,7 @@ class AccountsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[object]:
+    ) -> ApiResponse[AccountListOrPage]:
         """Get all accounts for the authenticated user
 
 
@@ -1509,7 +1510,7 @@ class AccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "AccountListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1591,7 +1592,7 @@ class AccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "AccountListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1707,7 +1708,7 @@ class AccountsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> object:
+    ) -> AccountListOrPage:
         """Search owned accounts by number or type
 
 
@@ -1759,7 +1760,7 @@ class AccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "AccountListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1793,7 +1794,7 @@ class AccountsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[object]:
+    ) -> ApiResponse[AccountListOrPage]:
         """Search owned accounts by number or type
 
 
@@ -1845,7 +1846,7 @@ class AccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "AccountListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1931,7 +1932,7 @@ class AccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "object",
+            '200': "AccountListOrPage",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -2587,8 +2588,9 @@ class AccountsApi:
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> None:
-        """Update account balance
+        """Manually adjust account balance (operators only)
 
+        Requires the ADMIN role. Customers move money through ledger-backed transfers.
 
         :param account_id: (required)
         :type account_id: int
@@ -2627,6 +2629,7 @@ class AccountsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '200': None,
+            '403': None,
             '404': None,
         }
         response_data = self.api_client.call_api(
@@ -2658,8 +2661,9 @@ class AccountsApi:
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> ApiResponse[None]:
-        """Update account balance
+        """Manually adjust account balance (operators only)
 
+        Requires the ADMIN role. Customers move money through ledger-backed transfers.
 
         :param account_id: (required)
         :type account_id: int
@@ -2698,6 +2702,7 @@ class AccountsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '200': None,
+            '403': None,
             '404': None,
         }
         response_data = self.api_client.call_api(
@@ -2729,8 +2734,9 @@ class AccountsApi:
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
     ) -> RESTResponseType:
-        """Update account balance
+        """Manually adjust account balance (operators only)
 
+        Requires the ADMIN role. Customers move money through ledger-backed transfers.
 
         :param account_id: (required)
         :type account_id: int
@@ -2769,6 +2775,7 @@ class AccountsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '200': None,
+            '403': None,
             '404': None,
         }
         response_data = self.api_client.call_api(
@@ -2909,6 +2916,7 @@ class AccountsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '200': "AccountResponse",
+            '400': None,
             '404': None,
             '409': None,
         }
@@ -2981,6 +2989,7 @@ class AccountsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '200': "AccountResponse",
+            '400': None,
             '404': None,
             '409': None,
         }
@@ -3053,6 +3062,7 @@ class AccountsApi:
 
         _response_types_map: Dict[str, Optional[str]] = {
             '200': "AccountResponse",
+            '400': None,
             '404': None,
             '409': None,
         }

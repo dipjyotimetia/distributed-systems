@@ -85,7 +85,8 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [x] Gateway circuit breakers, budgeted timeouts, idempotent-only retries
   - [x] Service-to-service authentication: mTLS on by default in Compose (`certs-init` dev CA, per-service leaf certs, client-identity allowlists on fraud/kyc/cards), Kubernetes NetworkPolicy default-deny for those pods plus a Linkerd mesh option ([docs/security-architecture.md](docs/security-architecture.md))
   - [x] External Secrets Operator + Vault component for JWT, movement and database secrets; OTel Collector and Java log PII redaction; cards-service PCI scope boundary documented and guarded by a test
-  - [ ] mTLS for the ledger gRPC hop (accounts-service :9092), production CA/short-lived certificates, egress NetworkPolicies
+  - [x] mTLS for the ledger gRPC hop (accounts-service :9092), on by default in Compose (`MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker`)
+  - [ ] Production CA/short-lived certificates, egress NetworkPolicies
   - [x] Rate limiting and CORS hardening (Redis per-user and per-IP limits, 429 problem+json, explicit CORS origins; see `docs/authentication.md`)
   - [x] JWT improvements (refresh tokens with rotation and reuse detection, `kid` and previous-key verification in user-service and the gateway; other services still verify with `JWT_SECRET` only)
   - [x] Security headers and input validation (gateway and Next.js headers, CSP, body size limits, registration rules)
@@ -106,14 +107,14 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
 
 Tick each bullet when its work package is merged to `main`. Sub-bullets describe the scope.
 
-- [ ] Double-entry general ledger and end-of-day batch
-- [ ] Limits and FX
-- [ ] ISO 20022 and SFTP
-- [ ] Refresh tokens, rate limiting and security headers
-- [ ] Default mTLS, NetworkPolicies, External Secrets, PII redaction and PCI scoping
-- [ ] Audit log and four-eyes approval
-- [ ] k6 load tests, chaos tests, SLOs and disaster-recovery drills
-- [ ] GitOps, canary delivery and analytics
+- [x] Double-entry general ledger and end-of-day batch (`accounts-service` `ledger/`: `GeneralLedger`, EOD runs, trial balance and reconciliation)
+- [x] Limits and FX (`transactions-service` `limits/`, FX quotes and cross-currency movements)
+- [x] ISO 20022 and SFTP (`payments-service` `iso20022/` pain.001, pacs.008, camt.053 and `sftp/`)
+- [x] Refresh tokens, rate limiting and security headers (see Phase 10 Security Hardening)
+- [x] Default mTLS, NetworkPolicies, External Secrets, PII redaction and PCI scoping (see Phase 10 Security Hardening; production CA and egress policies are still open there)
+- [x] Audit log and four-eyes approval (kyc-service audit API, disputes audit log and four-eyes resolution)
+- [x] k6 load tests, chaos tests, SLOs and disaster-recovery drills (`tests/performance/k6`, `tests/chaos`, `kubernetes/chaos`, `docs/slos.md`, `scripts/dr/restore-drill.sh`)
+- [x] GitOps, canary delivery and analytics
   - Argo CD AppProjects and Applications under `kubernetes/gitops/` (sync waves, automated non-prod, manual prod-like)
   - Argo Rollouts canary (25/50/100 by replica count with canary-pod Prometheus analysis) for api-gateway and transactions-service: `kubernetes/components/progressive-delivery`, `kubernetes/overlays/canary`
   - ClickHouse analytics fed from the Avro topics: `docker-compose.analytics.yml`, `kubernetes/overlays/analytics`, DDL in `config/clickhouse/init` with an offline drift test in `tests/analytics`

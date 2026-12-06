@@ -53,6 +53,7 @@ JWT_RESIGN=0
 MINT_JWT=0
 SCHEMA_VALIDATE=1
 PROPERTY_VALIDATE=1
+STUB_USAGE_VALIDATE=1
 APP_ENV=()
 APP_FLAGS=()
 PYTHON_MODULE='main:app'
@@ -262,9 +263,20 @@ if [ "$PROPERTY_VALIDATE" = "1" ] && [ -f "${SUITE_DIR}/invariants.json" ]; then
   set -e
 fi
 
+STUB_RC=0
+if [ "$STUB_USAGE_VALIDATE" = "1" ]; then
+  echo ""
+  echo "=== Gate 4: WireMock stub usage (no unmatched requests, no unused stubs) ==="
+  set +e
+  python3 "${SCRIPT_DIR}/stub_usage.py" --wiremock "http://127.0.0.1:${WIREMOCK_PORT}" \
+    | tee "${RESULTS_DIR}/stub-usage.txt"
+  STUB_RC=${PIPESTATUS[0]}
+  set -e
+fi
+
 echo ""
 echo "Reports: ${RESULTS_DIR}"
-if [ "$REPLAY_RC" -ne 0 ] || [ "$SCHEMA_RC" -ne 0 ] || [ "$PROP_RC" -ne 0 ]; then
+if [ "$REPLAY_RC" -ne 0 ] || [ "$SCHEMA_RC" -ne 0 ] || [ "$PROP_RC" -ne 0 ] || [ "$STUB_RC" -ne 0 ]; then
   exit 1
 fi
 exit 0

@@ -10,6 +10,8 @@ import os
 import sys
 import time
 
+from mint_jwt import AUDIENCE, ISSUER
+
 
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
@@ -41,6 +43,10 @@ def resign(token: str, key: str) -> str:
     now = int(time.time())
     payload["iat"] = now
     payload["exp"] = now + 3600
+    # Recorded tokens may predate the issuer/audience checks. Keep a recorded value (a suite
+    # may test a wrong one) and add user-service's claims where they are missing.
+    payload.setdefault("iss", ISSUER)
+    payload.setdefault("aud", AUDIENCE)
     # The captured header may carry the kid of the key it was recorded with. Recompute it for
     # the replay key the same way user-service and the gateway do, so it names the signing key.
     # A suite header without a kid stays without one (the gateway tries its keys in turn).

@@ -17,8 +17,8 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt
-from typing import Any, ClassVar, Dict, List, Union
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -29,7 +29,9 @@ class TransferRequest(BaseModel):
     from_account_id: StrictInt = Field(alias="fromAccountId")
     to_account_id: StrictInt = Field(alias="toAccountId")
     amount: Union[StrictFloat, StrictInt]
-    __properties: ClassVar[List[str]] = ["fromAccountId", "toAccountId", "amount"]
+    description: Optional[StrictStr] = None
+    quote_id: Optional[StrictStr] = Field(default=None, description="FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency. ", alias="quoteId")
+    __properties: ClassVar[List[str]] = ["fromAccountId", "toAccountId", "amount", "description", "quoteId"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -84,7 +86,9 @@ class TransferRequest(BaseModel):
         _obj = cls.model_validate({
             "fromAccountId": obj.get("fromAccountId"),
             "toAccountId": obj.get("toAccountId"),
-            "amount": obj.get("amount")
+            "amount": obj.get("amount"),
+            "description": obj.get("description"),
+            "quoteId": obj.get("quoteId")
         })
         return _obj
 

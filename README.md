@@ -18,7 +18,7 @@ Register a user, sign in, and create an account. Demo scripts:
 |---|---|
 | [`scripts/demo/walkthrough.sh`](scripts/demo/walkthrough.sh) | Transfer, dispute, statement, KYC, card, fixture AI chat |
 | [`scripts/demo/failure-scenarios.sh`](scripts/demo/failure-scenarios.sh) | Kafka pause, fraud stop, Grafana outbox panel |
-| [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `certs-init` in `docker-compose.yml` | Dev CA and leaf certificates; mTLS for KYC / cards / fraud is on by default (`MTLS_ENABLED=false` opts out) |
+| [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `certs-init` in `docker-compose.yml` | Dev CA and leaf certificates; mTLS for the ledger, KYC, cards and fraud gRPC servers is on by default (`MTLS_ENABLED=false` / `MTLS_SPRING_PROFILE=off` opt out) |
 | `docker-compose.analytics.yml` | Optional ClickHouse analytics fed from the Avro Kafka topics (`-f docker-compose.yml -f docker-compose.analytics.yml`; DDL in `config/clickhouse/init`) |
 
 If the gateway exits on an OpenTelemetry `ContainerAttributes` error, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#gateway-exits-during-opentelemetry-startup).
@@ -143,7 +143,7 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 |---|---|
 | [Architecture site](https://dipjyotimetia.github.io/distributed-systems/) | Illustrated guide to the design, patterns and trade-offs (source in [`site/`](site/)) |
 | [architecture.md](architecture.md) | Runtime topology and design decisions |
-| [docs/architecture/](docs/architecture/) | Interactive Archify diagrams |
+| [docs/architecture/](docs/architecture/) | Interactive Archify diagrams (historical snapshot of the original transfer path) |
 | [plan.md](plan.md) | Delivery milestones and remaining work |
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Tracing, metrics, dashboards |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Debugging runbook |
