@@ -84,7 +84,8 @@ def verify_notification(frontend, notifications, login):
     }, auth)
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
-        events = get_json(notifications, f"/api/v1/notifications/{login['id']}") or []
+        # notification-service requires the caller's JWT and returns only their own notifications.
+        events = get_json(notifications, "/api/v1/notifications/me", headers=auth) or []
         if any(event["transaction_id"] == transaction["id"] and event["status"] == "COMPLETED"
                for event in events):
             print("The deposit notification reached the consumer through Redpanda")

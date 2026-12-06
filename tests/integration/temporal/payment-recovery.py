@@ -142,7 +142,7 @@ class Journey:
         return round(result["balance"] * 100)
 
     def notices(self, payment):
-        rows = self.request(self.notifications, f"/api/v1/notifications/{self.customer}", 200) or []
+        rows = self.request(self.notifications, "/api/v1/notifications/me", 200, headers=self.auth) or []
         return [row for row in rows if row.get("payment_id") == payment]
 
     def pending(self, payment, destination):

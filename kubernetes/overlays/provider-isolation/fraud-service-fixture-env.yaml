@@ -9,11 +9,6 @@ spec:
       containers:
       - name: fraud-service
         env:
-        - name: STRIPE_API_KEY
-          valueFrom:
-            secretKeyRef:
-              name: banking-thirdparty-keys
-              key: STRIPE_API_KEY
         - name: SIFT_API_KEY
           valueFrom:
             secretKeyRef:
@@ -29,8 +24,6 @@ spec:
             secretKeyRef:
               name: banking-thirdparty-keys
               key: MAXMIND_LICENSE_KEY
-        - name: STRIPE_RADAR_URL
-          value: "http://provider-fixtures:8081/radar"
         - name: SIFT_EVENTS_URL
           value: "http://provider-fixtures:8081/sift"
         - name: MAXMIND_SCORE_URL

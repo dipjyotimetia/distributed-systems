@@ -142,10 +142,16 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fakeReply(w, http.StatusOK, prior)
 			return
 		}
+		// Mirrors fraud-service's amount rule: a purchase above USD 1000 is declined.
+		value, err := strconv.ParseFloat(amount, 64)
+		if err != nil || value <= 0 {
+			fakeError(w, http.StatusBadRequest, messageInvalidInput)
+			return
+		}
 		item := cardAuthorization{ID: fmt.Sprintf("auth-%d", len(f.auths)+1), CardToken: fmt.Sprint(body["cardToken"]),
-			Approved: merchant != "DECLINE", Reason: "approved", Amount: amount, Merchant: merchant}
+			Approved: value <= 1000, Reason: "approved", Amount: amount, Merchant: merchant}
 		if !item.Approved {
-			item.Reason = "network declined"
+			item.Reason = cardsLimitDecline
 		}
 		f.auths[key] = item
 		fakeReply(w, http.StatusOK, item)
@@ -186,7 +192,7 @@ func TestKYCCardsActivitiesFollowTheFrontendContract(t *testing.T) {
 	charge, err := a.AuthorizeCard(ctx, customer, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, "approved")
 	must("authorize", err)
 	must("replay", a.AssertAuthorizationReplay(ctx, customer, card, cardsChargeKey, charge))
-	_, err = a.AuthorizeCard(ctx, customer, card, "decline", cardsAuthorization, "DECLINE", false, "network declined")
+	_, err = a.AuthorizeCard(ctx, customer, card, "decline", cardsOverLimit, "COFFEE", false, cardsLimitDecline)
 	must("decline", err)
 	refused, err := a.ApplyKYC(ctx, rejected, 3, "REJECT")
 	must("apply reject", err)

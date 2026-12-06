@@ -38,9 +38,10 @@ spec:
             path: /api/v1/health
             port: http
           periodSeconds: 10
+        # /api/v1/health pings the database, so it gates readiness only; liveness checks the
+        # listener so a database outage does not restart the pod.
         livenessProbe:
-          httpGet:
-            path: /api/v1/health
+          tcpSocket:
             port: http
           initialDelaySeconds: 15
           periodSeconds: 20

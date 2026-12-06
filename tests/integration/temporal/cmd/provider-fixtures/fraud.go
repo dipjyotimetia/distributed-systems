@@ -9,7 +9,8 @@ import (
 
 func registerFraudEndpoints(mux *http.ServeMux, evidence *checks) {
 	failProviders := false
-	record := func(w http.ResponseWriter, provider, identity string) {
+	// record answers with the vendor's low-risk body, or a bare 503 once /fraud-failure is set.
+	record := func(w http.ResponseWriter, provider, identity string, lowRisk any) {
 		if identity == "" {
 			http.Error(w, "missing fraud identity", http.StatusBadRequest)
 			return
@@ -24,25 +25,25 @@ func registerFraudEndpoints(mux *http.ServeMux, evidence *checks) {
 			evidence.Fraud[identity]++
 		}
 		evidence.mu.Unlock()
-		w.WriteHeader(status)
-	}
-	mux.HandleFunc("POST /radar", func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 8192)
-		if r.ParseForm() != nil || r.PostForm.Get("value_list") == "" {
-			http.Error(w, "invalid Radar request", http.StatusBadRequest)
+		if status != http.StatusOK {
+			w.WriteHeader(status)
 			return
 		}
-		record(w, "radar", r.PostForm.Get("value"))
-	})
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(lowRisk)
+	}
 	mux.HandleFunc("POST /sift", func(w http.ResponseWriter, r *http.Request) {
+		// Transfers carry FRAUD_TRANSFER_MERCHANT_CATEGORY, which the stack sets to 5812 (a
+		// high-risk MCC) so fraud-service escalates them to the vendors; the default 4829 is not escalated.
 		var body struct {
+			APIKey        string `json:"$api_key"`
 			Amount        int64  `json:"$amount"`
 			UserID        string `json:"$user_id"`
 			TransactionID string `json:"$transaction_id"`
 			Category      string `json:"$mcc"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil ||
-			body.UserID == "" || body.Category != "5812" || body.Amount <= 0 {
+			body.APIKey == "" || body.UserID == "" || body.Category != "5812" || body.Amount <= 0 {
 			http.Error(w, "invalid Sift request", http.StatusBadRequest)
 			return
 		}
@@ -51,7 +52,9 @@ func registerFraudEndpoints(mux *http.ServeMux, evidence *checks) {
 			http.Error(w, "missing account ID", http.StatusBadRequest)
 			return
 		}
-		record(w, "sift", fmt.Sprintf("%s/%s/TRANSFER/%.2f", body.UserID, accountID, float64(body.Amount)/1e6))
+		record(w, "sift", fmt.Sprintf("%s/%s/TRANSFER/%.2f", body.UserID, accountID, float64(body.Amount)/1e6),
+			map[string]any{"status": 0, "score_response": map[string]any{
+				"scores": map[string]any{"payment_abuse": map[string]any{"score": 0.1}}}})
 	})
 	mux.HandleFunc("POST /maxmind", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
@@ -59,11 +62,13 @@ func registerFraudEndpoints(mux *http.ServeMux, evidence *checks) {
 				TransactionID string `json:"transaction_id"`
 			}
 		}
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil {
+		account, license, authed := r.BasicAuth()
+		if !authed || account == "" || license == "" ||
+			json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil {
 			http.Error(w, "invalid MaxMind request", http.StatusBadRequest)
 			return
 		}
-		record(w, "maxmind", body.Event.TransactionID)
+		record(w, "maxmind", body.Event.TransactionID, map[string]any{"risk_score": 1})
 	})
 	mux.HandleFunc("PUT /fraud-failure", func(w http.ResponseWriter, _ *http.Request) {
 		evidence.mu.Lock()

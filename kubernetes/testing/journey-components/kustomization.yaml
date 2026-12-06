@@ -93,13 +93,23 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:
-          name: STRIPE_RADAR_URL
-          value: "http://provider-fixtures:8081/radar"
+          name: SIFT_API_KEY
+          value: "synthetic-sift-key"
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:
           name: SIFT_EVENTS_URL
           value: "http://provider-fixtures:8081/sift"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: MAXMIND_ACCOUNT_ID
+          value: "100000"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: MAXMIND_LICENSE_KEY
+          value: "synthetic-maxmind-license"
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:

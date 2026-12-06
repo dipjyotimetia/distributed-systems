@@ -5,7 +5,6 @@ import { moveMoney } from './support/movements';
 
 type Payment = { id: string; status: string; clearingReference: string | null; settlementBusinessDate: string | null };
 const acceptance = process.env.MICROSVC_PAYMENTS === '1';
-const notificationBase = process.env.MICROSVC_NOTIFICATIONS;
 
 test.skip(!acceptance, 'Requires an isolated hybrid stack with real ActiveMQ Artemis and synthetic providers');
 
@@ -70,10 +69,9 @@ async function submit(request: APIRequestContext, accountId: number, destination
   return await response.json() as Payment;
 }
 
-test('outbound payment settles through ActiveMQ Artemis and delivers one notification', async ({ page, browser, request }) => {
+test('outbound payment settles through ActiveMQ Artemis and delivers one notification', async ({ page, browser }) => {
   test.setTimeout(150000);
-  if (!notificationBase) throw new Error('MICROSVC_NOTIFICATIONS is required');
-  const customer = await register(page.request);
+  await register(page.request);
   const account = await openAccount(page.request);
   await page.goto('/payments');
   await page.getByLabel('Source account').selectOption(String(account));
@@ -143,7 +141,9 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
   await expect(page.getByRole('status')).toContainText(settlement.clearingReference!);
 
   await expect.poll(async () => {
-    const notifications = await request.get(notificationBase + '/api/v1/notifications/' + customer);
+    // The signed-in customer's inbox: the frontend forwards the session to the gateway, which
+    // routes to notification-service /api/v1/notifications/me.
+    const notifications = await page.request.get('/api/v1/notifications');
     expect(notifications.status()).toBe(200);
     const rows = await notifications.json() ?? [];
     return rows.filter((row: { payment_id?: string }) => row.payment_id === initial.id);

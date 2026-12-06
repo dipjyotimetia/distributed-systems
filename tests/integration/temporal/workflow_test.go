@@ -256,7 +256,7 @@ func TestKYCCardsJourneyOrdering(t *testing.T) {
 	s.step(s.a.AuthorizeCard, charge, input, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, "approved")
 	s.step(s.a.AssertAccountBalance, nil, input, accountID, cardsAccountBalance-10)
 	s.step(s.a.AssertAuthorizationReplay, nil, input, card, cardsChargeKey, charge)
-	s.step(s.a.AuthorizeCard, cardAuthorization{ID: "auth-2"}, input, card, "kyc-cards-decline", cardsAuthorization, "DECLINE", false, "network declined")
+	s.step(s.a.AuthorizeCard, cardAuthorization{ID: "auth-2"}, input, card, "kyc-cards-decline", cardsOverLimit, "COFFEE", false, cardsLimitDecline)
 	s.step(s.a.AssertAccountBalance, nil, input, accountID, cardsAccountBalance-10)
 	s.step(s.a.ApplyKYC, refused, rejected, rejectedID, "REJECT")
 	s.step(s.a.AwaitKYCStatus, nil, rejected, "REJECTED", int(kycReviewLimit.Seconds()))
