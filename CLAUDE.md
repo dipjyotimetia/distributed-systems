@@ -41,7 +41,7 @@ Root context for Claude Code. It holds pointers and repo-wide gotchas only. Each
 - **Request path:** browser → Next.js server routes (relative URLs only, no `NEXT_PUBLIC_API_URL`) → api-gateway → services. Exceptions: the frontend calls KYC and cards over gRPC directly (forwarding `Authorization`), and calls ai-service via `AI_SERVICE_URL`.
 - **Temporal pattern:** persist DB state plus an outbox row in one transaction, have a worker start the workflow, and let workflows carry IDs and reload state in activities. Workflow changes must stay replay-safe (`workflow.GetVersion`).
 - **Java Dockerfiles use the repo root as build context** and COPY only the contracts that service needs. A new contract dependency needs a new COPY line.
-- Compose defaults: `ai-service` runs in fixture mode (no live LLM calls); the gateway fault filter is off unless `FAULT_INJECTION_RATE > 0`; transactions-service `ErrorSpikeFilter` is **on** unless `ERROR_SPIKE_ENABLED=false`.
+- Compose defaults: `ai-service` runs in fixture mode (no live LLM calls); the gateway fault filter is off unless `FAULT_INJECTION_RATE > 0`; transactions-service `ErrorSpikeFilter` is **off** unless `ERROR_SPIKE_ENABLED=true`.
 - Observability: OTLP → OTel Collector → Jaeger + Prometheus. Java services must keep OpenTelemetry instrumentation.
 
 ## Policy (details in AGENTS.md)

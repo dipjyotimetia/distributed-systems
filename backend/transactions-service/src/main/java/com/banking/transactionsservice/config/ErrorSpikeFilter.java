@@ -17,7 +17,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
-@ConditionalOnProperty(name = "error-spike.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "error-spike.enabled", havingValue = "true", matchIfMissing = false)
 public class ErrorSpikeFilter extends OncePerRequestFilter {
 
     @Value("${error-spike.probability:0.30}")
