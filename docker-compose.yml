@@ -40,7 +40,7 @@ services:
 
   # pg_* metrics for Prometheus (job "postgres" in config/prometheus.yml). Not published on the host.
   postgres-exporter:
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
     container_name: banking-postgres-exporter
     depends_on:
       postgres:
@@ -1044,7 +1044,7 @@ services:
   # Log store. OTLP logs arrive from the collector (Java + .NET services); Alloy ships every
   # other container's stdout. Both carry service_name and trace_id for trace <-> log links.
   loki:
-    image: grafana/loki:3.7.10
+    image: grafana/loki:3.7.11
     container_name: banking-loki
     command: ["-config.file=/etc/loki/loki.yaml"]
     volumes:
@@ -1096,7 +1096,7 @@ services:
   # Receives Prometheus alerts and forwards them to the ai-service ops triage webhook
   # (config/alertmanager.yml). Rule files are loaded by Prometheus above.
   alertmanager:
-    image: prom/alertmanager:v0.35.0
+    image: prom/alertmanager:v0.35.1
     container_name: banking-alertmanager
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
