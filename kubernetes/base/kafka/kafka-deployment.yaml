@@ -9,6 +9,9 @@ metadata:
     app.kubernetes.io/service: kafka
 spec:
   replicas: 1
+  # The data PVC is ReadWriteOnce: stop the old broker before the new one mounts it.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: banking-kafka
@@ -56,3 +59,33 @@ spec:
           timeoutSeconds: 5
           successThreshold: 1
           failureThreshold: 6
+        livenessProbe:
+          tcpSocket:
+            port: 9092
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 6
+        volumeMounts:
+        - name: kafka-data
+          mountPath: /var/lib/redpanda/data
+      volumes:
+      # Outbox-published events and Schema Registry subjects (_schemas) survive a restart.
+      # payments-shared swaps in its own claim (banking-payment-kafka-data) for this volume.
+      - name: kafka-data
+        persistentVolumeClaim:
+          claimName: banking-kafka-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: banking-kafka-data
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/component: messaging
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi

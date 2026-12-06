@@ -83,6 +83,26 @@ data:
         metrics_path: '/metrics'
         scrape_interval: 30s
 
+      # The other Go services also serve /metrics on a dedicated port (base NetworkPolicies
+      # open kyc/cards metrics ports to the observability namespace).
+      - job_name: 'kyc-service'
+        static_configs:
+          - targets: ['banking-kyc.banking-app:9092']
+        metrics_path: '/metrics'
+        scrape_interval: 30s
+
+      - job_name: 'cards-service'
+        static_configs:
+          - targets: ['banking-cards.banking-app:9093']
+        metrics_path: '/metrics'
+        scrape_interval: 30s
+
+      - job_name: 'openbanking-service'
+        static_configs:
+          - targets: ['banking-openbanking.banking-app:9097']
+        metrics_path: '/metrics'
+        scrape_interval: 30s
+
       # Span metrics (traces_span_metrics_*) and service graph (traces_service_graph_*) from the
       # collector's connectors. Series keep job="otel-collector"; filter by service_name.
       - job_name: 'otel-collector'

@@ -23,6 +23,13 @@ outbox drains, and the gateway fails in a defined way.
 | `fraud` | transactions-service to fraud-service (gRPC) |
 | `transactions-upstream` | api-gateway to transactions-service |
 
+The `fraud` hop is mutual TLS (on by default in Compose). transactions-service dials
+`toxiproxy:18080` and verifies the server certificate against that host name, so the dev
+CA (`scripts/certs/dev-ca.sh`) puts `DNS:toxiproxy` in fraud-service's certificate. A
+`mtls_certs` volume created before that SAN existed is re-issued automatically by
+`certs-init` on the next `up`. Toxiproxy forwards TCP, so the TLS session (and its client
+certificate) still runs end to end between transactions-service and fraud-service.
+
 accounts-service keeps its direct database connection, so the ledger stays readable and
 the test can always read the truth from Postgres. The overlay also sets the response timeout of the gateway's transactions-service route to
 3 s (through `SPRING_APPLICATION_JSON`, so other routes keep their normal budgets) and a

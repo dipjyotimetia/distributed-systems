@@ -16,6 +16,12 @@ receivers:
         endpoint: 0.0.0.0:4318
 
 processors:
+  # First in every pipeline: refuses data (receivers return a retryable error) before the
+  # collector is OOM-killed under a burst. Percentages follow the container memory limit.
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
   # Drop actuator probe/scrape spans and noisy Spring Security internal
   # spans. Uses OTTL `traces.span` conditions, which are OR-ed: a span is
   # dropped if ANY condition is true.
@@ -149,14 +155,14 @@ service:
     # Scrubbing runs before every exporter, so nothing reaches Loki/Prometheus/Jaeger unmasked.
     logs:
       receivers: [otlp]
-      processors: [attributes/pii, redaction/pii, transform/pii, batch]
+      processors: [memory_limiter, attributes/pii, redaction/pii, transform/pii, batch]
       exporters: [otlphttp/loki]
     traces:
       receivers: [otlp]
-      processors: [filter, attributes/pii, redaction/pii, transform/pii, batch]
+      processors: [memory_limiter, filter, attributes/pii, redaction/pii, transform/pii, batch]
       exporters: [otlp, spanmetrics, servicegraph]
     # SDK metrics (Java/.NET/Node set OTEL_METRICS_EXPORTER=otlp) plus connector output.
     metrics:
       receivers: [otlp, spanmetrics, servicegraph]
-      processors: [attributes/pii, redaction/pii, transform/pii, batch]
+      processors: [memory_limiter, attributes/pii, redaction/pii, transform/pii, batch]
       exporters: [prometheus]

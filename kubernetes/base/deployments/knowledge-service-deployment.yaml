@@ -9,6 +9,9 @@ metadata:
     app.kubernetes.io/service: knowledge-service
 spec:
   replicas: 1
+  # The blob PVC is ReadWriteOnce: a surged pod would hang on a Multi-Attach error.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: banking-knowledge
@@ -44,7 +47,13 @@ spec:
             secretKeyRef:
               name: banking-knowledge-secret
               key: internal-token
-              optional: true
+        - name: KNOWLEDGE_DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: banking-db-credentials
+              key: knowledge-service-password
+        - name: DATABASE_URL
+          value: postgres://knowledge_service_user:$(KNOWLEDGE_DB_PASSWORD)@banking-postgres:5432/banking_app?sslmode=disable
         volumeMounts:
         - name: blobs
           mountPath: /data/knowledge-blobs

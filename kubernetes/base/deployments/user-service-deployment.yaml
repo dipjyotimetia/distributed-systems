@@ -41,6 +41,14 @@ spec:
             secretKeyRef:
               name: banking-jwt-secret
               key: secret
+        # The base runs simulation-client, which logs in as the seeded sim_user_* accounts.
+        - name: SEED_SIM_USERS
+          value: "true"
+        - name: SIM_USER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: banking-sim-secret
+              key: SIM_USER_PASSWORD
         envFrom:
         - configMapRef:
             name: app-config

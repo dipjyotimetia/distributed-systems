@@ -91,10 +91,11 @@ scrape_configs:
       - targets: ['otel-collector:8889']
     scrape_interval: 15s
 
-  # PostgreSQL metrics (if pg_exporter is added later)
+  # PostgreSQL metrics from postgres-exporter (pg_* series). Postgres itself does not
+  # speak the Prometheus protocol, so the exporter is the target, not postgres:5432.
   - job_name: 'postgres'
     static_configs:
-      - targets: ['postgres:5432']
+      - targets: ['postgres-exporter:9187']
     scrape_interval: 30s
   - job_name: hybrid-payments
     file_sd_configs:

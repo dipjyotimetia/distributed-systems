@@ -42,3 +42,20 @@ spec:
               optional: true
         - name: TEMPORAL_ADDRESS
           value: banking-temporal:7233
+        - name: OTEL_SERVICE_NAME
+          value: kyc-worker
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-collector.observability:4317
+        - name: OTEL_PROPAGATORS
+          value: tracecontext
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: service.namespace=banking-app
+        # Worker mode serves no HTTP port, so there is nothing for an HTTP probe to hit; the
+        # process exits (and restarts) if it loses Temporal.
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "25m"
+          limits:
+            memory: "128Mi"
+            cpu: "200m"

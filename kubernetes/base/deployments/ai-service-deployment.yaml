@@ -73,6 +73,17 @@ spec:
             secretKeyRef:
               name: banking-jwt-secret
               key: secret
+        - name: KNOWLEDGE_INTERNAL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: banking-knowledge-secret
+              key: internal-token
+        # Encrypts Temporal payloads; must match every ai-worker.
+        - name: TEMPORAL_PAYLOAD_KEY
+          valueFrom:
+            secretKeyRef:
+              name: banking-ai-payload-secret
+              key: temporal-payload-key
         resources:
           requests:
             memory: "64Mi"

@@ -63,15 +63,20 @@ resources:
 
   # Default-deny ingress for fraud/kyc/cards gRPC, allow-listed callers only
   - network-policies/internal-grpc.yaml
+  # Ledger gRPC (:9092) and notification-service ingress allowlists
+  - network-policies/ledger-and-notification.yaml
+  # Voluntary-disruption budgets for the gateway, accounts and transactions
+  - pod-disruption-budgets.yaml
 
   # Customer account
   - jobs/seed-user-pool.yaml
-  # kyc, cards and openbanking database roles
+  # Per-service database roles and passwords (core services, kyc, cards, openbanking)
   - jobs/service-db-bootstrap.yaml
 
 configMapGenerator:
   - name: service-db-bootstrap
     files:
+      - database/core-roles-bootstrap.sql
       - database/kyc-bootstrap.sql
       - database/cards-bootstrap.sql
       - database/openbanking-bootstrap.sql
@@ -115,4 +120,6 @@ patches:
       template:
         metadata:
           annotations:
-            sidecar.istio.io/inject: "true"
+            # A sidecar never exits, so an injected Job pod would never complete.
+            # Jobs reach Postgres and the gateway in plaintext inside the namespace.
+            sidecar.istio.io/inject: "false"

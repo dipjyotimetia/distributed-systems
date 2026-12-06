@@ -15,12 +15,22 @@ production deployment should reach and needs extra work (marked).
 |---|---|---|---|---|
 | Postgres `banking_app` (users, accounts, ledger, transactions, outbox, per-service schemas) | 24 h (nightly logical dump) | 15 min, needs continuous WAL archiving (not implemented) | 1 h | `kubernetes/backup`, nightly 02:17 UTC |
 | Temporal state (Kubernetes full overlay: databases `temporal`, `temporal_visibility` in the same Postgres) | 24 h | 15 min with WAL archiving | 1 h | same job, when the databases exist |
-| MongoDB `notifications` (events, delivery state, quarantine) | 24 h | 24 h (rebuildable from Kafka within its retention) | 1 h | `kubernetes/backup`, nightly 02:37 UTC |
-| Kafka / Redpanda topics | not backed up | none: the transactional outbox is the source of truth | 30 min to replay | see "Kafka replay" |
+| MongoDB `notifications` (events, delivery state, quarantine) | 24 h, only where `kubernetes/backup` is applied (see note) | 24 h (rebuildable from Kafka within its retention) | 1 h | `kubernetes/backup`, nightly 02:37 UTC |
+| Kafka / Redpanda topics | not backed up (on a PVC since this change, so a pod restart no longer loses them) | none: the transactional outbox is the source of truth | 30 min to replay | see "Kafka replay" |
 | Statement exports, knowledge-service document blobs | not backed up | statements are regenerable; blobs need their own backup | n/a | gap, see below |
 
 The worst case for the ledger today is losing up to 24 hours of postings. The 15-minute
 target is a design goal, not a claim.
+
+**MongoDB, what the 24 h actually depends on.** Until this change the base MongoDB
+Deployment had no volume, so every pod restart (node drain, OOM, rollout) emptied the
+`notifications` database: the effective RPO was "since the pod last started", and a restored
+dump was lost again at the next restart. The base now mounts the `banking-mongodb-data` PVC
+(Redpanda likewise mounts `banking-kafka-data`). The 24 h figure still holds only when
+`kubernetes/backup` is applied, which no overlay or Argo application does by default, and
+Compose has no MongoDB backup at all (only the `mongodb_data` volume). Without the backup
+job, losing the volume loses notification history back to what the outbox can replay
+(`TRANSACTIONS_OUTBOX_RETENTION_DAYS`, see "Kafka replay").
 
 RTO is measured, not assumed: the restore drill prints its elapsed time. Run it with
 production-sized data and compare with the target. A dump restore takes time roughly
