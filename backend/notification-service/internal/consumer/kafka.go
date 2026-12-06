@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -45,8 +44,6 @@ func (c kafkaHeaderCarrier) Keys() []string {
 	return keys
 }
 
-const ringSize = 1000
-
 // TransactionEvent mirrors the upstream transaction-events message schema.
 // The Java producer sends transaction_id and user_id as JSON numbers and
 // account_id as a number or null, so we use json.Number (nullable via pointer).
@@ -64,58 +61,6 @@ type TransactionEvent struct {
 	Timestamp       time.Time    `json:"timestamp" bson:"timestamp"`
 }
 
-// RingBuffer holds the last N events in insertion order.
-type RingBuffer struct {
-	mu     sync.Mutex
-	events [ringSize]*TransactionEvent
-	head   int // next write position
-	count  int
-}
-
-func (r *RingBuffer) Push(e *TransactionEvent) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.events[r.head] = e
-	r.head = (r.head + 1) % ringSize
-	if r.count < ringSize {
-		r.count++
-	}
-	metrics.BufferEvents.Set(float64(r.count))
-}
-
-// Latest returns up to n events, newest first.
-func (r *RingBuffer) Latest(n int) []*TransactionEvent {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if n > r.count {
-		n = r.count
-	}
-	out := make([]*TransactionEvent, 0, n)
-	for i := 1; i <= n; i++ {
-		idx := (r.head - i + ringSize) % ringSize
-		out = append(out, r.events[idx])
-	}
-	return out
-}
-
-// ForUser returns up to n events for a specific userID, newest first.
-func (r *RingBuffer) ForUser(userID string, n int) []*TransactionEvent {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := make([]*TransactionEvent, 0)
-	for i := 1; i <= r.count; i++ {
-		idx := (r.head - i + ringSize) % ringSize
-		e := r.events[idx]
-		if e != nil && e.UserID.String() == userID {
-			out = append(out, e)
-			if len(out) >= n {
-				break
-			}
-		}
-	}
-	return out
-}
-
 // Store atomically persists events and their delivery intents.
 type Store interface {
 	Insert(ctx context.Context, evt *TransactionEvent) (inserted bool, err error)
@@ -123,16 +68,25 @@ type Store interface {
 	Quarantine(ctx context.Context, topic string, partition int32, offset int64, key, value []byte, reason string) error
 }
 
-// Consumer reads from Kafka and populates both the ring buffer and a durable store.
+// Consumer reads from Kafka into a durable store.
 type Consumer struct {
 	client        *kgo.Client
 	topic         string
 	paymentTopic  string
-	Buffer        *RingBuffer
 	store         Store
 	avro          *AvroDecoder
 	commitRecords func(context.Context, ...*kgo.Record) error
+	// retryDelay is the first backoff between decode attempts that failed for a retryable reason
+	// (default decodeRetryDelay); it doubles per attempt.
+	retryDelay time.Duration
 }
+
+// decodeAttempts bounds in-place retries of a retryable decode failure. The consumer holds the
+// partition (rebalances are blocked while a record is processed), so after these attempts Run returns
+// the error without committing; the caller reconnects with backoff and the record is consumed again.
+const decodeAttempts = 5
+
+const decodeRetryDelay = 200 * time.Millisecond
 
 type AuthConfig struct {
 	Mechanism string
@@ -190,7 +144,6 @@ func NewWithAuth(brokers []string, topic, groupID string, store Store, auth Auth
 		client:       client,
 		topic:        topic,
 		paymentTopic: paymentTopic,
-		Buffer:       &RingBuffer{},
 		store:        store,
 		avro:         decoder,
 	}
@@ -248,7 +201,14 @@ func (c *Consumer) process(ctx context.Context, message *kgo.Record) error {
 	)
 	defer span.End()
 
-	event, err := c.decode(ctx, message)
+	event, err := c.decodeWithRetry(ctx, message)
+	if err != nil && IsRetryable(err) {
+		// Not the record's fault (e.g. Schema Registry unreachable): neither quarantine nor commit.
+		metrics.ConsumeErrors.Inc()
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "decode dependency unavailable")
+		return fmt.Errorf("decode notification event (partition=%d offset=%d), will retry: %w", message.Partition, message.Offset, err)
+	}
 	if err != nil {
 		metrics.ConsumeErrors.Inc()
 		span.RecordError(err)
@@ -274,6 +234,28 @@ func (c *Consumer) process(ctx context.Context, message *kgo.Record) error {
 		return fmt.Errorf("commit transaction event offset: %w", err)
 	}
 	return nil
+}
+
+// decodeWithRetry retries retryable decode failures with exponential backoff. Other errors (real
+// parse or validation failures) and successes return at once.
+func (c *Consumer) decodeWithRetry(ctx context.Context, message *kgo.Record) (*TransactionEvent, error) {
+	delay := c.retryDelay
+	if delay <= 0 {
+		delay = decodeRetryDelay
+	}
+	for attempt := 1; ; attempt++ {
+		event, err := c.decode(ctx, message)
+		if err == nil || !IsRetryable(err) || attempt >= decodeAttempts {
+			return event, err
+		}
+		log.Printf("notification event decode failed (attempt %d/%d), retrying in %s: %v", attempt, decodeAttempts, delay, err)
+		select {
+		case <-ctx.Done():
+			return nil, retryable(ctx.Err())
+		case <-time.After(delay):
+		}
+		delay *= 2
+	}
 }
 
 var paymentIDPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -374,7 +356,6 @@ func (c *Consumer) deliver(ctx context.Context, event *TransactionEvent) error {
 		return nil
 	}
 	metrics.EventsConsumed.WithLabelValues(event.TransactionType, event.Status).Inc()
-	c.Buffer.Push(event)
 	return nil
 }
 

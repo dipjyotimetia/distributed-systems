@@ -18,7 +18,9 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/workflow"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -62,6 +64,54 @@ func TestInvestigationSignalAndEvidenceDeadline(t *testing.T) {
 	env.ExecuteWorkflow(investigateDispute, &disputesv1.CaseRevision{CaseId: 42})
 	if err := env.GetWorkflowError(); err != nil || calls != 3 || env.Now().Before(deadline) {
 		t.Fatalf("workflow ended at %s after %d activities: %v", env.Now(), calls, err)
+	}
+}
+
+func TestInvestigationContinuesAsNewWithTheLatestRevision(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	calls := 0
+	env.RegisterActivityWithOptions(func(_ context.Context, rev *disputesv1.CaseRevision) (*disputesv1.InvestigationState, error) {
+		calls++
+		if calls == investigationIterationsPerRun {
+			// A signal that arrives during the last iteration is still pending when the run ends.
+			env.SignalWorkflow(changedSignal, &disputesv1.CaseRevision{CaseId: 42, Revision: 9})
+		}
+		return &disputesv1.InvestigationState{NextDeadlineEpochMillis: env.Now().Add(time.Hour).UnixMilli()}, nil
+	}, activity.RegisterOptions{Name: advanceActivity})
+	env.ExecuteWorkflow(investigateDispute, &disputesv1.CaseRevision{CaseId: 42, Revision: 1})
+	err := env.GetWorkflowError()
+	var continued *workflow.ContinueAsNewError
+	if !errors.As(err, &continued) {
+		t.Fatalf("expected ContinueAsNew after %d iterations, got %v", calls, err)
+	}
+	if continued.WorkflowType.Name != investigationWorkflow || calls != investigationIterationsPerRun {
+		t.Fatalf("continued as %s after %d iterations", continued.WorkflowType.Name, calls)
+	}
+	var carried disputesv1.CaseRevision
+	if err := converter.GetDefaultDataConverter().FromPayloads(continued.Input, &carried); err != nil {
+		t.Fatal(err)
+	}
+	if carried.GetCaseId() != 42 || carried.GetRevision() != 9 {
+		t.Fatalf("carried %+v", &carried)
+	}
+}
+
+func TestInvestigationWithoutTheVersionNeverContinuesAsNew(t *testing.T) {
+	var suite testsuite.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.OnGetVersion(continueAsNewChange, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	calls := 0
+	env.RegisterActivityWithOptions(func(context.Context, *disputesv1.CaseRevision) (*disputesv1.InvestigationState, error) {
+		calls++
+		if calls > investigationIterationsPerRun+5 {
+			return &disputesv1.InvestigationState{Resolved: true}, nil
+		}
+		return &disputesv1.InvestigationState{NextDeadlineEpochMillis: env.Now().Add(time.Hour).UnixMilli()}, nil
+	}, activity.RegisterOptions{Name: advanceActivity})
+	env.ExecuteWorkflow(investigateDispute, &disputesv1.CaseRevision{CaseId: 42})
+	if err := env.GetWorkflowError(); err != nil || calls != investigationIterationsPerRun+6 {
+		t.Fatalf("calls %d err %v", calls, err)
 	}
 }
 
@@ -165,7 +215,7 @@ func TestDispatchSignals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() }) // after the row cleanups below (Cleanup is LIFO)
 	schema, err := os.ReadFile("../../../../kubernetes/overlays/full/schema.sql")
 	if err != nil {
 		t.Fatal(err)
@@ -215,6 +265,51 @@ func TestDispatchSignals(t *testing.T) {
 	}
 	if err := dispatchSignals(ctx, db, signals); err != nil || signals.calls != 2 {
 		t.Fatalf("queued workflow was signalled calls=%d err=%v", signals.calls, err)
+	}
+
+	// A failing row no longer blocks the rest of the batch, for workflow starts and signals alike.
+	var other int64
+	if err := db.QueryRowContext(ctx, "INSERT INTO disputes.cases (transfer_id, customer_id, reason) VALUES ($1, 7, 'signal') RETURNING id", time.Now().UnixNano()).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM disputes.workflow_outbox WHERE case_id=$1", other)
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM disputes.signal_outbox WHERE case_id=$1", other)
+		_, _ = db.ExecContext(context.Background(), "DELETE FROM disputes.cases WHERE id=$1", other)
+	})
+	if _, err := db.ExecContext(ctx, "INSERT INTO disputes.workflow_outbox (case_id, deadline) VALUES ($1, now())", other); err != nil {
+		t.Fatal(err)
+	}
+	down := errors.New("temporal down")
+	started := map[string]int{}
+	starter := workflowStartFunc(func(_ context.Context, opts client.StartWorkflowOptions, _ interface{}, _ ...interface{}) (client.WorkflowRun, error) {
+		started[opts.ID]++
+		if opts.ID == fmt.Sprintf("dispute-%d", id) {
+			return nil, down
+		}
+		return nil, nil
+	})
+	if err := Dispatch(ctx, db, starter); !errors.Is(err, down) {
+		t.Fatalf("dispatch error %v", err)
+	}
+	if started[fmt.Sprintf("dispute-%d", other)] != 1 {
+		t.Fatalf("the row after a failure was not dispatched: %v", started)
+	}
+	var queued []int64
+	rows, err := db.QueryContext(ctx, "SELECT case_id FROM disputes.workflow_outbox WHERE case_id IN ($1, $2)", id, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var caseID int64
+		if err := rows.Scan(&caseID); err != nil {
+			t.Fatal(err)
+		}
+		queued = append(queued, caseID)
+	}
+	rows.Close()
+	if len(queued) != 1 || queued[0] != id {
+		t.Fatalf("outbox after partial dispatch %v, want only %d", queued, id)
 	}
 }
 

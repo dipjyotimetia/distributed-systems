@@ -6,11 +6,15 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/fraud-service/internal/fraud"
@@ -57,7 +61,36 @@ func main() {
 		log.Printf("fraud-service: WARNING mutual TLS disabled (MTLS_ENABLED != true); gRPC is unauthenticated")
 	}
 	srv := grpc.NewServer(options...)
-	fraudv1.RegisterFraudCheckerServer(srv, &fraud.Checker{})
+	vendors := fraud.VendorsFromEnv()
+	if len(vendors) == 0 {
+		log.Printf("fraud-service: no external vendors configured; scoring on rules only")
+	} else {
+		log.Printf("fraud-service: external vendors %v", vendors.Names())
+	}
+	fraudv1.RegisterFraudCheckerServer(srv, &fraud.Checker{Vendors: vendors})
+	healthServer := health.NewServer()
+	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	healthServer.SetServingStatus(fraudv1.FraudChecker_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)
+	healthpb.RegisterHealthServer(srv, healthServer)
+
+	// Graceful stop on SIGTERM/SIGINT: report NOT_SERVING, finish in-flight checks, then stop.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		log.Printf("fraud-service: shutting down")
+		healthServer.Shutdown()
+		done := make(chan struct{})
+		go func() {
+			srv.GracefulStop()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			srv.Stop()
+		}
+	}()
 
 	log.Printf("fraud-service listening on :%s", port)
 	if err := srv.Serve(lis); err != nil {

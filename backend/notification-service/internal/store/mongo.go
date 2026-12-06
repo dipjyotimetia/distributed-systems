@@ -17,9 +17,9 @@ import (
 )
 
 type MongoStore struct {
-	coll        *mongo.Collection
-	payments    *mongo.Collection
-	quarantine  *mongo.Collection
+	coll       *mongo.Collection
+	payments   *mongo.Collection
+	quarantine *mongo.Collection
 }
 
 type quarantineDocument struct {
@@ -117,10 +117,6 @@ func (s *MongoStore) Insert(ctx context.Context, evt *consumer.TransactionEvent)
 		return false, nil
 	}
 	return err == nil, err
-}
-
-func (s *MongoStore) Latest(ctx context.Context, n int) ([]*consumer.TransactionEvent, error) {
-	return s.read(ctx, bson.D{}, n)
 }
 
 func (s *MongoStore) ForUser(ctx context.Context, userID string, n int) ([]*consumer.TransactionEvent, error) {

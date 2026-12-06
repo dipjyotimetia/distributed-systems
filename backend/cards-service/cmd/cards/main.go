@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
+	"time"
 
 	cardsv1 "github.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/cards/v1"
 	ledgerv1 "github.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/ledger/v1"
@@ -23,6 +25,14 @@ import (
 
 // minMovementSecretBytes is the shortest ledger movement HMAC key accepted.
 const minMovementSecretBytes = 32
+
+// minJWTSecretBytes is the shortest JWT HMAC key accepted (HS256), as in the other Go services.
+const minJWTSecretBytes = 32
+
+// defaultMCC (5999, miscellaneous retail) is used when CARD_DEFAULT_MCC is not set.
+const defaultMCC = "5999"
+
+var mccPattern = regexp.MustCompile(`^[0-9]{4}$`)
 
 func main() {
 	ctx := context.Background()
@@ -64,21 +74,39 @@ func main() {
 		options = append(options, option)
 	}
 	server := grpc.NewServer(options...)
-	secret := env("JWT_SECRET", "")
+	// Customer JWTs are verified with JWT_SECRET; there is no default.
+	secret := os.Getenv("JWT_SECRET")
+	if len(secret) < minJWTSecretBytes {
+		log.Fatalf("JWT_SECRET must be at least %d bytes", minJWTSecretBytes)
+	}
 	// Ledger movements are signed with their own key, never the JWT key.
 	movementSecret := env("MOVEMENT_SECRET", "")
 	if len(movementSecret) < minMovementSecretBytes {
 		log.Fatalf("MOVEMENT_SECRET must be at least %d bytes to sign ledger movements", minMovementSecretBytes)
 	}
+	// AuthorizeRequest carries no merchant category, so fraud screening gets a configured one.
+	mcc := env("CARD_DEFAULT_MCC", defaultMCC)
+	if !mccPattern.MatchString(mcc) {
+		log.Fatalf("CARD_DEFAULT_MCC must be a four-digit merchant category code")
+	}
 	cardsv1.RegisterCardsServer(server, &service.Server{
 		Repo: db, Secret: []byte(secret),
-		Ledger: ledger.Client{Ledger: ledgerv1.NewAccountLedgerClient(accountsConn), Secret: movementSecret},
-		Fraud:  fraudv1.NewFraudCheckerClient(fraudConn),
-		Kyc:    kycv1.NewKycClient(kycConn),
+		Ledger:     ledger.Client{Ledger: ledgerv1.NewAccountLedgerClient(accountsConn), Secret: movementSecret},
+		Fraud:      fraudv1.NewFraudCheckerClient(fraudConn),
+		Kyc:        kycv1.NewKycClient(kycConn),
+		DefaultMCC: mcc,
 	})
 	go func() {
 		mux := http.NewServeMux()
-		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+		mux.HandleFunc("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			defer cancel()
+			if err := db.Ping(ctx); err != nil {
+				http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		})
 		mux.Handle("/metrics", promhttp.Handler())
 		log.Fatal(http.ListenAndServe(":"+env("METRICS_PORT", "9093"), mux))
 	}()

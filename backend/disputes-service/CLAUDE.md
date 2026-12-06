@@ -1,7 +1,9 @@
 # disputes-service (Go, HTTP + Temporal + gRPC research)
 
 - One binary (`cmd/disputes`): `DISPUTES_MODE=worker` runs the Temporal worker (queue `disputes-escalation`). Otherwise it runs the HTTP API on fixed `:8080` plus the research gRPC server (`DISPUTES_GRPC_PORT` 9096, requires `x-internal-token`).
-- Packages: `httpapi` (API, `openapi.gen.go`, `research.go`), `postgres`, `temporal` (`legacy.go` = `escalateDispute`, `investigation.go` = `investigateDisputeV1`), `cases`, `approval`, `audit`.
+- Packages: `httpapi` (API, `openapi.gen.go`, `research.go`), `postgres`, `temporal` (`legacy.go` = `escalateDispute`, `investigation.go` = `investigateDisputeV1`), `cases`, `approval`, `audit`, `mtls` (byte-identical copy of the fraud/kyc/cards `internal/mtls/mtls.go`; keep all four identical).
+- Research gRPC (:9096) uses mutual TLS when `MTLS_ENABLED=true` with `MTLS_CERT`/`MTLS_KEY`/`MTLS_CA` (optional `MTLS_ALLOWED_CLIENTS`, e.g. the ai-service worker identity); `x-internal-token` (`DISPUTES_INTERNAL_TOKEN`, constant-time compare) is required either way. The client to transactions-service query gRPC (:9095) stays **plaintext**: transactions-service does not serve mTLS there.
+- Outbox dispatch (`Dispatch`, `dispatchSignals`) logs a failing row, keeps it queued and continues with the rest of the batch. There is no per-row attempt count (the schema lives in `kubernetes/overlays/full/schema.sql`).
 
 ## Test (CI needs >80% coverage)
 ```
@@ -19,6 +21,6 @@ go test -race -p 1 ./...
 ## Invariants
 - The schema is SQL in `kubernetes/overlays/full/schema.sql` (tests load it directly). After changing it, bump the `banking-workflow-bootstrap-vN` Job name (`docs/audit-and-approvals.md`).
 - **Persist, then start.** A case and a `workflow_outbox` row are written in one transaction. The worker starts workflows (ID `dispute-<caseID>`), and `signal_outbox` waits for the workflow outbox. Workflow input is `CaseRevision{CaseId, Revision}`; state is reloaded in activities.
-- `TestReplayLegacyHistory` replays `internal/temporal/testdata/legacy-escalation.json`. Keep workflows deterministic, and use `workflow.GetVersion` for changes.
+- `TestReplayLegacyHistory` replays `internal/temporal/testdata/legacy-escalation.json`. Keep workflows deterministic, and use `workflow.GetVersion` for changes. `investigateDisputeV1` continues as new (carrying the latest `CaseRevision`, pending signals folded in) after 200 iterations or when the server suggests it, behind `GetVersion("investigation-continue-as-new")`.
 - Four-eyes thresholds use the authoritative amount from transactions-service (gRPC `:9095`, caller's JWT forwarded), never the declared amount. Unknown amount or currency fails closed.
 - AI research (`disputeResearchV1` on `ai-banking`) is best-effort.

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"time"
 
 	cardsv1 "github.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/cards/v1"
 	"github.com/dipjyotimetia/distributed-systems/backend/cards-service/internal/auth"
@@ -22,18 +23,58 @@ type Card struct {
 	AccountID       int64
 }
 
+// Authorization states. A row is claimed as PENDING before anything else happens, moves to LEDGER once
+// fraud screening approved it (so a resumed attempt never re-screens a request whose funds may already be
+// reserved), and ends FINAL with the approved or declined outcome.
+const (
+	StatePending = "PENDING"
+	StateLedger  = "LEDGER"
+	StateFinal   = "FINAL"
+)
+
 type Authorization struct {
 	ID, CardToken, Key, Amount, Merchant, Reason string
 	Approved                                     bool
+	State                                        string
 }
 
+// Repository persists cards and authorizations. The authorization methods implement a claim protocol on
+// the unique (card_token, idempotency_key) key, so concurrent or retried requests with the same key never
+// record two outcomes and only ever reach the ledger with the same operation.
 type Repository interface {
 	InsertCard(context.Context, int64, Card) error
 	ListCards(context.Context, int64) ([]Card, error)
 	FindCard(context.Context, int64, string) (Card, error)
-	FindAuthorization(context.Context, string, string) (Authorization, bool, error)
-	SaveAuthorization(context.Context, Authorization) error
+	FindAuthorization(ctx context.Context, token, key string) (Authorization, bool, error)
+	// ClaimAuthorization inserts item (state PENDING) holding a lease for the given duration. It returns
+	// false, without error, when a row with the same (card_token, idempotency_key) already exists.
+	ClaimAuthorization(ctx context.Context, item Authorization, lease time.Duration) (bool, error)
+	// AcquireAuthorization takes over an unfinished (PENDING or LEDGER) authorization whose lease has
+	// expired. It returns false when the row is final or another attempt still holds the lease.
+	AcquireAuthorization(ctx context.Context, token, key string, lease time.Duration) (bool, error)
+	// UpdateAuthorization stores item's state and outcome. With release it also ends the lease, so that a
+	// retry can resume an unfinished authorization at once; otherwise the current lease is kept. A FINAL
+	// row is never changed again.
+	UpdateAuthorization(ctx context.Context, item Authorization, release bool) error
 }
+
+// AuthorizationLease bounds how long one attempt owns an unfinished authorization. A retry that arrives
+// while the lease is held is told the authorization is in progress; once it expires (for example because
+// the owning process crashed) a retry resumes it with the same ledger operation.
+const AuthorizationLease = 30 * time.Second
+
+// operationNamespace is the fixed UUIDv5 namespace of card authorization ledger operations. Changing it
+// would give unfinished authorizations a new operation id, so it must never change.
+var operationNamespace = uuid.MustParse("6f1c3b52-8a4e-4d4b-9a57-2f0f6b8f1c11")
+
+// OperationID derives the ledger operation (and authorization) id from the card and the idempotency key,
+// so every attempt for the same key replays the same, idempotent, ledger movement.
+func OperationID(cardToken, idempotencyKey string) string {
+	return uuid.NewSHA1(operationNamespace, []byte(cardToken+"\x00"+idempotencyKey)).String()
+}
+
+// CardPurchase is the fraud-service transaction type of a card authorization.
+const CardPurchase = "CARD_PURCHASE"
 
 type Server struct {
 	cardsv1.UnimplementedCardsServer
@@ -42,6 +83,9 @@ type Server struct {
 	Ledger ledger.API
 	Fraud  fraudv1.FraudCheckerClient
 	Kyc    kycv1.KycClient
+	// DefaultMCC is the merchant category code sent to fraud screening. AuthorizeRequest carries no MCC,
+	// so it comes from configuration (CARD_DEFAULT_MCC).
+	DefaultMCC string
 }
 
 func (s *Server) IssueCard(ctx context.Context, request *cardsv1.IssueCardRequest) (*cardsv1.Card, error) {
@@ -94,54 +138,111 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 	if err != nil {
 		return nil, status.Error(codes.NotFound, "card not found")
 	}
-	if existing, ok, err := s.Repo.FindAuthorization(ctx, card.Token, request.GetIdempotencyKey()); err != nil {
-		return nil, status.Error(codes.Internal, "could not read the authorization")
-	} else if ok {
+	key := request.GetIdempotencyKey()
+	item := Authorization{
+		ID: OperationID(card.Token, key), CardToken: card.Token, Key: key,
+		Amount: amount, Merchant: request.GetMerchant(), State: StatePending, Reason: "pending",
+	}
+	// Claim the key before anything else, so only the attempt holding the lease screens and moves money.
+	claimed, err := s.Repo.ClaimAuthorization(ctx, item, AuthorizationLease)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not store the authorization")
+	}
+	if !claimed {
+		existing, ok, err := s.Repo.FindAuthorization(ctx, card.Token, key)
+		if err != nil || !ok {
+			return nil, status.Error(codes.Internal, "could not read the authorization")
+		}
 		if existing.Amount != amount || existing.Merchant != request.GetMerchant() {
 			return nil, status.Error(codes.FailedPrecondition, "idempotency key was reused")
 		}
-		return toProto(existing), nil
-	}
-	approved, reason := true, "approved"
-	if request.GetMerchant() == "DECLINE" {
-		approved, reason = false, "network declined"
-	} else if s.Fraud != nil {
-		response, err := s.Fraud.CheckTransaction(ctx, &fraudv1.TransactionRequest{
-			AccountId: fmt.Sprint(card.AccountID), UserId: fmt.Sprint(customer), Amount: mustFloat(amount), TransactionType: "WITHDRAWAL", MerchantCategory: "5812",
-		})
+		if existing.State == StateFinal {
+			return toProto(existing), nil
+		}
+		acquired, err := s.Repo.AcquireAuthorization(ctx, card.Token, key, AuthorizationLease)
 		if err != nil {
-			return nil, status.Error(codes.Unavailable, "fraud screening unavailable")
+			return nil, status.Error(codes.Internal, "could not read the authorization")
 		}
-		if !response.GetApproved() {
-			approved, reason = false, response.GetReason()
-		}
-	}
-	item := Authorization{ID: uuid.NewString(), CardToken: card.Token, Key: request.GetIdempotencyKey(), Amount: amount, Merchant: request.GetMerchant(), Approved: approved, Reason: reason}
-	if approved {
-		if err := s.Ledger.Withdraw(ctx, customer, card.AccountID, amount, item.ID); err != nil {
-			if ledgerUnavailable(err) {
-				// A transport or server failure says nothing about the balance. Do not record a
-				// decline: nothing is stored, so the caller can retry with the same idempotency key.
-				return nil, status.Error(codes.Unavailable, "ledger unavailable")
+		if !acquired {
+			// Another attempt holds the lease, or it finished in the meantime.
+			if latest, ok, err := s.Repo.FindAuthorization(ctx, card.Token, key); err == nil && ok && latest.State == StateFinal {
+				return toProto(latest), nil
 			}
-			item.Approved, item.Reason = false, "insufficient funds"
+			return nil, status.Error(codes.Aborted, "authorization in progress; retry with the same idempotency key")
+		}
+		// Re-read after taking the lease: the previous owner may have advanced the state.
+		if existing, ok, err = s.Repo.FindAuthorization(ctx, card.Token, key); err != nil || !ok {
+			return nil, status.Error(codes.Internal, "could not read the authorization")
+		}
+		if existing.State == StateFinal {
+			return toProto(existing), nil
+		}
+		item = existing
+	}
+	return s.resume(ctx, customer, card, item)
+}
+
+// resume drives a claimed authorization to its outcome. Every step can be repeated: the ledger operation
+// id is derived from the idempotency key, and the ledger replays RESERVE and COMMIT of one operation.
+func (s *Server) resume(ctx context.Context, customer int64, card Card, item Authorization) (*cardsv1.Authorization, error) {
+	if item.State == StatePending {
+		approved, reason := true, "approved"
+		if s.Fraud != nil {
+			response, err := s.Fraud.CheckTransaction(ctx, &fraudv1.TransactionRequest{
+				AccountId: fmt.Sprint(card.AccountID), UserId: fmt.Sprint(customer), Amount: mustFloat(item.Amount),
+				TransactionType: CardPurchase, MerchantCategory: s.DefaultMCC,
+			})
+			if err != nil {
+				s.release(ctx, item)
+				return nil, status.Error(codes.Unavailable, "fraud screening unavailable")
+			}
+			if !response.GetApproved() {
+				approved, reason = false, response.GetReason()
+			}
+		}
+		if !approved {
+			// A PENDING authorization has never reached the ledger, so there is nothing to release.
+			item.State, item.Approved, item.Reason = StateFinal, false, reason
+			return s.finish(ctx, item)
+		}
+		item.State = StateLedger
+		if err := s.Repo.UpdateAuthorization(ctx, item, false); err != nil {
+			return nil, status.Error(codes.Internal, "could not store the authorization")
 		}
 	}
-	if err := s.Repo.SaveAuthorization(ctx, item); err != nil {
+	if err := s.Ledger.Withdraw(ctx, customer, card.AccountID, item.Amount, item.ID); err != nil {
+		if ledgerUnavailable(err) {
+			// A transport or server failure says nothing about the movement; it may even have been
+			// committed. Keep the authorization unfinished: a retry with the same idempotency key replays
+			// the same operation, which the ledger applies at most once.
+			s.release(ctx, item)
+			return nil, status.Error(codes.Unavailable, "ledger unavailable")
+		}
+		item.State, item.Approved, item.Reason = StateFinal, false, "insufficient funds"
+		return s.finish(ctx, item)
+	}
+	item.State, item.Approved, item.Reason = StateFinal, true, "approved"
+	return s.finish(ctx, item)
+}
+
+func (s *Server) finish(ctx context.Context, item Authorization) (*cardsv1.Authorization, error) {
+	if err := s.Repo.UpdateAuthorization(ctx, item, true); err != nil {
 		return nil, status.Error(codes.Internal, "could not store the authorization")
 	}
 	return toProto(item), nil
+}
+
+// release gives up this attempt's lease without changing the state, so that a retry resumes at once. If it
+// fails, the retry only waits for the lease to expire.
+func (s *Server) release(ctx context.Context, item Authorization) {
+	_ = s.Repo.UpdateAuthorization(ctx, item, true)
 }
 
 // ledgerUnavailable reports whether a Withdraw error is an infrastructure failure rather than a
 // business refusal (the ledger answers refusals with 4xx-style codes: invalid argument,
 // permission denied, not found, aborted, failed precondition).
 func ledgerUnavailable(err error) bool {
-	switch status.Code(err) {
-	case codes.Unavailable, codes.DeadlineExceeded, codes.Internal, codes.Unknown, codes.Canceled:
-		return true
-	}
-	return false
+	return ledger.Ambiguous(err)
 }
 
 func (s *Server) requireApproved(ctx context.Context, authorization string) error {

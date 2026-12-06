@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/openbanking-service/internal/domain"
 )
@@ -13,7 +15,17 @@ import (
 // generated wrapper never rejects a request before authentication.
 type contractAPI struct{ s *Server }
 
-func (c contractAPI) GetHealth(w http.ResponseWriter, _ *http.Request) {
+// GetHealth pings the database (2s timeout) when the repository supports it and answers 503 when
+// it is unreachable.
+func (c contractAPI) GetHealth(w http.ResponseWriter, r *http.Request) {
+	if pinger, ok := c.s.Repo.(interface{ Ping(context.Context) error }); ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := pinger.Ping(ctx); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	w.WriteHeader(http.StatusOK)
 }
 

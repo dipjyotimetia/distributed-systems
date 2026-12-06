@@ -110,13 +110,10 @@ func TestDeliverSkipsFanOutWhenPersistenceFailsOrEventAlreadyExists(t *testing.T
 		{"storage error", testStore{err: storeError}, storeError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := &Consumer{store: tc.store, Buffer: &RingBuffer{}}
+			c := &Consumer{store: tc.store}
 			// No notifier is set. Invoking fan-out would fail this test.
 			if err := c.deliver(context.Background(), event); !errors.Is(err, tc.err) {
 				t.Fatalf("deliver returned %v, expected %v", err, tc.err)
-			}
-			if events := c.Buffer.Latest(1); len(events) != 0 {
-				t.Fatal("unexpected event in the API buffer")
 			}
 		})
 	}
@@ -126,8 +123,7 @@ func TestProcessQuarantinesInvalidJSONBeforeCommit(t *testing.T) {
 	store := &quarantineStore{}
 	var committed bool
 	c := &Consumer{
-		store:  store,
-		Buffer: &RingBuffer{},
+		store: store,
 		commitRecords: func(_ context.Context, _ ...*kgo.Record) error {
 			committed = true
 			return nil
@@ -157,8 +153,7 @@ func TestProcessDoesNotCommitWhenQuarantineFails(t *testing.T) {
 	store := &quarantineStore{err: errors.New("mongo unavailable")}
 	var committed bool
 	c := &Consumer{
-		store:  store,
-		Buffer: &RingBuffer{},
+		store: store,
 		commitRecords: func(_ context.Context, _ ...*kgo.Record) error {
 			committed = true
 			return nil

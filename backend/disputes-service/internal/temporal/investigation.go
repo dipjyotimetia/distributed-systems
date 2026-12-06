@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	disputesv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/generated/disputes/v1"
@@ -22,10 +23,32 @@ const changedSignal = "caseChangedV1"
 const aiBankingQueue = "ai-banking"
 const disputeResearchWorkflow = "disputeResearchV1"
 
+// investigationIterationsPerRun bounds the history of one investigation run: after this many
+// advance/wait iterations (or when the server suggests it) the workflow continues as new with the
+// latest case revision. All other state is reloaded by the advance activity.
+const investigationIterationsPerRun = 200
+
+// continueAsNewChange guards the ContinueAsNew behaviour; histories recorded before it never continue.
+const continueAsNewChange = "investigation-continue-as-new"
+
 func investigateDispute(ctx workflow.Context, input *disputesv1.CaseRevision) error {
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: 10 * time.Second})
 	changed := workflow.GetSignalChannel(ctx, changedSignal)
-	for {
+	canContinue := workflow.GetVersion(ctx, continueAsNewChange, workflow.DefaultVersion, 1) == 1
+	for iteration := 1; ; iteration++ {
+		if canContinue && (iteration > investigationIterationsPerRun || (iteration > 1 && workflow.GetInfo(ctx).GetContinueAsNewSuggested())) {
+			// Fold signals that already arrived into the carried revision: they are not carried over.
+			for {
+				var revision disputesv1.CaseRevision
+				if !changed.ReceiveAsync(&revision) {
+					break
+				}
+				if revision.GetRevision() > input.GetRevision() {
+					input = &revision
+				}
+			}
+			return workflow.NewContinueAsNewError(ctx, investigationWorkflow, input)
+		}
 		var state disputesv1.InvestigationState
 		if err := workflow.ExecuteActivity(ctx, advanceActivity, input).Get(ctx, &state); err != nil {
 			return err
@@ -93,9 +116,9 @@ func maybeStartAiResearch(ctx context.Context, store *postgres.Store, temporal W
 	// ALLOW_DUPLICATE_FAILED_ONLY so a crashed/failed research run can be retried
 	// when NeedsAiDraft is still true; a successful completed run is not restarted.
 	_, err = temporal.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
-		ID:                    fmt.Sprintf("dispute-ai-%d", caseID),
-		TaskQueue:             aiBankingQueue,
-		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY,
+		ID:                                       fmt.Sprintf("dispute-ai-%d", caseID),
+		TaskQueue:                                aiBankingQueue,
+		WorkflowIDReusePolicy:                    enumspb.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE_FAILED_ONLY,
 		WorkflowExecutionErrorWhenAlreadyStarted: true,
 	}, disputeResearchWorkflow, disputeResearchInput{
 		CaseID: caseID,
@@ -132,17 +155,25 @@ func dispatchSignals(ctx context.Context, db *sql.DB, temporal signalClient) err
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	// As in Dispatch, a failing row is logged and retried on the next pass without blocking the rest.
+	var failures []error
 	for _, input := range batch {
+		if ctx.Err() != nil {
+			return errors.Join(append(failures, ctx.Err())...)
+		}
 		call, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := temporal.SignalWorkflow(call, fmt.Sprintf("dispute-%d", input.GetCaseId()), "", changedSignal, input)
 		cancel()
 		var closed *serviceerror.NotFound
 		if err != nil && !errors.As(err, &closed) {
-			return err
+			slog.Warn("Dispute signal failed; will retry", "case_id", input.GetCaseId(), "error", err)
+			failures = append(failures, fmt.Errorf("case %d: %w", input.GetCaseId(), err))
+			continue
 		}
 		if _, err := db.ExecContext(ctx, "DELETE FROM disputes.signal_outbox WHERE case_id=$1 AND revision=$2", input.GetCaseId(), input.GetRevision()); err != nil {
-			return err
+			slog.Warn("Dispute signal outbox delete failed; will retry", "case_id", input.GetCaseId(), "error", err)
+			failures = append(failures, fmt.Errorf("case %d: %w", input.GetCaseId(), err))
 		}
 	}
-	return nil
+	return errors.Join(failures...)
 }
