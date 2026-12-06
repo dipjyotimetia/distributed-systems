@@ -112,7 +112,8 @@ flowchart LR
 ```
 
 Alloy ([`config/alloy/config.alloy`](config/alloy/config.alloy) in Compose,
-[`kubernetes/observability/promtail.yaml`](kubernetes/observability/promtail.yaml) in K8s) reads
+[`kubernetes/observability/promtail.yaml`](kubernetes/observability/promtail.yaml) in K8s; despite
+the legacy file and ConfigMap name, that DaemonSet runs `grafana/alloy`, not the end-of-life Promtail) reads
 `trace_id`/`span_id` from JSON lines and from the Java `[trace_id=… span_id=…]` pattern, and stores
 them as Loki structured metadata. It also sets a `level` label. Compose containers labelled
 `banking.logs: otlp` already export OTLP logs, so Alloy skips their stdout and those logs are not
@@ -264,11 +265,26 @@ curl http://localhost:8081/actuator/metrics/jvm.memory.used
 
 ### Prometheus Configuration
 
-**Prometheus scrapes metrics from**:
-- User Service: http://user-service:8081/actuator/prometheus
-- Accounts Service: http://accounts-service:8082/actuator/prometheus  
-- Transactions Service: http://transactions-service:8083/actuator/prometheus
-- API Gateway: http://api-gateway:8080/actuator/prometheus (includes `resilience4j_circuitbreaker_*` per-route breaker state)
+**Prometheus scrapes metrics from** (Compose: [`config/prometheus.yml`](config/prometheus.yml);
+Kubernetes: [`kubernetes/observability/prometheus-config.yaml`](kubernetes/observability/prometheus-config.yaml)):
+- user-service, accounts-service, transactions-service, api-gateway: `:8080/actuator/prometheus`
+  (the gateway includes `resilience4j_circuitbreaker_*` per-route breaker state). user-service is
+  .NET with prometheus-net: its HTTP series are `http_requests_received_total{controller,action,code}`;
+  it has no `users_*` business counters, so registrations and logins are counted from
+  `action="Register"` / `action="Login"` by status code.
+- Go services on their metrics port: fraud `:9091`, kyc `:9092`, cards `:9093`, openbanking `:9097`;
+  notification `:8080/metrics`. disputes-service exposes no `/metrics` endpoint yet (its telemetry
+  goes over OTLP), so it has no scrape job.
+- ai-service and knowledge-service: `:8080/metrics`.
+- `otel-collector:8889`: OTLP SDK metrics plus span metrics. Business histograms keep their OTel
+  unit as a suffix, e.g. `transactions.deposit.amount` (unit `usd`) becomes
+  `transactions_deposit_amount_usd_bucket` under `job="otel-collector"`. The values are in the
+  account's currency, whatever the unit string says.
+- Compose only: `postgres-exporter:9187` (job `postgres`, `pg_*` series). Postgres itself does not
+  serve Prometheus metrics.
+
+The collector runs a `memory_limiter` processor first in every pipeline (80% of the container
+memory limit, 20% spike headroom), so a burst gets back-pressure instead of an OOM kill.
 
 **Key Metrics**:
 - `http_server_requests_total` - HTTP request counts

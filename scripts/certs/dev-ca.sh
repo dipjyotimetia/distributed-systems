@@ -22,17 +22,19 @@
 #                    re-issued, so changing this value rotates existing volumes.
 #
 # The SAN also lists the Kubernetes Service name (banking-<name without -service>), which
-# JVM clients verify against the target host.
+# JVM clients verify against the target host. fraud-service additionally carries
+# DNS:toxiproxy: under docker-compose.chaos.yml transactions-service dials fraud through the
+# Toxiproxy container, and the JVM client checks the certificate against that host name.
 #
 # Idempotent: the CA is reused until it expires within 30 days, then the CA and every leaf are
-# replaced. A leaf is (re)issued when missing, no longer verifying against the CA, or expiring
-# within 30 days. Running it on every `docker compose up` (the `certs-init` service) is cheap.
+# replaced. A leaf is (re)issued when missing, no longer verifying against the CA, missing one
+# of its expected SAN DNS names, or expiring within 30 days. Running it on every `docker compose up` (the `certs-init` service) is cheap.
 set -eu
 out="${1:-certs/dev}"
 priv="${2:-$out/ca-private}"
-# Container runtime uids: fraud 10001 (Dockerfile), kyc/cards/payments 65532, frontend and
-# transactions and accounts 1001.
-services="${DEV_CA_SERVICES:-fraud-service:10001 kyc-service:65532 cards-service:65532 frontend:1001 transactions-service:1001 payments-worker:65532 accounts-service:1001}"
+# Container runtime uids: fraud 10001 (Dockerfile), kyc/cards/payments/disputes 65532, frontend
+# and transactions and accounts 1001.
+services="${DEV_CA_SERVICES:-fraud-service:10001 kyc-service:65532 cards-service:65532 frontend:1001 transactions-service:1001 payments-worker:65532 accounts-service:1001 disputes-service:65532}"
 renew_before=$((30 * 24 * 3600))
 key_alg="${DEV_CA_KEY_ALG:-ec:P-256}"
 
@@ -43,6 +45,22 @@ case "$key_alg" in
   rsa:3072) key_args="-newkey rsa:3072" ;;
   *) echo "unsupported DEV_CA_KEY_ALG=$key_alg (use ec:P-256, rsa:2048 or rsa:3072)" >&2; exit 1 ;; # pqc-allow
 esac
+
+# Extra SAN DNS names per service, beyond name, banking-<short name> and localhost.
+extra_dns() {
+  case "$1" in
+    fraud-service) echo "toxiproxy" ;; # chaos overlay proxies transactions -> fraud
+    *) echo "" ;;
+  esac
+}
+
+# True when the certificate lists every DNS name in $2 (space separated) as a SAN.
+cert_has_dns() {
+  txt=$(openssl x509 -noout -text -in "$1" 2>/dev/null) || return 1
+  for dns in $2; do
+    printf '%s\n' "$txt" | grep -q "DNS:$dns\(,\|\$\)" || return 1
+  done
+}
 
 # True when the certificate's public key matches $key_alg.
 cert_key_matches() {
@@ -77,8 +95,12 @@ for entry in $services; do
   case "$entry" in *:*) uid="${entry#*:}" ;; esac
   dir="$out/$name"
   mkdir -p "$dir"
+  extra="$(extra_dns "$name")"
+  san="DNS:$name,DNS:banking-${name%-service},DNS:localhost"
+  for dns in $extra; do san="$san,DNS:$dns"; done
   if [ ! -f "$dir/tls.crt" ] || [ ! -f "$dir/tls.key" ] \
      || ! cert_key_matches "$dir/tls.crt" \
+     || ! cert_has_dns "$dir/tls.crt" "$name $extra" \
      || ! openssl x509 -checkend "$renew_before" -noout -in "$dir/tls.crt" >/dev/null 2>&1 \
      || ! openssl verify -CAfile "$priv/ca.crt" "$dir/tls.crt" >/dev/null 2>&1; then
     openssl req $key_args -nodes -keyout "$dir/tls.key" -out "$dir/tls.csr" -subj "/CN=$name"
@@ -86,7 +108,7 @@ for entry in $services; do
     key_usage_extra=""
     case "$key_alg" in rsa:*) key_usage_extra=",keyEncipherment" ;; esac
     cat > "$dir/tls.ext" <<EXT
-subjectAltName=DNS:$name,DNS:banking-${name%-service},DNS:localhost,IP:127.0.0.1
+subjectAltName=$san,IP:127.0.0.1
 extendedKeyUsage=serverAuth,clientAuth
 keyUsage=critical,digitalSignature$key_usage_extra
 EXT

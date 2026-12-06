@@ -1,0 +1,70 @@
+# Ingress allowlists for two more sensitive surfaces (same caveats as internal-grpc.yaml:
+# L3/L4 only, needs a NetworkPolicy-enforcing CNI, kubelet probes are not affected, and the
+# observability rule uses a namespaceSelector alone because kustomize rewrites podSelectors).
+#
+#   accounts-service :9092 (ledger gRPC, moves money) <- transactions-service, cards-service
+#                           (+ payments-worker, added by the payments-shared overlay)
+#   accounts-service :8080 (REST + actuator)           <- anyone in the cluster, as before
+#   notification-service :8080                         <- api-gateway, observability (metrics)
+#
+# A policy that selects a pod denies every port no rule allows, so the accounts policy has to
+# re-open :8080 explicitly. The ledger also requires an HMAC movement signature and, with the
+# mtls overlay, a client certificate in MTLS_ALLOWED_CLIENTS; this policy is the network layer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-accounts-ingress
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: banking-accounts
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: banking-transactions
+        - podSelector:
+            matchLabels:
+              app: banking-cards
+      ports:
+        - protocol: TCP
+          port: 9092
+    - ports:
+        - protocol: TCP
+          port: 8080
+---
+# notification-service is reached only through the gateway (/api/v1/notifications); it
+# consumes Kafka itself, which is egress and not restricted here. Egress stays open because it
+# also needs MongoDB, the OTel collector, DNS and the third-party notifiers (Slack, SendGrid,
+# Twilio), whose addresses are not stable enough for an L3/L4 egress list.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: banking-notification-ingress
+  namespace: banking-app
+  labels:
+    app.kubernetes.io/component: network-policy
+spec:
+  podSelector:
+    matchLabels:
+      app: banking-notification
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: banking-gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 8080

@@ -46,7 +46,21 @@ spec:
             - name: KNOWLEDGE_SERVICE_URL
               value: http://banking-knowledge
             - name: KNOWLEDGE_INTERNAL_TOKEN
-              value: local-knowledge-internal-token-0123456789
+              valueFrom:
+                secretKeyRef:
+                  name: banking-knowledge-secret
+                  key: internal-token
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: banking-jwt-secret
+                  key: secret
+            # Must equal ai-service's key: the worker decrypts what the API encrypted.
+            - name: TEMPORAL_PAYLOAD_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: banking-ai-payload-secret
+                  key: temporal-payload-key
             # Read-only evidence sources for opsIncidentTriageV1 (GET only).
             - name: PROMETHEUS_URL
               value: http://prometheus.observability:9090

@@ -28,6 +28,9 @@ spec:
             - name: KNOWLEDGE_SERVICE_URL
               value: http://banking-knowledge
             - name: KNOWLEDGE_INTERNAL_TOKEN
-              value: local-knowledge-internal-token-0123456789
+              valueFrom:
+                secretKeyRef:
+                  name: banking-knowledge-secret
+                  key: internal-token
             - name: CLAIM_CHECK_DIR
               value: /tmp/ai-claim-check
