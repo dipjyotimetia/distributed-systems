@@ -208,7 +208,7 @@ For a real cluster use External Secrets Operator with Vault:
    `kubectl apply -k kubernetes/overlays/external-secrets`.
 4. Check `kubectl -n banking-app get externalsecret` shows `SecretSynced`, then restart the Deployments.
    The existing Secrets are replaced in place (same names); roll the database role passwords with the bootstrap
-   job (`banking-service-db-bootstrap-v1`) after changing them in Vault.
+   job (`banking-service-db-bootstrap-v2`) after changing them in Vault.
 
 Third-party API keys (`banking-thirdparty-keys`) are dummy fixtures and are not part of the component.
 
