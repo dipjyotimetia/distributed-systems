@@ -1,5 +1,7 @@
 package com.banking.accountsservice.grpc;
 
+import io.grpc.Context;
+import io.grpc.Contexts;
 import io.grpc.Grpc;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
@@ -31,8 +33,16 @@ import java.util.Set;
  * TLS 1.3 only, and admits only callers whose certificate CN or DNS SAN is in
  * {@code MTLS_ALLOWED_CLIENTS}. The allowlist is checked on every call, so it also covers resumed
  * sessions. Movements stay HMAC-signed; this adds authenticated, encrypted transport underneath.
+ *
+ * <p>The allowlist interceptor also publishes the caller's certificate identities in
+ * {@link #CLIENT_IDENTITIES}, so {@link LedgerGrpcService} can restrict what a caller may move
+ * ({@code MTLS_DEBIT_ONLY_CLIENTS}, see {@link #debitOnly}). The movement HMAC key is shared by every
+ * ledger caller, so the HMAC alone cannot tell cards-service from transactions-service.
  */
 final class LedgerMtls {
+    /** Certificate CN and DNS SANs of the authenticated caller; unset when mTLS is disabled. */
+    static final Context.Key<List<String>> CLIENT_IDENTITIES = Context.key("ledger-client-identities");
+
     private LedgerMtls() {
     }
 
@@ -73,9 +83,28 @@ final class LedgerMtls {
                     return new ServerCall.Listener<>() {
                     };
                 }
-                return next.startCall(call, headers);
+                Context context = Context.current().withValue(CLIENT_IDENTITIES, List.copyOf(names));
+                return Contexts.interceptCall(context, call, headers, next);
             }
         };
+    }
+
+    /** Parses {@code MTLS_DEBIT_ONLY_CLIENTS}; an empty value restricts nobody. */
+    static Set<String> clientSet(String csv) {
+        Set<String> clients = new LinkedHashSet<>();
+        if (csv != null) {
+            Arrays.stream(csv.split(",")).map(String::trim).filter(s -> !s.isEmpty()).forEach(clients::add);
+        }
+        return Set.copyOf(clients);
+    }
+
+    /**
+     * Whether the caller is limited to debit-only movements (a source account and no destination). A caller
+     * is limited when any of its certificate identities is listed, so a certificate cannot escape the limit by
+     * also carrying an unrestricted name. Null identities mean mTLS is off: no caller identity, no limit.
+     */
+    static boolean debitOnly(List<String> identities, Set<String> debitOnlyClients) {
+        return identities != null && identities.stream().anyMatch(debitOnlyClients::contains);
     }
 
     /** The peer leaf certificate's CN followed by its DNS SANs; empty when there is no certificate. */
