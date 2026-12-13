@@ -27,6 +27,22 @@ func TestReviewApprovesWithoutWaiting(t *testing.T) {
 	}
 }
 
+func TestReviewDeclinesAnExplicitReject(t *testing.T) {
+	completed := ""
+	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
+	env.RegisterActivityWithOptions(func(context.Context, string) (string, error) { return "REJECT", nil }, activity.RegisterOptions{Name: "LoadReference"})
+	env.RegisterActivityWithOptions(func(context.Context, string) (*bool, error) { return nil, nil }, activity.RegisterOptions{Name: "PendingDecision"})
+	env.RegisterActivityWithOptions((&Activities{}).Screen, activity.RegisterOptions{Name: "Screen"})
+	env.RegisterActivityWithOptions(func(_ context.Context, _ string, status string) error {
+		completed = status
+		return nil
+	}, activity.RegisterOptions{Name: "Complete"})
+	env.ExecuteWorkflow(Review, Input{CaseID: "case"})
+	if err := env.GetWorkflowError(); err != nil || completed != "REJECTED" {
+		t.Fatal(err, completed)
+	}
+}
+
 func TestReviewWaitsForTheOperator(t *testing.T) {
 	completed := ""
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()

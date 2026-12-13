@@ -23,11 +23,16 @@ func Outcome(reference string) string {
 var documentID = regexp.MustCompile(`^[A-Z]{2}[0-9]{6,12}$`)
 
 // Assess is the screener the Screen activity runs. A structured document id is
-// approved. Anything else, including the legacy REJECT and REVIEW words, waits
-// for an operator instead of being approved because the reference is unstructured.
+// approved. An explicit REJECT reference is declined. Every other reference,
+// including REVIEW, waits for an operator.
 func Assess(reference string) string {
-	if documentID.MatchString(strings.ToUpper(strings.TrimSpace(reference))) {
+	reference = strings.ToUpper(strings.TrimSpace(reference))
+	switch {
+	case documentID.MatchString(reference):
 		return "APPROVED"
+	case reference == "REJECT":
+		return "REJECTED"
+	default:
+		return "REVIEW"
 	}
-	return "REVIEW"
 }
