@@ -57,6 +57,17 @@ func (m *memory) FindCard(_ context.Context, customer int64, token string) (Card
 	}
 	return m.cards[token], nil
 }
+func (m *memory) SetCardStatus(_ context.Context, customer int64, token, next string) (Card, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.owner[token] != customer {
+		return Card{}, status.Error(codes.NotFound, "missing")
+	}
+	card := m.cards[token]
+	card.Status = next
+	m.cards[token] = card
+	return card, nil
+}
 func (m *memory) FindAuthorization(_ context.Context, token, key string) (Authorization, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -285,7 +296,12 @@ func TestListCardsReturnsOnlyTheSignedInCustomer(t *testing.T) {
 
 func token(t *testing.T) string {
 	t.Helper()
-	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"userId": "7", "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("secret"))
+	return tokenFor(t, 7)
+}
+
+func tokenFor(t *testing.T, user int64) string {
+	t.Helper()
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"userId": fmt.Sprint(user), "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("secret"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,5 +462,46 @@ func TestOperationIDIsDeterministicAndKeyed(t *testing.T) {
 	}
 	if OperationID("ab", "c") == OperationID("a", "bc") {
 		t.Fatal("operation id inputs must be delimited")
+	}
+}
+
+func TestFreezeStopsANewAuthorizationAndKeepsASettledRetry(t *testing.T) {
+	server := &Server{Repo: newMemory(), Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: fakeLedger{}, Fraud: fakeFraud{approved: true}}
+	ctx := signedIn(t)
+	card := issue(t, server)
+	if card.Status != cardsv1.CardStatus_CARD_STATUS_ACTIVE {
+		t.Fatalf("issued status %v", card.Status)
+	}
+	if _, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("missing status: %v", err)
+	}
+	frozen, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_FROZEN})
+	if err != nil || frozen.Status != cardsv1.CardStatus_CARD_STATUS_FROZEN {
+		t.Fatal(err, frozen)
+	}
+	if _, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "new", Amount: "5.00", Merchant: "Cafe"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("frozen authorize: %v", err)
+	}
+	other := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+tokenFor(t, 8)))
+	if _, err := server.SetCardStatus(other, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_ACTIVE}); status.Code(err) != codes.NotFound {
+		t.Fatalf("foreign freeze: %v", err)
+	}
+	if _, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_ACTIVE}); err != nil {
+		t.Fatal(err)
+	}
+	paid, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "paid", Amount: "5.00", Merchant: "Cafe"})
+	if err != nil || !paid.Approved {
+		t.Fatal(err, paid)
+	}
+	if _, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_FROZEN}); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "paid", Amount: "5.00", Merchant: "Cafe"})
+	if err != nil || replay.Id != paid.Id || !replay.Approved {
+		t.Fatal(err, replay)
+	}
+	listed, err := server.ListCards(ctx, &cardsv1.ListCardsRequest{})
+	if err != nil || len(listed.Cards) != 1 || listed.Cards[0].Status != cardsv1.CardStatus_CARD_STATUS_FROZEN {
+		t.Fatalf("list %+v %v", listed, err)
 	}
 }
