@@ -32,7 +32,7 @@ func TestAuthorizationClaimProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := uuid.NewString()
-	item := service.Authorization{ID: service.OperationID(card, "k"), CardToken: card, Key: "k", Amount: "5.00", Merchant: "Cafe", State: service.StatePending, Reason: "pending"}
+	item := service.Authorization{ID: service.OperationID(card, "k"), CardToken: card, Key: "k", Amount: "5.00", Merchant: "Cafe", MerchantCategory: "5812", State: service.StatePending, Reason: "pending"}
 
 	if claimed, err := db.ClaimAuthorization(ctx, item, time.Minute); err != nil || !claimed {
 		t.Fatalf("first claim: %v %v", claimed, err)
@@ -69,7 +69,7 @@ func TestAuthorizationClaimProtocol(t *testing.T) {
 		t.Fatalf("final row acquired: %v %v", acquired, err)
 	}
 	found, ok, err := db.FindAuthorization(ctx, card, "k")
-	if err != nil || !ok || found.State != service.StateFinal || !found.Approved || found.Reason != "approved" || found.ID != item.ID {
+	if err != nil || !ok || found.State != service.StateFinal || !found.Approved || found.Reason != "approved" || found.ID != item.ID || found.MerchantCategory != "5812" {
 		t.Fatalf("found %+v %v %v", found, ok, err)
 	}
 }

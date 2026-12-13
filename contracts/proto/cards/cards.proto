@@ -19,6 +19,8 @@ message AuthorizeRequest {
   string idempotency_key = 2;
   string amount = 3;
   string merchant = 4;
+  // ISO 18245 merchant category. Empty uses CARD_DEFAULT_MCC.
+  string merchant_category = 5;
 }
 
 message ListCardsRequest {}
