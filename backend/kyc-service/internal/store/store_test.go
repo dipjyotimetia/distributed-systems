@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -12,7 +13,7 @@ func TestApplyAndDecision(t *testing.T) {
 	db := testStore(t, 42)
 	ctx := context.Background()
 	first, err := db.Apply(ctx, 42, "Ada", "REVIEW")
-	if err != nil || first.Status != "PENDING" {
+	if err != nil || first.Status != "PENDING" || first.SubmittedAt.IsZero() || time.Since(first.SubmittedAt) > time.Minute {
 		t.Fatal(err, first)
 	}
 	again, err := db.Apply(ctx, 42, "Ada", "REVIEW")
