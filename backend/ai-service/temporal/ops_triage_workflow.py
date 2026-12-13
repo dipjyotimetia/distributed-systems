@@ -15,6 +15,7 @@ from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
     from temporal.models import GuardrailVerdict, LlmMessage, LlmRequest, LlmResponse
+    from temporal.structured import parse_problems
     from temporal.ops_brief import (
         BRIEF_SCHEMA,
         SYSTEM_PROMPT,
@@ -71,19 +72,20 @@ class OpsIncidentTriageWorkflow:
             resp = await workflow.execute_activity(
                 "llmComplete",
                 LlmRequest(
-                    provider="openai",
                     messages=[
                         LlmMessage(role="system", content=SYSTEM_PROMPT),
                         LlmMessage(role="user", content=build_prompt(inp, evidence)),
                     ],
                     response_format=BRIEF_SCHEMA,
-                    max_tokens=700,
+                    max_tokens=2048,
                 ),
                 result_type=LlmResponse,
                 start_to_close_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
             l_summary, l_cause, l_runbook = parse_llm_brief(resp.content)
+            for problem in parse_problems(resp.content):
+                workflow.logger.warning("ops brief reported a problem: %s", problem)
             verdict = await workflow.execute_activity(
                 "guardrailCheck",
                 {"text": "\n".join([l_summary, l_cause, *l_runbook])},

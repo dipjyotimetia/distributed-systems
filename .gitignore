@@ -136,3 +136,6 @@ _site/
 
 # Dev-only SFTP host key from `make sftp-dev-hostkey`
 .sftp-dev/
+
+# codebase-mapper findings (.claude/agents/codebase-mapper.md)
+.claude/maps/

@@ -15,15 +15,8 @@ from temporalio.exceptions import ApplicationError
 
 from temporal.models import LlmMessage, LlmRequest, LlmResponse
 
-SYSTEM_PROMPT = (
-    "You are a helpful banking assistant for Apex Banking. "
-    "Answer questions about the user's accounts and transactions. "
-    "Be concise and professional. Use tools when needed for live data. "
-    "Never invent balances or transaction details."
-)
-
 PROVIDER_MODELS = {
-    "anthropic": "anthropic/claude-sonnet-4-20250514",
+    "anthropic": "anthropic/claude-sonnet-5-5",
     "openai": "openai/gpt-4o-mini",
     "gemini": "gemini/gemini-2.0-flash",
     "xai": "xai/grok-3-mini",
@@ -118,6 +111,38 @@ READ_ONLY_TOOLS = [
 ]
 
 
+DEFAULT_PROVIDER = "openai"
+
+
+def resolve_target(req: LlmRequest) -> tuple[str, str]:
+    """(provider, model) for a request.
+
+    Workflows leave provider/model empty so the choice is worker config, not workflow code:
+    AI_LLM_PROVIDER picks the provider (default openai) and AI_LLM_MODEL overrides its model.
+    """
+    provider = req.provider or os.environ.get("AI_LLM_PROVIDER", "").strip() or DEFAULT_PROVIDER
+    if provider not in PROVIDER_MODELS:
+        raise ApplicationError(
+            f"Unknown LLM provider {provider!r}; expected one of {sorted(PROVIDER_MODELS)}",
+            non_retryable=True,
+        )
+    model = req.model or os.environ.get("AI_LLM_MODEL", "").strip() or PROVIDER_MODELS[provider]
+    return provider, model
+
+
+def resolve_max_tokens(req: LlmRequest) -> int:
+    """AI_LLM_MAX_TOKENS, when set, replaces the per-call ceiling (e.g. for a model that thinks longer)."""
+    raw = os.environ.get("AI_LLM_MAX_TOKENS", "").strip()
+    if raw:
+        try:
+            value = int(raw)
+        except ValueError as exc:
+            raise ApplicationError(f"AI_LLM_MAX_TOKENS must be an integer, got {raw!r}", non_retryable=True) from exc
+        if value > 0:
+            return value
+    return req.max_tokens
+
+
 def llm_retry_policy(retry_after_seconds: float | None = None) -> RetryPolicy:
     """Build a Temporal retry policy, optionally from HTTP Retry-After."""
     initial = timedelta(seconds=max(1.0, retry_after_seconds or 1.0))
@@ -175,8 +200,7 @@ def _pending_tool_result(messages: list[LlmMessage]) -> tuple[str, str] | None:
 
 def _fixture_reply(req: LlmRequest) -> LlmResponse:
     last_user = next((m.content for m in reversed(req.messages) if m.role == "user"), "")
-    provider = req.provider or "openai"
-    model = req.model or PROVIDER_MODELS.get(provider, "fixture-model")
+    provider, model = resolve_target(req)
 
     # Structured research fixtures return JSON the workflows can parse.
     if req.response_format and "json_schema" in (req.response_format or {}):
@@ -191,6 +215,7 @@ def _fixture_reply(req: LlmRequest) -> LlmResponse:
                     "evidence_notes": "Fixture evidence summary",
                     "ledger_notes": "Fixture ledger summary",
                     "policy_notes": "Fixture policy summary",
+                    "problems": [],
                 }
             )
         elif schema_name == "held_review_summary":
@@ -205,7 +230,8 @@ def _fixture_reply(req: LlmRequest) -> LlmResponse:
                         f"Fixture held-transfer review: {fields.get('Risk level', 'UNKNOWN')} risk, "
                         f"indicators {fields.get('Indicators', 'NONE')}, "
                         f"suggested action {fields.get('Recommendation', 'ESCALATE')}."
-                    )
+                    ),
+                    "problems": [],
                 }
             )
         elif schema_name == "agent_tool_plan":
@@ -229,6 +255,15 @@ def _fixture_reply(req: LlmRequest) -> LlmResponse:
         else:
             content = f"Fixture banking agent answer from {tool_name or 'tool'}: {output[:300]}"
         return LlmResponse(content=content, provider=provider, model=model, duration_ms=1)
+
+    # The caller asked for an answer without tools (the agent's last turn).
+    if req.tool_choice == "none":
+        return LlmResponse(
+            content=f"Fixture banking agent reply: {last_user[:200]}",
+            provider=provider,
+            model=model,
+            duration_ms=1,
+        )
 
     # Simple heuristic tool plan in fixture mode so agent loops are exercisable.
     lowered = last_user.lower()
@@ -337,12 +372,12 @@ async def llm_complete(req: LlmRequest) -> LlmResponse:
     except ImportError as exc:  # pragma: no cover - dependency present in image
         raise ApplicationError("litellm is not installed", non_retryable=True) from exc
 
-    model = req.model or PROVIDER_MODELS.get(req.provider, PROVIDER_MODELS["openai"])
+    provider, model = resolve_target(req)
     messages = [_provider_message(m) for m in req.messages]
     kwargs: dict[str, Any] = {
         "model": model,
         "messages": messages,
-        "max_tokens": req.max_tokens,
+        "max_tokens": resolve_max_tokens(req),
     }
     if req.response_format:
         kwargs["response_format"] = req.response_format
@@ -350,7 +385,7 @@ async def llm_complete(req: LlmRequest) -> LlmResponse:
         from temporal.payment_rules import PAYMENT_TOOL_SCHEMAS, payments_enabled
 
         kwargs["tools"] = READ_ONLY_TOOLS + (PAYMENT_TOOL_SCHEMAS if payments_enabled() else [])
-        kwargs["tool_choice"] = "auto"
+        kwargs["tool_choice"] = req.tool_choice or "auto"
 
     try:
         response = await litellm.acompletion(**kwargs)
@@ -386,7 +421,7 @@ async def llm_complete(req: LlmRequest) -> LlmResponse:
 
     return LlmResponse(
         content=message.content or "",
-        provider=req.provider,
+        provider=provider,
         model=model,
         tool_calls=tool_calls,
         duration_ms=int((time.monotonic() - start) * 1000),
@@ -404,7 +439,3 @@ def _provider_message(m: LlmMessage) -> dict[str, Any]:
         out["tool_calls"] = m.tool_calls
         out["content"] = m.content or None
     return out
-
-
-def default_system_message() -> LlmMessage:
-    return LlmMessage(role="system", content=SYSTEM_PROMPT)

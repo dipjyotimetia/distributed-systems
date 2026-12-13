@@ -114,7 +114,7 @@ SYSTEM_PROMPT = (
 )
 
 PROVIDERS = [
-    {"provider": "anthropic", "name": "Anthropic Claude", "model": "claude-sonnet-4-20250514"},
+    {"provider": "anthropic", "name": "Anthropic Claude", "model": "claude-sonnet-5-5"},
     {"provider": "openai", "name": "OpenAI GPT-4o Mini", "model": "gpt-4o-mini"},
     {"provider": "gemini", "name": "Google Gemini", "model": "gemini-2.0-flash"},
     {"provider": "xai", "name": "xAI Grok", "model": "grok-3-mini"},

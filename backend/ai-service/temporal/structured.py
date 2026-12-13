@@ -7,6 +7,31 @@ from typing import Any
 
 from temporal.models import DisputeDraft
 
+# Unattended workflows (research, held review, ops triage) have nobody watching the model's
+# output, so every schema gets a problems list: the model says what stopped it doing the job
+# (missing evidence, a source that errored, contradictory facts) and the workflow logs it.
+PROBLEMS_PROPERTY: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+PROBLEMS_INSTRUCTION = (
+    "List in problems anything that stopped you doing this properly, such as missing evidence, "
+    "a source that returned an error, or contradictory facts. Leave it empty otherwise."
+)
+
+
+def parse_problems(raw: str | dict[str, Any] | None, limit: int = 5) -> list[str]:
+    """The model's reported problems, cleaned and capped. Never raises."""
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    items = data.get("problems")
+    if not isinstance(items, list):
+        return []
+    out = [" ".join(str(item).split())[:300] for item in items if str(item).strip()]
+    return out[:limit]
+
+
 DISPUTE_DRAFT_SCHEMA: dict[str, Any] = {
     "type": "json_schema",
     "json_schema": {
@@ -40,6 +65,7 @@ DISPUTE_DRAFT_SCHEMA: dict[str, Any] = {
                 "evidence_notes": {"type": "string"},
                 "ledger_notes": {"type": "string"},
                 "policy_notes": {"type": "string"},
+                "problems": PROBLEMS_PROPERTY,
             },
             "required": [
                 "reason_code",
@@ -49,6 +75,7 @@ DISPUTE_DRAFT_SCHEMA: dict[str, Any] = {
                 "evidence_notes",
                 "ledger_notes",
                 "policy_notes",
+                "problems",
             ],
             "additionalProperties": False,
         },

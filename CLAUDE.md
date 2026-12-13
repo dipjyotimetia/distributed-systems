@@ -48,7 +48,3 @@ Root context for Claude Code. It holds pointers and repo-wide gotchas only. Each
 
 - No demo orchestration, planted defects, or alternate response contracts. Every checked-in traffic fixture must be consumed by an automated test.
 - PRs target `main`. Don't stack unless you have to; if you do, label it `stacked`. A change is done only when its commit is on `main`. `.claude/hooks/check-pr-base.sh` enforces the base.
-
-## Keeping this file useful
-
-Keep the root file to pointers and cross-cutting gotchas, and put service-specific facts in that service's `CLAUDE.md`. Put reusable procedures in `.claude/skills/`, and use hooks for anything that must happen every time. Review the Claude config every 3–6 months and after major model releases with the `claude-config-review` skill.
