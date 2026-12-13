@@ -10,5 +10,5 @@ Read `docs/open-banking.md` before changing behaviour.
 
 ## Invariants
 - `JWT_SECRET`, `OPENBANKING_TOKEN_SECRET`, and `OPENBANKING_INTERNAL_SECRET` are all required and must all differ (the last two ≥32 bytes).
-- Upstream calls use a 1-minute internal token (`aud=openbanking-internal`). accounts and transactions accept it only for allowlisted GETs. Adding an upstream path means changing their allowlists too.
+- Upstream calls use a 1-minute internal token (`aud=openbanking-internal`). accounts accepts `GET /api/v1/accounts` and `GET /api/v2/accounts/{id}/balances`; transactions accepts its transaction list. Adding an upstream path means changing those allowlists too.
 - No consent caching: a revocation applies on the next call. A failed audit write → 500 (fail closed). Expiry is checked on every request.

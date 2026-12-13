@@ -11,11 +11,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// Scopes follow the Australian CDR naming for the two data clusters this
-// service exposes.
+// Scopes follow the Australian CDR naming for the data clusters this service exposes.
 const (
-	ScopeAccountsBasicRead = "bank:accounts.basic:read"
-	ScopeTransactionsRead  = "bank:transactions:read"
+	ScopeAccountsBasicRead    = "bank:accounts.basic:read"
+	ScopeAccountsBalancesRead = "bank:accounts.balances:read"
+	ScopeTransactionsRead     = "bank:transactions:read"
 )
 
 // MaxSharingDuration is the CDR limit on a sharing arrangement: 12 months.
@@ -40,7 +40,7 @@ func ValidID(id string) bool {
 	return err == nil
 }
 
-var knownScopes = []string{ScopeAccountsBasicRead, ScopeTransactionsRead}
+var knownScopes = []string{ScopeAccountsBasicRead, ScopeAccountsBalancesRead, ScopeTransactionsRead}
 
 // Recipient is a registered accredited data recipient. Authentication is by
 // client secret (only a hash is stored) or by the subject common name of a
@@ -142,10 +142,12 @@ func NewConsent(scopes []string, accountIDs []int64, duration time.Duration, now
 		}
 	}
 	slices.Sort(normScopes)
-	// As in the CDR, transaction data is only shareable together with the basic
-	// account data that identifies the accounts.
-	if slices.Contains(normScopes, ScopeTransactionsRead) && !slices.Contains(normScopes, ScopeAccountsBasicRead) {
-		return nil, nil, time.Time{}, fmt.Errorf("%w: %s requires %s", ErrValidation, ScopeTransactionsRead, ScopeAccountsBasicRead)
+	// As in the CDR, balances and transactions are only shareable together with
+	// the basic account data that identifies the accounts.
+	for _, scope := range []string{ScopeAccountsBalancesRead, ScopeTransactionsRead} {
+		if slices.Contains(normScopes, scope) && !slices.Contains(normScopes, ScopeAccountsBasicRead) {
+			return nil, nil, time.Time{}, fmt.Errorf("%w: %s requires %s", ErrValidation, scope, ScopeAccountsBasicRead)
+		}
 	}
 	if len(accountIDs) == 0 {
 		return nil, nil, time.Time{}, fmt.Errorf("%w: at least one account is required", ErrValidation)

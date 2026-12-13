@@ -164,13 +164,16 @@ func (e ErrorCode) Valid() bool {
 
 // Defines values for Scope.
 const (
-	BankAccountsBasicRead Scope = "bank:accounts.basic:read"
-	BankTransactionsRead  Scope = "bank:transactions:read"
+	BankAccountsBalancesRead Scope = "bank:accounts.balances:read"
+	BankAccountsBasicRead    Scope = "bank:accounts.basic:read"
+	BankTransactionsRead     Scope = "bank:transactions:read"
 )
 
 // Valid indicates whether the value is a known member of the Scope enum.
 func (e Scope) Valid() bool {
 	switch e {
+	case BankAccountsBalancesRead:
+		return true
 	case BankAccountsBasicRead:
 		return true
 	case BankTransactionsRead:
@@ -228,6 +231,32 @@ type BankingAccountOpenStatus string
 
 // BankingAccountProductCategory defines model for BankingAccount.ProductCategory.
 type BankingAccountProductCategory string
+
+// BankingBalance defines model for BankingBalance.
+type BankingBalance struct {
+	AccountId string `json:"accountId"`
+
+	// AsOf RFC 3339 date-time of the ledger read
+	AsOf string `json:"asOf"`
+
+	// AvailableBalance Posted balance minus amounts still reserved
+	//
+	// Example: 80.00
+	AvailableBalance string `json:"availableBalance"`
+
+	// Currency ISO 4217 code of the account
+	Currency string `json:"currency"`
+
+	// CurrentBalance Posted ledger balance, exact decimal
+	//
+	// Example: 100.00
+	CurrentBalance string `json:"currentBalance"`
+
+	// HeldAmount Amount reserved and not yet posted
+	//
+	// Example: 20.00
+	HeldAmount string `json:"heldAmount"`
+}
 
 // BankingTransaction defines model for BankingTransaction.
 type BankingTransaction struct {
@@ -375,6 +404,22 @@ type ResponseBankingAccountList struct {
 	Meta  Meta  `json:"meta"`
 }
 
+// ResponseBankingBalance defines model for ResponseBankingBalance.
+type ResponseBankingBalance struct {
+	Data  BankingBalance `json:"data"`
+	Links Links          `json:"links"`
+	Meta  Meta           `json:"meta"`
+}
+
+// ResponseBankingBalanceList defines model for ResponseBankingBalanceList.
+type ResponseBankingBalanceList struct {
+	Data struct {
+		Balances []BankingBalance `json:"balances"`
+	} `json:"data"`
+	Links Links `json:"links"`
+	Meta  Meta  `json:"meta"`
+}
+
 // ResponseBankingTransactionList defines model for ResponseBankingTransactionList.
 type ResponseBankingTransactionList struct {
 	Data struct {
@@ -457,6 +502,36 @@ type ListBankingAccountsParams struct {
 	XFapiInteractionId *XFapiInteractionId `json:"x-fapi-interaction-id,omitempty"`
 }
 
+// ListBankingBalancesParams defines parameters for ListBankingBalances.
+type ListBankingBalancesParams struct {
+	// Page 1-based page number, default 1. Not a positive integer gets 400. Beyond the last page, or an offset too large for the upstream, gets 422.
+	Page *Page `form:"page,omitempty" json:"page,omitempty"`
+
+	// PageSize Items per page, an integer from 1 to 1000, default 25. Anything else gets 400. Sizes above the upstream cap of 100 are served from several upstream pages.
+	PageSize *PageSize `form:"page-size,omitempty" json:"page-size,omitempty"`
+
+	// XV Endpoint version, a positive integer. Defaults to 1. Not an integer or below 1 gets 400; above 1 gets 406.
+	XV *XV `json:"x-v,omitempty"`
+
+	// XMinV Minimum acceptable endpoint version, a positive integer. Not an integer or below 1 gets 400; above 1 gets 406.
+	XMinV *XMinV `json:"x-min-v,omitempty"`
+
+	// XFapiInteractionId Optional UUID echoed back. Anything else is ignored and a new UUID is generated.
+	XFapiInteractionId *XFapiInteractionId `json:"x-fapi-interaction-id,omitempty"`
+}
+
+// GetBankingAccountBalanceParams defines parameters for GetBankingAccountBalance.
+type GetBankingAccountBalanceParams struct {
+	// XV Endpoint version, a positive integer. Defaults to 1. Not an integer or below 1 gets 400; above 1 gets 406.
+	XV *XV `json:"x-v,omitempty"`
+
+	// XMinV Minimum acceptable endpoint version, a positive integer. Not an integer or below 1 gets 400; above 1 gets 406.
+	XMinV *XMinV `json:"x-min-v,omitempty"`
+
+	// XFapiInteractionId Optional UUID echoed back. Anything else is ignored and a new UUID is generated.
+	XFapiInteractionId *XFapiInteractionId `json:"x-fapi-interaction-id,omitempty"`
+}
+
 // ListBankingTransactionsParams defines parameters for ListBankingTransactions.
 type ListBankingTransactionsParams struct {
 	// OldestTime RFC 3339 date-time. Invalid values are 400.
@@ -526,6 +601,12 @@ type ServerInterface interface {
 	// ListBankingAccounts Get accounts
 	// (GET /cds-au/v1/banking/accounts)
 	ListBankingAccounts(w http.ResponseWriter, r *http.Request, params ListBankingAccountsParams)
+	// ListBankingBalances Get balances
+	// (GET /cds-au/v1/banking/accounts/balances)
+	ListBankingBalances(w http.ResponseWriter, r *http.Request, params ListBankingBalancesParams)
+	// GetBankingAccountBalance Get account balance
+	// (GET /cds-au/v1/banking/accounts/{accountId}/balance)
+	GetBankingAccountBalance(w http.ResponseWriter, r *http.Request, accountId string, params GetBankingAccountBalanceParams)
 	// ListBankingTransactions Get transactions for account
 	// (GET /cds-au/v1/banking/accounts/{accountId}/transactions)
 	ListBankingTransactions(w http.ResponseWriter, r *http.Request, accountId string, params ListBankingTransactionsParams)
@@ -747,6 +828,199 @@ func (siw *ServerInterfaceWrapper) ListBankingAccounts(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListBankingAccounts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBankingBalances operation middleware
+func (siw *ServerInterfaceWrapper) ListBankingBalances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBankingBalancesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page-size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page-size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page-size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page-size", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "x-v" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-v")]; found {
+		var XV XV
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-v", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-v", valueList[0], &XV, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-v", Err: err})
+			return
+		}
+
+		params.XV = &XV
+
+	}
+
+	// ------------- Optional header parameter "x-min-v" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-min-v")]; found {
+		var XMinV XMinV
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-min-v", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-min-v", valueList[0], &XMinV, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-min-v", Err: err})
+			return
+		}
+
+		params.XMinV = &XMinV
+
+	}
+
+	// ------------- Optional header parameter "x-fapi-interaction-id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-fapi-interaction-id")]; found {
+		var XFapiInteractionId XFapiInteractionId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-fapi-interaction-id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-fapi-interaction-id", valueList[0], &XFapiInteractionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-fapi-interaction-id", Err: err})
+			return
+		}
+
+		params.XFapiInteractionId = &XFapiInteractionId
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBankingBalances(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBankingAccountBalance operation middleware
+func (siw *ServerInterfaceWrapper) GetBankingAccountBalance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBankingAccountBalanceParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "x-v" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-v")]; found {
+		var XV XV
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-v", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-v", valueList[0], &XV, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-v", Err: err})
+			return
+		}
+
+		params.XV = &XV
+
+	}
+
+	// ------------- Optional header parameter "x-min-v" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-min-v")]; found {
+		var XMinV XMinV
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-min-v", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-min-v", valueList[0], &XMinV, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-min-v", Err: err})
+			return
+		}
+
+		params.XMinV = &XMinV
+
+	}
+
+	// ------------- Optional header parameter "x-fapi-interaction-id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-fapi-interaction-id")]; found {
+		var XFapiInteractionId XFapiInteractionId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-fapi-interaction-id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-fapi-interaction-id", valueList[0], &XFapiInteractionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-fapi-interaction-id", Err: err})
+			return
+		}
+
+		params.XFapiInteractionId = &XFapiInteractionId
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBankingAccountBalance(w, r, accountId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1038,6 +1312,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/openbanking/consents/{id}/data-access", wrapper.ListDataAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cds-au/v1/token", wrapper.IssueToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts", wrapper.ListBankingAccounts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts/balances", wrapper.ListBankingBalances)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts/{accountId}/balance", wrapper.GetBankingAccountBalance)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts/{accountId}/transactions", wrapper.ListBankingTransactions)
 
 	return m

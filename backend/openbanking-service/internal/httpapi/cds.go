@@ -340,15 +340,12 @@ func toCDSAccount(a bank.Account) cdsAccount {
 	}
 }
 
-func (s *Server) listAccounts(r *http.Request, g grant) result {
-	page, size, bad := pageParams(r)
-	if bad != nil {
-		return *bad
-	}
+func (s *Server) consentedAccounts(r *http.Request, g grant) ([]bank.Account, *result) {
 	all, err := s.Bank.Accounts(r.Context(), g.consent.CustomerID, g.recipient.ClientID)
 	if err != nil {
 		log.Println("openbanking: accounts:", err)
-		return failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "account data is temporarily unavailable")
+		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "account data is temporarily unavailable")
+		return nil, &res
 	}
 	// Account selection: only accounts the customer chose are ever visible.
 	var shared []bank.Account
@@ -358,6 +355,18 @@ func (s *Server) listAccounts(r *http.Request, g grant) result {
 		}
 	}
 	slices.SortFunc(shared, func(a, b bank.Account) int { return cmp.Compare(a.ID, b.ID) })
+	return shared, nil
+}
+
+func (s *Server) listAccounts(r *http.Request, g grant) result {
+	page, size, bad := pageParams(r)
+	if bad != nil {
+		return *bad
+	}
+	shared, bad := s.consentedAccounts(r, g)
+	if bad != nil {
+		return *bad
+	}
 	if bad := pageOutOfRange(page, totalPages(len(shared), size)); bad != nil {
 		return *bad
 	}
@@ -368,6 +377,75 @@ func (s *Server) listAccounts(r *http.Request, g grant) result {
 		items = append(items, toCDSAccount(a))
 	}
 	return result{status: http.StatusOK, body: s.buildEnvelope(r, map[string]any{"accounts": items}, page, size, len(shared))}
+}
+
+type cdsBalance struct {
+	AccountID        string `json:"accountId"`
+	Currency         string `json:"currency"`
+	CurrentBalance   string `json:"currentBalance"`
+	AvailableBalance string `json:"availableBalance"`
+	HeldAmount       string `json:"heldAmount"`
+	AsOf             string `json:"asOf"`
+}
+
+func toCDSBalance(accountID int64, b bank.Balance) cdsBalance {
+	return cdsBalance{
+		AccountID: strconv.FormatInt(accountID, 10), Currency: b.Currency,
+		CurrentBalance: b.Posted, AvailableBalance: b.Available, HeldAmount: b.Held,
+		AsOf: b.AsOf.UTC().Format(time.RFC3339),
+	}
+}
+
+func (s *Server) listBalances(r *http.Request, g grant) result {
+	page, size, bad := pageParams(r)
+	if bad != nil {
+		return *bad
+	}
+	shared, bad := s.consentedAccounts(r, g)
+	if bad != nil {
+		return *bad
+	}
+	if bad := pageOutOfRange(page, totalPages(len(shared), size)); bad != nil {
+		return *bad
+	}
+	start := min((page-1)*size, len(shared))
+	end := min(start+size, len(shared))
+	items := make([]cdsBalance, 0, end-start)
+	for _, a := range shared[start:end] {
+		balance, err := s.Bank.Balance(r.Context(), g.consent.CustomerID, g.recipient.ClientID, a.ID)
+		if err != nil {
+			log.Println("openbanking: balance:", err)
+			return failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "balance data is temporarily unavailable")
+		}
+		items = append(items, toCDSBalance(a.ID, balance))
+	}
+	return result{status: http.StatusOK, body: s.buildEnvelope(r, map[string]any{"balances": items}, page, size, len(shared))}
+}
+
+func (s *Server) getBalance(r *http.Request, g grant) result {
+	accountID, err := strconv.ParseInt(r.PathValue("accountId"), 10, 64)
+	if err != nil || !g.consent.HasAccount(accountID) {
+		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the account is not part of this consent arrangement")
+		if err == nil {
+			res.accountID = &accountID
+		}
+		return res
+	}
+	balance, err := s.Bank.Balance(r.Context(), g.consent.CustomerID, g.recipient.ClientID, accountID)
+	if err != nil {
+		log.Println("openbanking: balance:", err)
+		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "balance data is temporarily unavailable")
+		res.accountID = &accountID
+		return res
+	}
+	self := s.baseURL() + r.URL.Path
+	if r.URL.RawQuery != "" {
+		self += "?" + r.URL.RawQuery
+	}
+	return result{
+		status: http.StatusOK, accountID: &accountID,
+		body: envelope{Data: toCDSBalance(accountID, balance), Links: links{Self: self}, Meta: meta{TotalRecords: 1, TotalPages: 1}},
+	}
 }
 
 type cdsTransaction struct {

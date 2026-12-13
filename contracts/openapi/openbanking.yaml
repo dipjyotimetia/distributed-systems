@@ -319,6 +319,106 @@ paths:
           $ref: '#/components/responses/CdsError'
         '503':
           $ref: '#/components/responses/CdsError'
+  /cds-au/v1/banking/accounts/balances:
+    get:
+      tags: [banking]
+      summary: Get balances
+      description: |
+        Posted, held and available balances for the accounts the customer
+        selected, ordered by account id. Requires scope bank:accounts.balances:read.
+        Amounts are the ledger's exact decimals. Check order and auditing are as
+        for accounts. An upstream failure is 503 and returns no partial page.
+      operationId: listBankingBalances
+      security:
+      - recipientToken: []
+      parameters:
+      - $ref: '#/components/parameters/XV'
+      - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Balances page
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseBankingBalanceList'
+        '400':
+          $ref: '#/components/responses/CdsError'
+        '401':
+          $ref: '#/components/responses/CdsUnauthorized'
+        '403':
+          $ref: '#/components/responses/CdsError'
+        '406':
+          $ref: '#/components/responses/CdsError'
+        '422':
+          $ref: '#/components/responses/CdsError'
+        '500':
+          $ref: '#/components/responses/CdsError'
+        '503':
+          $ref: '#/components/responses/CdsError'
+  /cds-au/v1/banking/accounts/{accountId}/balance:
+    get:
+      tags: [banking]
+      summary: Get account balance
+      description: |
+        The exact ledger balance of one account in the consent. Requires scope
+        bank:accounts.balances:read. An accountId that is not numeric or not in
+        the consent is 404.
+      operationId: getBankingAccountBalance
+      security:
+      - recipientToken: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        description: Numeric account id from the consent
+        schema:
+          type: string
+      - $ref: '#/components/parameters/XV'
+      - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
+      responses:
+        '200':
+          description: Account balance
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseBankingBalance'
+        '400':
+          $ref: '#/components/responses/CdsError'
+        '401':
+          $ref: '#/components/responses/CdsUnauthorized'
+        '403':
+          $ref: '#/components/responses/CdsError'
+        '404':
+          description: The account is not part of the consent arrangement
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorListResponse'
+        '406':
+          $ref: '#/components/responses/CdsError'
+        '500':
+          $ref: '#/components/responses/CdsError'
+        '503':
+          $ref: '#/components/responses/CdsError'
   /cds-au/v1/banking/accounts/{accountId}/transactions:
     get:
       tags: [banking]
@@ -529,6 +629,7 @@ components:
     Scope:
       type: string
       enum:
+      - bank:accounts.balances:read
       - bank:accounts.basic:read
       - bank:transactions:read
     RegisterRecipientRequest:
@@ -703,6 +804,56 @@ components:
           enum: [OPEN, CLOSED]
         isOwned:
           type: boolean
+    BankingBalance:
+      type: object
+      required: [accountId, currency, currentBalance, availableBalance, heldAmount, asOf]
+      properties:
+        accountId:
+          type: string
+        currency:
+          type: string
+          description: ISO 4217 code of the account
+        currentBalance:
+          type: string
+          description: Posted ledger balance, exact decimal
+          example: '100.00'
+        availableBalance:
+          type: string
+          description: Posted balance minus amounts still reserved
+          example: '80.00'
+        heldAmount:
+          type: string
+          description: Amount reserved and not yet posted
+          example: '20.00'
+        asOf:
+          type: string
+          description: RFC 3339 date-time of the ledger read
+    ResponseBankingBalance:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/BankingBalance'
+        links:
+          $ref: '#/components/schemas/Links'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ResponseBankingBalanceList:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          type: object
+          required: [balances]
+          properties:
+            balances:
+              type: array
+              items:
+                $ref: '#/components/schemas/BankingBalance'
+        links:
+          $ref: '#/components/schemas/Links'
+        meta:
+          $ref: '#/components/schemas/Meta'
     BankingTransaction:
       type: object
       required: [accountId, transactionId, isDetailAvailable, type, status, description, postingDateTime, valueDateTime, amount, reference]

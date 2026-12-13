@@ -57,6 +57,14 @@ func (c contractAPI) ListBankingAccounts(w http.ResponseWriter, r *http.Request,
 	c.s.cds(domain.ScopeAccountsBasicRead, "accounts", c.s.listAccounts)(w, r)
 }
 
+func (c contractAPI) ListBankingBalances(w http.ResponseWriter, r *http.Request, _ ListBankingBalancesParams) {
+	c.s.cds(domain.ScopeAccountsBalancesRead, "balances", c.s.listBalances)(w, r)
+}
+
+func (c contractAPI) GetBankingAccountBalance(w http.ResponseWriter, r *http.Request, _ string, _ GetBankingAccountBalanceParams) {
+	c.s.cds(domain.ScopeAccountsBalancesRead, "balance", c.s.getBalance)(w, r)
+}
+
 func (c contractAPI) ListBankingTransactions(w http.ResponseWriter, r *http.Request, _ string, _ ListBankingTransactionsParams) {
 	c.s.cds(domain.ScopeTransactionsRead, "transactions", c.s.listTransactions)(w, r)
 }

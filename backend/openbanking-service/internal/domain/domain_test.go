@@ -32,6 +32,7 @@ func TestNewConsentRejects(t *testing.T) {
 		"no scopes":         {nil, []int64{1}, time.Hour},
 		"unknown scope":     {[]string{"bank:accounts.detail:read"}, []int64{1}, time.Hour},
 		"transactions only": {[]string{ScopeTransactionsRead}, []int64{1}, time.Hour},
+		"balances only":     {[]string{ScopeAccountsBalancesRead}, []int64{1}, time.Hour},
 		"no accounts":       {[]string{ScopeAccountsBasicRead}, nil, time.Hour},
 		"bad account":       {[]string{ScopeAccountsBasicRead}, []int64{0}, time.Hour},
 		"zero duration":     {[]string{ScopeAccountsBasicRead}, []int64{1}, 0},
