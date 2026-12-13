@@ -29,7 +29,7 @@ type caseStore interface {
 	ByTransfer(context.Context, int64, int64) (cases.Case, error)
 	ByID(context.Context, int64, int64) (cases.Case, error)
 	ByIDInternal(context.Context, int64) (cases.Case, error)
-	Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount) (cases.Case, bool, error)
+	Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount, reasonCode string) (cases.Case, bool, error)
 	CustomerCases(context.Context, int64) ([]cases.Case, error)
 	OperationsQueue(context.Context, int64, int64) ([]cases.Case, error)
 	Resolve(ctx context.Context, id int64, actor audit.Actor, summary string, requireApproval bool, amountMinor *int64) (cases.Case, error)
@@ -240,12 +240,18 @@ func (a API) file(w http.ResponseWriter, r *http.Request, customer int64) {
 	var input struct {
 		TransferID int64  `json:"transferId"`
 		Reason     string `json:"reason"`
+		ReasonCode string `json:"reasonCode"`
 	}
 	if !decode(w, r, &input) {
 		fail(w, 400, "Invalid dispute request")
 		return
 	}
 	reason := strings.TrimSpace(input.Reason)
+	reasonCode, codeErr := cases.NormalizeReasonCode(input.ReasonCode)
+	if codeErr != nil {
+		fail(w, 400, "reasonCode must be UNAUTHORIZED, DUPLICATE, NOT_RECEIVED, NOT_AS_DESCRIBED, CANCELLED, or OTHER")
+		return
+	}
 	if input.TransferID < 1 || !validText(reason, 500) {
 		fail(w, 400, "A transfer ID and a reason of 1 to 500 characters are required")
 		return
@@ -276,7 +282,7 @@ func (a API) file(w http.ResponseWriter, r *http.Request, customer int64) {
 	if transfer.AmountMinor > 0 && transfer.Currency != "" {
 		amount = &cases.Amount{MinorUnits: transfer.AmountMinor, Currency: transfer.Currency}
 	}
-	c, created, err := a.Create(ctx, customer, input.TransferID, reason, a.delay, amount)
+	c, created, err := a.Create(ctx, customer, input.TransferID, reason, a.delay, amount, reasonCode)
 	if err != nil {
 		storeError(w, err)
 		return

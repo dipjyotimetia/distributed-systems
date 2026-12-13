@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at, amount_minor, currency"
+const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at, amount_minor, currency, reason_code"
 const selectByTransfer = "SELECT " + caseColumns + " FROM disputes.cases WHERE customer_id=$1 AND transfer_id=$2"
 
 type Store struct {
@@ -34,7 +34,7 @@ func scanCase(row interface{ Scan(...any) error }) (cases.Case, error) {
 	var pendingAt *time.Time
 	err := row.Scan(&c.ID, &c.TransferID, &c.Reason, &c.Status, &c.CreatedAt,
 		&c.EscalatedAt, &c.ResolvedAt, &c.ResolvedBy, &c.Resolution, &evidence, &closed, &c.EvidenceEnabled, &aiDraft,
-		&pendingResolution, &pendingAmount, &pendingBy, &pendingAt, &c.AmountMinor, &c.Currency)
+		&pendingResolution, &pendingAmount, &pendingBy, &pendingAt, &c.AmountMinor, &c.Currency, &c.ReasonCode)
 	if err == nil && pendingBy != nil && pendingResolution != nil && pendingAt != nil {
 		c.Pending = &cases.PendingResolution{Resolution: *pendingResolution, ProposedBy: *pendingBy, ProposedAt: *pendingAt, AmountMinor: pendingAmount}
 	}
@@ -76,7 +76,7 @@ func TraceParent(ctx context.Context) string {
 
 // Create opens a dispute. amount is the authoritative transaction amount from the
 // transactions service, or nil when it could not state one.
-func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount) (cases.Case, bool, error) {
+func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount, reasonCode string) (cases.Case, bool, error) {
 	var amountMinor *int64
 	var currency *string
 	if amount != nil && amount.MinorUnits > 0 && amount.Currency != "" {
@@ -87,9 +87,9 @@ func (s *Store) Create(ctx context.Context, customer, transfer int64, reason str
 		return cases.Case{}, false, err
 	}
 	defer tx.Rollback()
-	c, err := scanCase(tx.QueryRowContext(ctx, `INSERT INTO disputes.cases (customer_id, transfer_id, reason, escalation_deadline, amount_minor, currency)
-		VALUES ($1,$2,$3,now()+$4*interval '1 microsecond',$5,$6) ON CONFLICT (transfer_id) DO NOTHING RETURNING `+caseColumns,
-		customer, transfer, reason, delay.Microseconds(), amountMinor, currency))
+	c, err := scanCase(tx.QueryRowContext(ctx, `INSERT INTO disputes.cases (customer_id, transfer_id, reason, escalation_deadline, amount_minor, currency, reason_code)
+		VALUES ($1,$2,$3,now()+$4*interval '1 microsecond',$5,$6,$7) ON CONFLICT (transfer_id) DO NOTHING RETURNING `+caseColumns,
+		customer, transfer, reason, delay.Microseconds(), amountMinor, currency, reasonCode))
 	if errors.Is(err, sql.ErrNoRows) {
 		c, err = scanCase(tx.QueryRowContext(ctx, selectByTransfer, customer, transfer))
 		return c, false, err
