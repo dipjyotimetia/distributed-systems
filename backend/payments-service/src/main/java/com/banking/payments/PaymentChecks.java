@@ -72,7 +72,8 @@ public class PaymentChecks {
         this.json = json;
     }
 
-    boolean approved(long customer, long account, long cents, String destination) {
+    /** Null when screening allows the payment. Otherwise the audit reason, starting with SCREENING_DENIED. */
+    String screeningDenial(long customer, long account, long cents, String destination) {
         // The fraud contract carries the amount as a double; it is derived from exact minor units here and
         // only used for risk scoring, never for posting (the ledger gets the exact decimal string).
         FraudCheckResponse risk = FraudCheckerGrpc.newBlockingStub(fraud).withDeadlineAfter(4, TimeUnit.SECONDS)
@@ -82,7 +83,7 @@ public class PaymentChecks {
         if ("external-verification-unavailable".equals(risk.getReason())) {
             throw new IllegalStateException("Fraud screening unavailable");
         }
-        if (!risk.getApproved()) return false;
+        if (!risk.getApproved()) return auditReason(risk.getReason());
 
         var request = HttpRequest.newBuilder(complianceUrl).timeout(TIMEOUT)
                 .header("Authorization", "Token " + complianceToken).header("Content-Type", "application/json")
@@ -95,7 +96,18 @@ public class PaymentChecks {
         if (!data.path("total_matches").isIntegralNumber() || !data.path("risk_level").isString()) {
             throw new IllegalStateException("Incomplete compliance decision");
         }
-        return data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue());
+        if (data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue())) {
+            return null;
+        }
+        return "SCREENING_DENIED";
+    }
+
+    /** A fraud denial keeps the screener's text. A blank reason stays the stable code. */
+    static String auditReason(String detail) {
+        if (detail == null || detail.isBlank()) return "SCREENING_DENIED";
+        String text = detail.trim();
+        if (text.length() > 200) text = text.substring(0, 200);
+        return "SCREENING_DENIED: " + text;
     }
 
     boolean move(UUID id, Movement action, long customer, long account, long cents) {

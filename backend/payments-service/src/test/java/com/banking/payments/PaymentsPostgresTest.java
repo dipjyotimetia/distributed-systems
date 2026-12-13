@@ -111,7 +111,7 @@ class PaymentsPostgresTest {
             UUID id = store.initiate(71, UUID.randomUUID().toString(),
                     new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001")).thenReturn(true);
+            when(checks.screeningDenial(71, 10, 25, "DEST00000001")).thenReturn(null);
             when(checks.move(id, PaymentChecks.Movement.RESERVE, 71, 10, 25)).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.COMMIT, 71, 10, 25)).thenReturn(true);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
