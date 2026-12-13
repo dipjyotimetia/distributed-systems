@@ -693,7 +693,7 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 		t.Fatalf("page 1 has %d accounts", len(accounts))
 	}
 	first := accounts[0].(map[string]any)
-	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking account", "isOwned": true}
+	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking 1111", "isOwned": true}
 	for k, v := range want {
 		if first[k] != v {
 			t.Errorf("account %s = %v, want %v", k, first[k], v)
@@ -704,6 +704,9 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 	}
 	if _, leaks := first["balance"]; leaks {
 		t.Error("balance shared without a balances scope")
+	}
+	if secondAccount := accounts[1].(map[string]any); secondAccount["displayName"] != "Savings 2222" || secondAccount["displayName"] == first["displayName"] {
+		t.Errorf("savings display name %v", secondAccount["displayName"])
 	}
 	links := body["links"].(map[string]any)
 	if links["self"] != "https://bank.test/cds-au/v1/banking/accounts?page=1&page-size=2" ||
