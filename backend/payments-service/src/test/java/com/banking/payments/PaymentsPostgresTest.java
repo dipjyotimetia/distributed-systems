@@ -111,7 +111,7 @@ class PaymentsPostgresTest {
             UUID id = store.initiate(71, UUID.randomUUID().toString(),
                     new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001")).thenReturn(true);
+            when(checks.approved(71, 10, 25, "DEST00000001", "")).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.RESERVE, 71, 10, 25)).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.COMMIT, 71, 10, 25)).thenReturn(true);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
@@ -309,6 +309,34 @@ class PaymentsPostgresTest {
             assertEquals("RECONCILED_SETTLEMENT", db.queryForObject("""
                     SELECT reason FROM payments.transition WHERE payment_id = ? AND status = 'SETTLED'
                     """, String.class, id));
+        }
+    }
+
+    @Test
+    void screensTheCreditorNameFromTheJsonInstruction() {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var store = context.getBean(PaymentStore.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String customer = token(71, Instant.now().plusSeconds(60));
+            String key = "payee-" + UUID.randomUUID();
+            assertEquals(400, status(client, post(server, customer, "bad-" + key,
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"creditorName\":\"a\\nb\"}")));
+            assertEquals(202, status(client, post(server, customer, key,
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"creditorName\":\"Alice & Sons\"}")));
+            assertEquals("Alice & Sons", db.queryForObject(
+                    "SELECT creditor_name FROM payments.payment WHERE idempotency_key = ?", String.class, key));
+            UUID id = db.queryForObject("SELECT id FROM payments.payment WHERE idempotency_key = ?", UUID.class, key);
+            PaymentChecks checks = mock(PaymentChecks.class);
+            when(checks.approved(71, 10, 25, "DEST00000001", "Alice & Sons")).thenReturn(false);
+            var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
+                    context.getBean(PaymentLifecycle.class), checks, context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
+            assertTrue(steps.advance(id));
+            verify(checks).approved(71, 10, 25, "DEST00000001", "Alice & Sons");
+            assertEquals("REJECTED", store.findOwned(71, id).status());
         }
     }
 

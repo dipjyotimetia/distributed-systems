@@ -270,6 +270,10 @@ components:
         amountMinor:
           type: integer
           format: int64
+        creditorName:
+          type: string
+          maxLength: 140
+          description: Person or business to sanctions-screen. Omitted payments are screened on the destination, which is how a destination of SCREEN000001 is declined.
     Payment:
       type: object
       properties:

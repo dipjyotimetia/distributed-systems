@@ -19,7 +19,29 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Profile("!clearing & !payment-worker & !reconciliation")
 @Repository
 public class PaymentStore {
-    public record Instruction(long accountId, String destination, long amountMinor) {}
+    public record Instruction(long accountId, String destination, long amountMinor, String creditorName) {
+        public Instruction(long accountId, String destination, long amountMinor) {
+            this(accountId, destination, amountMinor, "");
+        }
+
+        public Instruction {
+            creditorName = normalizeCreditorName(creditorName);
+        }
+
+        /** A blank or NOTPROVIDED name means the payment has no creditor to screen. */
+        public static String normalizeCreditorName(String raw) {
+            if (raw == null) return "";
+            String name = raw.trim();
+            if (name.isEmpty() || name.equalsIgnoreCase("NOTPROVIDED")) return "";
+            if (name.length() > 140) throw new IllegalArgumentException("Creditor name is too long");
+            for (int i = 0; i < name.length(); ) {
+                int point = name.codePointAt(i);
+                if (point < 0x20 || point == 0x7f) throw new IllegalArgumentException("Creditor name has a control character");
+                i += Character.charCount(point);
+            }
+            return name;
+        }
+    }
 
     public record Payment(UUID id, Instruction instruction, String status, String clearingReference,
                           OffsetDateTime createdAt, LocalDate settlementBusinessDate) {}
@@ -45,10 +67,11 @@ public class PaymentStore {
         UUID id = UUID.randomUUID();
         int inserted = db.update("""
                 INSERT INTO payments.payment
-                    (id, customer_id, idempotency_key, account_id, destination, amount_minor, status, trace_parent)
-                VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)
+                    (id, customer_id, idempotency_key, account_id, destination, amount_minor, creditor_name, status, trace_parent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
                 ON CONFLICT (customer_id, idempotency_key) DO NOTHING
-                """, id, customer, key, instruction.accountId(), instruction.destination(), instruction.amountMinor(), PaymentTracing.currentParent());
+                """, id, customer, key, instruction.accountId(), instruction.destination(), instruction.amountMinor(),
+                instruction.creditorName(), PaymentTracing.currentParent());
         if (inserted == 1) {
             lifecycle.append(id, "PENDING", "REQUEST_RECEIVED");
             db.update("""
@@ -79,7 +102,8 @@ public class PaymentStore {
 
     private static Payment read(ResultSet row, int index) throws SQLException {
         return new Payment(row.getObject("id", UUID.class),
-                new Instruction(row.getLong("account_id"), row.getString("destination"), row.getLong("amount_minor")),
+                new Instruction(row.getLong("account_id"), row.getString("destination"), row.getLong("amount_minor"),
+                        row.getString("creditor_name")),
                 row.getString("status"), row.getString("clearing_reference"),
                 row.getObject("created_at", OffsetDateTime.class), row.getObject("settlement_business_date", LocalDate.class));
     }

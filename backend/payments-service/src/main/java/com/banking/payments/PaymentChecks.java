@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -72,7 +73,7 @@ public class PaymentChecks {
         this.json = json;
     }
 
-    boolean approved(long customer, long account, long cents, String destination) {
+    boolean approved(long customer, long account, long cents, String destination, String creditorName) {
         // The fraud contract carries the amount as a double; it is derived from exact minor units here and
         // only used for risk scoring, never for posting (the ledger gets the exact decimal string).
         FraudCheckResponse risk = FraudCheckerGrpc.newBlockingStub(fraud).withDeadlineAfter(4, TimeUnit.SECONDS)
@@ -84,11 +85,13 @@ public class PaymentChecks {
         }
         if (!risk.getApproved()) return false;
 
+        String body = json.writeValueAsString(Map.of(
+                "search_term", screenTerm(creditorName, destination),
+                "search_type", "individual",
+                "fuzziness", 0.6));
         var request = HttpRequest.newBuilder(complianceUrl).timeout(TIMEOUT)
                 .header("Authorization", "Token " + complianceToken).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"search_term":"%s","search_type":"individual","fuzziness":0.6}
-                        """.formatted(destination))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         var response = send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) throw new IllegalStateException("Compliance screening unavailable");
         var data = json.readTree(response.body()).path("content").path("data");
@@ -96,6 +99,12 @@ public class PaymentChecks {
             throw new IllegalStateException("Incomplete compliance decision");
         }
         return data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue());
+    }
+
+    /** A creditor name is the person to screen. Without one, the destination is the existing search term. */
+    static String screenTerm(String creditorName, String destination) {
+        if (creditorName != null && !creditorName.isBlank()) return creditorName.trim();
+        return destination;
     }
 
     boolean move(UUID id, Movement action, long customer, long account, long cents) {
