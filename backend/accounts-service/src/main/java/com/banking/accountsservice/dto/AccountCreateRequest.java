@@ -2,6 +2,7 @@ package com.banking.accountsservice.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMin;
 import java.math.BigDecimal;
 
@@ -17,12 +18,24 @@ public class AccountCreateRequest {
     @Pattern(regexp = "^[A-Z]{3}$", message = "Currency must be a three-letter uppercase code")
     private String currency;
 
+    @Size(max = 40, message = "Nickname must be at most 40 characters")
+    @Pattern(regexp = "^[\\p{L}\\p{N}][\\p{L}\\p{N} .'\\-]{0,39}$", message = "Invalid account nickname")
+    private String nickname;
+
     public String getCurrency() {
         return currency;
     }
 
     public void setCurrency(String currency) {
         this.currency = currency;
+    }
+
+    public String getNickname() {
+        return nickname;
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
     }
 
     public AccountCreateRequest() {}

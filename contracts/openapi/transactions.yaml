@@ -165,6 +165,7 @@ paths:
       - $ref: '#/components/parameters/minAmount'
       - $ref: '#/components/parameters/maxAmount'
       - $ref: '#/components/parameters/description'
+      - $ref: '#/components/parameters/category'
       - $ref: '#/components/parameters/page'
       - $ref: '#/components/parameters/size'
       - $ref: '#/components/parameters/sort'
@@ -198,6 +199,7 @@ paths:
       - $ref: '#/components/parameters/minAmount'
       - $ref: '#/components/parameters/maxAmount'
       - $ref: '#/components/parameters/description'
+      - $ref: '#/components/parameters/category'
       - $ref: '#/components/parameters/page'
       - $ref: '#/components/parameters/size'
       - $ref: '#/components/parameters/sort'
@@ -253,6 +255,40 @@ paths:
       tags:
       - transactions
       operationId: summarizeTransactions
+  /api/v1/transactions/spending:
+    get:
+      summary: Split completed movements into spending, income and internal transfers
+      description: >
+        Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are
+        internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and
+        currency and are not summed across currencies. A row with no recorded currency is reported in the
+        limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: start
+        in: query
+        schema: {type: string, format: date}
+        description: Inclusive start date (UTC). Must be sent together with end.
+      - name: end
+        in: query
+        schema: {type: string, format: date}
+        description: Exclusive end date (UTC). The window is at most 366 days.
+      - $ref: '#/components/parameters/accountId'
+      responses:
+        '200':
+          description: Category totals
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategorySpending'
+        '400':
+          description: Invalid window
+        '404':
+          description: Account not found
+      tags:
+      - transactions
+      operationId: spendingByCategory
   /api/v1/transactions/{id}:
     parameters:
     - $ref: '#/components/parameters/TransactionId'
@@ -285,6 +321,32 @@ paths:
       tags:
       - transactions
       operationId: cancelTransaction
+  /api/v1/transactions/{id}/category:
+    parameters:
+    - $ref: '#/components/parameters/TransactionId'
+    patch:
+      summary: Recategorise an owned transaction
+      description: >
+        Customer override. Does not move money, change status, or affect the idempotency fingerprint.
+        A later retry of the original payment returns the category stored on the first request.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransactionCategoryUpdate'
+      responses:
+        '200':
+          $ref: '#/components/responses/TransactionRecord'
+        '400':
+          description: Unknown category
+        '404':
+          description: Transaction not found
+      tags:
+      - transactions
+      operationId: recategorizeTransaction
   /api/v1/transactions/create:
     post:
       summary: Dispatch a generic transaction by type
@@ -321,6 +383,14 @@ paths:
                   pattern: '^[A-Z]{3}$'
                 description:
                   type: string
+                merchantCategoryCode:
+                  type: string
+                  pattern: '^[0-9]{4}$'
+                category:
+                  $ref: '#/components/schemas/TransactionCategory'
+                counterpartyName:
+                  type: string
+                  maxLength: 80
       responses:
         '201':
           $ref: '#/components/responses/TransactionRecord'
@@ -856,6 +926,28 @@ components:
       in: query
       schema:
         type: string
+    category:
+      name: category
+      in: query
+      description: Spending category assigned to the transaction.
+      schema:
+        type: string
+        enum:
+        - INCOME
+        - TRANSFER
+        - CASH
+        - GROCERIES
+        - DINING
+        - TRANSPORT
+        - TRAVEL
+        - UTILITIES
+        - SHOPPING
+        - HEALTH
+        - ENTERTAINMENT
+        - EDUCATION
+        - INSURANCE
+        - FEES
+        - OTHER
     page:
       name: page
       in: query
@@ -1325,6 +1417,39 @@ components:
           type: string
           nullable: true
           description: Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
+        description:
+          type: string
+          nullable: true
+        category:
+          type: string
+          description: Spending category. Defaults from the merchant category code, or from the transaction type when no code was sent.
+          enum:
+          - INCOME
+          - TRANSFER
+          - CASH
+          - GROCERIES
+          - DINING
+          - TRANSPORT
+          - TRAVEL
+          - UTILITIES
+          - SHOPPING
+          - HEALTH
+          - ENTERTAINMENT
+          - EDUCATION
+          - INSURANCE
+          - FEES
+          - OTHER
+        merchantCategoryCode:
+          type: string
+          nullable: true
+          description: ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.
+        counterpartyName:
+          type: string
+          nullable: true
+        categorySource:
+          type: string
+          enum: [SYSTEM, CUSTOMER]
+          description: CUSTOMER after a recategorisation or when the create request named a category.
     DepositRequest:
       type: object
       required:
@@ -1338,6 +1463,32 @@ components:
           type: number
         description:
           type: string
+        merchantCategoryCode:
+          type: string
+          description: ISO 18245 merchant category. When set, fraud is screened with this code and it is stored. Four digits.
+          pattern: '^[0-9]{4}$'
+        category:
+          type: string
+          description: Customer category. When set, it wins over the merchant code and categorySource is CUSTOMER.
+          enum:
+          - INCOME
+          - TRANSFER
+          - CASH
+          - GROCERIES
+          - DINING
+          - TRANSPORT
+          - TRAVEL
+          - UTILITIES
+          - SHOPPING
+          - HEALTH
+          - ENTERTAINMENT
+          - EDUCATION
+          - INSURANCE
+          - FEES
+          - OTHER
+        counterpartyName:
+          type: string
+          maxLength: 80
     WithdrawRequest:
       type: object
       required:
@@ -1351,6 +1502,15 @@ components:
           type: number
         description:
           type: string
+        merchantCategoryCode:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.
+        category:
+          $ref: '#/components/schemas/TransactionCategory'
+        counterpartyName:
+          type: string
+          maxLength: 80
     TransferRequest:
       type: object
       required:
@@ -1378,6 +1538,15 @@ components:
             match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the
             movement, or when the transfer is held for review, and single use. The destination is credited the
             quoted converted amount in its own currency.
+        merchantCategoryCode:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.
+        category:
+          $ref: '#/components/schemas/TransactionCategory'
+        counterpartyName:
+          type: string
+          maxLength: 80
     MandateCreateRequest:
       type: object
       required: [fromAccountId, payeeAccountIds, currency, maxAmountPerPayment, maxTotalAmount, maxUses, validUntil, purpose]
@@ -1623,3 +1792,65 @@ components:
           - INSUFFICIENT_FUNDS
         message:
           type: string
+    TransactionCategory:
+      type: string
+      enum:
+      - INCOME
+      - TRANSFER
+      - CASH
+      - GROCERIES
+      - DINING
+      - TRANSPORT
+      - TRAVEL
+      - UTILITIES
+      - SHOPPING
+      - HEALTH
+      - ENTERTAINMENT
+      - EDUCATION
+      - INSURANCE
+      - FEES
+      - OTHER
+    TransactionCategoryUpdate:
+      type: object
+      required: [category]
+      properties:
+        category:
+          $ref: '#/components/schemas/TransactionCategory'
+    SpendingBucket:
+      type: object
+      required: [category, currency, count, total]
+      properties:
+        category:
+          $ref: '#/components/schemas/TransactionCategory'
+        currency:
+          type: string
+          description: ISO 4217. Rows with no recorded currency use the limit currency.
+        count:
+          type: integer
+          format: int64
+        total:
+          type: string
+          description: Decimal string at scale 2. Not summed across currencies.
+    CategorySpending:
+      type: object
+      required: [start, end, spending, income, internalTransfers]
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+          description: Exclusive.
+        spending:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpendingBucket'
+        income:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpendingBucket'
+        internalTransfers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SpendingBucket'

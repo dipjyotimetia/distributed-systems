@@ -18,7 +18,7 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing import Optional, Set
 from typing_extensions import Self
@@ -41,7 +41,32 @@ class TransactionResponse(BaseModel):
     fx_source_currency: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Currency of amount, the debit leg.", alias="fxSourceCurrency")
     fx_target_currency: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Currency of the destination account.", alias="fxTargetCurrency")
     fx_converted_amount: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.", alias="fxConvertedAmount")
-    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount"]
+    description: Optional[StrictStr] = None
+    category: Optional[StrictStr] = Field(default=None, description="Spending category. Defaults from the merchant category code, or from the transaction type when no code was sent.")
+    merchant_category_code: Optional[StrictStr] = Field(default=None, description="ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.", alias="merchantCategoryCode")
+    counterparty_name: Optional[StrictStr] = Field(default=None, alias="counterpartyName")
+    category_source: Optional[StrictStr] = Field(default=None, description="CUSTOMER after a recategorisation or when the create request named a category.", alias="categorySource")
+    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount", "description", "category", "merchantCategoryCode", "counterpartyName", "categorySource"]
+
+    @field_validator('category')
+    def category_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['INCOME', 'TRANSFER', 'CASH', 'GROCERIES', 'DINING', 'TRANSPORT', 'TRAVEL', 'UTILITIES', 'SHOPPING', 'HEALTH', 'ENTERTAINMENT', 'EDUCATION', 'INSURANCE', 'FEES', 'OTHER']):
+            raise ValueError("must be one of enum values ('INCOME', 'TRANSFER', 'CASH', 'GROCERIES', 'DINING', 'TRANSPORT', 'TRAVEL', 'UTILITIES', 'SHOPPING', 'HEALTH', 'ENTERTAINMENT', 'EDUCATION', 'INSURANCE', 'FEES', 'OTHER')")
+        return value
+
+    @field_validator('category_source')
+    def category_source_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['SYSTEM', 'CUSTOMER']):
+            raise ValueError("must be one of enum values ('SYSTEM', 'CUSTOMER')")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -117,6 +142,21 @@ class TransactionResponse(BaseModel):
         if self.fx_converted_amount is None and "fx_converted_amount" in self.model_fields_set:
             _dict['fxConvertedAmount'] = None
 
+        # set to None if description (nullable) is None
+        # and model_fields_set contains the field
+        if self.description is None and "description" in self.model_fields_set:
+            _dict['description'] = None
+
+        # set to None if merchant_category_code (nullable) is None
+        # and model_fields_set contains the field
+        if self.merchant_category_code is None and "merchant_category_code" in self.model_fields_set:
+            _dict['merchantCategoryCode'] = None
+
+        # set to None if counterparty_name (nullable) is None
+        # and model_fields_set contains the field
+        if self.counterparty_name is None and "counterparty_name" in self.model_fields_set:
+            _dict['counterpartyName'] = None
+
         return _dict
 
     @classmethod
@@ -142,7 +182,12 @@ class TransactionResponse(BaseModel):
             "fxRate": obj.get("fxRate"),
             "fxSourceCurrency": obj.get("fxSourceCurrency"),
             "fxTargetCurrency": obj.get("fxTargetCurrency"),
-            "fxConvertedAmount": obj.get("fxConvertedAmount")
+            "fxConvertedAmount": obj.get("fxConvertedAmount"),
+            "description": obj.get("description"),
+            "category": obj.get("category"),
+            "merchantCategoryCode": obj.get("merchantCategoryCode"),
+            "counterpartyName": obj.get("counterpartyName"),
+            "categorySource": obj.get("categorySource")
         })
         return _obj
 

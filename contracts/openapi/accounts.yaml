@@ -163,6 +163,29 @@ paths:
       tags:
       - accounts
       operationId: summarizeAccounts
+  /api/v1/accounts/products:
+    get:
+      summary: List account products and the terms the ledger posts
+      description: >
+        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no
+        configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay
+        non-negative; the product is not a revolving receivable.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Products in catalogue order
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountProduct'
+        '401':
+          description: Authentication required
+      tags:
+      - accounts
+      operationId: listAccountProducts
   /api/v1/accounts/{accountId}:
     get:
       summary: Get account by ID
@@ -241,6 +264,43 @@ paths:
       tags:
       - accounts
       operationId: closeAccount
+  /api/v1/accounts/{accountId}/nickname:
+    parameters:
+    - name: accountId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    patch:
+      summary: Set or clear the customer label on an owned account
+      description: >
+        Does not change the balance, status, or product. Send null to clear the label. A closed account can
+        still be renamed.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountNickname'
+      responses:
+        '200':
+          description: Updated account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          description: Nickname is missing or not a 1-40 character label
+        '401':
+          description: Authentication required
+        '404':
+          description: Account not found
+      tags:
+      - accounts
+      operationId: updateAccountNickname
   /api/v1/accounts/{accountId}/status:
     patch:
       summary: Freeze, unfreeze, or close an owned account
@@ -714,6 +774,10 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/AccountStatus'
+        nickname:
+          type: string
+          nullable: true
+          description: Customer label. Null when the account has none.
         createdAt:
           type: string
         updatedAt:
@@ -737,6 +801,51 @@ components:
           type: string
           pattern: ^[A-Z]{3}$
           default: USD
+        nickname:
+          type: string
+          maxLength: 40
+          description: >
+            Customer label, 1-40 characters. It must start with a letter or number and may contain letters,
+            numbers, spaces, periods, apostrophes and hyphens. Omitted leaves the account unnamed.
+    AccountProduct:
+      type: object
+      required: [code, name, summary, annualInterestRate, monthlyFee, interestPosting, feePosting, accrualBasis]
+      properties:
+        code:
+          type: string
+          enum: [CHECKING, SAVINGS, CREDIT, INVESTMENT]
+        name:
+          type: string
+        summary:
+          type: string
+        annualInterestRate:
+          type: string
+          description: Decimal fraction from ledger.eod.interest-rates. 0.0250 is 2.5% a year. Unlisted types are 0.
+        monthlyFee:
+          type: string
+          description: >
+            Decimal from ledger.eod.monthly-fees, charged on the last business day in the account currency.
+            A shortfall is waived into fee arrears and is not collected later. Unlisted types are 0.
+        interestPosting:
+          type: string
+          enum: [NONE, MONTH_END]
+          description: MONTH_END when the rate is positive. Posted down to the currency minor unit; the residue is carried.
+        feePosting:
+          type: string
+          enum: [NONE, MONTH_END]
+        accrualBasis:
+          type: string
+          enum: [NONE, ACT_365F]
+          description: ACT/365 Fixed (actual days over a 365-day year, including leap years) when the rate is positive.
+    AccountNickname:
+      type: object
+      required: [nickname]
+      properties:
+        nickname:
+          type: string
+          nullable: true
+          maxLength: 40
+          description: Replacement label, or null to clear it.
     BalanceResponse:
       type: object
       properties:

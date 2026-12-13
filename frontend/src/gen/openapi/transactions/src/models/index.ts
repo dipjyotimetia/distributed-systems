@@ -46,6 +46,43 @@ export interface AgentPaymentRequest {
 /**
  *
  * @export
+ * @interface CategorySpending
+ */
+export interface CategorySpending {
+    /**
+     *
+     * @type {string}
+     * @memberof CategorySpending
+     */
+    start: string;
+    /**
+     * Exclusive.
+     * @type {string}
+     * @memberof CategorySpending
+     */
+    end: string;
+    /**
+     *
+     * @type {Array<SpendingBucket>}
+     * @memberof CategorySpending
+     */
+    spending: Array<SpendingBucket>;
+    /**
+     *
+     * @type {Array<SpendingBucket>}
+     * @memberof CategorySpending
+     */
+    income: Array<SpendingBucket>;
+    /**
+     *
+     * @type {Array<SpendingBucket>}
+     * @memberof CategorySpending
+     */
+    internalTransfers: Array<SpendingBucket>;
+}
+/**
+ *
+ * @export
  * @interface CreateTransactionRequest
  */
 export interface CreateTransactionRequest {
@@ -85,6 +122,24 @@ export interface CreateTransactionRequest {
      * @memberof CreateTransactionRequest
      */
     description?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof CreateTransactionRequest
+     */
+    merchantCategoryCode?: string;
+    /**
+     *
+     * @type {TransactionCategory}
+     * @memberof CreateTransactionRequest
+     */
+    category?: TransactionCategory;
+    /**
+     *
+     * @type {string}
+     * @memberof CreateTransactionRequest
+     */
+    counterpartyName?: string;
 }
 
 
@@ -122,7 +177,49 @@ export interface DepositRequest {
      * @memberof DepositRequest
      */
     description?: string;
+    /**
+     * ISO 18245 merchant category. When set, fraud is screened with this code and it is stored. Four digits.
+     * @type {string}
+     * @memberof DepositRequest
+     */
+    merchantCategoryCode?: string;
+    /**
+     * Customer category. When set, it wins over the merchant code and categorySource is CUSTOMER.
+     * @type {string}
+     * @memberof DepositRequest
+     */
+    category?: DepositRequestCategoryEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof DepositRequest
+     */
+    counterpartyName?: string;
 }
+
+
+/**
+ * @export
+ */
+export const DepositRequestCategoryEnum = {
+    Income: 'INCOME',
+    Transfer: 'TRANSFER',
+    Cash: 'CASH',
+    Groceries: 'GROCERIES',
+    Dining: 'DINING',
+    Transport: 'TRANSPORT',
+    Travel: 'TRAVEL',
+    Utilities: 'UTILITIES',
+    Shopping: 'SHOPPING',
+    Health: 'HEALTH',
+    Entertainment: 'ENTERTAINMENT',
+    Education: 'EDUCATION',
+    Insurance: 'INSURANCE',
+    Fees: 'FEES',
+    Other: 'OTHER'
+} as const;
+export type DepositRequestCategoryEnum = typeof DepositRequestCategoryEnum[keyof typeof DepositRequestCategoryEnum];
+
 /**
  *
  * @export
@@ -1078,6 +1175,78 @@ export type ProblemLimitEnum = typeof ProblemLimitEnum[keyof typeof ProblemLimit
  */
 export type Rejection = InsufficientFunds | { [key: string]: string; };
 /**
+ *
+ * @export
+ * @interface SpendingBucket
+ */
+export interface SpendingBucket {
+    /**
+     *
+     * @type {TransactionCategory}
+     * @memberof SpendingBucket
+     */
+    category: TransactionCategory;
+    /**
+     * ISO 4217. Rows with no recorded currency use the limit currency.
+     * @type {string}
+     * @memberof SpendingBucket
+     */
+    currency: string;
+    /**
+     *
+     * @type {number}
+     * @memberof SpendingBucket
+     */
+    count: number;
+    /**
+     * Decimal string at scale 2. Not summed across currencies.
+     * @type {string}
+     * @memberof SpendingBucket
+     */
+    total: string;
+}
+
+
+
+/**
+ *
+ * @export
+ */
+export const TransactionCategory = {
+    Income: 'INCOME',
+    Transfer: 'TRANSFER',
+    Cash: 'CASH',
+    Groceries: 'GROCERIES',
+    Dining: 'DINING',
+    Transport: 'TRANSPORT',
+    Travel: 'TRAVEL',
+    Utilities: 'UTILITIES',
+    Shopping: 'SHOPPING',
+    Health: 'HEALTH',
+    Entertainment: 'ENTERTAINMENT',
+    Education: 'EDUCATION',
+    Insurance: 'INSURANCE',
+    Fees: 'FEES',
+    Other: 'OTHER'
+} as const;
+export type TransactionCategory = typeof TransactionCategory[keyof typeof TransactionCategory];
+
+/**
+ *
+ * @export
+ * @interface TransactionCategoryUpdate
+ */
+export interface TransactionCategoryUpdate {
+    /**
+     *
+     * @type {TransactionCategory}
+     * @memberof TransactionCategoryUpdate
+     */
+    category: TransactionCategory;
+}
+
+
+/**
  * @type TransactionListOrPage
  * Transaction array, or a transaction page when page or size is supplied
  * @export
@@ -1247,7 +1416,70 @@ export interface TransactionResponse {
      * @memberof TransactionResponse
      */
     fxConvertedAmount?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    description?: string | null;
+    /**
+     * Spending category. Defaults from the merchant category code, or from the transaction type when no code was sent.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    category?: TransactionResponseCategoryEnum;
+    /**
+     * ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    merchantCategoryCode?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    counterpartyName?: string | null;
+    /**
+     * CUSTOMER after a recategorisation or when the create request named a category.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    categorySource?: TransactionResponseCategorySourceEnum;
 }
+
+
+/**
+ * @export
+ */
+export const TransactionResponseCategoryEnum = {
+    Income: 'INCOME',
+    Transfer: 'TRANSFER',
+    Cash: 'CASH',
+    Groceries: 'GROCERIES',
+    Dining: 'DINING',
+    Transport: 'TRANSPORT',
+    Travel: 'TRAVEL',
+    Utilities: 'UTILITIES',
+    Shopping: 'SHOPPING',
+    Health: 'HEALTH',
+    Entertainment: 'ENTERTAINMENT',
+    Education: 'EDUCATION',
+    Insurance: 'INSURANCE',
+    Fees: 'FEES',
+    Other: 'OTHER'
+} as const;
+export type TransactionResponseCategoryEnum = typeof TransactionResponseCategoryEnum[keyof typeof TransactionResponseCategoryEnum];
+
+/**
+ * @export
+ */
+export const TransactionResponseCategorySourceEnum = {
+    System: 'SYSTEM',
+    Customer: 'CUSTOMER'
+} as const;
+export type TransactionResponseCategorySourceEnum = typeof TransactionResponseCategorySourceEnum[keyof typeof TransactionResponseCategorySourceEnum];
+
 /**
  *
  * @export
@@ -1346,7 +1578,27 @@ export interface TransferRequest {
      * @memberof TransferRequest
      */
     quoteId?: string;
+    /**
+     * ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    merchantCategoryCode?: string;
+    /**
+     *
+     * @type {TransactionCategory}
+     * @memberof TransferRequest
+     */
+    category?: TransactionCategory;
+    /**
+     *
+     * @type {string}
+     * @memberof TransferRequest
+     */
+    counterpartyName?: string;
 }
+
+
 /**
  *
  * @export
@@ -1371,4 +1623,22 @@ export interface WithdrawRequest {
      * @memberof WithdrawRequest
      */
     description?: string;
+    /**
+     * ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.
+     * @type {string}
+     * @memberof WithdrawRequest
+     */
+    merchantCategoryCode?: string;
+    /**
+     *
+     * @type {TransactionCategory}
+     * @memberof WithdrawRequest
+     */
+    category?: TransactionCategory;
+    /**
+     *
+     * @type {string}
+     * @memberof WithdrawRequest
+     */
+    counterpartyName?: string;
 }

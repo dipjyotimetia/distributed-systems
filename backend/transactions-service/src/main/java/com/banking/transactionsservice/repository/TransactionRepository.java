@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +41,27 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             GROUP BY t.type, t.status
             """)
     List<SummaryCount> summarize(@Param("userId") Long userId, @Param("accountId") Long accountId);
+
+    interface CategoryAggregate {
+        Transaction.TransactionCategory getCategory();
+        String getSourceCurrency();
+        Transaction.TransactionType getType();
+        long getTotal();
+        BigDecimal getAmount();
+    }
+
+    @Query("""
+            SELECT t.category AS category, t.sourceCurrency AS sourceCurrency, t.type AS type,
+                   COUNT(t) AS total, SUM(t.amount) AS amount
+            FROM Transaction t
+            WHERE t.userId = :userId
+            AND t.status = com.banking.transactionsservice.entity.Transaction.TransactionStatus.COMPLETED
+            AND t.createdAt >= :start AND t.createdAt < :end
+            AND (:accountId IS NULL OR t.fromAccountId = :accountId OR t.toAccountId = :accountId)
+            GROUP BY t.category, t.sourceCurrency, t.type
+            """)
+    List<CategoryAggregate> spending(@Param("userId") Long userId, @Param("accountId") Long accountId,
+                                     @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

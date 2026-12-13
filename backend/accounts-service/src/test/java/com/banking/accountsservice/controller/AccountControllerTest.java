@@ -3,10 +3,12 @@ package com.banking.accountsservice.controller;
 import com.banking.accountsservice.contract.ContractJson;
 import com.banking.accountsservice.dto.AccountCreateRequest;
 import com.banking.accountsservice.dto.AccountResponse;
+import com.banking.accountsservice.dto.AccountProductView;
 import com.banking.accountsservice.dto.AccountQuery;
 import com.banking.accountsservice.entity.Account;
 import com.banking.accountsservice.dto.BalanceResponse;
 import com.banking.accountsservice.security.UserAuthenticationDetails;
+import com.banking.accountsservice.service.AccountProductCatalog;
 import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.FinancialDataService;
 import com.banking.accountsservice.service.StatementExportService;
@@ -72,6 +74,9 @@ class AccountControllerTest {
 
     @MockitoBean
     private StatementExportService statementExportService;
+
+    @MockitoBean
+    private AccountProductCatalog accountProductCatalog;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -283,6 +288,31 @@ class AccountControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"balance\": 1500.00}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void listProductsReturnsTheCatalogue() throws Exception {
+        when(accountProductCatalog.list()).thenReturn(List.of(new AccountProductView(
+                "SAVINGS", "Savings account", "Deposit account.", "0.0250", "0.00", "MONTH_END", "NONE", "ACT_365F")));
+
+        mockMvc.perform(get("/api/v1/accounts/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].code").value("SAVINGS"))
+                .andExpect(jsonPath("$[0].annualInterestRate").value("0.0250"))
+                .andExpect(jsonPath("$[0].interestPosting").value("MONTH_END"))
+                .andExpect(jsonPath("$[0].accrualBasis").value("ACT_365F"));
+    }
+
+    @Test
+    void renameAccountReturnsTheLabel() throws Exception {
+        testAccountResponse.setNickname("Bills");
+        when(accountService.rename(testAccountId, testUserId, "Bills")).thenReturn(testAccountResponse);
+
+        mockMvc.perform(patch("/api/v1/accounts/{accountId}/nickname", testAccountId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nickname\":\"Bills\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nickname").value("Bills"));
     }
 
     private void authenticateWithRoles(String... authorities) {

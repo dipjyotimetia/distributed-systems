@@ -33,7 +33,9 @@ __all__ = [
     "ApiException",
     "AccountCreateRequest",
     "AccountListOrPage",
+    "AccountNickname",
     "AccountPage",
+    "AccountProduct",
     "AccountResponse",
     "AccountStatus",
     "AccountSummary",
@@ -76,7 +78,9 @@ from accounts_client.exceptions import ApiException as ApiException
 # import models into sdk package
 from accounts_client.models.account_create_request import AccountCreateRequest as AccountCreateRequest
 from accounts_client.models.account_list_or_page import AccountListOrPage as AccountListOrPage
+from accounts_client.models.account_nickname import AccountNickname as AccountNickname
 from accounts_client.models.account_page import AccountPage as AccountPage
+from accounts_client.models.account_product import AccountProduct as AccountProduct
 from accounts_client.models.account_response import AccountResponse as AccountResponse
 from accounts_client.models.account_status import AccountStatus as AccountStatus
 from accounts_client.models.account_summary import AccountSummary as AccountSummary
