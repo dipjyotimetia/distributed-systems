@@ -210,6 +210,15 @@ func (e IssueTokenFormdataBodyGrantType) Valid() bool {
 	}
 }
 
+// AmendConsentRequest defines model for AmendConsentRequest.
+type AmendConsentRequest struct {
+	AccountIds *[]int64 `json:"accountIds,omitempty"`
+	Scopes     *[]Scope `json:"scopes,omitempty"`
+
+	// SharingDuration New remaining lifetime in seconds. It cannot end later than the current expiry.
+	SharingDuration *int64 `json:"sharingDuration,omitempty"`
+}
+
 // BankingAccount defines model for BankingAccount.
 type BankingAccount struct {
 	AccountId   string `json:"accountId"`
@@ -497,6 +506,9 @@ type IssueTokenFormdataBodyGrantType string
 // CreateConsentJSONRequestBody defines body for CreateConsent for application/json ContentType.
 type CreateConsentJSONRequestBody = CreateConsentRequest
 
+// AmendConsentJSONRequestBody defines body for AmendConsent for application/json ContentType.
+type AmendConsentJSONRequestBody = AmendConsentRequest
+
 // RegisterRecipientJSONRequestBody defines body for RegisterRecipient for application/json ContentType.
 type RegisterRecipientJSONRequestBody = RegisterRecipientRequest
 
@@ -514,6 +526,9 @@ type ServerInterface interface {
 	// CreateConsent Grant a consent to a data recipient
 	// (POST /api/v1/openbanking/consents)
 	CreateConsent(w http.ResponseWriter, r *http.Request)
+	// AmendConsent Amend an active consent
+	// (PATCH /api/v1/openbanking/consents/{id})
+	AmendConsent(w http.ResponseWriter, r *http.Request, id string)
 	// ListDataAccess Audit of recipient reads under a consent
 	// (GET /api/v1/openbanking/consents/{id}/data-access)
 	ListDataAccess(w http.ResponseWriter, r *http.Request, id ConsentId)
@@ -576,6 +591,32 @@ func (siw *ServerInterfaceWrapper) CreateConsent(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateConsent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AmendConsent operation middleware
+func (siw *ServerInterfaceWrapper) AmendConsent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AmendConsent(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1034,6 +1075,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/openbanking/recipients", wrapper.RegisterRecipient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/openbanking/consents", wrapper.ListConsents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/openbanking/consents", wrapper.CreateConsent)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/openbanking/consents/{id}", wrapper.AmendConsent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/openbanking/consents/{id}/revoke", wrapper.RevokeConsent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/openbanking/consents/{id}/data-access", wrapper.ListDataAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cds-au/v1/token", wrapper.IssueToken)
