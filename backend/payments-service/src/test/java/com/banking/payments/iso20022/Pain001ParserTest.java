@@ -38,10 +38,17 @@ class Pain001ParserTest {
         var first = message.transactions().get(0);
         assertEquals("INV-1001", first.endToEndId());
         // BSB 033-001 (hyphen in CdtrAgt, none in the account) + 6-digit account number
-        assertEquals(new Instruction(10, "033001654321", 2550), first.instruction());
+        assertEquals(new Instruction(10, "033001654321", 2550, "Invoice 1001"), first.instruction());
         var second = message.transactions().get(1);
         assertEquals(new Instruction(10, "DEST00000001", 10000), second.instruction());
         assertEquals("iso:MSG-2026-11-20-0001:INV-1002", message.idempotencyKey(second));
+    }
+
+    @Test
+    void remittanceLongerThan140CharactersIsRejected() throws Exception {
+        String xml = sample().replace("<Ustrd>Invoice 1001</Ustrd>", "<Ustrd>" + "x".repeat(141) + "</Ustrd>");
+        Iso20022Exception error = reject(xml);
+        assertTrue(error.getMessage().contains("too long"));
     }
 
     @Test

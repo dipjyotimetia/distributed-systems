@@ -312,6 +312,26 @@ class PaymentsPostgresTest {
         }
     }
 
+    @Test
+    void keepsRemittanceOnThePaymentAndRejectsADifferentRetry() {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String customer = token(71, Instant.now().plusSeconds(60));
+            String key = "rmt-" + UUID.randomUUID();
+            String body = "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"remittanceInformation\":\"Invoice 1001\"}";
+            assertEquals(202, status(client, post(server, customer, key, body)));
+            assertEquals("Invoice 1001", db.queryForObject(
+                    "SELECT remittance_information FROM payments.payment WHERE idempotency_key = ?", String.class, key));
+            assertEquals(202, status(client, post(server, customer, key, body)));
+            assertEquals(409, status(client, post(server, customer, key,
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"remittanceInformation\":\"Invoice 1002\"}")));
+        }
+    }
+
     private static UUID newPayment(PaymentStore store) {
         return store.initiate(71, UUID.randomUUID().toString(),
                 new PaymentStore.Instruction(10, "DEST00000001", 25)).id();

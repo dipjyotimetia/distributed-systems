@@ -3,6 +3,7 @@ package com.banking.payments.iso20022;
 import com.banking.payments.PaymentStore.Instruction;
 import com.banking.payments.clearing.ClearingRecord;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -22,7 +23,8 @@ import java.util.regex.Pattern;
  *   <li>creditor: CdtrAcct/Id/Othr/Id as "BSB-account" (e.g. 062000-123456, 12 digits once the hyphens are
  *       removed, the BSB optionally cross-checked against CdtrAgt), or a 12-character clearing destination
  *       with SchmeNm/Prtry = {@value #DESTINATION_SCHEME};</li>
- *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree;</li>
+ *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree.
+ *       RmtInf/Ustrd values are kept, joined by a space, at most 140 characters;</li>
  *   <li>ReqdExctnDt on or before today (settlement zone). Payments execute on receipt; there is no scheduler
  *       for warehoused (future-dated) payments, so a future date is rejected as a whole message rather than
  *       executed early ({@link #requireExecutable}).</li>
@@ -93,7 +95,7 @@ public final class Pain001Parser {
                 if (!endToEnd.add(e2e)) throw new Iso20022Exception("Duplicate EndToEndId within message");
                 long minor = SecureXml.audMinor(SecureXml.required(item, "Amt", "InstdAmt"), ClearingRecord.MAX_AMOUNT_MINOR, "Amt/InstdAmt");
                 blockTotal += minor;
-                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor)));
+                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor, remittance(item))));
                 if (transactions.size() > MAX_TRANSACTIONS) throw new Iso20022Exception("Too many transactions in one message");
             }
             checkControl(block, items.size(), blockTotal, "PmtInf");
@@ -151,6 +153,32 @@ public final class Pain001Parser {
         String agent = SecureXml.optionalText(item, "CdtrAgt", "FinInstnId", "ClrSysMmbId", "MmbId");
         if (agent != null && !agent.replace("-", "").equals(bsb)) throw new Iso20022Exception("CdtrAgt BSB does not match creditor account");
         return bsb + match.group(2);
+    }
+
+    private static String remittance(Element item) {
+        var lines = new ArrayList<String>();
+        for (Element info : SecureXml.children(item, "RmtInf")) {
+            for (Element line : SecureXml.children(info, "Ustrd")) {
+                // Text only. An unknown child such as xi:include is ignored, not fetched.
+                String text = textOnly(line);
+                if (!text.isBlank()) lines.add(text);
+            }
+        }
+        try {
+            return Instruction.normalizeRemittance(String.join(" ", lines));
+        } catch (IllegalArgumentException invalid) {
+            throw new Iso20022Exception(invalid.getMessage(), invalid);
+        }
+    }
+
+    private static String textOnly(Element element) {
+        var text = new StringBuilder();
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE) {
+                text.append(node.getNodeValue());
+            }
+        }
+        return text.toString().trim();
     }
 
     private static String reference(String value, String field) {
