@@ -95,6 +95,9 @@ public class UserService
 
         await _throttle.ClearAsync(usernameOrEmail);
 
+        user.LastLoginAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
         var refresh = await _refreshTokens.IssueAsync(user.Id);
         _logger.LogInformation("User authenticated successfully: {Username}", user.Username);
         return BuildSession(user, refresh);

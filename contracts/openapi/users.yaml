@@ -256,6 +256,11 @@ components:
         updatedAt:
           type: string
           format: date-time
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When this user last signed in with a password. Null until the first successful login.
     LoginResponse:
       type: object
       properties:

@@ -10,8 +10,10 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash VARCHAR(255) NOT NULL,
     roles         VARCHAR(100) DEFAULT 'USER',
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_login_at TIMESTAMPTZ
 );
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
 
 -- Refresh tokens (SHA-256 hashes only); mirrors backend/user-service/Models/RefreshToken.cs
 -- and database/migrations/user-service/V3__Create_refresh_tokens.sql.

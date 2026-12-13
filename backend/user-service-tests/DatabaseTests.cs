@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using UserServiceDotnet.Data;
 using UserServiceDotnet.Services;
@@ -151,5 +152,31 @@ public class DatabaseTests : IAsyncLifetime
 
         await throttle.ClearAsync(name);
         await throttle.EnsureAllowedAsync(name);
+    }
+
+    [DatabaseFact]
+    public async Task ASuccessfulLoginRecordsWhenTheUserSignedIn()
+    {
+        var options = new AuthOptions { Secret = Secret };
+        var hash = BCrypt.Net.BCrypt.HashPassword("correct-horse");
+        await _db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE user_service.users SET password_hash = {hash} WHERE id = {_userId}");
+        var username = await _db.Users.Where(user => user.Id == _userId).Select(user => user.Username).SingleAsync();
+        var service = new UserService(
+            _db,
+            new IdentityVerificationService(new HttpClient(), NullLogger<IdentityVerificationService>.Instance, new ConfigurationBuilder().Build()),
+            NullLogger<UserService>.Instance,
+            new JwtTokenService(options),
+            Tokens(options),
+            new LoginThrottle(_db, options));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.Authenticate(username, "wrong-password"));
+        Assert.Null(await _db.Users.Where(user => user.Id == _userId).Select(user => user.LastLoginAt).SingleAsync());
+
+        var before = DateTime.UtcNow.AddSeconds(-1);
+        await service.Authenticate(username, "correct-horse");
+        var signedInAt = await _db.Users.Where(user => user.Id == _userId).Select(user => user.LastLoginAt).SingleAsync();
+        Assert.NotNull(signedInAt);
+        Assert.InRange(signedInAt!.Value, before, DateTime.UtcNow.AddSeconds(5));
     }
 }

@@ -63,6 +63,12 @@ namespace UserServiceDotnet.Generated.Models
         public DateTime UpdatedAt { get; set; }
 
         /// <summary>
+        /// When this user last signed in with a password. Null until the first successful login.
+        /// </summary>
+        [DataMember(Name="lastLoginAt", EmitDefaultValue=false)]
+        public DateTime? LastLoginAt { get; set; }
+
+        /// <summary>
         /// Returns the string presentation of the object
         /// </summary>
         /// <returns>String presentation of the object</returns>
@@ -76,6 +82,7 @@ namespace UserServiceDotnet.Generated.Models
             sb.Append("  Roles: ").Append(Roles).Append("\n");
             sb.Append("  CreatedAt: ").Append(CreatedAt).Append("\n");
             sb.Append("  UpdatedAt: ").Append(UpdatedAt).Append("\n");
+            sb.Append("  LastLoginAt: ").Append(LastLoginAt).Append("\n");
             sb.Append("}\n");
             return sb.ToString();
         }
@@ -142,6 +149,11 @@ namespace UserServiceDotnet.Generated.Models
                     UpdatedAt == other.UpdatedAt ||
                     
                     UpdatedAt.Equals(other.UpdatedAt)
+                ) &&
+                (
+                    LastLoginAt == other.LastLoginAt ||
+                    LastLoginAt != null &&
+                    LastLoginAt.Equals(other.LastLoginAt)
                 );
         }
 
@@ -167,6 +179,8 @@ namespace UserServiceDotnet.Generated.Models
                     hashCode = hashCode * 59 + CreatedAt.GetHashCode();
                     
                     hashCode = hashCode * 59 + UpdatedAt.GetHashCode();
+                    if (LastLoginAt != null)
+                    hashCode = hashCode * 59 + LastLoginAt.GetHashCode();
                 return hashCode;
             }
         }
