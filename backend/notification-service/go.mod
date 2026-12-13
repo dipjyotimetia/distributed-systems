@@ -4,12 +4,12 @@ go 1.27.4
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
-	github.com/oapi-codegen/runtime v1.9.1
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/twmb/avro v1.11.0
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/sr v1.9.0
-	go.mongodb.org/mongo-driver/v2 v2.10.1
+	go.mongodb.org/mongo-driver/v2 v2.10.2
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.47.0

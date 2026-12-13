@@ -3,7 +3,7 @@ module microsvc/integration/temporal
 go 1.27.4
 
 require (
-	github.com/oapi-codegen/runtime v1.9.1
+	github.com/oapi-codegen/runtime v1.10.0
 	github.com/stretchr/testify v1.12.1
 	go.temporal.io/api v1.64.4
 	go.temporal.io/sdk v1.52.0
