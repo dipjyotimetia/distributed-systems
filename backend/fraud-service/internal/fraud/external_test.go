@@ -33,6 +33,21 @@ func TestVendorsAreOptInOnly(t *testing.T) {
 	}
 }
 
+func TestRuleDeclineDoesNotCallVendors(t *testing.T) {
+	var calls atomic.Int32
+	sift := vendorServer(t, http.StatusOK, `{"status":0,"score_response":{"scores":{"payment_abuse":{"score":0.1}}}}`, &calls)
+	c := &Checker{Vendors: vendorsFrom(env(map[string]string{"SIFT_API_KEY": "k", "SIFT_EVENTS_URL": sift.URL}))}
+	resp, err := c.CheckTransaction(context.Background(), &fraudv1.TransactionRequest{
+		Amount: 80, TransactionType: "CARD_PURCHASE", MerchantCategory: "7995",
+	})
+	if err != nil || resp.GetApproved() || resp.GetReason() != "Gambling merchant" {
+		t.Fatalf("approved=%v reason=%q err=%v", resp.GetApproved(), resp.GetReason(), err)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("vendor calls %d", calls.Load())
+	}
+}
+
 func TestUnconfiguredVendorsNeverDecline(t *testing.T) {
 	c := &Checker{}
 	// 400 on a high-risk MCC scores 0.2 on the rules; 800 scores 0.4 (> 0.3) and used to be declined
