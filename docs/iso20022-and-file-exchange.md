@@ -73,7 +73,7 @@ fails like any JSON payment for the same account would.
 
 Set `PAYMENTS_CLEARING_MESSAGE_FORMAT=pacs008` on `payments-worker` (Compose: `BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT`)
 to send each instruction as an XML `TextMessage` with property `messageFormat=pacs.008.001.08` instead of the 66-byte
-record. `PAYMENTS_ORIGINATOR_BSB` (default `062000`) fills `DbtrAgt`.
+record. `PAYMENTS_ORIGINATOR_BSB` (default `062000`) fills `DbtrAgt`. `PAYMENTS_ORIGINATOR_NAME` fills `Dbtr/Nm`; when it is unset the name is `NOTPROVIDED`.
 
 * Receivers (`MqClearingTransport.receive`, so the simulator and the worker) accept both formats by message type, so
   a rollout can be staged: upgrade receivers first, then switch the sender.

@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * pacs.008.001.08 FI-to-FI customer credit transfer for one outbound AUD instruction.
  *
  * <p>The clearing instruction only carries the payment id, amount and 12-character destination, so the
- * debtor and creditor names are "NOTPROVIDED" (the ISO convention for an absent mandatory value) and the
+ * creditor name is "NOTPROVIDED" (the ISO convention for an absent mandatory value). The debtor name is the
+ * configured originator, or the same convention when that name is blank. The
  * debtor agent is the configured originating BSB. The destination travels verbatim in
  * CdtrAcct/Id/Othr/Id, so the reader recovers it exactly; when it is all digits it is also split into a
  * BSB (CdtrAgt, clearing system AUBSB) and an account number, which is how NPP/BECS participants route.
@@ -41,6 +42,7 @@ public final class Pacs008 {
             throw new IllegalArgumentException("Only instructions are sent as pacs.008");
         }
         if (!BSB.matcher(originatorBsb).matches()) throw new IllegalArgumentException("Originator BSB must be six digits");
+        String debtor = nameOrNotProvided(originatorName);
         UUID id = instruction.paymentId();
         String e2e = PaymentRefs.endToEndId(id);
         String destination = instruction.identifier();
@@ -61,7 +63,7 @@ public final class Pacs008 {
         xml.close();
         xml.text("IntrBkSttlmAmt", amount, "Ccy", "AUD");
         xml.text("ChrgBr", "SLEV");
-        xml.open("Dbtr").text("Nm", originatorName).close();
+        xml.open("Dbtr").text("Nm", debtor).close();
         xml.open("DbtrAcct").open("Id").open("Othr").text("Id", NOT_PROVIDED).close().close().close();
         agent(xml, "DbtrAgt", originatorBsb);
         if (DIGITS12.matcher(destination).matches()) agent(xml, "CdtrAgt", destination.substring(0, 6));
@@ -71,6 +73,16 @@ public final class Pacs008 {
         xml.close();
         xml.close();
         return xml.finish();
+    }
+
+    /** A blank originator is the ISO absent-name convention. A set name is the institution's legal name. */
+    private static String nameOrNotProvided(String name) {
+        if (name == null || name.isBlank()) return NOT_PROVIDED;
+        String trimmed = name.trim();
+        if (trimmed.length() > 140 || trimmed.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Originator name must be 1 to 140 characters");
+        }
+        return trimmed;
     }
 
     private static void agent(XmlOut xml, String name, String bsb) {

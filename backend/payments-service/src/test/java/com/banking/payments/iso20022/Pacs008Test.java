@@ -45,8 +45,14 @@ class Pacs008Test {
     @Test
     void buildsTheDocumentedStructureForABsbDestination() throws Exception {
         var record = new ClearingRecord(ClearingRecord.Kind.INSTRUCTION, ID, 2550, "033001654321");
-        String xml = new String(Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "Banking Demo"),
+        String xml = new String(Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "Northbridge Bank"),
                 StandardCharsets.UTF_8);
+        assertTrue(xml.contains("<Nm>Northbridge Bank</Nm>"));
+        String unnamed = new String(Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "  "),
+                StandardCharsets.UTF_8);
+        int debtor = unnamed.indexOf("<Dbtr>");
+        int creditor = unnamed.indexOf("<Cdtr>");
+        assertTrue(debtor >= 0 && creditor > debtor && unnamed.substring(debtor, creditor).contains("<Nm>NOTPROVIDED</Nm>"));
 
         assertTrue(xml.contains("xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08\""));
         assertTrue(xml.contains("<NbOfTxs>1</NbOfTxs>"));
@@ -85,6 +91,8 @@ class Pacs008Test {
                 () -> Pacs008.build(settled, NOW, LocalDate.of(2026, 11, 20), "062000", "X"));
         assertThrows(IllegalArgumentException.class,
                 () -> Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "06200", "X"));
+        assertThrows(IllegalArgumentException.class,
+                () -> Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "N".repeat(141)));
     }
 
     @Test

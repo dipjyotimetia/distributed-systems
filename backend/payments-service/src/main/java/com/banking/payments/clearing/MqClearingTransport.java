@@ -28,6 +28,7 @@ public final class MqClearingTransport {
     private final String password;
     private final Format format;
     private final String originatorBsb;
+    private final String originatorName;
 
     /** Wire format of outbound instructions. Receivers accept both, so a rollout can be staged. */
     public enum Format {
@@ -48,11 +49,17 @@ public final class MqClearingTransport {
 
     public MqClearingTransport(ConnectionFactory factory, String username, String password, Format format,
                                String originatorBsb) {
+        this(factory, username, password, format, originatorBsb, "");
+    }
+
+    public MqClearingTransport(ConnectionFactory factory, String username, String password, Format format,
+                               String originatorBsb, String originatorName) {
         this.factory = factory;
         this.username = username;
         this.password = password;
         this.format = format;
         this.originatorBsb = originatorBsb;
+        this.originatorName = originatorName;
     }
 
     public static MqClearingTransport connect(String address, String username, String password) {
@@ -61,13 +68,18 @@ public final class MqClearingTransport {
 
     public static MqClearingTransport connect(String address, String username, String password, Format format,
                                               String originatorBsb) {
+        return connect(address, username, password, format, originatorBsb, "");
+    }
+
+    public static MqClearingTransport connect(String address, String username, String password, Format format,
+                                              String originatorBsb, String originatorName) {
         var factory = new ActiveMQConnectionFactory(address);
         // Kind replaces the broker. Without reconnect, a receive stays blocked on the dead socket
         // and the clearing simulator never publishes settlement.
         factory.setReconnectAttempts(-1);
         factory.setRetryInterval(500);
         factory.setCallTimeout(5_000);
-        return new MqClearingTransport(factory, username, password, format, originatorBsb);
+        return new MqClearingTransport(factory, username, password, format, originatorBsb, originatorName);
     }
 
     public void send(String queue, ClearingRecord record) throws JMSException {
@@ -81,7 +93,7 @@ public final class MqClearingTransport {
         try (JMSContext context = factory.createContext(username, password, JMSContext.SESSION_TRANSACTED)) {
             Message message;
             if (format == Format.PACS008 && record.kind() == ClearingRecord.Kind.INSTRUCTION) {
-                byte[] xml = Pacs008.build(record, Instant.now(), LocalDate.now(SETTLEMENT_ZONE), originatorBsb, "Banking Demo");
+                byte[] xml = Pacs008.build(record, Instant.now(), LocalDate.now(SETTLEMENT_ZONE), originatorBsb, originatorName);
                 message = context.createTextMessage(new String(xml, StandardCharsets.UTF_8));
                 message.setStringProperty("messageFormat", "pacs.008.001.08");
             } else {

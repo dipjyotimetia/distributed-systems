@@ -60,11 +60,13 @@ class MqClearingTransportFormatTest {
         });
         var bytes = mock(BytesMessage.class);
         when(context.createBytesMessage()).thenReturn(bytes);
-        var transport = new MqClearingTransport(factory, "app", "pw", MqClearingTransport.Format.PACS008, "062000");
+        var transport = new MqClearingTransport(factory, "app", "pw", MqClearingTransport.Format.PACS008, "062000", "Northbridge Bank");
 
         var instruction = new ClearingRecord(ClearingRecord.Kind.INSTRUCTION, ID, 2550, "033001654321");
         transport.send("REQ", instruction);
         assertTrue(sent.get().contains("pacs.008.001.08"));
+        assertTrue(sent.get().contains("<Nm>Northbridge Bank</Nm>"));
+        assertTrue(!sent.get().contains("Banking Demo"));
         assertEquals(instruction, com.banking.payments.iso20022.Pacs008.parse(sent.get().getBytes(StandardCharsets.UTF_8)));
         verify(text).setStringProperty("messageFormat", "pacs.008.001.08");
         verify(text).setJMSCorrelationID(ID.toString());
