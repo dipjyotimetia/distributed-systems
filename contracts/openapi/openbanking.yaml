@@ -703,6 +703,10 @@ components:
           enum: [OPEN, CLOSED]
         isOwned:
           type: boolean
+        creationDate:
+          type: string
+          description: Calendar date the account was opened, yyyy-MM-dd in UTC. Omitted when the upstream account has no createdAt.
+          example: '2026-01-02'
     BankingTransaction:
       type: object
       required: [accountId, transactionId, isDetailAvailable, type, status, description, postingDateTime, valueDateTime, amount, reference]
