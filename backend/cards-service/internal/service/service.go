@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	cardsv1 "github.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/cards/v1"
@@ -198,6 +199,8 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 			}
 			if !response.GetApproved() {
 				approved, reason = false, response.GetReason()
+			} else if text := strings.TrimSpace(response.GetReason()); text != "" {
+				reason = text
 			}
 		}
 		if !approved {
@@ -205,6 +208,7 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 			item.State, item.Approved, item.Reason = StateFinal, false, reason
 			return s.finish(ctx, item)
 		}
+		item.Reason = reason
 		item.State = StateLedger
 		if err := s.Repo.UpdateAuthorization(ctx, item, false); err != nil {
 			return nil, status.Error(codes.Internal, "could not store the authorization")
@@ -221,7 +225,10 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 		item.State, item.Approved, item.Reason = StateFinal, false, "insufficient funds"
 		return s.finish(ctx, item)
 	}
-	item.State, item.Approved, item.Reason = StateFinal, true, "approved"
+	item.State, item.Approved = StateFinal, true
+	if item.Reason == "" || item.Reason == "pending" {
+		item.Reason = "approved"
+	}
 	return s.finish(ctx, item)
 }
 
