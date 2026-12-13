@@ -30,6 +30,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -97,10 +99,53 @@ public class StatementExportService {
         statement.put("accountId", account.getId());
         statement.put("accountNumber", account.getAccountNumber());
         statement.put("accountType", account.getAccountType());
+        statement.put("currency", account.getCurrency());
         statement.put("balance", account.getBalance());
         statement.put("exportedAt", LocalDateTime.now().toString());
         statement.put("userId", userId);
+        var postings = recentPostings(account.getId());
+        statement.put("entries", postings.entries());
+        statement.put("entriesTruncated", postings.truncated());
         return statement;
+    }
+
+    /** Newest postings included on a generated statement. A full period uses the statement job. */
+    static final int MAX_STATEMENT_ENTRIES = 500;
+
+    /**
+     * The newest postings, oldest first, so the document reads as a statement. Empty when the
+     * service has no database (the S3 unit fixture). {@code entriesTruncated} is true when this
+     * list is the cap and older postings were left out.
+     */
+    private record PostingWindow(List<Map<String, Object>> entries, boolean truncated) {}
+
+    private PostingWindow recentPostings(long accountId) {
+        if (jdbc == null) {
+            return new PostingWindow(List.of(), false);
+        }
+        var newestFirst = new ArrayList<>(jdbc.query("""
+                SELECT id, operation_id, amount, posted_at, source, currency, balance_after
+                FROM accounts_service.account_postings
+                WHERE account_id = ?
+                ORDER BY posted_at DESC, id DESC
+                LIMIT ?
+                """, (row, index) -> {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", row.getLong("id"));
+            entry.put("operationId", row.getObject("operation_id", UUID.class).toString());
+            entry.put("amount", row.getBigDecimal("amount").toPlainString());
+            entry.put("currency", row.getString("currency"));
+            entry.put("balanceAfter", row.getBigDecimal("balance_after").toPlainString());
+            entry.put("postedAt", row.getObject("posted_at", OffsetDateTime.class).toString());
+            entry.put("source", row.getString("source"));
+            return entry;
+        }, accountId, MAX_STATEMENT_ENTRIES + 1));
+        boolean truncated = newestFirst.size() > MAX_STATEMENT_ENTRIES;
+        if (truncated) {
+            newestFirst.subList(MAX_STATEMENT_ENTRIES, newestFirst.size()).clear();
+        }
+        Collections.reverse(newestFirst);
+        return new PostingWindow(newestFirst, truncated);
     }
 
     public record Period(OffsetDateTime start, OffsetDateTime end) {}
