@@ -20,10 +20,16 @@ class LlmMessage:
 @dataclass
 class LlmRequest:
     messages: list[LlmMessage]
-    provider: str = "openai"
+    # "" means the worker's configured provider (AI_LLM_PROVIDER), resolved in the activity so
+    # workflows stay deterministic.
+    provider: str = ""
     model: str | None = None
     response_format: dict[str, Any] | None = None
-    max_tokens: int = 1024
+    # A ceiling, not a target: thinking models spend part of it before answering.
+    max_tokens: int = 4096
+    # None = "auto". "none" keeps the tool definitions (providers need them when the history
+    # holds tool calls) but asks for a text answer.
+    tool_choice: str | None = None
 
 
 @dataclass

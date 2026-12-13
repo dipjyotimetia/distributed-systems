@@ -4,6 +4,9 @@
 - Worker: `AI_MODE=worker AI_PROVIDER_MODE=fixture uv run python -m temporal.worker`. Task queue `ai-banking` (`temporal/__init__.py`). Workflows, LLM, tools, and guardrails live in `temporal/`.
 - Tests: `uv run pytest` (single: `uv run pytest tests/test_x.py::test_name`). `tests/conftest.py` sets dummy keys and leaves `AI_PROVIDER_MODE` unset on purpose: fixture tests set it themselves, and live-path tests mock providers.
 - `AI_PROVIDER_MODE` defaults to `live` in code. Compose runs fixture mode. LiteLLM is the optional extra: `uv sync --extra live`. In fixture mode the banking tools are stubbed unless `AI_TOOLS_LIVE` is set.
+- Workflows leave `LlmRequest.provider`/`model` empty, and `llmComplete` resolves them from worker env: `AI_LLM_PROVIDER` (a `PROVIDER_MODELS` key, default `openai`; unknown values fail non-retryably), then `AI_LLM_MODEL` to override that provider's model. `AI_LLM_MAX_TOKENS` replaces every per-call ceiling. Keep the choice in config: don't hard-code a provider in workflow code.
+- The unattended workflows (research, held review, ops triage) ask the model for a `problems` list in their schemas and log each entry as a warning. It is not sent to disputes-service or the API.
+- Live eval (opt-in, real provider): `AI_LIVE_EVAL=1 AI_PROVIDER_MODE=live AI_LLM_PROVIDER=... uv run pytest tests/test_live_eval.py -s`. Run it before and after prompt, model or budget changes.
 - Banking tools are read-only. Keep guardrails in `temporal/guardrails.py` in the path of every new tool.
 - Generated or copied code (don't hand-edit):
   - `gen/research_pb2*.py` is generated from `contracts/proto/disputes/research.proto`. `scripts/check-contract-drift.sh` diffs it.
@@ -15,4 +18,4 @@
   - `/api/v1/agent/chat` needs a verified JWT (`JWT_SECRET`, aud `JWT_AUDIENCE`, iss `JWT_ISSUER`). Customer tools only send that bearer token and error without it. `KNOWLEDGE_INTERNAL_TOKEN` (no default, required by the worker when tools are live) is used only for the research workflow's POLICY search (`executeTool` payload `internal_scope="policy"`, set by workflow code, never by model output).
   - Tool output goes back to the model as `role="tool"` with `tool_call_id`, wrapped in `<untrusted_tool_output>`.
   - Conversation claims are files in `CLAIM_CHECK_DIR` (default `/tmp/ai-claim-check`). They are local to one worker, so more than one worker replica needs a shared volume. Keys are UUIDs stored with their owner `userId`. A missing or foreign claim fails non-retryably.
-  - `bankingAgentV1` behaviour changes are gated with `workflow.patched` (`agent-claim-owner-v1`, `agent-tool-role-v1`; research: `research-internal-policy-scope`). Keep them until no history predates them.
+  - `bankingAgentV1` behaviour changes are gated with `workflow.patched` (`agent-claim-owner-v1`, `agent-tool-role-v1`, `agent-final-turn-answer-v1`; research: `research-internal-policy-scope`, `research-single-pass`). Keep them until no history predates them. `tests/test_workflow_replay.py` replays the pre-patch histories in `tests/testdata/`; before changing a workflow's commands, record a history from the current code there.

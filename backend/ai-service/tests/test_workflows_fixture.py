@@ -114,3 +114,62 @@ async def test_dispute_research_workflow_saves_structured_draft():
     assert result.case_id == 55
     assert result.draft.reason_code == "UNAUTHORIZED"
     assert result.draft.recommended_action == "REQUEST_EVIDENCE"
+
+
+@pytest.mark.asyncio
+async def test_banking_agent_last_turn_answers_without_tools():
+    """With one turn the model is asked for text, so no tool runs and the user gets an answer."""
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        async with Worker(
+            env.client,
+            task_queue="test-ai",
+            workflows=[BankingAgentWorkflow],
+            activities=[llm_complete, guardrail_check, execute_tool, claim_check_put, claim_check_get],
+        ):
+            result = await env.client.execute_workflow(
+                BankingAgentWorkflow.run,
+                AgentInput(message="show my account balance", max_turns=1),
+                id="agent-last-turn-1",
+                task_queue="test-ai",
+            )
+    assert not result.blocked
+    assert result.tool_trace == []
+    assert "tool-step limit" not in result.reply
+
+
+@pytest.mark.asyncio
+async def test_dispute_research_makes_one_llm_call():
+    from temporal.models import LlmRequest
+
+    seen: list[LlmRequest] = []
+
+    @activity.defn(name="llmComplete")
+    async def counting_llm(req: LlmRequest):
+        seen.append(req)
+        return await llm_complete(req)
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        async with Worker(
+            env.client,
+            task_queue="test-ai",
+            workflows=[DisputeResearchWorkflow],
+            activities=[
+                counting_llm,
+                guardrail_check,
+                execute_tool,
+                load_dispute_context,
+                save_dispute_ai_draft,
+                claim_check_put,
+                claim_check_get,
+            ],
+        ):
+            result = await env.client.execute_workflow(
+                DisputeResearchWorkflow.run,
+                DisputeResearchInput(case_id=56),
+                id="research-56",
+                task_queue="test-ai",
+            )
+    assert len(seen) == 1
+    assert seen[0].provider == ""  # resolved by the worker's AI_LLM_PROVIDER
+    assert "Retrieved policy excerpts" in seen[0].messages[1].content
+    assert result.draft.ledger_notes and result.draft.policy_notes

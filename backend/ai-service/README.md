@@ -18,6 +18,10 @@ Optional live LLM extras:
 uv sync --extra live
 ```
 
+## LLM provider
+
+Temporal workflows don't pick a provider; the worker does. Set `AI_LLM_PROVIDER` (`openai` by default, or `anthropic`, `gemini`, `xai`, `openrouter`) and, optionally, `AI_LLM_MODEL` (for example `anthropic/claude-opus-5-5`; the Anthropic default is `anthropic/claude-sonnet-5-5`). `AI_LLM_MAX_TOKENS` overrides every per-call token ceiling.
+
 ## Tests
 
 ```bash

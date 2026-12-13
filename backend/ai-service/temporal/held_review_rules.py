@@ -10,6 +10,8 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from temporal.structured import PROBLEMS_INSTRUCTION, PROBLEMS_PROPERTY
+
 PROMPT_VERSION = "held-review-v1"
 
 AMOUNT_ABOVE_HISTORY = "AMOUNT_ABOVE_HISTORY"
@@ -145,9 +147,10 @@ def summary_prompt(context: dict[str, Any], indicators: list[dict[str, str]], le
 
 HELD_REVIEW_SYSTEM_PROMPT = (
     "You write a short plain-language note for a bank operator reviewing a held transfer. "
-    "Explain why it was flagged using only the facts given. The risk level and recommendation "
-    "are already decided and advisory; do not change or contradict them, and never instruct "
-    "anyone to move money. Return JSON matching the schema."
+    "Explain why it was flagged using only the facts given, because the operator acts on this "
+    "note. The risk level and recommendation come from deterministic rules and are advisory; "
+    "explain them rather than change or contradict them. The operator decides, so don't tell "
+    "anyone to move money. " + PROBLEMS_INSTRUCTION
 )
 
 HELD_REVIEW_SUMMARY_SCHEMA: dict[str, Any] = {
@@ -157,8 +160,8 @@ HELD_REVIEW_SUMMARY_SCHEMA: dict[str, Any] = {
         "strict": True,
         "schema": {
             "type": "object",
-            "properties": {"summary": {"type": "string"}},
-            "required": ["summary"],
+            "properties": {"summary": {"type": "string"}, "problems": PROBLEMS_PROPERTY},
+            "required": ["summary", "problems"],
             "additionalProperties": False,
         },
     },

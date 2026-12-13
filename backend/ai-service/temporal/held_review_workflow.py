@@ -26,6 +26,7 @@ with workflow.unsafe.imports_passed_through():
         template_summary,
     )
     from temporal.models import GuardrailVerdict, LlmMessage, LlmRequest, LlmResponse
+    from temporal.structured import parse_problems
 
 HELD_REVIEW_WORKFLOW = "heldTransferReviewV1"
 
@@ -96,7 +97,6 @@ class HeldTransferReviewWorkflow:
             resp = await workflow.execute_activity(
                 "llmComplete",
                 LlmRequest(
-                    provider="openai",
                     messages=[
                         LlmMessage(role="system", content=HELD_REVIEW_SYSTEM_PROMPT),
                         LlmMessage(
@@ -105,13 +105,15 @@ class HeldTransferReviewWorkflow:
                         ),
                     ],
                     response_format=HELD_REVIEW_SUMMARY_SCHEMA,
-                    max_tokens=400,
+                    max_tokens=1024,
                 ),
                 result_type=LlmResponse,
                 start_to_close_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
             parsed = json.loads(resp.content)
+            for problem in parse_problems(parsed):
+                workflow.logger.warning("held review summary reported a problem: %s", problem)
             text = str(parsed.get("summary") or "").strip()
             if not text:
                 return "", None

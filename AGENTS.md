@@ -2,13 +2,13 @@
 
 This file is the **single** place for AI coding assistants and other automated agents working in this repository. It is intentionally tool-agnostic (no vendor-specific duplicate instruction files).
 
-## Essential Reading
+## Where to Look
 
-Before working on this codebase, read:
+- `README.md`: project overview and development commands
+- `architecture.md` and `docs/architecture/`: runtime topology and design decisions
+- `plan.md`: remaining work (Phases 10–12) and the testing criteria for it
 
-- `README.md` — Project overview, architecture, and development commands
-- `plan.md` — Implementation plan with phases and testing criteria for each sub-phase
-- `architecture.md` — System architecture and design decisions
+Read the parts your task touches; each service's `CLAUDE.md` covers its local commands and invariants.
 
 ## Repository Scope
 
@@ -25,18 +25,18 @@ Current application backends: `api-gateway`, `user-service`, `accounts-service`,
 ## Key Commands Reference
 
 **Start development environment**: `docker compose up -d`  
-**Build service**: `./gradlew :accounts-service:bootJar` (from repository root)
-**Run tests**: `./gradlew test` (backend), `uv sync && uv run pytest` (Python services), or `npm test` (frontend)
+**Build a Java service**: `./gradlew :<service>:bootJar` (from repository root)  
+**Run tests** for the service you changed: `./gradlew :<service>:test` (Java), `go test ./...` (Go), `uv run pytest` (Python), `npm test` (frontend). The whole-monorepo suite is slow and rarely needed; the `verify-change` skill works out what a diff needs.  
 **Database migrations**: `./gradlew :accounts-service:flywayMigrate`
 
 ## Implementation Guidelines
 
-- Always implement testing criteria for each sub-phase before proceeding
-- All services except user-service must implement JWT validation middleware
-- Use OpenTelemetry instrumentation in all Java services
-- Maintain >80% test coverage for all services
-- Follow atomic transaction patterns in transactions-service
-- Store JWT tokens in HttpOnly cookies on frontend
+- A change ships with tests for the behaviour it adds or fixes. For open `plan.md` items, its testing criteria say what "done" means.
+- Every backend except user-service (which issues tokens) validates JWTs itself. The gateway is not the only way in: the frontend calls KYC and cards over gRPC directly, and services call each other.
+- Java services keep OpenTelemetry instrumentation, because the Jaeger traces and the SLO dashboards depend on it.
+- Coverage gates differ by service (disputes-service >80% in CI, frontend 30% global). The >80%-everywhere goal from Phase 4 is still open. Don't lower an existing gate.
+- Money movement writes the ledger row and its outbox event in one DB transaction (`docs/money-movement-recovery.md`), so a crash can neither lose nor invent an event.
+- The frontend keeps JWTs in HttpOnly cookies so page scripts can't read them.
 
 ## Pull Requests and Merging
 
@@ -78,7 +78,7 @@ The `update-k8s-manifests` CI job runs `make update-frontend-version` followed b
 - `scripts/version.sh update-frontend` — syncs `frontend/package.json` and `simulation-client/package.json` to `VERSION`
 - `scripts/version.sh update-k8s` — updates image tags in `kubernetes/base/deployments/`
 
-**Do NOT manually bump `frontend/package.json` or `simulation-client/package.json`.** Doing so creates merge conflicts across concurrent branches because multiple agents will all bump from the same base version independently. Let CI handle it.
+The CI-only files in the table stay untouched because concurrent branches would all bump them from the same base version and conflict.
 
 Docs-only or infra-only changes can skip a `gradle.properties` version bump. CI is the final enforcement gate.
 
