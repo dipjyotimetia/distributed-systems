@@ -14,7 +14,7 @@ import (
 func TestReviewApprovesWithoutWaiting(t *testing.T) {
 	completed := ""
 	env := (&testsuite.WorkflowTestSuite{}).NewTestWorkflowEnvironment()
-	env.RegisterActivityWithOptions(func(context.Context, string) (string, error) { return "passport", nil }, activity.RegisterOptions{Name: "LoadReference"})
+	env.RegisterActivityWithOptions(func(context.Context, string) (string, error) { return "AU1234567", nil }, activity.RegisterOptions{Name: "LoadReference"})
 	env.RegisterActivityWithOptions(func(context.Context, string) (*bool, error) { return nil, nil }, activity.RegisterOptions{Name: "PendingDecision"})
 	env.RegisterActivityWithOptions((&Activities{}).Screen, activity.RegisterOptions{Name: "Screen"})
 	env.RegisterActivityWithOptions(func(_ context.Context, _ string, status string) error {
@@ -22,7 +22,7 @@ func TestReviewApprovesWithoutWaiting(t *testing.T) {
 		return nil
 	}, activity.RegisterOptions{Name: "Complete"})
 	env.ExecuteWorkflow(Review, Input{CaseID: "case"})
-	if err := env.GetWorkflowError(); err != nil || completed != screen.Outcome("passport") {
+	if err := env.GetWorkflowError(); err != nil || completed != "APPROVED" {
 		t.Fatal(err, completed)
 	}
 }
