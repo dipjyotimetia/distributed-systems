@@ -137,11 +137,13 @@ func (s *MongoStore) read(ctx context.Context, filter bson.D, n int) ([]*consume
 		if err != nil {
 			return nil, err
 		}
-		var events []*consumer.TransactionEvent
-		if err := cursor.All(ctx, &events); err != nil {
+		var docs []eventDocument
+		if err := cursor.All(ctx, &docs); err != nil {
 			return nil, err
 		}
-		combined = append(combined, events...)
+		for i := range docs {
+			combined = append(combined, published(docs[i]))
+		}
 	}
 	slices.SortStableFunc(combined, func(a, b *consumer.TransactionEvent) int {
 		return b.Timestamp.Compare(a.Timestamp)

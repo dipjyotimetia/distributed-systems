@@ -14,6 +14,36 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ChannelDeliveryState.
+const (
+	DELIVERED ChannelDeliveryState = "DELIVERED"
+	EXHAUSTED ChannelDeliveryState = "EXHAUSTED"
+	PENDING   ChannelDeliveryState = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the ChannelDeliveryState enum.
+func (e ChannelDeliveryState) Valid() bool {
+	switch e {
+	case DELIVERED:
+		return true
+	case EXHAUSTED:
+		return true
+	case PENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// ChannelDelivery defines model for ChannelDelivery.
+type ChannelDelivery struct {
+	Attempts int                  `json:"attempts"`
+	State    ChannelDeliveryState `json:"state"`
+}
+
+// ChannelDeliveryState defines model for ChannelDelivery.State.
+type ChannelDeliveryState string
+
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
 	Error *string `json:"error,omitempty"`
@@ -21,17 +51,20 @@ type ErrorResponse struct {
 
 // Notification defines model for Notification.
 type Notification struct {
-	AccountId       *string    `json:"account_id"`
-	Amount          *float32   `json:"amount,omitempty"`
-	AmountMinor     *int64     `json:"amount_minor,omitempty"`
-	Currency        *string    `json:"currency,omitempty"`
-	EventId         *string    `json:"event_id,omitempty"`
-	PaymentId       *string    `json:"payment_id,omitempty"`
-	Status          *string    `json:"status,omitempty"`
-	Timestamp       *time.Time `json:"timestamp,omitempty"`
-	TransactionId   *string    `json:"transaction_id,omitempty"`
-	TransactionType *string    `json:"transaction_type,omitempty"`
-	UserId          *string    `json:"user_id,omitempty"`
+	AccountId   *string  `json:"account_id"`
+	Amount      *float32 `json:"amount,omitempty"`
+	AmountMinor *int64   `json:"amount_minor,omitempty"`
+	Currency    *string  `json:"currency,omitempty"`
+
+	// Deliveries Per-channel outcome. Omitted when the notification has no delivery record.
+	Deliveries      *map[string]ChannelDelivery `json:"deliveries,omitempty"`
+	EventId         *string                     `json:"event_id,omitempty"`
+	PaymentId       *string                     `json:"payment_id,omitempty"`
+	Status          *string                     `json:"status,omitempty"`
+	Timestamp       *time.Time                  `json:"timestamp,omitempty"`
+	TransactionId   *string                     `json:"transaction_id,omitempty"`
+	TransactionType *string                     `json:"transaction_type,omitempty"`
+	UserId          *string                     `json:"user_id,omitempty"`
 }
 
 // Limit defines model for limit.

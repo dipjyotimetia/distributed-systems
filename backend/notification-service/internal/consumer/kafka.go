@@ -59,6 +59,14 @@ type TransactionEvent struct {
 	TransactionType string       `json:"transaction_type" bson:"transactiontype"`
 	Status          string       `json:"status" bson:"status"`
 	Timestamp       time.Time    `json:"timestamp" bson:"timestamp"`
+	// Deliveries is filled when a notification is read. It is not part of the Kafka message.
+	Deliveries map[string]ChannelDelivery `json:"deliveries,omitempty" bson:"-"`
+}
+
+// ChannelDelivery is one channel's outcome. Lease and due time stay inside the store.
+type ChannelDelivery struct {
+	State    string `json:"state"`
+	Attempts int    `json:"attempts"`
 }
 
 // Store atomically persists events and their delivery intents.
