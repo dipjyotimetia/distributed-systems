@@ -179,6 +179,21 @@ func (f *fakeBank) Transactions(ctx context.Context, _ int64, actor string, q ba
 	return bank.TxPage{Items: all[start:end], TotalElements: len(all), TotalPages: (len(all) + 99) / 100}, nil
 }
 
+func (f *fakeBank) Transaction(_ context.Context, _ int64, actor string, id int64) (bank.Transaction, error) {
+	f.calls = append(f.calls, "transaction:"+actor)
+	if f.err != nil {
+		return bank.Transaction{}, f.err
+	}
+	for _, txs := range f.txs {
+		for _, item := range txs {
+			if item.ID == id {
+				return item, nil
+			}
+		}
+	}
+	return bank.Transaction{}, bank.ErrNotFound
+}
+
 type fixture struct {
 	t      *testing.T
 	repo   *memRepo
@@ -777,7 +792,7 @@ func TestTransactionsEnvelopeAndPagination(t *testing.T) {
 	tx := txs[0].(map[string]any)
 	for k, v := range map[string]any{
 		"accountId": "1", "transactionId": "100", "type": "TRANSFER_OUTGOING", "status": "POSTED", "amount": "-12.50",
-		"postingDateTime": "2026-06-01T10:00:00Z", "valueDateTime": "2026-06-01T10:00:00Z", "description": "Rent", "isDetailAvailable": false,
+		"postingDateTime": "2026-06-01T10:00:00Z", "valueDateTime": "2026-06-01T10:00:00Z", "description": "Rent", "isDetailAvailable": true,
 	} {
 		if tx[k] != v {
 			t.Errorf("transaction %s = %v, want %v", k, tx[k], v)
@@ -969,6 +984,37 @@ func TestLargePageSizeAndPageBounds(t *testing.T) {
 		if len(f.bank.calls) != before {
 			t.Errorf("%s reached the bank", path)
 		}
+	}
+}
+
+func TestTransactionDetailIsThePostedMovementOnThatAccount(t *testing.T) {
+	f := newFixture(t)
+	basic := f.accessToken(f.consent([]string{domain.ScopeAccountsBasicRead}, []int64{1}, 3600))
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/100", basic); rr.Code != http.StatusForbidden {
+		t.Fatalf("without transactions scope: %d", rr.Code)
+	}
+	token := f.accessToken(f.consent(bothScopes, []int64{1}, 3600))
+	body := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/1/transactions/100", token))
+	data := body["data"].(map[string]any)
+	if data["transactionId"] != "100" || data["amount"] != "-12.50" || data["isDetailAvailable"] != true || data["status"] != "POSTED" {
+		t.Fatalf("%v", data)
+	}
+	if rr := f.cds("/cds-au/v1/banking/accounts/2/transactions/100", token); rr.Code != http.StatusNotFound {
+		t.Fatalf("other account: %d %s", rr.Code, rr.Body)
+	}
+	pending := f.bank.txs[1][0]
+	pending.ID = 50
+	pending.Status = "PENDING"
+	f.bank.txs[1] = append(f.bank.txs[1], pending)
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/50", token); rr.Code != http.StatusNotFound {
+		t.Fatalf("pending: %d %s", rr.Code, rr.Body)
+	}
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/999", token); rr.Code != http.StatusNotFound {
+		t.Fatalf("missing: %d", rr.Code)
+	}
+	f.bank.err = bank.ErrUpstream
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/100", token); rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("upstream: %d", rr.Code)
 	}
 }
 

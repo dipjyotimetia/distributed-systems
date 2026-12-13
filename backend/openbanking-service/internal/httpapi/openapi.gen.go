@@ -239,7 +239,7 @@ type BankingTransaction struct {
 	Amount      string `json:"amount"`
 	Description string `json:"description"`
 
-	// IsDetailAvailable Always false in this profile
+	// IsDetailAvailable True. Each posted transaction has a detail resource.
 	IsDetailAvailable bool `json:"isDetailAvailable"`
 
 	// PostingDateTime RFC 3339 date-time, or empty when the upstream gave none
@@ -375,6 +375,13 @@ type ResponseBankingAccountList struct {
 	Meta  Meta  `json:"meta"`
 }
 
+// ResponseBankingTransaction defines model for ResponseBankingTransaction.
+type ResponseBankingTransaction struct {
+	Data  BankingTransaction `json:"data"`
+	Links Links              `json:"links"`
+	Meta  Meta               `json:"meta"`
+}
+
 // ResponseBankingTransactionList defines model for ResponseBankingTransactionList.
 type ResponseBankingTransactionList struct {
 	Data struct {
@@ -481,6 +488,18 @@ type ListBankingTransactionsParams struct {
 	XFapiInteractionId *XFapiInteractionId `json:"x-fapi-interaction-id,omitempty"`
 }
 
+// GetBankingTransactionParams defines parameters for GetBankingTransaction.
+type GetBankingTransactionParams struct {
+	// XV Endpoint version, a positive integer. Defaults to 1. Not an integer or below 1 gets 400; above 1 gets 406.
+	XV *XV `json:"x-v,omitempty"`
+
+	// XMinV Minimum acceptable endpoint version, a positive integer. Not an integer or below 1 gets 400; above 1 gets 406.
+	XMinV *XMinV `json:"x-min-v,omitempty"`
+
+	// XFapiInteractionId Optional UUID echoed back. Anything else is ignored and a new UUID is generated.
+	XFapiInteractionId *XFapiInteractionId `json:"x-fapi-interaction-id,omitempty"`
+}
+
 // IssueTokenFormdataBody defines body for IssueToken for application/x-www-form-urlencoded ContentType.
 type IssueTokenFormdataBody struct {
 	ClientId     *string `form:"client_id,omitempty" json:"client_id,omitempty"`
@@ -529,6 +548,9 @@ type ServerInterface interface {
 	// ListBankingTransactions Get transactions for account
 	// (GET /cds-au/v1/banking/accounts/{accountId}/transactions)
 	ListBankingTransactions(w http.ResponseWriter, r *http.Request, accountId string, params ListBankingTransactionsParams)
+	// GetBankingTransaction Get transaction detail
+	// (GET /cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId})
+	GetBankingTransaction(w http.ResponseWriter, r *http.Request, accountId string, transactionId string, params GetBankingTransactionParams)
 	// IssueToken Obtain a recipient access token for one consent
 	// (POST /cds-au/v1/token)
 	IssueToken(w http.ResponseWriter, r *http.Request)
@@ -896,6 +918,103 @@ func (siw *ServerInterfaceWrapper) ListBankingTransactions(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// GetBankingTransaction operation middleware
+func (siw *ServerInterfaceWrapper) GetBankingTransaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "accountId" -------------
+	var accountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "accountId", r.PathValue("accountId"), &accountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "accountId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "transactionId" -------------
+	var transactionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "transactionId", r.PathValue("transactionId"), &transactionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "transactionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetBankingTransactionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "x-v" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-v")]; found {
+		var XV XV
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-v", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-v", valueList[0], &XV, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-v", Err: err})
+			return
+		}
+
+		params.XV = &XV
+
+	}
+
+	// ------------- Optional header parameter "x-min-v" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-min-v")]; found {
+		var XMinV XMinV
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-min-v", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-min-v", valueList[0], &XMinV, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-min-v", Err: err})
+			return
+		}
+
+		params.XMinV = &XMinV
+
+	}
+
+	// ------------- Optional header parameter "x-fapi-interaction-id" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("x-fapi-interaction-id")]; found {
+		var XFapiInteractionId XFapiInteractionId
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "x-fapi-interaction-id", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "x-fapi-interaction-id", valueList[0], &XFapiInteractionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "x-fapi-interaction-id", Err: err})
+			return
+		}
+
+		params.XFapiInteractionId = &XFapiInteractionId
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBankingTransaction(w, r, accountId, transactionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // IssueToken operation middleware
 func (siw *ServerInterfaceWrapper) IssueToken(w http.ResponseWriter, r *http.Request) {
 
@@ -1039,6 +1158,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/cds-au/v1/token", wrapper.IssueToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts", wrapper.ListBankingAccounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts/{accountId}/transactions", wrapper.ListBankingTransactions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId}", wrapper.GetBankingTransaction)
 
 	return m
 }

@@ -392,6 +392,67 @@ paths:
           $ref: '#/components/responses/CdsError'
         '503':
           $ref: '#/components/responses/CdsError'
+  /cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId}:
+    get:
+      tags: [banking]
+      summary: Get transaction detail
+      description: |
+        One completed transaction that touches an account in the consent.
+        Requires scope bank:transactions:read. A transaction that is not
+        completed, does not touch the account, or is not owned by the customer
+        is 404, the same as an account outside the consent.
+      operationId: getBankingTransaction
+      security:
+      - recipientToken: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: transactionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/XV'
+      - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
+      responses:
+        '200':
+          description: Transaction
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseBankingTransaction'
+        '400':
+          $ref: '#/components/responses/CdsError'
+        '401':
+          $ref: '#/components/responses/CdsUnauthorized'
+        '403':
+          $ref: '#/components/responses/CdsError'
+        '404':
+          description: The transaction is not part of the consent arrangement
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorListResponse'
+        '406':
+          $ref: '#/components/responses/CdsError'
+        '500':
+          $ref: '#/components/responses/CdsError'
+        '503':
+          $ref: '#/components/responses/CdsError'
 components:
   securitySchemes:
     bearerAuth:
@@ -713,7 +774,7 @@ components:
           type: string
         isDetailAvailable:
           type: boolean
-          description: Always false in this profile
+          description: True. Each posted transaction has a detail resource.
         type:
           type: string
           enum: [TRANSFER_INCOMING, TRANSFER_OUTGOING, PAYMENT, OTHER]
@@ -747,6 +808,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/BankingAccount'
+        links:
+          $ref: '#/components/schemas/Links'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ResponseBankingTransaction:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/BankingTransaction'
         links:
           $ref: '#/components/schemas/Links'
         meta:

@@ -167,11 +167,18 @@ func TestUpstreamFailures(t *testing.T) {
 		"bad json": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
 	} {
 		h, _ := upstream(t, handler)
-		if _, err := h.Accounts(context.Background(), 1, "x"); !errors.Is(err, ErrUpstream) {
-			t.Errorf("%s: %v", name, err)
+		want := ErrUpstream
+		if name == "404" {
+			want = ErrNotFound
 		}
-		if _, err := h.Transactions(context.Background(), 1, "x", TxQuery{AccountID: 1, Limit: 1}); !errors.Is(err, ErrUpstream) {
-			t.Errorf("%s: %v", name, err)
+		if _, err := h.Accounts(context.Background(), 1, "x"); !errors.Is(err, want) {
+			t.Errorf("%s accounts: %v", name, err)
+		}
+		if _, err := h.Transactions(context.Background(), 1, "x", TxQuery{AccountID: 1, Limit: 1}); !errors.Is(err, want) {
+			t.Errorf("%s transactions: %v", name, err)
+		}
+		if _, err := h.Transaction(context.Background(), 1, "x", 1); !errors.Is(err, want) {
+			t.Errorf("%s transaction: %v", name, err)
 		}
 	}
 	h := &HTTP{AccountsURL: "http://127.0.0.1:1", Secret: secret}
