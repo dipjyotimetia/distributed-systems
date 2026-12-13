@@ -214,10 +214,12 @@ func (x *ListCardsResponse) GetCards() []*Card {
 }
 
 type Card struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
-	AccountId     int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
-	LastFour      string                 `protobuf:"bytes,3,opt,name=last_four,json=lastFour,proto3" json:"last_four,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Token     string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	AccountId int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	LastFour  string                 `protobuf:"bytes,3,opt,name=last_four,json=lastFour,proto3" json:"last_four,omitempty"`
+	// When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
+	IssuedAt      string `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -269,6 +271,13 @@ func (x *Card) GetAccountId() int64 {
 func (x *Card) GetLastFour() string {
 	if x != nil {
 		return x.LastFour
+	}
+	return ""
+}
+
+func (x *Card) GetIssuedAt() string {
+	if x != nil {
+		return x.IssuedAt
 	}
 	return ""
 }
@@ -373,12 +382,13 @@ const file_cards_cards_proto_rawDesc = "" +
 	"\bmerchant\x18\x04 \x01(\tR\bmerchant\"\x12\n" +
 	"\x10ListCardsRequest\"9\n" +
 	"\x11ListCardsResponse\x12$\n" +
-	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"X\n" +
+	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"u\n" +
 	"\x04Card\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\x03R\taccountId\x12\x1b\n" +
-	"\tlast_four\x18\x03 \x01(\tR\blastFour\"\xa6\x01\n" +
+	"\tlast_four\x18\x03 \x01(\tR\blastFour\x12\x1b\n" +
+	"\tissued_at\x18\x05 \x01(\tR\bissuedAt\"\xa6\x01\n" +
 	"\rAuthorization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +

@@ -9,7 +9,7 @@
 
 ## Invariants
 - **PCI scope:** cards are token + last four only. `internal/service/pci_scope_test.go` fails if PAN/CVV/expiry/PIN-like fields appear. Never add them.
-- Issuing requires KYC `APPROVED` and account ownership (`GetAccount`). The caller's `Authorization` is forwarded to kyc and ledger.
+- Issuing requires KYC `APPROVED` and account ownership (`GetAccount`). The caller's `Authorization` is forwarded to kyc and ledger. `Card.issued_at` is the row's `created_at` as RFC3339 UTC. It is not an expiry.
 - Authorize is idempotent on `(card_token, idempotency_key)`. The ledger operation id (= authorization id) is UUIDv5 of card token + key under a fixed namespace (`service.OperationID`); never change the namespace. The key is claimed first (row `PENDING` with a 30s lease) → `LEDGER` after fraud approves → `FINAL`. A concurrent attempt gets `Aborted` while the lease is live; an expired or released lease is resumed with the same operation id.
 - Ledger flow is RESERVE → COMMIT → COMPENSATE. COMPENSATE only follows a COMMIT *refusal*. On an ambiguous error (Unavailable/DeadlineExceeded/Internal/Unknown/Canceled) the row stays unfinished and the client retries; the ledger replays RESERVE/COMMIT of one operation idempotently. An unfinished row that is never retried keeps its hold.
 - Fraud is **fail-closed** here (error → `Unavailable`). It gets `TransactionType=CARD_PURCHASE` and `CARD_DEFAULT_MCC`. There is no magic merchant value.

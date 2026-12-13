@@ -21,6 +21,7 @@ import (
 type Card struct {
 	Token, LastFour string
 	AccountID       int64
+	IssuedAt        time.Time
 }
 
 // Authorization states. A row is claimed as PENDING before anything else happens, moves to LEDGER once
@@ -102,11 +103,11 @@ func (s *Server) IssueCard(ctx context.Context, request *cardsv1.IssueCardReques
 	if err := s.Ledger.Owns(ctx, authorization, request.GetAccountId()); err != nil {
 		return nil, status.Error(codes.PermissionDenied, "account is not owned")
 	}
-	card := Card{Token: uuid.NewString(), AccountID: request.GetAccountId(), LastFour: lastFour()}
+	card := Card{Token: uuid.NewString(), AccountID: request.GetAccountId(), LastFour: lastFour(), IssuedAt: time.Now().UTC()}
 	if err := s.Repo.InsertCard(ctx, customer, card); err != nil {
 		return nil, status.Error(codes.Internal, "could not issue the card")
 	}
-	return &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour}, nil
+	return cardMessage(card), nil
 }
 
 func (s *Server) ListCards(ctx context.Context, _ *cardsv1.ListCardsRequest) (*cardsv1.ListCardsResponse, error) {
@@ -120,7 +121,7 @@ func (s *Server) ListCards(ctx context.Context, _ *cardsv1.ListCardsRequest) (*c
 	}
 	response := &cardsv1.ListCardsResponse{Cards: make([]*cardsv1.Card, 0, len(cards))}
 	for _, card := range cards {
-		response.Cards = append(response.Cards, &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour})
+		response.Cards = append(response.Cards, cardMessage(card))
 	}
 	return response, nil
 }
@@ -262,6 +263,14 @@ func (s *Server) requireApproved(ctx context.Context, authorization string) erro
 
 func toProto(item Authorization) *cardsv1.Authorization {
 	return &cardsv1.Authorization{Id: item.ID, CardToken: item.CardToken, Approved: item.Approved, Reason: item.Reason, Amount: item.Amount, Merchant: item.Merchant}
+}
+
+func cardMessage(card Card) *cardsv1.Card {
+	message := &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour}
+	if !card.IssuedAt.IsZero() {
+		message.IssuedAt = card.IssuedAt.UTC().Format(time.RFC3339)
+	}
+	return message
 }
 
 func lastFour() string {

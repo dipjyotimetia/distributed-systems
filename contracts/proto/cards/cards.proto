@@ -31,6 +31,8 @@ message Card {
   string token = 1;
   int64 account_id = 2;
   string last_four = 3;
+  // When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
+  string issued_at = 5;
 }
 
 message Authorization {

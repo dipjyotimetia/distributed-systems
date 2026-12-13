@@ -32,6 +32,14 @@ func TestAuthorizationClaimProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := uuid.NewString()
+	issued := time.Now().UTC().Truncate(time.Microsecond)
+	if err := db.InsertCard(ctx, 7, service.Card{Token: card, AccountID: 4, LastFour: "4242", IssuedAt: issued}); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := db.ListCards(ctx, 7)
+	if err != nil || len(listed) != 1 || !listed[0].IssuedAt.Equal(issued) || listed[0].LastFour != "4242" {
+		t.Fatalf("listed %+v %v", listed, err)
+	}
 	item := service.Authorization{ID: service.OperationID(card, "k"), CardToken: card, Key: "k", Amount: "5.00", Merchant: "Cafe", State: service.StatePending, Reason: "pending"}
 
 	if claimed, err := db.ClaimAuthorization(ctx, item, time.Minute); err != nil || !claimed {
