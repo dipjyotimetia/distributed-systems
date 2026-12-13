@@ -764,6 +764,34 @@ func TestVersionNegotiation(t *testing.T) {
 	}
 }
 
+func TestCDRStatusKeepsPendingAndDropsUnposted(t *testing.T) {
+	f := newFixture(t)
+	from := int64(2)
+	f.bank.txs[2] = append(f.bank.txs[2],
+		bank.Transaction{ID: 8, FromAccountID: &from, Amount: json.Number("10"), Type: "WITHDRAWAL", Status: "PENDING", CreatedAt: "2026-06-01T09:00:00", Description: "Card hold"},
+		bank.Transaction{ID: 9, FromAccountID: &from, Amount: json.Number("4"), Type: "WITHDRAWAL", Status: "HELD", CreatedAt: "2026-06-01T09:05:00"},
+		bank.Transaction{ID: 10, FromAccountID: &from, Amount: json.Number("99"), Type: "TRANSFER", Status: "FAILED", CreatedAt: "2026-06-01T09:10:00"},
+		bank.Transaction{ID: 11, FromAccountID: &from, Amount: json.Number("3"), Type: "TRANSFER", Status: "CANCELLED", CreatedAt: "2026-06-01T09:15:00"},
+	)
+	id := f.consent(bothScopes, []int64{2}, 3600)
+	body := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/2/transactions", f.accessToken(id)))
+	txs := body["data"].(map[string]any)["transactions"].([]any)
+	got := map[string]string{}
+	for _, item := range txs {
+		tx := item.(map[string]any)
+		got[tx["transactionId"].(string)] = tx["status"].(string)
+	}
+	if got["7"] != "POSTED" || got["8"] != "PENDING" || got["9"] != "PENDING" {
+		t.Fatalf("statuses %v", got)
+	}
+	if _, failed := got["10"]; failed {
+		t.Fatal("a failed transaction was published as posted")
+	}
+	if _, cancelled := got["11"]; cancelled {
+		t.Fatal("a cancelled transaction was published")
+	}
+}
+
 func TestTransactionsEnvelopeAndPagination(t *testing.T) {
 	f := newFixture(t)
 	id := f.consent(bothScopes, []int64{1, 2}, 3600)
@@ -803,7 +831,7 @@ func TestTransactionsEnvelopeAndPagination(t *testing.T) {
 
 	// A credit is positive and an empty result is a valid first page.
 	dep := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/2/transactions", token))["data"].(map[string]any)["transactions"].([]any)[0].(map[string]any)
-	if dep["amount"] != "300.00" || dep["type"] != "OTHER" {
+	if dep["amount"] != "300.00" || dep["type"] != "OTHER" || dep["status"] != "POSTED" {
 		t.Errorf("deposit %v", dep)
 	}
 

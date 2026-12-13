@@ -383,6 +383,24 @@ type cdsTransaction struct {
 	Reference         string `json:"reference"`
 }
 
+// errNotPosted marks a transaction that did not affect the account (failed or
+// cancelled). The CDR status enum is only PENDING and POSTED, so those rows
+// are left out of the banking feed rather than reported as posted.
+var errNotPosted = errors.New("transaction did not post")
+
+// cdsStatus maps the bank status onto the CDR BankingTransaction status.
+// An empty status is treated as posted so older rows without a status still appear.
+func cdsStatus(status string) (string, bool) {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "", "COMPLETED":
+		return "POSTED", true
+	case "PENDING", "HELD":
+		return "PENDING", true
+	default:
+		return "", false
+	}
+}
+
 // toCDSTransaction expresses a transaction from one account's point of view:
 // debits carry a negative amount, as in the CDR. The amount is parsed exactly
 // (the upstream Double may be written as 1.0E7) and written with two decimals.
@@ -397,6 +415,10 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 		text = "-" + text
 	}
 	debit := strings.HasPrefix(text, "-")
+	status, posted := cdsStatus(t.Status)
+	if !posted {
+		return cdsTransaction{}, errNotPosted
+	}
 	kind, description := "OTHER", "Deposit"
 	switch strings.ToUpper(t.Type) {
 	case "TRANSFER":
@@ -418,7 +440,7 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 	}
 	return cdsTransaction{
 		AccountID: strconv.FormatInt(accountID, 10), TransactionID: strconv.FormatInt(t.ID, 10),
-		Type: kind, Status: "POSTED", Description: description,
+		Type: kind, Status: status, Description: description,
 		PostingDateTime: format(t.Processed()), ValueDateTime: format(t.Created()), Amount: text,
 	}, nil
 }
@@ -476,6 +498,9 @@ func (s *Server) transactionsFor(r *http.Request, g grant, accountID int64) resu
 	items := make([]cdsTransaction, 0, len(txs.Items))
 	for _, t := range txs.Items {
 		item, err := toCDSTransaction(accountID, t)
+		if errors.Is(err, errNotPosted) {
+			continue
+		}
 		if err != nil {
 			log.Println("openbanking: transaction mapping:", err)
 			return failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
