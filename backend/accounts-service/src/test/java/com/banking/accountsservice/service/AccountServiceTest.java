@@ -69,6 +69,8 @@ class AccountServiceTest {
         assertEquals(1, result.size());
         assertEquals(testAccount.getAccountNumber(), result.get(0).getAccountNumber());
         assertEquals(testAccount.getBalance(), result.get(0).getBalance());
+        assertEquals(0, BigDecimal.ZERO.compareTo(result.get(0).getHeldAmount()));
+        assertEquals(0, testAccount.getBalance().compareTo(result.get(0).getAvailableBalance()));
         assertEquals(testAccount.getAccountType(), result.get(0).getAccountType());
         
         verify(accountRepository, times(1)).findByUserId(testUserId);
@@ -88,8 +90,12 @@ class AccountServiceTest {
         assertEquals(testAccount.getAccountNumber(), result.getAccountNumber());
         assertEquals(testAccount.getBalance(), result.getBalance());
         assertEquals(testAccount.getAccountType(), result.getAccountType());
+        when(movementReservations.held(testAccountId)).thenReturn(new BigDecimal("20.00"));
+        AccountResponse held = accountService.getAccountById(testAccountId, testUserId);
+        assertEquals(0, new BigDecimal("20.00").compareTo(held.getHeldAmount()));
+        assertEquals(0, new BigDecimal("980.00").compareTo(held.getAvailableBalance()));
         
-        verify(accountRepository, times(1)).findByIdAndUserId(testAccountId, testUserId);
+        verify(accountRepository, times(2)).findByIdAndUserId(testAccountId, testUserId);
     }
 
     @Test
@@ -120,6 +126,8 @@ class AccountServiceTest {
         assertEquals(testAccountId, result.getAccountId());
         assertEquals(testAccount.getAccountNumber(), result.getAccountNumber());
         assertEquals(testAccount.getBalance(), result.getBalance());
+        assertEquals(0, BigDecimal.ZERO.compareTo(result.getHeldAmount()));
+        assertEquals(0, testAccount.getBalance().compareTo(result.getAvailableBalance()));
         
         verify(accountRepository, times(1)).findByIdAndUserId(testAccountId, testUserId);
     }

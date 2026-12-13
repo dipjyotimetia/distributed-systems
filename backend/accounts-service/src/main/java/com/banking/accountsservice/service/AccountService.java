@@ -129,6 +129,9 @@ public class AccountService {
                 .orElseThrow(() -> new RuntimeException("Account not found or access denied"));
         BalanceResponse response = new BalanceResponse(account.getId(), account.getAccountNumber(), account.getBalance());
         response.setCurrency(account.getCurrency());
+        BigDecimal held = held(account.getId());
+        response.setHeldAmount(held);
+        response.setAvailableBalance(account.getBalance().subtract(held));
         return response;
     }
     
@@ -235,6 +238,17 @@ public class AccountService {
         );
         response.setCurrency(account.getCurrency());
         response.setStatus(account.getStatus());
+        BigDecimal held = held(account.getId());
+        response.setHeldAmount(held);
+        response.setAvailableBalance(account.getBalance().subtract(held));
         return response;
+    }
+
+    private BigDecimal held(Long accountId) {
+        if (accountId == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal reserved = movementReservations.held(accountId);
+        return reserved == null ? BigDecimal.ZERO : reserved;
     }
 }

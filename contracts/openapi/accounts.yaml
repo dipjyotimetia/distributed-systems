@@ -708,6 +708,13 @@ components:
           type: string
         balance:
           type: number
+          description: Posted ledger balance.
+        heldAmount:
+          type: number
+          description: Sum of RESERVED movement reservations that debit this account.
+        availableBalance:
+          type: number
+          description: Posted balance minus heldAmount. This is what the customer can still spend.
         accountType:
           type: string
         currency:
@@ -747,6 +754,13 @@ components:
           type: string
         balance:
           type: number
+          description: Posted ledger balance.
+        heldAmount:
+          type: number
+          description: Sum of RESERVED movement reservations that debit this account.
+        availableBalance:
+          type: number
+          description: Posted balance minus heldAmount.
         accountNumber:
           type: string
     StatementExport:
