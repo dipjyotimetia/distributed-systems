@@ -730,11 +730,23 @@ components:
           description: RFC 3339 date-time, or empty when the upstream gave none
         amount:
           type: string
-          description: Exact decimal with two places. Negative for a debit.
+          description: Exact decimal with two places, in the account's currency for that leg. Negative for a debit. A cross-currency credit is the converted amount, not the debit leg.
           example: '-12.50'
+        currency:
+          type: string
+          description: ISO 4217 code of amount. Present on a cross-currency leg.
         reference:
           type: string
-          description: Always empty in this profile
+          description: FX quote id when the transfer converted currency. Empty when there is no quote.
+        fxRate:
+          type: string
+          description: Target currency units per one unit of source currency. Present on a cross-currency transfer.
+        fxSourceCurrency:
+          type: string
+          description: Currency of the debit leg. Present on a cross-currency transfer.
+        fxTargetCurrency:
+          type: string
+          description: Currency of the credit leg. Present on a cross-currency transfer.
     ResponseBankingAccountList:
       type: object
       required: [data, links, meta]
