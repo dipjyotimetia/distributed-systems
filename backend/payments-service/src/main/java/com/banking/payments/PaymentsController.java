@@ -95,7 +95,8 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
         long customer = customer(authorization());
         if (!IDEMPOTENCY_KEY.matcher(key).matches() || key.startsWith(Pain001Parser.KEY_PREFIX) || instruction.accountId() < 1
                 || instruction.destination() == null || !DESTINATION.matcher(instruction.destination()).matches()
-                || instruction.amountMinor() < 1 || instruction.amountMinor() > ClearingRecord.MAX_AMOUNT_MINOR) {
+                || instruction.amountMinor() < 1 || instruction.amountMinor() > ClearingRecord.MAX_AMOUNT_MINOR
+                || (!instruction.merchantCategory().isEmpty() && !instruction.merchantCategory().matches("[0-9]{4}"))) {
             throw new ResponseStatusException(BAD_REQUEST, "Invalid outbound payment");
         }
         Payment payment = store.initiate(customer, key, instruction);

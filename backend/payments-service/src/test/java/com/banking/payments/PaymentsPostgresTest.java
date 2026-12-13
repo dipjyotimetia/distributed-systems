@@ -12,7 +12,9 @@ import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -111,7 +113,7 @@ class PaymentsPostgresTest {
             UUID id = store.initiate(71, UUID.randomUUID().toString(),
                     new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001")).thenReturn(true);
+            when(checks.approved(71, 10, 25, "DEST00000001", "")).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.RESERVE, 71, 10, 25)).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.COMMIT, 71, 10, 25)).thenReturn(true);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
@@ -315,6 +317,39 @@ class PaymentsPostgresTest {
     private static UUID newPayment(PaymentStore store) {
         return store.initiate(71, UUID.randomUUID().toString(),
                 new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
+    }
+
+    @Test
+    void screensThePaymentMerchantCategoryAndRejectsADifferentRetry() {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var store = context.getBean(PaymentStore.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String customer = token(71, Instant.now().plusSeconds(60));
+            assertEquals(400, status(client, post(server, customer, "bad-mcc",
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"merchantCategory\":\"54\"}")));
+            assertEquals(202, status(client, post(server, customer, "http-mcc",
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"merchantCategory\":\"5812\"}")));
+            assertEquals("5812", db.queryForObject(
+                    "SELECT merchant_category FROM payments.payment WHERE idempotency_key = ?", String.class, "http-mcc"));
+            String key = "mcc-" + UUID.randomUUID();
+            var payment = store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5411"));
+            assertEquals("5411", db.queryForObject(
+                    "SELECT merchant_category FROM payments.payment WHERE id = ?", String.class, payment.id()));
+            var conflict = assertThrows(ResponseStatusException.class, () ->
+                    store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5812")));
+            assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            PaymentChecks checks = mock(PaymentChecks.class);
+            when(checks.approved(71, 10, 25, "DEST00000001", "5411")).thenReturn(false);
+            var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
+                    context.getBean(PaymentLifecycle.class), checks, context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
+            assertTrue(steps.advance(payment.id()));
+            verify(checks).approved(71, 10, 25, "DEST00000001", "5411");
+            assertEquals("REJECTED", store.findOwned(71, payment.id()).status());
+        }
     }
 
     private static ClearingRecord settled(UUID id, long cents) {

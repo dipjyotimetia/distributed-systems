@@ -19,7 +19,15 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Profile("!clearing & !payment-worker & !reconciliation")
 @Repository
 public class PaymentStore {
-    public record Instruction(long accountId, String destination, long amountMinor) {}
+    public record Instruction(long accountId, String destination, long amountMinor, String merchantCategory) {
+        public Instruction(long accountId, String destination, long amountMinor) {
+            this(accountId, destination, amountMinor, "");
+        }
+
+        public Instruction {
+            if (merchantCategory == null) merchantCategory = "";
+        }
+    }
 
     public record Payment(UUID id, Instruction instruction, String status, String clearingReference,
                           OffsetDateTime createdAt, LocalDate settlementBusinessDate) {}
@@ -45,10 +53,11 @@ public class PaymentStore {
         UUID id = UUID.randomUUID();
         int inserted = db.update("""
                 INSERT INTO payments.payment
-                    (id, customer_id, idempotency_key, account_id, destination, amount_minor, status, trace_parent)
-                VALUES (?, ?, ?, ?, ?, ?, 'PENDING', ?)
+                    (id, customer_id, idempotency_key, account_id, destination, amount_minor, merchant_category, status, trace_parent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
                 ON CONFLICT (customer_id, idempotency_key) DO NOTHING
-                """, id, customer, key, instruction.accountId(), instruction.destination(), instruction.amountMinor(), PaymentTracing.currentParent());
+                """, id, customer, key, instruction.accountId(), instruction.destination(), instruction.amountMinor(),
+                instruction.merchantCategory(), PaymentTracing.currentParent());
         if (inserted == 1) {
             lifecycle.append(id, "PENDING", "REQUEST_RECEIVED");
             db.update("""
@@ -79,7 +88,8 @@ public class PaymentStore {
 
     private static Payment read(ResultSet row, int index) throws SQLException {
         return new Payment(row.getObject("id", UUID.class),
-                new Instruction(row.getLong("account_id"), row.getString("destination"), row.getLong("amount_minor")),
+                new Instruction(row.getLong("account_id"), row.getString("destination"), row.getLong("amount_minor"),
+                        row.getString("merchant_category")),
                 row.getString("status"), row.getString("clearing_reference"),
                 row.getObject("created_at", OffsetDateTime.class), row.getObject("settlement_business_date", LocalDate.class));
     }

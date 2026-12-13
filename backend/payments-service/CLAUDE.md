@@ -5,6 +5,7 @@
 - Test: `./gradlew :payments-service:test`. Postgres tests need `PAYMENTS_DB_URL` (+ user/password) and `PAYMENTS_TEST_CLEARING_DB_URL`. Artemis, MQ, Temporal, and Kafka tests have their own `PAYMENTS_TEST_*` gates. All are skipped silently when unset.
 - There is no `flywayMigrate` task. Migrations run at startup (`db/migration`, schema `payments`).
 - ISO 20022 lives in `iso20022/` (pain.001, pacs.008, camt.053), and SFTP lives in `sftp/` (needs `sftp.enabled=true`).
+- An outbound payment may carry `merchantCategory` (four digits). Fraud screening uses it; an omitted category uses `PAYMENTS_FRAUD_MCC` (default `4829`). The idempotency key includes the category, so a retry with a different code is a conflict. pain.001 has no category and keeps the default.
 - Payments are unique on `(customer_id, idempotency_key)`. The worker requires `MOVEMENT_SECRET` (no default).
 - Integration: `make test-integration-payments`. There is no replay suite for this service.
 - Bump `serviceVersion` for code changes.
