@@ -146,7 +146,8 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [docs/architecture/](docs/architecture/) | Interactive Archify diagrams (historical snapshot of the original transfer path) |
 | [plan.md](plan.md) | Delivery milestones and remaining work |
 | [OBSERVABILITY.md](OBSERVABILITY.md) | Tracing, metrics, dashboards |
-| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Debugging runbook |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Debugging common local failures |
+| [docs/RUNBOOK.md](docs/RUNBOOK.md) | Maintainer/contributor ops: setup, CI gates, Pages, release, checklists |
 | [docs/add-a-service.md](docs/add-a-service.md) | Adding a service |
 | [docs/security-architecture.md](docs/security-architecture.md) | Trust boundaries, mTLS, NetworkPolicy, secrets, PII redaction, PCI scope |
 | [docs/money-movement-recovery.md](docs/money-movement-recovery.md) | Movements, outbox, recovery |

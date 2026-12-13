@@ -2,6 +2,8 @@
 
 This guide helps you debug common issues in the Banking Microservices Application.
 
+For broader maintainer procedures (CI gates, Pages deploy, release, checklists), see [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
 ## Quick Diagnostics
 
 ### Health Checks
