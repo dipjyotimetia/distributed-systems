@@ -127,8 +127,28 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:
+          name: SENDGRID_FROM
+          value: "alerts@bank.test"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SENDGRID_TO
+          value: "customer@bank.test"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
           name: SENDGRID_API_URL
           value: "http://provider-fixtures:8081/v3/mail/send"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: TWILIO_FROM
+          value: "+15550001111"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: TWILIO_TO
+          value: "+15550002222"
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:

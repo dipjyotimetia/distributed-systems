@@ -1,6 +1,7 @@
 # notification-service (Go, Kafka → MongoDB → providers)
 
 - Layout: `cmd/server`, `internal/consumer` (franz-go; decode → store/deliver → commit; Avro via Schema Registry with JSON fallback), `internal/store` (MongoDB, delivery leases, `maxAttempts=8`), `internal/notify` (SendGrid/Twilio/Slack), `internal/api` (HTTP), `internal/events`.
+- Email, SMS and Slack are opt-in. A channel is skipped (not retried, and not called) unless its credentials and destination are set: `SENDGRID_API_KEY` + `SENDGRID_FROM` + `SENDGRID_TO`, `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` + `TWILIO_TO`, or `SLACK_WEBHOOK_URL`. There are no placeholder keys or default recipient addresses.
 - Test: `go test ./...`. Replay gate: `make replay-gate SERVICE=notification-service` (runs in CI, needs Docker).
 - Storage is **MongoDB**, not Postgres (`MONGO_URI`, db `notifications`).
 - Generated (don't hand-edit):

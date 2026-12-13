@@ -24,6 +24,14 @@ spec:
             secretKeyRef:
               name: banking-thirdparty-keys
               key: TWILIO_AUTH_TOKEN
+        - name: SENDGRID_FROM
+          value: "alerts@bank.test"
+        - name: SENDGRID_TO
+          value: "customer@bank.test"
+        - name: TWILIO_FROM
+          value: "+15550001111"
+        - name: TWILIO_TO
+          value: "+15550002222"
         - name: SLACK_WEBHOOK_URL
           value: "http://provider-fixtures:8081/slack"
         - name: SENDGRID_API_URL

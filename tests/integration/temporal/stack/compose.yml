@@ -69,7 +69,14 @@ services:
     ports: ["127.0.0.1::8080"]
     environment:
       SLACK_WEBHOOK_URL: http://provider-fixtures:8081/slack
+      SENDGRID_API_KEY: synthetic-sendgrid-key
+      SENDGRID_FROM: alerts@bank.test
+      SENDGRID_TO: customer@bank.test
       SENDGRID_API_URL: http://provider-fixtures:8081/v3/mail/send
+      TWILIO_ACCOUNT_SID: ACsynthetic0000000000000000000000
+      TWILIO_AUTH_TOKEN: synthetic-twilio-token
+      TWILIO_FROM: "+15550001111"
+      TWILIO_TO: "+15550002222"
       TWILIO_API_BASE_URL: http://provider-fixtures:8081
   fraud-service:
     container_name: !reset null

@@ -109,8 +109,13 @@ func (s *MongoStore) Insert(ctx context.Context, evt *consumer.TransactionEvent)
 		collection = s.payments
 	}
 	deliveries := make(map[string]delivery, len(notify.Channels))
+	notifier := notify.NewNotifier()
 	for _, channel := range notify.Channels {
-		deliveries[channel] = delivery{State: "PENDING", DueAt: time.Now().UTC()}
+		state := "PENDING"
+		if !notifier.Configured(channel) {
+			state = "SKIPPED"
+		}
+		deliveries[channel] = delivery{State: state, DueAt: time.Now().UTC()}
 	}
 	_, err := collection.InsertOne(ctx, eventDocument{TransactionEvent: *evt, Deliveries: deliveries})
 	if mongo.IsDuplicateKeyError(err) {
