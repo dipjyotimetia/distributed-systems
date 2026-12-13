@@ -105,6 +105,52 @@ func (s *Store) Create(ctx context.Context, customer, transfer int64, reason str
 	return c, true, tx.Commit()
 }
 
+// Withdraw closes an OPEN dispute the customer no longer wants pursued.
+// A repeat withdrawal returns the same case. An escalated, resolved, or
+// pending-approval case conflicts, and another customer's case is not found.
+// The status change and the investigation signal share one transaction.
+func (s *Store) Withdraw(ctx context.Context, customer, id int64) (cases.Case, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return cases.Case{}, err
+	}
+	defer tx.Rollback()
+	var owner int64
+	var status string
+	var pending *string
+	err = tx.QueryRowContext(ctx, `SELECT customer_id, status, pending_resolution FROM disputes.cases WHERE id=$1 FOR UPDATE`, id).
+		Scan(&owner, &status, &pending)
+	if err != nil {
+		return cases.Case{}, err
+	}
+	if owner != customer {
+		return cases.Case{}, sql.ErrNoRows
+	}
+	if status == "WITHDRAWN" {
+		c, err := read(ctx, tx, id)
+		if err != nil {
+			return c, err
+		}
+		return c.CustomerView(), tx.Commit()
+	}
+	if status != "OPEN" || pending != nil {
+		return cases.Case{}, cases.ErrConflict
+	}
+	c, err := scanCase(tx.QueryRowContext(ctx, `WITH updated AS (
+  UPDATE disputes.cases SET status='WITHDRAWN', resolved_at=clock_timestamp(),
+    resolution='Withdrawn by the customer', revision=revision+1,
+    evidence_closed_at=CASE WHEN evidence IS NOT NULL THEN coalesce(evidence_closed_at, clock_timestamp()) ELSE evidence_closed_at END
+  WHERE id=$1 AND customer_id=$2 AND status='OPEN' AND pending_resolution IS NULL RETURNING *
+ ), queued AS (
+  INSERT INTO disputes.signal_outbox SELECT id, revision FROM updated WHERE escalation_deadline IS NOT NULL
+  ON CONFLICT(case_id) DO UPDATE SET revision=excluded.revision
+ ) SELECT `+caseColumns+` FROM updated`, id, customer))
+	if err != nil {
+		return cases.Case{}, err
+	}
+	return c.CustomerView(), tx.Commit()
+}
+
 func (s *Store) CustomerCases(ctx context.Context, customer int64) ([]cases.Case, error) {
 	items, err := s.list(ctx, "WHERE customer_id=$1 ORDER BY id DESC", customer)
 	for i := range items {
@@ -352,7 +398,7 @@ func (s *Store) Escalate(ctx context.Context, id int64) error {
 func (s *Store) SaveAiDraft(ctx context.Context, id int64, draft json.RawMessage) (cases.Case, error) {
 	c, err := scanCase(s.db.QueryRowContext(ctx, `WITH updated AS (
   UPDATE disputes.cases SET ai_draft=$2::jsonb, revision=revision+1
-  WHERE id=$1 AND status<>'RESOLVED' RETURNING *
+  WHERE id=$1 AND status IN ('OPEN','ESCALATED') RETURNING *
  ), queued AS (
   INSERT INTO disputes.signal_outbox SELECT id, revision FROM updated WHERE escalation_deadline IS NOT NULL
   ON CONFLICT(case_id) DO UPDATE SET revision=excluded.revision
@@ -376,7 +422,7 @@ func (s *Store) ByIDInternal(ctx context.Context, id int64) (cases.Case, error) 
 // NeedsAiDraft reports whether research should be started for the case.
 func (s *Store) NeedsAiDraft(ctx context.Context, id int64) (bool, error) {
 	var needed bool
-	err := s.db.QueryRowContext(ctx, `SELECT status<>'RESOLVED' AND ai_draft IS NULL
+	err := s.db.QueryRowContext(ctx, `SELECT status IN ('OPEN','ESCALATED') AND ai_draft IS NULL
 		AND (status='ESCALATED' OR evidence_closed_at IS NOT NULL OR
 			(evidence IS NULL AND escalation_deadline IS NOT NULL AND status='OPEN'))
 		FROM disputes.cases WHERE id=$1`, id).Scan(&needed)

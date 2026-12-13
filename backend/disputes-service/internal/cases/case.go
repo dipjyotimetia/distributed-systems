@@ -60,7 +60,7 @@ var ErrConflict = errors.New("case command conflicts with current state")
 // Stage derives the investigation phase independently of escalation.
 func (c Case) Stage() string {
 	switch {
-	case c.Status == "RESOLVED":
+	case c.Status == "RESOLVED" || c.Status == "WITHDRAWN":
 		return "CLOSED"
 	case c.Pending != nil:
 		return "AWAITING_APPROVAL"
