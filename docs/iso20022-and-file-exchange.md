@@ -44,10 +44,11 @@ Mapping onto the existing payment model:
 Rules: `PmtMtd` is `TRF`; at most 100 transfers and 1 MiB; `NbOfTxs` (required in `GrpHdr`) and any `CtrlSum` must
 match; `MsgId` and `EndToEndId` match `[A-Za-z0-9._-]{1,35}` and `EndToEndId` is unique in the message; when
 `CdtrAgt` carries a BSB it must equal the BSB in the account. The 12-character clearing destination is why BSB
-accounts must have a 6-digit account number; other account numbers go through `CLEARING_DEST`. `ReqdExctnDt` is
-honoured by refusal: there is no scheduler for warehoused payments, so a message whose latest `ReqdExctnDt` (`Dt`, or
-the date part of `DtTm`) is after today in `SETTLEMENT_ZONE` is rejected whole with `400 INVALID_PAIN001`
-("Future-dated ReqdExctnDt … is not supported"). Dates today or in the past start immediately.
+accounts must have a 6-digit account number; other account numbers go through `CLEARING_DEST`. `ReqdExctnDt`
+(`Dt`, or the date part of `DtTm`) is stored on the payment. A date after today in `SETTLEMENT_ZONE` is accepted as
+`SCHEDULED` and is not given a workflow outbox row. The payment-worker releases a due row (`requested_execution_date`
+on or before today) to `PENDING` and inserts that outbox row in one transaction. Dates today or in the past start
+immediately. A repeat of the same message returns the stored payment.
 
 Business dates are Monday to Friday in `SETTLEMENT_ZONE`, closing at `SETTLEMENT_CUTOFF` (public holidays are not
 modelled). A settlement after Friday's cutoff or at the weekend carries Monday's business date, lands in Monday's
