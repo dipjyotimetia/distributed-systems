@@ -115,15 +115,20 @@ class TransactionServiceTest {
         assertEquals(testTransaction.getId(), result.get(0).getId());
         assertEquals(testTransaction.getAmount().doubleValue(), result.get(0).getAmount());
         assertEquals(testTransaction.getType(), result.get(0).getType());
+        assertNull(result.get(0).getCurrency());
         
         verify(transactionRepository, times(1)).findByUserIdOrderByCreatedAtDesc(testUserId);
+        testTransaction.setSourceCurrency("AUD");
+        assertEquals("AUD", transactionService.getUserTransactions(testUserId).get(0).getCurrency());
     }
 
     @Test
     void testDepositSuccess() {
         // Arrange
         DepositRequest request = new DepositRequest(testAccountId, 100.00, "Test deposit");
-        when(movementCoordinator.execute(any(Transaction.class))).thenReturn(testTransaction);
+        when(accountCurrencyClient.currencyOf(testAccountId, httpServletRequest)).thenReturn("AUD");
+        org.mockito.ArgumentCaptor<Transaction> posted = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        when(movementCoordinator.execute(posted.capture())).thenReturn(testTransaction);
 
         // Act
         TransactionResponse result = transactionService.deposit(request, testUserId, httpServletRequest);
@@ -135,6 +140,7 @@ class TransactionServiceTest {
         assertEquals(Transaction.TransactionType.DEPOSIT, result.getType());
         
         verify(movementCoordinator).execute(any(Transaction.class));
+        assertEquals("AUD", posted.getValue().getSourceCurrency());
     }
 
     @Test
