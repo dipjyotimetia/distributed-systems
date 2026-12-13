@@ -62,6 +62,22 @@ namespace UserServiceDotnet.Generated.Controllers
         public abstract System.Threading.Tasks.Task<IActionResult> GetProfile();
 
         /// <summary>
+        /// Replace contact details on the authenticated profile
+        /// </summary>
+        /// <remarks>Absent fields are left unchanged. Null or a blank string clears a field. Username, email and password are not changed.</remarks>
+        /// <response code="200">Profile</response>
+        /// <response code="400">Invalid contact details</response>
+        /// <response code="401">Missing or invalid token</response>
+        [HttpPatch]
+        [Route("/api/v1/users/profile")]
+        [Consumes("application/json")]
+        [ValidateModelState]
+        [ProducesResponseType(statusCode: 200, type: typeof(ProfileResponse))]
+        [ProducesResponseType(statusCode: 400, type: typeof(ErrorResponse))]
+        [ProducesResponseType(statusCode: 401, type: typeof(ErrorResponse))]
+        public abstract System.Threading.Tasks.Task<IActionResult> UpdateProfile();
+
+        /// <summary>
         /// Revoke a refresh token family
         /// </summary>
         /// <remarks>Idempotent; an unknown token is ignored so the caller can always clear its session.</remarks>
