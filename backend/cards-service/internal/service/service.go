@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	cardsv1 "github.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/cards/v1"
@@ -23,6 +24,7 @@ import (
 type Card struct {
 	Token, LastFour, Status string
 	AccountID               int64
+	IssuedAt                time.Time
 }
 
 const (
@@ -112,7 +114,7 @@ func (s *Server) IssueCard(ctx context.Context, request *cardsv1.IssueCardReques
 	if err := s.Ledger.Owns(ctx, authorization, request.GetAccountId()); err != nil {
 		return nil, status.Error(codes.PermissionDenied, "account is not owned")
 	}
-	card := Card{Token: uuid.NewString(), AccountID: request.GetAccountId(), LastFour: lastFour(), Status: StatusActive}
+	card := Card{Token: uuid.NewString(), AccountID: request.GetAccountId(), LastFour: lastFour(), Status: StatusActive, IssuedAt: time.Now().UTC()}
 	if err := s.Repo.InsertCard(ctx, customer, card); err != nil {
 		return nil, status.Error(codes.Internal, "could not issue the card")
 	}
@@ -250,6 +252,8 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 			}
 			if !response.GetApproved() {
 				approved, reason = false, response.GetReason()
+			} else if text := strings.TrimSpace(response.GetReason()); text != "" {
+				reason = text
 			}
 		}
 		if !approved {
@@ -257,6 +261,7 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 			item.State, item.Approved, item.Reason = StateFinal, false, reason
 			return s.finish(ctx, item)
 		}
+		item.Reason = reason
 		item.State = StateLedger
 		if err := s.Repo.UpdateAuthorization(ctx, item, false); err != nil {
 			return nil, status.Error(codes.Internal, "could not store the authorization")
@@ -273,7 +278,10 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 		item.State, item.Approved, item.Reason = StateFinal, false, "insufficient funds"
 		return s.finish(ctx, item)
 	}
-	item.State, item.Approved, item.Reason = StateFinal, true, "approved"
+	item.State, item.Approved = StateFinal, true
+	if item.Reason == "" || item.Reason == "pending" {
+		item.Reason = "approved"
+	}
 	return s.finish(ctx, item)
 }
 
@@ -317,7 +325,11 @@ func toProto(item Authorization) *cardsv1.Authorization {
 }
 
 func toCard(card Card) *cardsv1.Card {
-	return &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour, Status: protoStatus(card.Status)}
+	message := &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour, Status: protoStatus(card.Status)}
+	if !card.IssuedAt.IsZero() {
+		message.IssuedAt = card.IssuedAt.UTC().Format(time.RFC3339)
+	}
+	return message
 }
 
 func protoStatus(statusName string) cardsv1.CardStatus {

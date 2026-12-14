@@ -177,6 +177,24 @@ export interface PaymentInstruction {
      * @memberof PaymentInstruction
      */
     amountMinor: number;
+    /**
+     * Person or business to sanctions-screen in addition to the destination. A match on either declines the payment, so a destination of SCREEN000001 is declined whatever the name.
+     * @type {string}
+     * @memberof PaymentInstruction
+     */
+    creditorName?: string;
+    /**
+     * ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
+     * @type {string}
+     * @memberof PaymentInstruction
+     */
+    merchantCategory?: string;
+    /**
+     * Unstructured remittance, the same text as pain.001 RmtInf/Ustrd (lines of up to 140 characters, joined with a space). Runs of whitespace become one space. Omitted means none.
+     * @type {string}
+     * @memberof PaymentInstruction
+     */
+    remittanceInformation?: string;
 }
 /**
  *

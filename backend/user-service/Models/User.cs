@@ -37,6 +37,10 @@ public class User
     [Column("updated_at")]
     public DateTime? UpdatedAt { get; set; }
 
+    /// <summary>UTC time of the last successful password login. Null until the first one.</summary>
+    [Column("last_login_at")]
+    public DateTime? LastLoginAt { get; set; }
+
     [MaxLength(80)]
     [Column("legal_name")]
     public string? LegalName { get; set; }

@@ -162,9 +162,18 @@ type Payment struct {
 
 // PaymentInstruction defines model for PaymentInstruction.
 type PaymentInstruction struct {
-	AccountId   int64  `json:"accountId"`
-	AmountMinor int64  `json:"amountMinor"`
-	Destination string `json:"destination"`
+	AccountId   int64 `json:"accountId"`
+	AmountMinor int64 `json:"amountMinor"`
+
+	// CreditorName Person or business to sanctions-screen in addition to the destination. A match on either declines the payment, so a destination of SCREEN000001 is declined whatever the name.
+	CreditorName *string `json:"creditorName,omitempty"`
+	Destination  string  `json:"destination"`
+
+	// MerchantCategory ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
+	MerchantCategory *string `json:"merchantCategory,omitempty"`
+
+	// RemittanceInformation Unstructured remittance, the same text as pain.001 RmtInf/Ustrd (lines of up to 140 characters, joined with a space). Runs of whitespace become one space. Omitted means none.
+	RemittanceInformation *string `json:"remittanceInformation,omitempty"`
 }
 
 // PaymentResolution defines model for PaymentResolution.

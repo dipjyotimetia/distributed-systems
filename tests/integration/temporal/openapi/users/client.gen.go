@@ -101,6 +101,9 @@ type User struct {
 	Email     *string    `json:"email,omitempty"`
 	Id        *int64     `json:"id,omitempty"`
 
+	// LastLoginAt When this user last signed in with a password. Null until the first successful login.
+	LastLoginAt *time.Time `json:"lastLoginAt"`
+
 	// LegalName Name as it should appear on statements. Null until the customer sets one.
 	LegalName *string `json:"legalName"`
 	Locality  *string `json:"locality"`
