@@ -10,6 +10,9 @@ func TestStage(t *testing.T) {
 	if closed.Stage() != "CLOSED" {
 		t.Fatalf("resolved stage=%s", closed.Stage())
 	}
+	if (Case{Status: "WITHDRAWN"}).Stage() != "CLOSED" {
+		t.Fatal("a withdrawn dispute is closed")
+	}
 	waiting := Case{
 		Status: "OPEN",
 		Evidence: &Evidence{

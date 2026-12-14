@@ -305,7 +305,8 @@ class UserWorkflow {
     try {
       logger.debug('No account found; opening one', { userId: user.id });
       await this.apiClient.createAccount(
-        { accountType: 'CHECKING', initialBalance: 500 },
+        // ApiClient sends its movements as USD; an account opened without a currency is AUD.
+        { accountType: 'CHECKING', currency: 'USD', initialBalance: 500 },
         user.token
       );
       logger.info('Opened account for user', { userId: user.id });

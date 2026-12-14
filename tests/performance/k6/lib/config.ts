@@ -60,8 +60,9 @@ export const config = {
   prometheusUrl: (__ENV.PROMETHEUS_URL === undefined ? 'http://localhost:9090' : __ENV.PROMETHEUS_URL).replace(/\/+$/, ''),
 
   // --- fixtures ------------------------------------------------------------------------
-  // Accounts default to USD in accounts-service; AUD is only mandatory for outbound payments.
-  // Movements must use the account's currency, otherwise they are rejected CURRENCY_MISMATCH.
+  // Setup opens the accounts in this currency (accounts-service defaults to AUD when none is given;
+  // AUD is mandatory for outbound payments). Movements must use the account's currency, otherwise
+  // they are rejected CURRENCY_MISMATCH.
   currency: str('CURRENCY', 'USD'),
   // Seed deposit per account. Fraud denies deposits over 1000, so keep this small.
   seedCents: toCents(seedAmount),

@@ -5,7 +5,7 @@ RUN go mod download
 COPY . ./
 RUN CGO_ENABLED=0 go build -trimpath -o /openbanking-service ./cmd/openbanking
 
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 RUN apk add --no-cache ca-certificates
 COPY --from=build /openbanking-service /usr/local/bin/openbanking-service
 USER 65532:65532

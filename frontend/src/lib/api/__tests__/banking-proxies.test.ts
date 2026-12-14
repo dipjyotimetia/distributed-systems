@@ -121,6 +121,30 @@ test('four-eyes decisions are proxied without a body to operators only', async (
   expect(upstream.mock.calls).toHaveLength(calls);
 });
 
+test('a customer can withdraw an open dispute and a cross-site post is refused', async () => {
+  const upstream = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ status: 'WITHDRAWN' }));
+  const customer = disputeProxy(false);
+  const operator = disputeProxy(true);
+  const withdraw = new NextRequest('http://localhost', {
+    method: 'POST',
+    body: '{}',
+    headers: { authorization: 'Bearer fixture', 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+  });
+  const response = await customer(withdraw, disputeParams(['7', 'withdraw']));
+  expect(response.status).toBe(200);
+  expect(upstream.mock.calls[0][0]).toContain('/api/v1/disputes/7/withdraw');
+  expect(upstream.mock.calls[0][1]?.method).toBe('POST');
+  expect(upstream.mock.calls[0][1]?.body).toBeUndefined();
+  const forged = new NextRequest('http://localhost', {
+    method: 'POST',
+    body: 'x=1',
+    headers: { authorization: 'Bearer fixture', 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' },
+  });
+  expect((await customer(forged, disputeParams(['7', 'withdraw']))).status).toBe(403);
+  expect((await operator(withdraw, disputeParams(['7', 'withdraw']))).status).toBe(404);
+  expect(upstream).toHaveBeenCalledTimes(1);
+});
+
 test('session cookies remain HttpOnly and use Secure when served behind HTTPS', () => {
   expect(sessionCookieOptions(new NextRequest('http://localhost'))).toEqual({
     httpOnly: true, sameSite: 'lax', secure: false, path: '/',

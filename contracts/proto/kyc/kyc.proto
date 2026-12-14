@@ -64,6 +64,8 @@ message Case {
   string proposed_decision = 8;
   // When the proposal was made, RFC 3339 UTC (empty when none is pending).
   string proposed_at = 9;
+  // When the customer submitted the case, RFC 3339 UTC. Empty when there is no case.
+  string submitted_at = 10;
 }
 
 message Status {

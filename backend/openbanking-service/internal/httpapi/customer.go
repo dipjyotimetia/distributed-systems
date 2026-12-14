@@ -223,6 +223,103 @@ func (s *Server) listConsents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"consents": items})
 }
 
+type amendConsentRequest struct {
+	Scopes          *[]string `json:"scopes"`
+	AccountIDs      *[]int64  `json:"accountIds"`
+	SharingDuration *int64    `json:"sharingDuration"`
+}
+
+// amendConsent narrows or replaces the grant. The sharing period cannot be extended.
+func (s *Server) amendConsent(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.customer(w, r)
+	if !ok {
+		return
+	}
+	var req amendConsentRequest
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Scopes == nil && req.AccountIDs == nil && req.SharingDuration == nil {
+		writeError(w, http.StatusBadRequest, "INVALID_INPUT", "nothing to amend")
+		return
+	}
+	current, err := s.Repo.Consent(r.Context(), r.PathValue("id"))
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && current.CustomerID != userID) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "consent not found")
+		return
+	}
+	if err != nil {
+		log.Println("openbanking: read consent:", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not amend consent")
+		return
+	}
+	var duration *time.Duration
+	if req.SharingDuration != nil {
+		d := time.Duration(*req.SharingDuration) * time.Second
+		duration = &d
+	}
+	var scopes []string
+	var accounts []int64
+	if req.Scopes != nil {
+		scopes = *req.Scopes
+	}
+	if req.AccountIDs != nil {
+		accounts = *req.AccountIDs
+	}
+	next, err := domain.Amend(current, scopes, accounts, duration, s.now())
+	if errors.Is(err, domain.ErrInactive) {
+		writeError(w, http.StatusConflict, "CONSENT_NOT_ACTIVE", "consent is not active")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "INVALID_INPUT", err.Error())
+		return
+	}
+	if req.AccountIDs != nil {
+		rec, recErr := s.Repo.RecipientByID(r.Context(), current.RecipientID)
+		if recErr != nil {
+			log.Println("openbanking: recipient lookup:", recErr)
+			writeError(w, http.StatusInternalServerError, "INTERNAL", "could not amend consent")
+			return
+		}
+		bankCtx, cancel := context.WithTimeout(r.Context(), upstreamTimeout)
+		defer cancel()
+		owned, bankErr := s.Bank.Accounts(bankCtx, userID, rec.ClientID)
+		if bankErr != nil {
+			log.Println("openbanking: list accounts:", bankErr)
+			writeError(w, http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "accounts are temporarily unavailable")
+			return
+		}
+		for _, id := range next.AccountIDs {
+			if !slices.ContainsFunc(owned, func(a bank.Account) bool { return a.ID == id }) {
+				writeError(w, http.StatusUnprocessableEntity, "INVALID_INPUT", "an account does not exist or is not yours")
+				return
+			}
+		}
+	}
+	updated, err := s.Repo.UpdateConsent(r.Context(), next, s.now())
+	if errors.Is(err, domain.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "consent not found")
+		return
+	}
+	if errors.Is(err, domain.ErrInactive) {
+		writeError(w, http.StatusConflict, "CONSENT_NOT_ACTIVE", "consent is not active")
+		return
+	}
+	if err != nil {
+		log.Println("openbanking: amend consent:", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not amend consent")
+		return
+	}
+	rec, err := s.Repo.RecipientByID(r.Context(), updated.RecipientID)
+	if err != nil {
+		log.Println("openbanking: recipient lookup:", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not amend consent")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.view(updated, rec))
+}
+
 // revokeConsent takes effect immediately: every CDS call reads the stored status.
 func (s *Server) revokeConsent(w http.ResponseWriter, r *http.Request) {
 	userID, ok := s.customer(w, r)
