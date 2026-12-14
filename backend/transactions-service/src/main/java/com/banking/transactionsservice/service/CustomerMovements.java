@@ -342,11 +342,11 @@ public class CustomerMovements {
         jdbc.update("""
                 INSERT INTO transactions_service.transactions
                     (user_id, from_account_id, to_account_id, amount, type, description, status, processed_at,
-                     movement_posting, movement_id)
-                VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, TRUE, ?)
+                     movement_posting, movement_id, source_currency)
+                VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, TRUE, ?, ?)
                 ON CONFLICT (movement_id) DO NOTHING
                 """, entry.userId(), intent.from(), intent.to(), intent.amount(), intent.type().name(),
-                intent.description(), now.toLocalDateTime(), entry.id());
+                intent.description(), now.toLocalDateTime(), entry.id(), intent.currency());
         Long ledgerId = jdbc.queryForObject("""
                 SELECT id FROM transactions_service.transactions WHERE movement_id = ?
                 """, Long.class, entry.id());
@@ -357,6 +357,7 @@ public class CustomerMovements {
             Transaction legacy = new Transaction(entry.userId(), intent.from(), intent.to(), intent.amount(),
                     Transaction.TransactionType.valueOf(intent.type().name()), intent.description());
             legacy.setId(ledgerId);
+            legacy.setSourceCurrency(intent.currency());
             legacy.setStatus(Transaction.TransactionStatus.COMPLETED);
             legacy.setProcessedAt(now.toLocalDateTime());
             outbox.enqueue(legacy);

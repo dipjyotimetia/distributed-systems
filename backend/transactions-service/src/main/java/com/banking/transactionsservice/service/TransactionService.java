@@ -267,6 +267,7 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.DEPOSIT, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -515,6 +516,10 @@ public class TransactionService {
             transaction.getCreatedAt(),
             transaction.getProcessedAt()
         );
+        String currency = transaction.getSourceCurrency();
+        if (currency != null && !currency.isBlank()) {
+            response.setCurrency(currency);
+        }
         if (transaction.getFxQuoteId() != null && transaction.getFxConvertedAmount() != null) {
             response.withFx(transaction.getFxQuoteId().toString(), transaction.getFxRate().toPlainString(),
                     transaction.getFxSourceCurrency(), transaction.getFxTargetCurrency(),
