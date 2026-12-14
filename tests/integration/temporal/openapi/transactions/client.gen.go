@@ -582,8 +582,13 @@ type TransactionPage struct {
 
 // TransactionResponse defines model for TransactionResponse.
 type TransactionResponse struct {
-	Amount        *float32 `json:"amount,omitempty"`
-	FromAccountId *int64   `json:"fromAccountId"`
+	Amount *float32 `json:"amount,omitempty"`
+
+	// Currency ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.
+	//
+	// Example: AUD
+	Currency      *string `json:"currency"`
+	FromAccountId *int64  `json:"fromAccountId"`
 
 	// FxConvertedAmount Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
 	FxConvertedAmount *string `json:"fxConvertedAmount"`

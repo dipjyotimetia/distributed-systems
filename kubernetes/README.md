@@ -134,7 +134,7 @@ value out-of-band. See `docs/audit-and-approvals.md`.
 
 ```bash
 kubectl apply -k kubernetes/overlays/full
-kubectl -n banking-app wait --for=condition=complete job/banking-workflow-bootstrap-v5 --timeout=5m
+kubectl -n banking-app wait --for=condition=complete job/banking-workflow-bootstrap-v6 --timeout=5m
 kubectl -n banking-app port-forward svc/banking-frontend 3000:80
 ```
 

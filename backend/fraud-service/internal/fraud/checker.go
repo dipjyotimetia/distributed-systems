@@ -2,6 +2,9 @@ package fraud
 
 import (
 	"context"
+	"math"
+	"regexp"
+	"strings"
 	"time"
 
 	fraudv1 "github.com/dipjyotimetia/distributed-systems/backend/fraud-service/gen/fraud/v1"
@@ -28,15 +31,28 @@ var highRiskMCCs = map[string]string{
 	"5410": "grocery-stores",
 }
 
+// prohibitedMCCs are ISO 18245 categories this bank does not acquire. The
+// decline stands even when no external vendor is configured. 7995 is also
+// high-risk, so a configured vendor is still asked only when the rules approve.
+var prohibitedMCCs = map[string]string{
+	"7995": "Gambling merchant",
+}
+
+// merchantCategory is an ISO 18245 code. An empty category is allowed: deposits
+// and some internal movements have no merchant.
+var merchantCategory = regexp.MustCompile(`^[0-9]{4}$`)
+
 // CheckTransaction applies rule-based fraud detection and records metrics.
 func (c *Checker) CheckTransaction(ctx context.Context, req *fraudv1.TransactionRequest) (*fraudv1.FraudCheckResponse, error) {
 	start := time.Now()
 	resp := evaluate(req)
 
-	// Escalate only high-risk merchant categories to external providers.
-	_, escalate := highRiskMCCs[req.GetMerchantCategory()]
+	// Escalate only high-risk merchant categories that the rules approved.
+	// A rule decline is final, so a prohibited or over-limit payment does not
+	// spend a vendor call.
+	_, escalate := highRiskMCCs[categoryOf(req)]
 	var results []ExternalResult
-	if escalate {
+	if escalate && resp.GetApproved() {
 		results = c.Vendors.fanOut(ctx, req)
 	}
 
@@ -71,31 +87,40 @@ func evaluate(req *fraudv1.TransactionRequest) *fraudv1.FraudCheckResponse {
 	time.Sleep(7 * time.Millisecond)
 
 	amount := req.GetAmount()
+	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
+		return decision(false, 1, "Invalid amount")
+	}
+	mcc := categoryOf(req)
+	if mcc != "" && !merchantCategory.MatchString(mcc) {
+		return decision(false, 1, "Invalid merchant category")
+	}
+	if reason, prohibited := prohibitedMCCs[mcc]; prohibited {
+		return decision(false, 0.95, reason)
+	}
 
 	switch {
 	case amount > 1000:
-		return &fraudv1.FraudCheckResponse{
-			Approved:  false,
-			RiskScore: 0.9,
-			Reason:    "Amount exceeds limit",
-		}
+		return decision(false, 0.9, "Amount exceeds limit")
 
 	case req.GetTransactionType() == "WITHDRAWAL" && amount > 500:
-		return &fraudv1.FraudCheckResponse{
-			Approved:  false,
-			RiskScore: 0.7,
-			Reason:    "High withdrawal amount",
-		}
+		return decision(false, 0.7, "High withdrawal amount")
 
 	default:
 		score := amount / 2000
 		if score > 0.5 {
 			score = 0.5
 		}
-		return &fraudv1.FraudCheckResponse{
-			Approved:  true,
-			RiskScore: score,
-			Reason:    "OK",
-		}
+		return decision(true, score, "OK")
 	}
+}
+
+// categoryOf is the request's merchant category with surrounding whitespace
+// removed. The rules and the vendor escalation both use it, so " 5812" is
+// screened the same way as "5812".
+func categoryOf(req *fraudv1.TransactionRequest) string {
+	return strings.TrimSpace(req.GetMerchantCategory())
+}
+
+func decision(approved bool, score float64, reason string) *fraudv1.FraudCheckResponse {
+	return &fraudv1.FraudCheckResponse{Approved: approved, RiskScore: score, Reason: reason}
 }

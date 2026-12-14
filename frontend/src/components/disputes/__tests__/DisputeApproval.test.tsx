@@ -24,6 +24,7 @@ jest.mock('@/lib/auth/context', () => ({
 
 const requestDisputes = jest.fn();
 const decideResolution = jest.fn();
+const withdrawDispute = jest.fn();
 jest.mock('@/lib/api/disputes', () => ({
   ...jest.requireActual('@/lib/api/disputes'),
   requestDisputes: (...args: unknown[]) => requestDisputes(...args),
@@ -32,6 +33,7 @@ jest.mock('@/lib/api/disputes', () => ({
     traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
   }),
   decideResolution: (...args: unknown[]) => decideResolution(...args),
+  withdrawDispute: (...args: unknown[]) => withdrawDispute(...args),
 }));
 
 const proposed: Dispute = {
@@ -67,6 +69,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ items: [proposed, ordinary], hasMore: false });
   decideResolution.mockReset();
+  withdrawDispute.mockReset();
 });
 
 async function proposal() {
@@ -281,7 +284,7 @@ it('keeps saying resolved for a resolution that closed the dispute', async () =>
   );
 });
 
-it('never offers approval controls on the customer page', async () => {
+it('lets a customer withdraw an open dispute and hides operator controls', async () => {
   requestDisputes.mockResolvedValue([
     {
       ...proposed,
@@ -289,11 +292,24 @@ it('never offers approval controls on the customer page', async () => {
       investigationStage: 'OPERATOR_REVIEW',
     },
   ]);
+  withdrawDispute.mockResolvedValue({
+    ...proposed,
+    status: 'WITHDRAWN',
+    investigationStage: 'CLOSED',
+    pendingResolution: undefined,
+  });
   render(<DisputePage />);
   expect(
     await screen.findByText('Dispute #7 · Transfer #41'),
   ).toBeInTheDocument();
   expect(
-    screen.queryByRole('button', { name: /approve|reject|withdraw/i }),
+    screen.queryByRole('button', { name: /approve|reject resolution/i }),
   ).not.toBeInTheDocument();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Withdraw dispute' }),
+  );
+  expect(withdrawDispute).toHaveBeenCalledWith(7);
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Dispute #7 was withdrawn.',
+  );
 });

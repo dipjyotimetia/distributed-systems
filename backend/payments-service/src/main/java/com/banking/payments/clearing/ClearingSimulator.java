@@ -8,6 +8,7 @@ import jakarta.jms.JMSException;
 import jakarta.jms.JMSRuntimeException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -34,6 +35,12 @@ public class ClearingSimulator {
     private final PaymentTracing tracing;
     private final BusinessDay calendar;
 
+    /**
+     * Replies use the configured clearing message format: with {@code PAYMENTS_CLEARING_MESSAGE_FORMAT=pacs008}
+     * they are pacs.002 status reports, otherwise fixed-width records. Workers accept both, so switch the
+     * simulator only after the workers that read its replies run a release that reads pacs.002.
+     */
+    @Autowired
     public ClearingSimulator(JdbcTemplate db, TransactionTemplate transaction, PaymentTracing tracing, BusinessDay calendar,
                              @Value("${MQ_ADDRESS}") String address,
                              @Value("${MQ_USERNAME}") String username,
@@ -41,7 +48,16 @@ public class ClearingSimulator {
                              @Value("${MQ_REQUEST_QUEUE:DEV.QUEUE.PAYMENTS.REQUEST}") String requestQueue,
                              @Value("${MQ_REPLY_QUEUE:DEV.QUEUE.PAYMENTS.REPLY}") String replyQueue,
                              @Value("${MQ_BACKOUT_QUEUE:DEV.QUEUE.PAYMENTS.BACKOUT}") String backoutQueue,
-                             @Value("${CLEARING_SETTLEMENT_DELAY:PT10S}") Duration settlementDelay) throws JMSException {
+                             @Value("${CLEARING_SETTLEMENT_DELAY:PT10S}") Duration settlementDelay,
+                             @Value("${PAYMENTS_CLEARING_MESSAGE_FORMAT:fixed}") String format) throws JMSException {
+        this(db, transaction, tracing, calendar,
+                MqClearingTransport.connect(address, username, password, MqClearingTransport.Format.parse(format), "000000"),
+                requestQueue, replyQueue, backoutQueue, settlementDelay);
+    }
+
+    ClearingSimulator(JdbcTemplate db, TransactionTemplate transaction, PaymentTracing tracing, BusinessDay calendar,
+                      MqClearingTransport mq, String requestQueue, String replyQueue, String backoutQueue,
+                      Duration settlementDelay) {
         if (settlementDelay.isNegative() || settlementDelay.isZero()) {
             throw new IllegalArgumentException("Settlement delay must be positive");
         }
@@ -49,7 +65,7 @@ public class ClearingSimulator {
         this.tracing = tracing;
         this.calendar = calendar;
         this.transaction = transaction;
-        this.mq = MqClearingTransport.connect(address, username, password);
+        this.mq = mq;
         this.requestQueue = requestQueue;
         this.replyQueue = replyQueue;
         this.backoutQueue = backoutQueue;
