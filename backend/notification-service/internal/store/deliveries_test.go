@@ -54,6 +54,8 @@ func TestDeliveryResumesAfterRestartAndBrokerRedelivery(t *testing.T) {
 	}))
 	defer provider.Close()
 	t.Setenv("SLACK_WEBHOOK_URL", provider.URL)
+	// Email is left unconfigured, so it is recorded as skipped and never called.
+	t.Setenv("SENDGRID_API_KEY", "")
 
 	database := "notification_test_" + bson.NewObjectID().Hex()
 	initial, err := NewMongoStore(ctx, uri, database, "events")
@@ -98,7 +100,7 @@ func TestDeliveryResumesAfterRestartAndBrokerRedelivery(t *testing.T) {
 			requests.Load(), stored.Deliveries["slack"].State)
 	}
 	listed, err := restarted.ForUser(ctx, "71", 10)
-	if err != nil || len(listed) != 1 || listed[0].Deliveries["slack"].State != "DELIVERED" || listed[0].Deliveries["email"].State != "PENDING" {
+	if err != nil || len(listed) != 1 || listed[0].Deliveries["slack"].State != "DELIVERED" || listed[0].Deliveries["email"].State != "SKIPPED" {
 		t.Fatalf("inbox deliveries: %v %+v", err, listed)
 	}
 }
