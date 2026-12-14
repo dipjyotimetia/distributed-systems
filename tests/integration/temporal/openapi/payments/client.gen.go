@@ -162,6 +162,9 @@ type PaymentInstruction struct {
 	AccountId   int64  `json:"accountId"`
 	AmountMinor int64  `json:"amountMinor"`
 	Destination string `json:"destination"`
+
+	// RemittanceInformation Unstructured remittance, the same text as pain.001 RmtInf/Ustrd (lines of up to 140 characters, joined with a space). Runs of whitespace become one space. Omitted means none.
+	RemittanceInformation *string `json:"remittanceInformation,omitempty"`
 }
 
 // PaymentResolution defines model for PaymentResolution.

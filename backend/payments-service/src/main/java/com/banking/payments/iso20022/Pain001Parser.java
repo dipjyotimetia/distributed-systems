@@ -155,16 +155,17 @@ public final class Pain001Parser {
         return bsb + match.group(2);
     }
 
+    /** Each Ustrd line may hold up to 140 characters; the lines are stored joined with a space. */
     private static String remittance(Element item) {
         var lines = new ArrayList<String>();
-        for (Element info : SecureXml.children(item, "RmtInf")) {
-            for (Element line : SecureXml.children(info, "Ustrd")) {
-                // Text only. An unknown child such as xi:include is ignored, not fetched.
-                String text = textOnly(line);
-                if (!text.isBlank()) lines.add(text);
-            }
-        }
         try {
+            for (Element info : SecureXml.children(item, "RmtInf")) {
+                for (Element line : SecureXml.children(info, "Ustrd")) {
+                    // Text only. An unknown child such as xi:include is ignored, not fetched.
+                    String text = Instruction.normalizeRemittanceLine(textOnly(line));
+                    if (!text.isEmpty()) lines.add(text);
+                }
+            }
             return Instruction.normalizeRemittance(String.join(" ", lines));
         } catch (IllegalArgumentException invalid) {
             throw new Iso20022Exception(invalid.getMessage(), invalid);

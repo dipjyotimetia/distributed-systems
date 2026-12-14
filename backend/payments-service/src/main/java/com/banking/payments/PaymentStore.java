@@ -6,6 +6,7 @@ import java.time.OffsetDateTime;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +20,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Profile("!clearing & !payment-worker & !reconciliation")
 @Repository
 public class PaymentStore {
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
     public record Instruction(long accountId, String destination, long amountMinor, String remittanceInformation) {
         public Instruction(long accountId, String destination, long amountMinor) {
             this(accountId, destination, amountMinor, "");
@@ -28,11 +31,26 @@ public class PaymentStore {
             remittanceInformation = normalizeRemittance(remittanceInformation);
         }
 
-        /** Unstructured remittance (pain.001 Ustrd). Blank means the payment has none. */
+        /** ISO 20022 Ustrd is 0..n lines of up to 140 characters each. */
+        public static final int MAX_REMITTANCE_LINE = 140;
+        /** The stored text: up to ten Ustrd lines joined with a space. */
+        public static final int MAX_REMITTANCE = 1_400;
+
+        /** Unstructured remittance as stored (pain.001 Ustrd lines joined with a space). Blank means the payment has none. */
         public static String normalizeRemittance(String raw) {
+            return remittanceText(raw, MAX_REMITTANCE, "Remittance information is too long");
+        }
+
+        /** One pain.001 Ustrd line, checked against the 140-character ISO limit after whitespace is collapsed. */
+        public static String normalizeRemittanceLine(String raw) {
+            return remittanceText(raw, MAX_REMITTANCE_LINE, "Remittance line is too long");
+        }
+
+        private static String remittanceText(String raw, int maxLength, String tooLong) {
             if (raw == null) return "";
-            String text = raw.trim();
-            if (text.length() > 140) throw new IllegalArgumentException("Remittance information is too long");
+            // Pretty-printed XML wraps text in newlines and tabs: any run of whitespace is one space.
+            String text = WHITESPACE.matcher(raw).replaceAll(" ").trim();
+            if (text.length() > maxLength) throw new IllegalArgumentException(tooLong);
             for (int i = 0; i < text.length(); ) {
                 int point = text.codePointAt(i);
                 if (point < 0x20 || point == 0x7f) throw new IllegalArgumentException("Remittance information has a control character");

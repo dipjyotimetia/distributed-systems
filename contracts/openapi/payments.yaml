@@ -272,8 +272,8 @@ components:
           format: int64
         remittanceInformation:
           type: string
-          maxLength: 140
-          description: Unstructured remittance, the same text as pain.001 RmtInf/Ustrd. Omitted means none.
+          maxLength: 1400
+          description: Unstructured remittance, the same text as pain.001 RmtInf/Ustrd (lines of up to 140 characters, joined with a space). Runs of whitespace become one space. Omitted means none.
     Payment:
       type: object
       properties:

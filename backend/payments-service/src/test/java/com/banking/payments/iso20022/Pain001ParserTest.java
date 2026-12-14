@@ -45,10 +45,39 @@ class Pain001ParserTest {
     }
 
     @Test
+    void keepsEveryRemittanceLineOfUpTo140Characters() throws Exception {
+        String first = "a".repeat(100);
+        String second = "b".repeat(100);
+        String xml = sample().replace("<Ustrd>Invoice 1001</Ustrd>",
+                "<Ustrd>" + first + "</Ustrd><Ustrd>" + second + "</Ustrd>");
+        var instruction = Pain001Parser.parse(xml.getBytes(StandardCharsets.UTF_8)).transactions().get(0).instruction();
+        assertEquals(first + " " + second, instruction.remittanceInformation());
+    }
+
+    @Test
+    void collapsesWhitespaceInAPrettyPrintedRemittanceLine() throws Exception {
+        String xml = sample().replace("<Ustrd>Invoice 1001</Ustrd>",
+                "<Ustrd>\n            Invoice\n\t\t1001   for March\n          </Ustrd>");
+        var instruction = Pain001Parser.parse(xml.getBytes(StandardCharsets.UTF_8)).transactions().get(0).instruction();
+        assertEquals("Invoice 1001 for March", instruction.remittanceInformation());
+
+        // Indentation does not count toward the 140-character line limit.
+        String wrapped = sample().replace("<Ustrd>Invoice 1001</Ustrd>",
+                "<Ustrd>" + "x".repeat(70) + "\n" + " ".repeat(40) + "y".repeat(69) + "</Ustrd>");
+        assertEquals(140, Pain001Parser.parse(wrapped.getBytes(StandardCharsets.UTF_8)).transactions().get(0)
+                .instruction().remittanceInformation().length());
+    }
+
+    @Test
     void remittanceLongerThan140CharactersIsRejected() throws Exception {
         String xml = sample().replace("<Ustrd>Invoice 1001</Ustrd>", "<Ustrd>" + "x".repeat(141) + "</Ustrd>");
         Iso20022Exception error = reject(xml);
         assertTrue(error.getMessage().contains("too long"));
+
+        // Ten full lines fit the stored text; an eleventh does not.
+        String line = "<Ustrd>" + "x".repeat(140) + "</Ustrd>";
+        Pain001Parser.parse(sample().replace("<Ustrd>Invoice 1001</Ustrd>", line.repeat(10)).getBytes(StandardCharsets.UTF_8));
+        assertTrue(reject(sample().replace("<Ustrd>Invoice 1001</Ustrd>", line.repeat(11))).getMessage().contains("too long"));
     }
 
     @Test
