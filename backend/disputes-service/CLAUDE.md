@@ -19,7 +19,7 @@ go test -race -p 1 ./...
 - `internal/generated/` comes from `bash scripts/workflow-proto.sh`.
 
 ## Invariants
-- The schema is SQL in `kubernetes/overlays/full/schema.sql` (tests load it directly). After changing it, bump the `banking-workflow-bootstrap-vN` Job name (`docs/audit-and-approvals.md`).
+- The schema is SQL in `kubernetes/overlays/full/schema.sql` (tests load it directly). After changing it, bump the `banking-workflow-bootstrap-vN` Job name (`docs/audit-and-approvals.md`). `reason_code` is optional on file (`UNAUTHORIZED`, `DUPLICATE`, `NOT_RECEIVED`, `NOT_AS_DESCRIBED`, `CANCELLED`, `OTHER`); a blank code is stored as empty.
 - **Persist, then start.** A case and a `workflow_outbox` row are written in one transaction. The worker starts workflows (ID `dispute-<caseID>`), and `signal_outbox` waits for the workflow outbox. Workflow input is `CaseRevision{CaseId, Revision}`; state is reloaded in activities.
 - A customer withdraws only an `OPEN` dispute with no pending resolution (`POST /api/v1/disputes/{id}/withdraw`). The case becomes `WITHDRAWN`, which ends the investigation the same way `RESOLVED` does. Escalated and resolved cases conflict. A repeat withdrawal returns the withdrawn case. Operators cannot resolve a `WITHDRAWN` case or propose, approve or reject a resolution on it (conflict).
 - `TestReplayLegacyHistory` replays `internal/temporal/testdata/legacy-escalation.json`. Keep workflows deterministic, and use `workflow.GetVersion` for changes. `investigateDisputeV1` continues as new (carrying the latest `CaseRevision`, pending signals folded in) after 200 iterations or when the server suggests it, behind `GetVersion("investigation-continue-as-new")`.

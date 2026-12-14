@@ -125,3 +125,11 @@ CREATE OR REPLACE TRIGGER audit_events_no_update_delete BEFORE UPDATE OR DELETE 
 	FOR EACH ROW EXECUTE FUNCTION disputes.audit_events_append_only();
 CREATE OR REPLACE TRIGGER audit_events_no_truncate BEFORE TRUNCATE ON disputes.audit_events
 	FOR EACH STATEMENT EXECUTE FUNCTION disputes.audit_events_append_only();
+ALTER TABLE disputes.cases ADD COLUMN IF NOT EXISTS reason_code text NOT NULL DEFAULT '';
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cases_reason_code' AND conrelid = 'disputes.cases'::regclass) THEN
+        ALTER TABLE disputes.cases ADD CONSTRAINT cases_reason_code
+            CHECK (reason_code = '' OR reason_code IN ('UNAUTHORIZED', 'DUPLICATE', 'NOT_RECEIVED', 'NOT_AS_DESCRIBED', 'CANCELLED', 'OTHER'));
+    END IF;
+END $$;
