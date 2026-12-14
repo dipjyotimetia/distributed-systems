@@ -92,6 +92,9 @@ public class CustomerMovements {
     private int maxAttempts = 20;
 
     /** A movement still unresolved this long after acceptance waits for an operator after its next failure. */
+    @Value("${fraud.transfer-merchant-category:" + TransactionService.DEFAULT_TRANSFER_MERCHANT_CATEGORY + "}")
+    private String transferMerchantCategory = TransactionService.DEFAULT_TRANSFER_MERCHANT_CATEGORY;
+
     @Value("${transactions.movements.max-age:24h}")
     private Duration maxAge = Duration.ofHours(24);
 
@@ -253,7 +256,8 @@ public class CustomerMovements {
         Intent intent = entry.intent();
         Long account = intent.from() != null ? intent.from() : intent.to();
         var decision = fraud.checkTransaction(account.toString(), Long.toString(entry.userId()),
-                intent.amount().doubleValue(), intent.type().name(), "other");
+                intent.amount().doubleValue(), intent.type().name(),
+                TransactionService.merchantCategory(intent.type().name(), transferMerchantCategory));
         if (decision.getReason().startsWith("fraud-service unavailable")
                 || "external-verification-unavailable".equals(decision.getReason())) {
             screeningOutages.increment();
