@@ -18,7 +18,7 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from disputes_client.models.evidence_request import EvidenceRequest
@@ -36,6 +36,7 @@ class DisputeCase(BaseModel):
     id: Optional[StrictInt] = None
     transfer_id: Optional[StrictInt] = Field(default=None, alias="transferId")
     reason: Optional[StrictStr] = None
+    reason_code: Optional[StrictStr] = Field(default=None, alias="reasonCode")
     status: Optional[StrictStr] = None
     created_at: Optional[datetime] = Field(default=None, alias="createdAt")
     escalated_at: Optional[datetime] = Field(default=None, alias="escalatedAt")
@@ -45,7 +46,17 @@ class DisputeCase(BaseModel):
     pending_resolution: Optional[PendingResolution] = Field(default=None, alias="pendingResolution")
     amount_minor: Optional[Annotated[int, Field(strict=True, ge=1)]] = Field(default=None, description="Authoritative amount of the disputed transaction, in integer minor units of `currency`, copied from the transactions service when the dispute was opened. This is the amount the four-eyes threshold is applied to. Absent for disputes opened before it was recorded, or when the transactions service could not state one; the four-eyes policy then requires a second operator. ", alias="amountMinor")
     currency: Optional[StrictStr] = Field(default=None, description="ISO 4217 code of `amountMinor`. Present exactly when `amountMinor` is.")
-    __properties: ClassVar[List[str]] = ["evidenceEnabled", "investigationStage", "evidenceRequest", "id", "transferId", "reason", "status", "createdAt", "escalatedAt", "resolvedAt", "resolution", "aiDraft", "pendingResolution", "amountMinor", "currency"]
+    __properties: ClassVar[List[str]] = ["evidenceEnabled", "investigationStage", "evidenceRequest", "id", "transferId", "reason", "reasonCode", "status", "createdAt", "escalatedAt", "resolvedAt", "resolution", "aiDraft", "pendingResolution", "amountMinor", "currency"]
+
+    @field_validator('reason_code')
+    def reason_code_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['UNAUTHORIZED', 'DUPLICATE', 'NOT_RECEIVED', 'NOT_AS_DESCRIBED', 'CANCELLED', 'OTHER']):
+            raise ValueError("must be one of enum values ('UNAUTHORIZED', 'DUPLICATE', 'NOT_RECEIVED', 'NOT_AS_DESCRIBED', 'CANCELLED', 'OTHER')")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -115,6 +126,7 @@ class DisputeCase(BaseModel):
             "id": obj.get("id"),
             "transferId": obj.get("transferId"),
             "reason": obj.get("reason"),
+            "reasonCode": obj.get("reasonCode"),
             "status": obj.get("status"),
             "createdAt": obj.get("createdAt"),
             "escalatedAt": obj.get("escalatedAt"),

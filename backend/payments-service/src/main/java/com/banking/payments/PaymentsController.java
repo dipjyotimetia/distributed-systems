@@ -91,11 +91,17 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
     @Override
     public ResponseEntity<com.banking.payments.contract.model.Payment> initiatePayment(String key,
             com.banking.payments.contract.model.PaymentInstruction paymentInstruction) {
-        Instruction instruction = contractJson.convert(paymentInstruction, Instruction.class);
+        Instruction instruction;
+        try {
+            instruction = contractJson.convert(paymentInstruction, Instruction.class);
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(BAD_REQUEST, "Invalid outbound payment");
+        }
         long customer = customer(authorization());
         if (!IDEMPOTENCY_KEY.matcher(key).matches() || key.startsWith(Pain001Parser.KEY_PREFIX) || instruction.accountId() < 1
                 || instruction.destination() == null || !DESTINATION.matcher(instruction.destination()).matches()
-                || instruction.amountMinor() < 1 || instruction.amountMinor() > ClearingRecord.MAX_AMOUNT_MINOR) {
+                || instruction.amountMinor() < 1 || instruction.amountMinor() > ClearingRecord.MAX_AMOUNT_MINOR
+                || (instruction.merchantCategory() != null && !instruction.merchantCategory().matches("[0-9]{4}"))) {
             throw new ResponseStatusException(BAD_REQUEST, "Invalid outbound payment");
         }
         Payment payment = store.initiate(customer, key, instruction);
@@ -125,9 +131,9 @@ public class PaymentsController implements PaymentsApi, PaymentReviewApi, Iso200
         } catch (java.io.IOException unreadable) {
             throw new Iso20022Exception("Message could not be read", unreadable);
         }
-        Pain001Parser.requireExecutable(message, LocalDate.now(clock));
+        LocalDate today = LocalDate.now(clock);
         var stored = store.initiateAll(customer, message.transactions().stream()
-                .map(transaction -> new PaymentStore.Keyed(message.idempotencyKey(transaction), transaction.instruction())).toList());
+                .map(transaction -> new PaymentStore.Keyed(message.idempotencyKey(transaction), transaction.instruction(), transaction.requestedExecution())).toList(), today);
         var accepted = new java.util.ArrayList<Pain001Payment>();
         for (int i = 0; i < stored.size(); i++) {
             Payment payment = stored.get(i);

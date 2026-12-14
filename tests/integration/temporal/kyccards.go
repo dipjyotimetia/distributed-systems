@@ -21,7 +21,10 @@ const (
 	// authorization is declined by fraud screening before any ledger movement.
 	cardsOverLimit    = "1200.00"
 	cardsLimitDecline = "Amount exceeds limit"
-	kycReviewLimit    = 45 * time.Second
+	// cardsApprovalReason is fraud-service's reason for an approved transaction, which
+	// cards-service keeps on an approved authorization.
+	cardsApprovalReason = "OK"
+	kycReviewLimit      = 45 * time.Second
 )
 
 // kycPendingHold is how many seconds a REVIEW case must be seen waiting.
@@ -142,7 +145,7 @@ func KYCCardsJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 		return nil, err
 	}
 	var charge cardAuthorization
-	if err := workflow.ExecuteActivity(writes, a.AuthorizeCard, input, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, "approved").Get(ctx, &charge); err != nil {
+	if err := workflow.ExecuteActivity(writes, a.AuthorizeCard, input, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, cardsApprovalReason).Get(ctx, &charge); err != nil {
 		return nil, err
 	}
 	if err := workflow.ExecuteActivity(reads, a.AssertAccountBalance, input, accountID, cardsAccountBalance-10).Get(ctx, nil); err != nil {

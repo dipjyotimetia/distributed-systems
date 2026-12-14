@@ -14,24 +14,84 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ChannelDeliveryState.
+const (
+	DELIVERED ChannelDeliveryState = "DELIVERED"
+	EXHAUSTED ChannelDeliveryState = "EXHAUSTED"
+	PENDING   ChannelDeliveryState = "PENDING"
+)
+
+// Valid indicates whether the value is a known member of the ChannelDeliveryState enum.
+func (e ChannelDeliveryState) Valid() bool {
+	switch e {
+	case DELIVERED:
+		return true
+	case EXHAUSTED:
+		return true
+	case PENDING:
+		return true
+	default:
+		return false
+	}
+}
+
+// ChannelDelivery defines model for ChannelDelivery.
+type ChannelDelivery struct {
+	Attempts int                  `json:"attempts"`
+	State    ChannelDeliveryState `json:"state"`
+}
+
+// ChannelDeliveryState defines model for ChannelDelivery.State.
+type ChannelDeliveryState string
+
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
 	Error *string `json:"error,omitempty"`
 }
 
+// MarkReadRequest defines model for MarkReadRequest.
+type MarkReadRequest struct {
+	// Ids Inbox ids to mark read. Omit or send an empty list to mark the latest 1000.
+	Ids *[]string `json:"ids,omitempty"`
+}
+
+// MarkReadResult defines model for MarkReadResult.
+type MarkReadResult struct {
+	// Marked Targeted notifications that are now read, including ones that were already read.
+	Marked int32 `json:"marked"`
+
+	// Unread Unread notifications remaining in the latest 1000.
+	Unread int32 `json:"unread"`
+}
+
 // Notification defines model for Notification.
 type Notification struct {
-	AccountId       *string    `json:"account_id"`
-	Amount          *float32   `json:"amount,omitempty"`
-	AmountMinor     *int64     `json:"amount_minor,omitempty"`
-	Currency        *string    `json:"currency,omitempty"`
-	EventId         *string    `json:"event_id,omitempty"`
-	PaymentId       *string    `json:"payment_id,omitempty"`
+	AccountId   *string  `json:"account_id"`
+	Amount      *float32 `json:"amount,omitempty"`
+	AmountMinor *int64   `json:"amount_minor,omitempty"`
+	Currency    *string  `json:"currency,omitempty"`
+
+	// Deliveries Per-channel outcome. Omitted when the notification has no delivery record.
+	Deliveries *map[string]ChannelDelivery `json:"deliveries,omitempty"`
+	EventId    *string                     `json:"event_id,omitempty"`
+
+	// Id Stable inbox id. Use it to mark the notification read.
+	Id        *string `json:"id,omitempty"`
+	PaymentId *string `json:"payment_id,omitempty"`
+
+	// Read True once the customer has marked this notification read.
+	Read            *bool      `json:"read,omitempty"`
+	ReadAt          *time.Time `json:"read_at"`
 	Status          *string    `json:"status,omitempty"`
 	Timestamp       *time.Time `json:"timestamp,omitempty"`
 	TransactionId   *string    `json:"transaction_id,omitempty"`
 	TransactionType *string    `json:"transaction_type,omitempty"`
 	UserId          *string    `json:"user_id,omitempty"`
+}
+
+// UnreadCount defines model for UnreadCount.
+type UnreadCount struct {
+	Unread int32 `json:"unread"`
 }
 
 // Limit defines model for limit.
@@ -52,6 +112,9 @@ type ListUserNotificationsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// MarkNotificationsReadJSONRequestBody defines body for MarkNotificationsRead for application/json ContentType.
+type MarkNotificationsReadJSONRequestBody = MarkReadRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// NotificationHealth Liveness
@@ -63,6 +126,12 @@ type ServerInterface interface {
 	// ListMyNotifications List notifications for the signed-in customer
 	// (GET /api/v1/notifications/me)
 	ListMyNotifications(w http.ResponseWriter, r *http.Request, params ListMyNotificationsParams)
+	// MarkNotificationsRead Mark notifications read
+	// (POST /api/v1/notifications/me/read)
+	MarkNotificationsRead(w http.ResponseWriter, r *http.Request)
+	// UnreadNotificationCount Count unread notifications in the signed-in customer's inbox
+	// (GET /api/v1/notifications/me/unread-count)
+	UnreadNotificationCount(w http.ResponseWriter, r *http.Request)
 	// ListUserNotifications List notifications for one user
 	// (GET /api/v1/notifications/{user_id})
 	ListUserNotifications(w http.ResponseWriter, r *http.Request, userId string, params ListUserNotificationsParams)
@@ -148,6 +217,34 @@ func (siw *ServerInterfaceWrapper) ListMyNotifications(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyNotifications(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkNotificationsRead operation middleware
+func (siw *ServerInterfaceWrapper) MarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkNotificationsRead(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnreadNotificationCount operation middleware
+func (siw *ServerInterfaceWrapper) UnreadNotificationCount(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnreadNotificationCount(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -321,6 +418,8 @@ func OpenAPIHandlerWithOptions(si ServerInterface, options StdHTTPServerOptions)
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/notifications/me", wrapper.ListMyNotifications)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/notifications", wrapper.ListNotifications)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/notifications/me/unread-count", wrapper.UnreadNotificationCount)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/notifications/me/read", wrapper.MarkNotificationsRead)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/notifications/{user_id}", wrapper.ListUserNotifications)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/health", wrapper.NotificationHealth)
 

@@ -1291,6 +1291,11 @@ components:
           nullable: true
         amount:
           type: number
+        currency:
+          type: string
+          nullable: true
+          description: ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.
+          example: AUD
         type:
           type: string
         status:

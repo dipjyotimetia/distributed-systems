@@ -45,6 +45,10 @@ func (c contractAPI) RevokeConsent(w http.ResponseWriter, r *http.Request, _ Con
 	c.s.revokeConsent(w, r)
 }
 
+func (c contractAPI) AmendConsent(w http.ResponseWriter, r *http.Request, _ string) {
+	c.s.amendConsent(w, r)
+}
+
 func (c contractAPI) ListDataAccess(w http.ResponseWriter, r *http.Request, _ ConsentId) {
 	c.s.dataAccess(w, r)
 }
@@ -59,6 +63,10 @@ func (c contractAPI) ListBankingAccounts(w http.ResponseWriter, r *http.Request,
 
 func (c contractAPI) ListBankingTransactions(w http.ResponseWriter, r *http.Request, _ string, _ ListBankingTransactionsParams) {
 	c.s.cds(domain.ScopeTransactionsRead, "transactions", c.s.listTransactions)(w, r)
+}
+
+func (c contractAPI) GetBankingTransaction(w http.ResponseWriter, r *http.Request, _, _ string, _ GetBankingTransactionParams) {
+	c.s.cds(domain.ScopeTransactionsRead, "transaction", c.s.getTransaction)(w, r)
 }
 
 var _ ServerInterface = contractAPI{}

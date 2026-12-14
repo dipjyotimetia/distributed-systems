@@ -31,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -73,23 +75,48 @@ public class PaymentChecks {
     }
 
     /** Null when screening allows the payment. Otherwise the audit reason, starting with SCREENING_DENIED. */
-    String screeningDenial(long customer, long account, long cents, String destination) {
+    String screeningDenial(long customer, long account, long cents, String destination, String merchantCategory,
+                           String creditorName) {
         // The fraud contract carries the amount as a double; it is derived from exact minor units here and
         // only used for risk scoring, never for posting (the ledger gets the exact decimal string).
         FraudCheckResponse risk = FraudCheckerGrpc.newBlockingStub(fraud).withDeadlineAfter(4, TimeUnit.SECONDS)
                 .checkTransaction(TransactionRequest.newBuilder().setAccountId(Long.toString(account))
                         .setUserId(Long.toString(customer)).setAmount(BigDecimal.valueOf(cents, 2).doubleValue())
-                        .setTransactionType("TRANSFER").setMerchantCategory(merchantCategory).build());
+                        .setTransactionType("TRANSFER").setMerchantCategory(category(merchantCategory)).build());
         if ("external-verification-unavailable".equals(risk.getReason())) {
             throw new IllegalStateException("Fraud screening unavailable");
         }
         if (!risk.getApproved()) return auditReason(risk.getReason());
+        return cleared(destination, creditorName) ? null : "SCREENING_DENIED";
+    }
 
+    /**
+     * Sanctions screening. The destination is always screened, and the creditor name too when the payment has one:
+     * a named creditor must not hide a listed destination. Any match, or a risk level other than low, declines.
+     */
+    boolean cleared(String destination, String creditorName) {
+        for (String term : screenTerms(creditorName, destination)) {
+            if (!screen(term)) return false;
+        }
+        return true;
+    }
+
+    /** The destination, then the trimmed creditor name when one is given and differs from it. */
+    static List<String> screenTerms(String creditorName, String destination) {
+        if (creditorName == null || creditorName.isBlank() || creditorName.trim().equals(destination)) {
+            return List.of(destination);
+        }
+        return List.of(destination, creditorName.trim());
+    }
+
+    private boolean screen(String term) {
+        String body = json.writeValueAsString(Map.of(
+                "search_term", term,
+                "search_type", "individual",
+                "fuzziness", 0.6));
         var request = HttpRequest.newBuilder(complianceUrl).timeout(TIMEOUT)
                 .header("Authorization", "Token " + complianceToken).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"search_term":"%s","search_type":"individual","fuzziness":0.6}
-                        """.formatted(destination))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         var response = send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) throw new IllegalStateException("Compliance screening unavailable");
         var data = json.readTree(response.body()).path("content").path("data");
@@ -108,6 +135,15 @@ public class PaymentChecks {
         String text = detail.trim();
         if (text.length() > 200) text = text.substring(0, 200);
         return "SCREENING_DENIED: " + text;
+    }
+
+    /** A four-digit code from the payment wins. Anything else uses the configured transfer category. */
+    String category(String requested) {
+        return category(requested, merchantCategory);
+    }
+
+    static String category(String requested, String fallback) {
+        return requested != null && requested.matches("[0-9]{4}") ? requested : fallback;
     }
 
     boolean move(UUID id, Movement action, long customer, long account, long cents) {
