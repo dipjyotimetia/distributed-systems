@@ -74,7 +74,10 @@ public class PaymentStore {
         Payment stored = db.queryForObject("""
                 SELECT * FROM payments.payment WHERE customer_id = ? AND idempotency_key = ?
                 """, PaymentStore::read, customer, key);
-        if (!stored.instruction().equals(instruction) || !Objects.equals(stored.requestedExecutionDate(), requestedExecution)) {
+        // Rows accepted before V10 have no stored execution date; resending their pain.001 must stay idempotent.
+        boolean differentDate = stored.requestedExecutionDate() != null
+                && !Objects.equals(stored.requestedExecutionDate(), requestedExecution);
+        if (!stored.instruction().equals(instruction) || differentDate) {
             throw new ResponseStatusException(CONFLICT, "Idempotency key was used for a different request");
         }
         return stored;

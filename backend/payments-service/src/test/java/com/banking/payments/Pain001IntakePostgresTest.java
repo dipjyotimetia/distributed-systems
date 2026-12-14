@@ -185,6 +185,33 @@ class Pain001IntakePostgresTest {
         }
     }
 
+    @Test
+    void resendingAMessageAcceptedBeforeExecutionDatesWereStoredIsStillIdempotent() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET).properties("JWT_SECRET=" + SECRET, "server.port=0").run();
+             var client = HttpClient.newHttpClient()) {
+            var db = context.getBean(JdbcTemplate.class);
+            URI server = URI.create("http://127.0.0.1:" + context.getWebServer().getPort());
+            String run = UUID.randomUUID().toString().substring(0, 8);
+            String message = sample().replace("MSG-2026-11-20-0001", "L-" + run);
+            long customer = 5_000_000L + Math.abs(run.hashCode() % 1_000_000);
+            String token = token(customer);
+
+            assertEquals(202, client.send(xml(server, token, message), HttpResponse.BodyHandlers.ofString()).statusCode());
+            // Rows written before V10 have no requested_execution_date.
+            db.update("UPDATE payments.payment SET requested_execution_date = NULL WHERE customer_id = ?", customer);
+
+            var again = client.send(xml(server, token, message), HttpResponse.BodyHandlers.ofString());
+            assertEquals(202, again.statusCode(), again.body());
+            assertEquals(2, db.queryForObject("SELECT count(*) FROM payments.payment WHERE customer_id = ?", Integer.class, customer));
+
+            // A different amount under the same key still conflicts.
+            String changed = message.replace(">25.50</InstdAmt>", ">26.50</InstdAmt>")
+                    .replace("<CtrlSum>125.50</CtrlSum>", "<CtrlSum>126.50</CtrlSum>");
+            assertEquals(409, client.send(xml(server, token, changed), HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+    }
+
     private static int workflowRows(JdbcTemplate db, long customer) {
         return db.queryForObject("""
                 SELECT count(*) FROM payments.outbox o
