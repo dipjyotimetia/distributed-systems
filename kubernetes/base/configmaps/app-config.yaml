@@ -27,10 +27,6 @@ data:
 
   # Third-party endpoints — real hosts by default. The provider-isolation overlay
   # redirects these (and per-service URL envs) to provider-fixtures.
-  # SLACK_WEBHOOK_URL here is a dead, non-secret fallback (no token path); the
-  # notification service gets the live hooks.slack.com webhook URL from the
-  # banking-thirdparty-keys secret unless an isolation overlay overrides it.
-  SLACK_WEBHOOK_URL: "https://hooks.slack.com/services/SET-VIA-SECRET"
   MOODYS_API_URL: "https://api.ratings.moodys.com/research/v1/ratings?identifier=test"
 
   # Observability (language-agnostic OTel)

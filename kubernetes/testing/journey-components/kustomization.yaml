@@ -127,6 +127,11 @@ patches:
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:
+          name: SENDGRID_API_KEY
+          value: "synthetic-sendgrid-key"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
           name: SENDGRID_FROM
           value: "alerts@bank.test"
       - op: add
@@ -139,6 +144,16 @@ patches:
         value:
           name: SENDGRID_API_URL
           value: "http://provider-fixtures:8081/v3/mail/send"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: TWILIO_ACCOUNT_SID
+          value: "ACsynthetic0000000000000000000000"
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: TWILIO_AUTH_TOKEN
+          value: "synthetic-twilio-token"
       - op: add
         path: /spec/template/spec/containers/0/env/-
         value:
