@@ -8,6 +8,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
@@ -27,6 +28,7 @@ import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -45,6 +47,14 @@ public class StatementExportService {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    /**
+     * This bean through its Spring proxy, so {@link #exportStatement} gets the transaction on
+     * {@link #generateStatement}. Null in unit fixtures built without Spring.
+     */
+    @Autowired
+    @Lazy
+    private StatementExportService self;
 
     private S3Client s3Client;
     private String bucketName;
@@ -90,7 +100,12 @@ public class StatementExportService {
     /**
      * Builds the statement document for an account. Does not touch S3, so it is
      * safe (and egress-free) to call even when no object store is configured.
+     *
+     * <p>The balance and the postings are read in one repeatable-read snapshot, so a posting that
+     * commits between the two reads cannot make the newest {@code balanceAfter} disagree with
+     * {@code balance}.
      */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<String, Object> generateStatement(Long accountId, Long userId) {
         Account account = accountRepository.findByIdAndUserId(accountId, userId)
                 .orElseThrow(() -> new RuntimeException("Account not found or access denied"));
@@ -182,7 +197,8 @@ public class StatementExportService {
     }
 
     public String exportStatement(Long accountId, Long userId) {
-        Map<String, Object> statement = generateStatement(accountId, userId);
+        // Through the proxy, so the snapshot covers the read but not the S3 upload below.
+        Map<String, Object> statement = (self != null ? self : this).generateStatement(accountId, userId);
 
         String timestamp = Instant.now().toString().replace(":", "-");
         String key = "statements/account-" + accountId + "/" + timestamp + ".json";

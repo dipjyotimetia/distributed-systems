@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 
@@ -27,6 +29,27 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class StatementExportServiceTest {
+    @Test
+    void balanceAndPostingsAreReadInOneRepeatableReadSnapshot() throws Exception {
+        var tx = StatementExportService.class.getMethod("generateStatement", Long.class, Long.class)
+                .getAnnotation(Transactional.class);
+        assertThat(tx).isNotNull();
+        assertThat(tx.readOnly()).isTrue();
+        assertThat(tx.isolation()).isEqualTo(Isolation.REPEATABLE_READ);
+    }
+
+    @Test
+    void exportReadsTheStatementThroughTheTransactionalProxy() {
+        var service = new StatementExportService();
+        var proxy = mock(StatementExportService.class);
+        when(proxy.generateStatement(12L, 7L)).thenReturn(Map.of("accountId", 12L));
+        ReflectionTestUtils.setField(service, "self", proxy);
+
+        // No object store is configured, so the upload fails; the statement was still read through the proxy.
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () -> service.exportStatement(12L, 7L));
+        org.mockito.Mockito.verify(proxy).generateStatement(12L, 7L);
+    }
+
     @Test
     void writesOwnedStatementToConfiguredPathStyleEndpoint() throws Exception {
         var repository = mock(AccountRepository.class);
