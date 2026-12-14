@@ -8,6 +8,6 @@
 - DB: schema `kyc`, role `kyc_service_user` (`kubernetes/base/database/kyc-bootstrap.sql`). Tables are created at startup by `store.Migrate` under an advisory lock.
 
 ## Invariants
-- **Persist, then start.** `Apply` writes the case and an outbox row in one transaction. The worker claims rows (`SKIP LOCKED`), starts the workflow with ID = case UUID (`REJECT_DUPLICATE`, AlreadyStarted = success), then calls `MarkStarted`.
+- **Persist, then start.** `Apply` writes the case and an outbox row in one transaction. `submitted_at` is that row's `created_at` as RFC3339 UTC. The worker claims rows (`SKIP LOCKED`), starts the workflow with ID = case UUID (`REJECT_DUPLICATE`, AlreadyStarted = success), then calls `MarkStarted`.
 - The workflow carries only `CaseID` and reloads state via activities. Decisions are committed before signalling. The periodic recheck is behind `workflow.GetVersion("kyc-decision-recheck")`; screening runs in the `Screen` activity behind `GetVersion("kyc-screen-activity")` (old histories screen inline). Use `GetVersion` for any workflow logic change.
 - `audit_events` is append-only (triggers). `AUDIT_HMAC_KEY` is required.

@@ -18,6 +18,7 @@ import (
 type Case struct {
 	ID, FullName, DocumentReference, Status string
 	CustomerID                              int64
+	SubmittedAt                             time.Time
 	// Pending four-eyes proposal, filled by Queue and RecordDecision only (operator
 	// reads). ProposedBy is 0 and ProposedAt is the zero time when none is pending.
 	PendingApproval bool
@@ -27,14 +28,14 @@ type Case struct {
 
 // operatorColumns reads a case together with its pending proposal. The join is on
 // the pending_approvals primary key, so the queue stays one indexed query.
-const operatorColumns = `SELECT c.id, c.customer_id, c.full_name, c.document_reference, c.status, p.proposed_by, p.proposed_at
+const operatorColumns = `SELECT c.id, c.customer_id, c.full_name, c.document_reference, c.status, c.created_at, p.proposed_by, p.proposed_at
 	FROM kyc.cases c LEFT JOIN kyc.pending_approvals p ON p.case_id = c.id`
 
 func scanOperatorCase(row interface{ Scan(...any) error }) (Case, error) {
 	var item Case
 	var by sql.NullInt64
 	var at sql.NullTime
-	if err := row.Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status, &by, &at); err != nil {
+	if err := row.Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status, &item.SubmittedAt, &by, &at); err != nil {
 		return Case{}, err
 	}
 	// Only a case in PENDING_APPROVAL has a live proposal; an orphan row is ignored.
@@ -140,8 +141,8 @@ func (s *Store) Apply(ctx context.Context, customer int64, name, reference strin
 		return Case{}, err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO kyc.cases (id, customer_id, full_name, document_reference, status) VALUES ($1,$2,$3,$4,'PENDING')`,
-		item.ID, customer, name, reference); err != nil {
+	if err = tx.QueryRowContext(ctx, `INSERT INTO kyc.cases (id, customer_id, full_name, document_reference, status) VALUES ($1,$2,$3,$4,'PENDING') RETURNING created_at`,
+		item.ID, customer, name, reference).Scan(&item.SubmittedAt); err != nil {
 		return Case{}, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO kyc.outbox (case_id, trace_parent) VALUES ($1, NULLIF($2, ''))`, item.ID, TraceParent(ctx)); err != nil {
@@ -160,9 +161,9 @@ func (s *Store) Latest(ctx context.Context, customer int64) (Case, error) {
 
 func (s *Store) latest(ctx context.Context, customer int64) (Case, error) {
 	var item Case
-	err := s.db.QueryRowContext(ctx, `SELECT id, customer_id, full_name, document_reference, status FROM kyc.cases
+	err := s.db.QueryRowContext(ctx, `SELECT id, customer_id, full_name, document_reference, status, created_at FROM kyc.cases
 		WHERE customer_id=$1 ORDER BY created_at DESC LIMIT 1`, customer).
-		Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status)
+		Scan(&item.ID, &item.CustomerID, &item.FullName, &item.DocumentReference, &item.Status, &item.SubmittedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Case{Status: "NONE"}, nil
 	}
