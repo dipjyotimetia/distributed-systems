@@ -340,6 +340,28 @@ class PaymentsPostgresTest {
         }
     }
 
+    @Test
+    void rejectsAListedDestinationWhateverTheCreditorName() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run();
+             var stubs = new ScreeningStubs()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var store = context.getBean(PaymentStore.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String key = "listed-" + UUID.randomUUID();
+            assertEquals(202, status(client, post(server, token(71, Instant.now().plusSeconds(60)), key,
+                    "{\"accountId\":10,\"destination\":\"SCREEN000001\",\"amountMinor\":25,\"creditorName\":\"Bob\"}")));
+            UUID id = db.queryForObject("SELECT id FROM payments.payment WHERE idempotency_key = ?", UUID.class, key);
+            var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
+                    context.getBean(PaymentLifecycle.class), stubs.checks(), context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
+            assertTrue(steps.advance(id));
+            assertEquals("REJECTED", store.findOwned(71, id).status());
+            assertTrue(stubs.searched().contains("SCREEN000001"), stubs.searched().toString());
+        }
+    }
+
     private static UUID newPayment(PaymentStore store) {
         return store.initiate(71, UUID.randomUUID().toString(),
                 new PaymentStore.Instruction(10, "DEST00000001", 25)).id();

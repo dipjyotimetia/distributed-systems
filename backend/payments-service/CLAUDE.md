@@ -5,7 +5,7 @@
 - Test: `./gradlew :payments-service:test`. Postgres tests need `PAYMENTS_DB_URL` (+ user/password) and `PAYMENTS_TEST_CLEARING_DB_URL`. Artemis, MQ, Temporal, and Kafka tests have their own `PAYMENTS_TEST_*` gates. All are skipped silently when unset.
 - There is no `flywayMigrate` task. Migrations run at startup (`db/migration`, schema `payments`).
 - ISO 20022 lives in `iso20022/` (pain.001, pacs.008, camt.053), and SFTP lives in `sftp/` (needs `sftp.enabled=true`).
-- Sanctions screening uses `Cdtr/Nm` from pain.001, or `creditorName` on the JSON instruction. A blank name still screens the destination, so `SCREEN000001` stays a decline. The idempotency key includes the name.
+- Sanctions screening always searches the destination, and also `Cdtr/Nm` from pain.001 or `creditorName` on the JSON instruction when given. A match on either declines, so `SCREEN000001` stays a decline whatever the name. The idempotency key includes the name.
 - Payments are unique on `(customer_id, idempotency_key)`. The worker requires `MOVEMENT_SECRET` (no default).
 - Integration: `make test-integration-payments`. There is no replay suite for this service.
 - Bump `serviceVersion` for code changes.

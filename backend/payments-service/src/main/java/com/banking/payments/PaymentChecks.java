@@ -31,6 +31,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -84,9 +85,31 @@ public class PaymentChecks {
             throw new IllegalStateException("Fraud screening unavailable");
         }
         if (!risk.getApproved()) return false;
+        return cleared(destination, creditorName);
+    }
 
+    /**
+     * Sanctions screening. The destination is always screened, and the creditor name too when the payment has one:
+     * a named creditor must not hide a listed destination. Any match, or a risk level other than low, declines.
+     */
+    boolean cleared(String destination, String creditorName) {
+        for (String term : screenTerms(creditorName, destination)) {
+            if (!screen(term)) return false;
+        }
+        return true;
+    }
+
+    /** The destination, then the trimmed creditor name when one is given and differs from it. */
+    static List<String> screenTerms(String creditorName, String destination) {
+        if (creditorName == null || creditorName.isBlank() || creditorName.trim().equals(destination)) {
+            return List.of(destination);
+        }
+        return List.of(destination, creditorName.trim());
+    }
+
+    private boolean screen(String term) {
         String body = json.writeValueAsString(Map.of(
-                "search_term", screenTerm(creditorName, destination),
+                "search_term", term,
                 "search_type", "individual",
                 "fuzziness", 0.6));
         var request = HttpRequest.newBuilder(complianceUrl).timeout(TIMEOUT)
@@ -99,12 +122,6 @@ public class PaymentChecks {
             throw new IllegalStateException("Incomplete compliance decision");
         }
         return data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue());
-    }
-
-    /** A creditor name is the person to screen. Without one, the destination is the existing search term. */
-    static String screenTerm(String creditorName, String destination) {
-        if (creditorName != null && !creditorName.isBlank()) return creditorName.trim();
-        return destination;
     }
 
     boolean move(UUID id, Movement action, long customer, long account, long cents) {

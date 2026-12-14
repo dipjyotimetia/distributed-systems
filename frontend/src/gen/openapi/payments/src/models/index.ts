@@ -170,6 +170,12 @@ export interface PaymentInstruction {
      * @memberof PaymentInstruction
      */
     amountMinor: number;
+    /**
+     * Person or business to sanctions-screen in addition to the destination. A match on either declines the payment, so a destination of SCREEN000001 is declined whatever the name.
+     * @type {string}
+     * @memberof PaymentInstruction
+     */
+    creditorName?: string;
 }
 /**
  *

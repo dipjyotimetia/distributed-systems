@@ -273,7 +273,7 @@ components:
         creditorName:
           type: string
           maxLength: 140
-          description: Person or business to sanctions-screen. Omitted payments are screened on the destination, which is how a destination of SCREEN000001 is declined.
+          description: Person or business to sanctions-screen in addition to the destination. A match on either declines the payment, so a destination of SCREEN000001 is declined whatever the name.
     Payment:
       type: object
       properties:
