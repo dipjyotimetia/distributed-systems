@@ -14,3 +14,13 @@ export async function POST(request: NextRequest) {
     }),
   );
 }
+
+export async function PATCH(request: NextRequest) {
+  const body = await request.json();
+  return grpcResponse(
+    call('cards', 'SetCardStatus', authorization(request), {
+      cardToken: body.cardToken,
+      status: body.status,
+    }),
+  );
+}
