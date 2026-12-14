@@ -45,7 +45,7 @@ dependencies {
     implementation("io.grpc:grpc-protobuf:1.86.0")
     implementation("io.grpc:grpc-stub:1.86.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.34.0-alpha")
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
     testImplementation("org.mockito:mockito-core")
     // Test-only: a TLS 1.3 server that can be pinned to X25519MLKEM768, to prove the JDK client negotiates the hybrid group.
     testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
@@ -114,7 +114,7 @@ tasks.jar { enabled = false }
 tasks.bootJar { archiveFileName.set("application.jar") }
 
 protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
+    protoc { artifact = "com.google.protobuf:protoc:4.37.0" }
     plugins {
         id("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:1.86.0" }
     }
