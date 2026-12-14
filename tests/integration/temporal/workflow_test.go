@@ -237,7 +237,7 @@ func TestKYCCardsJourneyOrdering(t *testing.T) {
 	approved.Status = "APPROVED"
 	refused := kycCase{ID: "case-reject", CustomerID: "3", DocumentReference: "REJECT", Status: "PENDING"}
 	card := cardRecord{Token: "card-token", AccountID: "4", LastFour: "1234"}
-	charge := cardAuthorization{ID: "auth-1", CardToken: card.Token, Approved: true, Reason: "approved", Amount: cardsAuthorization, Merchant: "COFFEE"}
+	charge := cardAuthorization{ID: "auth-1", CardToken: card.Token, Approved: true, Reason: cardsApprovalReason, Amount: cardsAuthorization, Merchant: "COFFEE"}
 	s.step(s.a.Register, int64(1), operator)
 	s.step(s.a.Register, userID, input)
 	s.step(s.a.Register, rejectedID, rejected)
@@ -253,7 +253,7 @@ func TestKYCCardsJourneyOrdering(t *testing.T) {
 	s.step(s.a.IssueCard, card, input, accountID)
 	s.step(s.a.AssertCardOnForeignAccount, nil, input, otherAccountID)
 	s.step(s.a.VerifyCardList, nil, input, rejected, card)
-	s.step(s.a.AuthorizeCard, charge, input, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, "approved")
+	s.step(s.a.AuthorizeCard, charge, input, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, cardsApprovalReason)
 	s.step(s.a.AssertAccountBalance, nil, input, accountID, cardsAccountBalance-10)
 	s.step(s.a.AssertAuthorizationReplay, nil, input, card, cardsChargeKey, charge)
 	s.step(s.a.AuthorizeCard, cardAuthorization{ID: "auth-2"}, input, card, "kyc-cards-decline", cardsOverLimit, "COFFEE", false, cardsLimitDecline)
