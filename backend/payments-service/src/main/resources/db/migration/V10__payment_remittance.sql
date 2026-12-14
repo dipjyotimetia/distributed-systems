@@ -4,4 +4,4 @@ ALTER TABLE payments.payment
 
 ALTER TABLE payments.payment
     ADD CONSTRAINT payment_remittance_information
-    CHECK (char_length(remittance_information) <= 1400);
+    CHECK (char_length(remittance_information) <= 1409);

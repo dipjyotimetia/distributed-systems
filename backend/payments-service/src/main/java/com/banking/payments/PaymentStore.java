@@ -33,8 +33,8 @@ public class PaymentStore {
 
         /** ISO 20022 Ustrd is 0..n lines of up to 140 characters each. */
         public static final int MAX_REMITTANCE_LINE = 140;
-        /** The stored text: up to ten Ustrd lines joined with a space. */
-        public static final int MAX_REMITTANCE = 1_400;
+        /** The stored text: up to ten full Ustrd lines joined with a space (10 x 140 + 9 separators). */
+        public static final int MAX_REMITTANCE = 10 * MAX_REMITTANCE_LINE + 9;
 
         /** Unstructured remittance as stored (pain.001 Ustrd lines joined with a space). Blank means the payment has none. */
         public static String normalizeRemittance(String raw) {

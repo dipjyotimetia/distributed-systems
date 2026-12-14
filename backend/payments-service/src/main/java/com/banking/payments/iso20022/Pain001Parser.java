@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  *       removed, the BSB optionally cross-checked against CdtrAgt), or a 12-character clearing destination
  *       with SchmeNm/Prtry = {@value #DESTINATION_SCHEME};</li>
  *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree.
- *       RmtInf/Ustrd values are kept, joined by a space, at most 140 characters;</li>
+ *       RmtInf/Ustrd lines of up to 140 characters each are kept, joined by a space, at most ten full lines;</li>
  *   <li>ReqdExctnDt on or before today (settlement zone). Payments execute on receipt; there is no scheduler
  *       for warehoused (future-dated) payments, so a future date is rejected as a whole message rather than
  *       executed early ({@link #requireExecutable}).</li>
