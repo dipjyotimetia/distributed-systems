@@ -5,6 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/screen"
+
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -104,4 +107,36 @@ func TestOutboxKeepsTraceParent(t *testing.T) {
 		}
 	}
 	t.Fatal("row was not claimed")
+}
+
+// The queue must list every pending case the screener sends to an operator, or
+// those cases wait forever. It lists exactly what screen.Assess routes to REVIEW
+// plus high-risk (four-eyes) references.
+func TestQueueListsWhatTheScreenerSendsToReview(t *testing.T) {
+	db := testStore(t, 66, 67, 68, 69, 70)
+	db.FourEyes = approval.ParseRule("AU7654321")
+	ctx := context.Background()
+	for _, tc := range []struct {
+		customer  int64
+		reference string
+		queued    bool
+	}{
+		{66, "passport", true},
+		{67, "REVIEW", true},
+		{68, "AU1234567", false},
+		{69, "REJECT", false},
+		{70, "AU7654321", true}, // structured, but high risk
+	} {
+		item, err := db.Apply(ctx, tc.customer, "Queue", tc.reference)
+		if err != nil {
+			t.Fatal(err)
+		}
+		routed := screen.Assess(tc.reference) == "REVIEW" || db.FourEyes.HighRisk(tc.reference)
+		if routed != tc.queued {
+			t.Fatalf("%q: screener routes to review = %v, test expects %v", tc.reference, routed, tc.queued)
+		}
+		if got := queued(t, db, item.ID, "PENDING"); got != tc.queued {
+			t.Fatalf("%q: queued = %v, want %v", tc.reference, got, tc.queued)
+		}
+	}
 }

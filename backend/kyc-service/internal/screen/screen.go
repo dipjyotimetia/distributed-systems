@@ -19,8 +19,16 @@ func Outcome(reference string) string {
 	}
 }
 
-// documentID is an issuing-country code plus a 6 to 12 digit document number.
-var documentID = regexp.MustCompile(`^[A-Z]{2}[0-9]{6,12}$`)
+// DocumentIDPattern is an issuing-country code plus a 6 to 12 digit document
+// number, matched against the upper-cased, trimmed reference. The operator queue
+// (store.Queue) uses the same pattern in SQL, so it lists exactly the references
+// Assess sends to review. Keep it valid in both Go RE2 and PostgreSQL syntax.
+const DocumentIDPattern = `^[A-Z]{2}[0-9]{6,12}$`
+
+// RejectReference is the reference word Assess declines without an operator.
+const RejectReference = "REJECT"
+
+var documentID = regexp.MustCompile(DocumentIDPattern)
 
 // Assess is the screener the Screen activity runs. A structured document id is
 // approved. An explicit REJECT reference is declined. Every other reference,
@@ -30,7 +38,7 @@ func Assess(reference string) string {
 	switch {
 	case documentID.MatchString(reference):
 		return "APPROVED"
-	case reference == "REJECT":
+	case reference == RejectReference:
 		return "REJECTED"
 	default:
 		return "REVIEW"
