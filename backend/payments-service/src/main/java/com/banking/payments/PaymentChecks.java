@@ -123,10 +123,7 @@ public class PaymentChecks {
         if (!data.path("total_matches").isIntegralNumber() || !data.path("risk_level").isString()) {
             throw new IllegalStateException("Incomplete compliance decision");
         }
-        if (data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue())) {
-            return null;
-        }
-        return "SCREENING_DENIED";
+        return data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue());
     }
 
     /** A fraud denial keeps the screener's text. A blank reason stays the stable code. */
