@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS disputes.cases (
     transfer_id bigint NOT NULL UNIQUE,
     customer_id bigint NOT NULL,
     reason text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 500),
-    status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'ESCALATED', 'RESOLVED')),
+    status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'ESCALATED', 'RESOLVED', 'WITHDRAWN')),
     created_at timestamptz NOT NULL DEFAULT now(),
     escalated_at timestamptz,
     resolved_at timestamptz,
@@ -14,6 +14,26 @@ CREATE TABLE IF NOT EXISTS disputes.cases (
 CREATE INDEX IF NOT EXISTS disputes_customer_idx ON disputes.cases (customer_id, id DESC);
 CREATE INDEX IF NOT EXISTS disputes_queue_idx ON disputes.cases (status, id)
     WHERE status IN ('OPEN', 'ESCALATED');
+
+-- A fresh CREATE names its inline check cases_status_check. An existing database
+-- keeps that check, which would still reject WITHDRAWN, so drop every status
+-- check and install one named constraint. Safe to run again.
+DO $$
+DECLARE name text;
+BEGIN
+  FOR name IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    WHERE nsp.nspname = 'disputes' AND rel.relname = 'cases' AND con.contype = 'c'
+      AND pg_get_constraintdef(con.oid) LIKE '%RESOLVED%'
+  LOOP
+    EXECUTE format('ALTER TABLE disputes.cases DROP CONSTRAINT %I', name);
+  END LOOP;
+END $$;
+ALTER TABLE disputes.cases ADD CONSTRAINT cases_status
+    CHECK (status IN ('OPEN', 'ESCALATED', 'RESOLVED', 'WITHDRAWN'));
 
 CREATE TABLE IF NOT EXISTS disputes.workflow_outbox (
     case_id bigint PRIMARY KEY REFERENCES disputes.cases (id),

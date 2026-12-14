@@ -40,6 +40,7 @@ type caseStore interface {
 	VerifyAudit(context.Context) (audit.Report, error)
 	RespondToEvidence(context.Context, int64, int64, string, string, string) (cases.Case, error)
 	SaveAiDraft(context.Context, int64, json.RawMessage) (cases.Case, error)
+	Withdraw(context.Context, int64, int64) (cases.Case, error)
 }
 
 type TransferView struct {
@@ -337,6 +338,20 @@ func (a API) customerRead(w http.ResponseWriter, r *http.Request, customer int64
 		return
 	}
 	c, err := a.ByID(r.Context(), customer, id)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	respond(w, 200, c)
+}
+
+func (a API) withdraw(w http.ResponseWriter, r *http.Request, customer int64) {
+	id, err := positiveID(r.PathValue("id"))
+	if err != nil {
+		storeError(w, sql.ErrNoRows)
+		return
+	}
+	c, err := a.Withdraw(r.Context(), customer, id)
 	if err != nil {
 		storeError(w, err)
 		return

@@ -23,9 +23,8 @@ import java.util.regex.Pattern;
  *       removed, the BSB optionally cross-checked against CdtrAgt), or a 12-character clearing destination
  *       with SchmeNm/Prtry = {@value #DESTINATION_SCHEME};</li>
  *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree;</li>
- *   <li>ReqdExctnDt on or before today (settlement zone). Payments execute on receipt; there is no scheduler
- *       for warehoused (future-dated) payments, so a future date is rejected as a whole message rather than
- *       executed early ({@link #requireExecutable}).</li>
+ *   <li>ReqdExctnDt is kept on each payment. A date after today is warehoused; a date of today or earlier
+ *       is eligible to execute on receipt. The date is never ignored in order to pay early.</li>
  * </ul>
  * The 12-character destination of the clearing interchange is what limits BSB accounts to 6-digit account
  * numbers; longer account numbers must be given through a clearing destination.
@@ -44,7 +43,7 @@ public final class Pain001Parser {
 
     private Pain001Parser() {}
 
-    public record Transaction(String endToEndId, Instruction instruction) {}
+    public record Transaction(String endToEndId, Instruction instruction, LocalDate requestedExecution) {}
 
     /**
      * msgId is validated to be usable inside an idempotency key. Keys are {@code iso:MsgId:EndToEndId}; the
@@ -93,7 +92,7 @@ public final class Pain001Parser {
                 if (!endToEnd.add(e2e)) throw new Iso20022Exception("Duplicate EndToEndId within message");
                 long minor = SecureXml.audMinor(SecureXml.required(item, "Amt", "InstdAmt"), ClearingRecord.MAX_AMOUNT_MINOR, "Amt/InstdAmt");
                 blockTotal += minor;
-                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor)));
+                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor), requested));
                 if (transactions.size() > MAX_TRANSACTIONS) throw new Iso20022Exception("Too many transactions in one message");
             }
             checkControl(block, items.size(), blockTotal, "PmtInf");
@@ -101,17 +100,6 @@ public final class Pain001Parser {
         }
         checkControl(header, transactions.size(), total, "GrpHdr");
         return new Message(msgId, List.copyOf(transactions), latestExecution);
-    }
-
-    /**
-     * Rejects a message with any ReqdExctnDt after {@code today}: payments are executed on receipt and
-     * future-dated (warehoused) payments are not supported, so honouring the date means refusing it.
-     */
-    public static void requireExecutable(Message message, LocalDate today) {
-        if (message.latestExecutionDate().isAfter(today)) {
-            throw new Iso20022Exception("Future-dated ReqdExctnDt " + message.latestExecutionDate()
-                    + " is not supported; resubmit on or after the requested execution date");
-        }
     }
 
     private static void checkControl(Element element, int count, long totalMinor, String where) {

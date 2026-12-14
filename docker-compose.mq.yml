@@ -57,6 +57,8 @@ services:
       CLEARING_SETTLEMENT_DELAY: ${BANKING_CLEARING_SETTLEMENT_DELAY:-PT10S}
       MQ_USERNAME: app
       MQ_PASSWORD: ${BANKING_MQ_APP_PASSWORD:?Set the local queue manager application password}
+      # fixed (default) or pacs008: replies are pacs.002 with pacs008. Switch it after the payments workers read pacs.002.
+      PAYMENTS_CLEARING_MESSAGE_FORMAT: ${BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT:-fixed}
       # Optional: also deliver each closed business date to the SFTP server (docker-compose.payments.yml, profile `sftp`)
       # as a camt.053 statement and a fixed-width settlement file, and collect the receiver's acknowledgements.
       SFTP_ENABLED: ${BANKING_SFTP_ENABLED:-false}

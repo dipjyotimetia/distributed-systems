@@ -61,6 +61,10 @@ export interface RespondToEvidenceRequest {
     evidenceText: EvidenceText;
 }
 
+export interface WithdrawDisputeRequest {
+    id: number;
+}
+
 /**
  *
  */
@@ -518,6 +522,53 @@ export class DisputesApi extends runtime.BaseAPI {
      */
     async respondToEvidence(requestParameters: RespondToEvidenceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<DisputeCase> {
         const response = await this.respondToEvidenceRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * The customer closes a dispute that is still OPEN and has no resolution waiting for a second operator. An escalated or resolved dispute conflicts. Repeating the call returns the withdrawn dispute.
+     * Withdraw an open dispute
+     */
+    async withdrawDisputeRaw(requestParameters: WithdrawDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling withdrawDispute().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/disputes/{id}/withdraw`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * The customer closes a dispute that is still OPEN and has no resolution waiting for a second operator. An escalated or resolved dispute conflicts. Repeating the call returns the withdrawn dispute.
+     * Withdraw an open dispute
+     */
+    async withdrawDispute(requestParameters: WithdrawDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<DisputeCase> {
+        const response = await this.withdrawDisputeRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

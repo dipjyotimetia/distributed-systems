@@ -11,6 +11,8 @@ public class TransactionResponse {
     private Long fromAccountId;
     private Long toAccountId;
     private Double amount;
+    /** ISO 4217 currency of amount. Null when the row was stored before the currency was recorded. */
+    private String currency;
     private Transaction.TransactionType type;
     private String description;
     private Transaction.TransactionStatus status;
@@ -71,6 +73,14 @@ public class TransactionResponse {
     
     public void setAmount(Double amount) {
         this.amount = amount;
+    }
+
+    public String getCurrency() {
+        return currency;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
     }
     
     public Transaction.TransactionType getType() {
