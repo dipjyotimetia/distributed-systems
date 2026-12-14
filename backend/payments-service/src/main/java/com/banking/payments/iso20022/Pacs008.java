@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * debtor agent is the configured originating BSB. The destination travels verbatim in
  * CdtrAcct/Id/Othr/Id, so the reader recovers it exactly; when it is all digits it is also split into a
  * BSB (CdtrAgt, clearing system AUBSB) and an account number, which is how NPP/BECS participants route.
- * Replies stay in the fixed-width format: this class only covers the outbound instruction.
+ * Replies are pacs.002 when the transport format is pacs.008. This class only covers the outbound instruction.
  */
 public final class Pacs008 {
     public static final String NAMESPACE = "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08";

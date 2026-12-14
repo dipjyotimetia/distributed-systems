@@ -78,8 +78,11 @@ record. `PAYMENTS_ORIGINATOR_BSB` (default `062000`) fills `DbtrAgt`.
 
 * Receivers (`MqClearingTransport.receive`, so the simulator and the worker) accept both formats by message type, so
   a rollout can be staged: upgrade receivers first, then switch the sender.
-* Only the instruction changes. `ACCEPTED`/`SETTLED`/`REJECTED` replies, the settlement file and the backout queue
-  are unchanged (the ISO counterpart would be `pacs.002`, not implemented).
+* The clearing simulator reads the same variable (Compose passes `BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT` to both).
+  With `pacs008` it sends its replies as pacs.002; switch it only after the workers run a release that reads pacs.002.
+* Replies on that format are `pacs.002.001.10`: `ACCEPTED` is `ACSP`, `SETTLED` is `ACSC` and `REJECTED` is `RJCT`
+  with reason `MS03` (the fixed-width reply carries no reason). The clearing reference is `AcctSvcrRef`. The
+  settlement file stays the fixed-width or camt.053 evidence. Receivers still accept a fixed-width reply.
 * The 36-character payment id is the `UETR` (when it is a version 4 UUID, which generated ids are) and, as 32 hex
   digits, the `EndToEndId`/`InstrId`/`TxId`. The destination is carried verbatim in `CdtrAcct/Id/Othr/Id`; a
   12-digit destination is also split into a creditor-agent BSB (`ClrSysId/Cd` `AUBSB`). Names the instruction does
