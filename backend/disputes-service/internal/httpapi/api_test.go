@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	transactionsv1 "github.com/dipjyotimetia/distributed-systems/backend/disputes-service/gen/transactions/v1"
+	"github.com/dipjyotimetia/distributed-systems/backend/disputes-service/internal/cases"
 	"github.com/golang-jwt/jwt/v5"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -145,5 +147,49 @@ func TestTransferEligibility(t *testing.T) {
 		if got != 200 && view != (TransferView{}) {
 			t.Errorf("%+v %v: ineligible transfer returned %+v", tc.view, tc.err, view)
 		}
+	}
+}
+
+// filingStore records what FileDispute passes to Create.
+type filingStore struct {
+	researchStore
+	created    bool
+	reasonCode string
+}
+
+func (s *filingStore) ByTransfer(context.Context, int64, int64) (cases.Case, error) {
+	return cases.Case{}, sql.ErrNoRows
+}
+
+func (s *filingStore) Create(_ context.Context, _, transfer int64, reason string, _ time.Duration, _ *cases.Amount, reasonCode string) (cases.Case, bool, error) {
+	s.created = true
+	s.reasonCode = reasonCode
+	return cases.Case{ID: 11, TransferID: transfer, Reason: reason, ReasonCode: reasonCode, Status: "OPEN"}, true, nil
+}
+
+func TestFileDisputeReasonCode(t *testing.T) {
+	customer := signed(t, "7")
+	transfers := scriptedLookup{view: TransferView{ID: 5, UserID: 7, Type: "TRANSFER", Status: "COMPLETED"}}
+
+	store := &filingStore{}
+	routes := NewWithInternal(nil, store, testKey, nil, transfers, 0, "").Routes()
+	response := call(routes, "POST", "/api/v1/disputes", customer, `{"transferId":5,"reason":"charged twice","reasonCode":"DUPLICATE"}`)
+	expect(t, response, 201)
+	if !store.created || store.reasonCode != "DUPLICATE" {
+		t.Fatalf("store got created=%v reasonCode=%q", store.created, store.reasonCode)
+	}
+	if got := jsonBody(t, response)["reasonCode"]; got != "DUPLICATE" {
+		t.Fatalf("response reasonCode %v in %s", got, response.Body)
+	}
+
+	unknown := &filingStore{}
+	routes = NewWithInternal(nil, unknown, testKey, nil, transfers, 0, "").Routes()
+	response = call(routes, "POST", "/api/v1/disputes", customer, `{"transferId":5,"reason":"charged twice","reasonCode":"FRAUDISH"}`)
+	expect(t, response, 400)
+	if unknown.created {
+		t.Fatal("unknown reasonCode reached the store")
+	}
+	if message, _ := jsonBody(t, response)["message"].(string); message == "" {
+		t.Fatalf("400 body %s is not {message}", response.Body)
 	}
 }

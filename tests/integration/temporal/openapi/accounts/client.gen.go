@@ -323,9 +323,11 @@ func (e SearchAccountsParamsType) Valid() bool {
 
 // AccountCreateRequest defines model for AccountCreateRequest.
 type AccountCreateRequest struct {
-	AccountType    AccountCreateRequestAccountType `json:"accountType"`
-	Currency       *string                         `json:"currency,omitempty"`
-	InitialBalance *float32                        `json:"initialBalance,omitempty"`
+	AccountType AccountCreateRequestAccountType `json:"accountType"`
+
+	// Currency ISO 4217 code. Omitted means AUD.
+	Currency       *string  `json:"currency,omitempty"`
+	InitialBalance *float32 `json:"initialBalance,omitempty"`
 
 	// Nickname Customer label, 1-40 characters. It must start with a letter or number and may contain letters, numbers, spaces, periods, apostrophes and hyphens. Omitted leaves the account unnamed.
 	Nickname *string `json:"nickname,omitempty"`
@@ -396,12 +398,20 @@ type AccountProductInterestPosting string
 
 // AccountResponse defines model for AccountResponse.
 type AccountResponse struct {
-	AccountNumber *string  `json:"accountNumber,omitempty"`
-	AccountType   *string  `json:"accountType,omitempty"`
-	Balance       *float32 `json:"balance,omitempty"`
-	CreatedAt     *string  `json:"createdAt,omitempty"`
-	Currency      *string  `json:"currency,omitempty"`
-	Id            *int64   `json:"id,omitempty"`
+	AccountNumber *string `json:"accountNumber,omitempty"`
+	AccountType   *string `json:"accountType,omitempty"`
+
+	// AvailableBalance Posted balance minus heldAmount. This is what the customer can still spend.
+	AvailableBalance *float32 `json:"availableBalance,omitempty"`
+
+	// Balance Posted ledger balance.
+	Balance   *float32 `json:"balance,omitempty"`
+	CreatedAt *string  `json:"createdAt,omitempty"`
+	Currency  *string  `json:"currency,omitempty"`
+
+	// HeldAmount Sum of RESERVED movement reservations that debit this account.
+	HeldAmount *float32 `json:"heldAmount,omitempty"`
+	Id         *int64   `json:"id,omitempty"`
 
 	// Nickname Customer label. Null when the account has none.
 	Nickname  *string        `json:"nickname"`
@@ -435,10 +445,18 @@ type AccountUpdateRequestStatus string
 
 // BalanceResponse defines model for BalanceResponse.
 type BalanceResponse struct {
-	AccountId     *int64   `json:"accountId,omitempty"`
-	AccountNumber *string  `json:"accountNumber,omitempty"`
-	Balance       *float32 `json:"balance,omitempty"`
-	Currency      *string  `json:"currency,omitempty"`
+	AccountId     *int64  `json:"accountId,omitempty"`
+	AccountNumber *string `json:"accountNumber,omitempty"`
+
+	// AvailableBalance Posted balance minus heldAmount.
+	AvailableBalance *float32 `json:"availableBalance,omitempty"`
+
+	// Balance Posted ledger balance.
+	Balance  *float32 `json:"balance,omitempty"`
+	Currency *string  `json:"currency,omitempty"`
+
+	// HeldAmount Sum of RESERVED movement reservations that debit this account.
+	HeldAmount *float32 `json:"heldAmount,omitempty"`
 }
 
 // BalanceUpdateRequest defines model for BalanceUpdateRequest.

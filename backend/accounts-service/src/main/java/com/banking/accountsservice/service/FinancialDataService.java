@@ -19,25 +19,25 @@ public class FinancialDataService {
     private static final Logger logger = LoggerFactory.getLogger(FinancialDataService.class);
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
-    @Value("${PLAID_CLIENT_ID:test_client_id}")
+    @Value("${PLAID_CLIENT_ID:}")
     private String plaidClientId;
 
-    @Value("${PLAID_SECRET:test_secret}")
+    @Value("${PLAID_SECRET:}")
     private String plaidSecret;
 
-    @Value("${PLAID_BASE_URL:https://sandbox.plaid.com}")
+    @Value("${PLAID_BASE_URL:}")
     private String plaidBaseUrl;
 
-    @Value("${EXCHANGE_RATES_APP_ID:placeholder_app_id}")
+    @Value("${EXCHANGE_RATES_APP_ID:}")
     private String exchangeRatesAppId;
 
-    @Value("${EXCHANGE_RATES_URL:https://openexchangerates.org/api/latest.json}")
+    @Value("${EXCHANGE_RATES_URL:}")
     private String exchangeRatesUrl;
 
-    @Value("${MOODYS_API_KEY:placeholder_moodys_key}")
+    @Value("${MOODYS_API_KEY:}")
     private String moodysApiKey;
 
-    @Value("${MOODYS_API_URL:https://api.ratings.moodys.com/research/v1/ratings?identifier=test}")
+    @Value("${MOODYS_API_URL:}")
     private String moodysApiUrl;
 
     private HttpClient httpClient;
@@ -54,11 +54,20 @@ public class FinancialDataService {
     }
 
     public void enrichAsync(String accountNumber) {
-        CompletableFuture<Void> plaid = fetchPlaidBalance(accountNumber);
-        CompletableFuture<Void> exchange = fetchExchangeRates();
-        CompletableFuture<Void> moodys = fetchMoodysRating();
-
-        CompletableFuture.allOf(plaid, exchange, moodys)
+        var work = new java.util.ArrayList<CompletableFuture<Void>>();
+        if (configured(plaidClientId, plaidSecret, plaidBaseUrl)) {
+            work.add(fetchPlaidBalance(accountNumber));
+        }
+        if (configured(exchangeRatesAppId, exchangeRatesUrl)) {
+            work.add(fetchExchangeRates());
+        }
+        if (configured(moodysApiKey, moodysApiUrl)) {
+            work.add(fetchMoodysRating());
+        }
+        if (work.isEmpty()) {
+            return;
+        }
+        CompletableFuture.allOf(work.toArray(CompletableFuture[]::new))
                 .whenComplete((v, ex) -> {
                     if (ex != null) {
                         logger.warn("Financial enrichment completed with errors", ex);
@@ -66,6 +75,15 @@ public class FinancialDataService {
                         logger.info("Financial enrichment completed for account {}", accountNumber);
                     }
                 });
+    }
+
+    private static boolean configured(String... values) {
+        for (String value : values) {
+            if (value == null || value.isBlank()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private CompletableFuture<Void> fetchPlaidBalance(String accountNumber) {

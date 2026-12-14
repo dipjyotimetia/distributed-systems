@@ -990,8 +990,13 @@ type TransactionResponse struct {
 	// CategorySource CUSTOMER after a recategorisation or when the create request named a category.
 	CategorySource   *TransactionResponseCategorySource `json:"categorySource,omitempty"`
 	CounterpartyName *string                            `json:"counterpartyName"`
-	Description      *string                            `json:"description"`
-	FromAccountId    *int64                             `json:"fromAccountId"`
+
+	// Currency ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.
+	//
+	// Example: AUD
+	Currency      *string `json:"currency"`
+	Description   *string `json:"description"`
+	FromAccountId *int64  `json:"fromAccountId"`
 
 	// FxConvertedAmount Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
 	FxConvertedAmount *string `json:"fxConvertedAmount"`

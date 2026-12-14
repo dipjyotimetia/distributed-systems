@@ -188,6 +188,12 @@ export interface DisputeCase {
      * @type {string}
      * @memberof DisputeCase
      */
+    reasonCode?: DisputeCaseReasonCodeEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof DisputeCase
+     */
     status?: string;
     /**
      *
@@ -243,6 +249,21 @@ export interface DisputeCase {
      */
     currency?: string;
 }
+
+
+/**
+ * @export
+ */
+export const DisputeCaseReasonCodeEnum = {
+    Unauthorized: 'UNAUTHORIZED',
+    Duplicate: 'DUPLICATE',
+    NotReceived: 'NOT_RECEIVED',
+    NotAsDescribed: 'NOT_AS_DESCRIBED',
+    Cancelled: 'CANCELLED',
+    Other: 'OTHER'
+} as const;
+export type DisputeCaseReasonCodeEnum = typeof DisputeCaseReasonCodeEnum[keyof typeof DisputeCaseReasonCodeEnum];
+
 /**
  *
  * @export
@@ -367,7 +388,28 @@ export interface FileDisputeRequest {
      * @memberof FileDisputeRequest
      */
     reason: string;
+    /**
+     * Optional classification. Omitted means the customer did not choose one.
+     * @type {string}
+     * @memberof FileDisputeRequest
+     */
+    reasonCode?: FileDisputeRequestReasonCodeEnum;
 }
+
+
+/**
+ * @export
+ */
+export const FileDisputeRequestReasonCodeEnum = {
+    Unauthorized: 'UNAUTHORIZED',
+    Duplicate: 'DUPLICATE',
+    NotReceived: 'NOT_RECEIVED',
+    NotAsDescribed: 'NOT_AS_DESCRIBED',
+    Cancelled: 'CANCELLED',
+    Other: 'OTHER'
+} as const;
+export type FileDisputeRequestReasonCodeEnum = typeof FileDisputeRequestReasonCodeEnum[keyof typeof FileDisputeRequestReasonCodeEnum];
+
 /**
  *
  * @export

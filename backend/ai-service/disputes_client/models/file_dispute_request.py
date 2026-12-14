@@ -17,8 +17,8 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
-from typing import Any, ClassVar, Dict, List
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
+from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from typing import Optional, Set
 from typing_extensions import Self
@@ -29,7 +29,18 @@ class FileDisputeRequest(BaseModel):
     """ # noqa: E501
     transfer_id: StrictInt = Field(alias="transferId")
     reason: Annotated[str, Field(min_length=1, strict=True, max_length=500)]
-    __properties: ClassVar[List[str]] = ["transferId", "reason"]
+    reason_code: Optional[StrictStr] = Field(default=None, description="Optional classification. Omitted means the customer did not choose one.", alias="reasonCode")
+    __properties: ClassVar[List[str]] = ["transferId", "reason", "reasonCode"]
+
+    @field_validator('reason_code')
+    def reason_code_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['UNAUTHORIZED', 'DUPLICATE', 'NOT_RECEIVED', 'NOT_AS_DESCRIBED', 'CANCELLED', 'OTHER']):
+            raise ValueError("must be one of enum values ('UNAUTHORIZED', 'DUPLICATE', 'NOT_RECEIVED', 'NOT_AS_DESCRIBED', 'CANCELLED', 'OTHER')")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -83,7 +94,8 @@ class FileDisputeRequest(BaseModel):
 
         _obj = cls.model_validate({
             "transferId": obj.get("transferId"),
-            "reason": obj.get("reason")
+            "reason": obj.get("reason"),
+            "reasonCode": obj.get("reasonCode")
         })
         return _obj
 

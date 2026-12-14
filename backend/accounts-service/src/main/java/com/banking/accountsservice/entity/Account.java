@@ -43,7 +43,7 @@ public class Account {
     private Status status = Status.ACTIVE;
 
     @Column(nullable = false, length = 3)
-    private String currency = "USD";
+    private String currency = "AUD";
 
     public enum Status {
         ACTIVE, INACTIVE, FROZEN, CLOSED

@@ -132,6 +132,9 @@ public class AccountService {
                 .orElseThrow(() -> new RuntimeException("Account not found or access denied"));
         BalanceResponse response = new BalanceResponse(account.getId(), account.getAccountNumber(), account.getBalance());
         response.setCurrency(account.getCurrency());
+        BigDecimal held = held(account.getId());
+        response.setHeldAmount(held);
+        response.setAvailableBalance(account.getBalance().subtract(held));
         return response;
     }
     
@@ -151,9 +154,7 @@ public class AccountService {
         }
         account.setBalance(opening);
         account.setAccountType(request.getAccountType());
-        if (request.getCurrency() != null) {
-            account.setCurrency(request.getCurrency());
-        }
+        account.setCurrency(settlementCurrency(request.getCurrency()));
         if (request.getNickname() != null) {
             account.setNickname(normalizeNickname(request.getNickname()));
         }
@@ -168,6 +169,17 @@ public class AccountService {
         return convertToResponse(savedAccount);
     }
     
+    /** Omitted currency is Australian dollars. Any other code must be ISO 4217. */
+    static String settlementCurrency(String requested) {
+        String currency = requested == null || requested.isBlank() ? "AUD" : requested;
+        try {
+            java.util.Currency.getInstance(currency);
+        } catch (IllegalArgumentException unknown) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown currency");
+        }
+        return currency;
+    }
+
     private String generateAccountNumber() {
         String accountNumber;
         do {
@@ -258,6 +270,17 @@ public class AccountService {
         response.setCurrency(account.getCurrency());
         response.setStatus(account.getStatus());
         response.setNickname(account.getNickname());
+        BigDecimal held = held(account.getId());
+        response.setHeldAmount(held);
+        response.setAvailableBalance(account.getBalance().subtract(held));
         return response;
+    }
+
+    private BigDecimal held(Long accountId) {
+        if (accountId == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal reserved = movementReservations.held(accountId);
+        return reserved == null ? BigDecimal.ZERO : reserved;
     }
 }

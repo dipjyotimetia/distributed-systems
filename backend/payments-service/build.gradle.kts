@@ -37,20 +37,20 @@ dependencies {
     implementation("org.apache.activemq:artemis-jakarta-client:2.57.0")
     implementation("org.apache.kafka:kafka-clients")
     implementation("org.apache.avro:avro:1.12.2")
-    implementation("io.temporal:temporal-sdk:1.41.1")
-    implementation("io.temporal:temporal-opentracing:1.41.1")
+    implementation("io.temporal:temporal-sdk:1.42.0")
+    implementation("io.temporal:temporal-opentracing:1.42.0")
     implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.68.0")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
     implementation("io.grpc:grpc-netty-shaded:1.86.0")
     implementation("io.grpc:grpc-protobuf:1.86.0")
     implementation("io.grpc:grpc-stub:1.86.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.34.0-alpha")
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
     testImplementation("org.mockito:mockito-core")
     // Test-only: a TLS 1.3 server that can be pinned to X25519MLKEM768, to prove the JDK client negotiates the hybrid group.
     testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("org.bouncycastle:bctls-jdk18on:1.87")
-    implementation("software.amazon.awssdk:s3:2.59.16")
+    implementation("software.amazon.awssdk:s3:2.60.3")
     implementation("org.apache.sshd:sshd-sftp:2.20.1")
     // Optional in MINA SSHD, but required for its hybrid post-quantum KEX (ML-KEM, sntrup761).
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
@@ -114,7 +114,7 @@ tasks.jar { enabled = false }
 tasks.bootJar { archiveFileName.set("application.jar") }
 
 protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
+    protoc { artifact = "com.google.protobuf:protoc:4.37.0" }
     plugins {
         id("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:1.86.0" }
     }

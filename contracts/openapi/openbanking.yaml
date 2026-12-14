@@ -153,6 +153,66 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/openbanking/consents/{id}:
+    patch:
+      tags: [consents]
+      summary: Amend an active consent
+      description: |
+        Replaces the scopes and accounts that are present in the body and may shorten
+        the sharing period. The new expiry cannot be later than the one already granted.
+        transactions:read still requires accounts.basic:read. A revoked or expired consent
+        is 409. Another customer's consent is 404.
+      operationId: amendConsent
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmendConsentRequest'
+      responses:
+        '200':
+          description: The amended consent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consent'
+        '400':
+          $ref: '#/components/responses/InvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Consent not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: The consent is revoked or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid scope or account, or a sharing period that would be extended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          description: The accounts API is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/openbanking/consents/{id}/revoke:
     post:
       tags: [consents]
@@ -392,6 +452,67 @@ paths:
           $ref: '#/components/responses/CdsError'
         '503':
           $ref: '#/components/responses/CdsError'
+  /cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId}:
+    get:
+      tags: [banking]
+      summary: Get transaction detail
+      description: |
+        One completed transaction that touches an account in the consent.
+        Requires scope bank:transactions:read. A transaction that is not
+        completed, does not touch the account, or is not owned by the customer
+        is 404, the same as an account outside the consent.
+      operationId: getBankingTransaction
+      security:
+      - recipientToken: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: transactionId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/XV'
+      - $ref: '#/components/parameters/XMinV'
+      - $ref: '#/components/parameters/XFapiInteractionId'
+      responses:
+        '200':
+          description: Transaction
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseBankingTransaction'
+        '400':
+          $ref: '#/components/responses/CdsError'
+        '401':
+          $ref: '#/components/responses/CdsUnauthorized'
+        '403':
+          $ref: '#/components/responses/CdsError'
+        '404':
+          description: The transaction is not part of the consent arrangement
+          headers:
+            x-v:
+              $ref: '#/components/headers/XV'
+            x-fapi-interaction-id:
+              $ref: '#/components/headers/XFapiInteractionId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorListResponse'
+        '406':
+          $ref: '#/components/responses/CdsError'
+        '500':
+          $ref: '#/components/responses/CdsError'
+        '503':
+          $ref: '#/components/responses/CdsError'
 components:
   securitySchemes:
     bearerAuth:
@@ -586,6 +707,24 @@ components:
           minimum: 1
           maximum: 31536000
           description: Seconds, at most 365 days.
+    AmendConsentRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        scopes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Scope'
+        accountIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+        sharingDuration:
+          type: integer
+          format: int64
+          minimum: 1
+          description: New remaining lifetime in seconds. It cannot end later than the current expiry.
     Consent:
       type: object
       required: [id, recipient, scopes, accountIds, status, createdAt, expiresAt]
@@ -703,6 +842,10 @@ components:
           enum: [OPEN, CLOSED]
         isOwned:
           type: boolean
+        creationDate:
+          type: string
+          description: Calendar date the account was opened, yyyy-MM-dd in UTC. Omitted when the upstream account has no createdAt.
+          example: '2026-01-02'
     BankingTransaction:
       type: object
       required: [accountId, transactionId, isDetailAvailable, type, status, description, postingDateTime, valueDateTime, amount, reference]
@@ -713,7 +856,7 @@ components:
           type: string
         isDetailAvailable:
           type: boolean
-          description: Always false in this profile
+          description: True. Each posted transaction has a detail resource.
         type:
           type: string
           enum: [TRANSFER_INCOMING, TRANSFER_OUTGOING, PAYMENT, OTHER]
@@ -730,11 +873,23 @@ components:
           description: RFC 3339 date-time, or empty when the upstream gave none
         amount:
           type: string
-          description: Exact decimal with two places. Negative for a debit.
+          description: Exact decimal with two places, in the account's currency for that leg. Negative for a debit. A cross-currency credit is the converted amount, not the debit leg.
           example: '-12.50'
+        currency:
+          type: string
+          description: ISO 4217 code of amount. Present on a cross-currency leg.
         reference:
           type: string
-          description: Always empty in this profile
+          description: FX quote id when the transfer converted currency. Empty when there is no quote.
+        fxRate:
+          type: string
+          description: Target currency units per one unit of source currency. Present on a cross-currency transfer.
+        fxSourceCurrency:
+          type: string
+          description: Currency of the debit leg. Present on a cross-currency transfer.
+        fxTargetCurrency:
+          type: string
+          description: Currency of the credit leg. Present on a cross-currency transfer.
     ResponseBankingAccountList:
       type: object
       required: [data, links, meta]
@@ -747,6 +902,16 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/BankingAccount'
+        links:
+          $ref: '#/components/schemas/Links'
+        meta:
+          $ref: '#/components/schemas/Meta'
+    ResponseBankingTransaction:
+      type: object
+      required: [data, links, meta]
+      properties:
+        data:
+          $ref: '#/components/schemas/BankingTransaction'
         links:
           $ref: '#/components/schemas/Links'
         meta:

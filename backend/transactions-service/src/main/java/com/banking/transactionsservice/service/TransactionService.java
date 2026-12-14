@@ -65,6 +65,14 @@ public class TransactionService {
 
     /** Deterministic for a given type. Used only when the request did not carry a merchant category. */
     String merchantCategory(String transactionType) {
+        return merchantCategory(transactionType, transferMerchantCategory);
+    }
+
+    /**
+     * The ISO 18245 merchant category fraud screens a movement under, by type. Shared with
+     * {@link CustomerMovements} so both money-movement paths send fraud the same four-digit code.
+     */
+    static String merchantCategory(String transactionType, String transferMerchantCategory) {
         if ("DEPOSIT".equals(transactionType) || "WITHDRAWAL".equals(transactionType)) {
             return BRANCH_MERCHANT_CATEGORY;
         }
@@ -260,8 +268,8 @@ public class TransactionService {
     }
 
     /**
-     * The currency a spending row's amount is in. Deposits, {@code /api/v1/movements} rows and older rows carry
-     * no source currency, so it is the currency of the account the amount left (or, for a deposit, entered).
+     * The currency a spending row's amount is in. Rows written before the source currency was stored carry
+     * none, so it is the currency of the account the amount left (or, for a deposit, entered).
      * Labelling them with the limit currency would sum different currencies under one label.
      */
     private String statedCurrency(TransactionRepository.CategoryAggregate row, HttpServletRequest request) {
@@ -335,6 +343,7 @@ public class TransactionService {
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
         TransactionClassifier.apply(draft, request.getMerchantCategoryCode(), request.getCategory(), request.getCounterpartyName());
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -588,6 +597,10 @@ public class TransactionService {
             transaction.getCreatedAt(),
             transaction.getProcessedAt()
         );
+        String currency = transaction.getSourceCurrency();
+        if (currency != null && !currency.isBlank()) {
+            response.setCurrency(currency);
+        }
         if (transaction.getFxQuoteId() != null && transaction.getFxConvertedAmount() != null) {
             response.withFx(transaction.getFxQuoteId().toString(), transaction.getFxRate().toPlainString(),
                     transaction.getFxSourceCurrency(), transaction.getFxTargetCurrency(),

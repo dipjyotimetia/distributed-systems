@@ -2,6 +2,7 @@ package cases
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -42,13 +43,15 @@ type Case struct {
 	ID                 int64              `json:"id"`
 	TransferID         int64              `json:"transferId"`
 	Reason             string             `json:"reason"`
-	Status             string             `json:"status"`
-	CreatedAt          time.Time          `json:"createdAt"`
-	EscalatedAt        *time.Time         `json:"escalatedAt,omitempty"`
-	ResolvedAt         *time.Time         `json:"resolvedAt,omitempty"`
-	ResolvedBy         *int64             `json:"-"`
-	Resolution         *string            `json:"resolution,omitempty"`
-	AiDraft            any                `json:"aiDraft,omitempty"`
+	// ReasonCode classifies the customer's claim. Empty when they did not choose one.
+	ReasonCode  string     `json:"reasonCode,omitempty"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	EscalatedAt *time.Time `json:"escalatedAt,omitempty"`
+	ResolvedAt  *time.Time `json:"resolvedAt,omitempty"`
+	ResolvedBy  *int64     `json:"-"`
+	Resolution  *string    `json:"resolution,omitempty"`
+	AiDraft     any        `json:"aiDraft,omitempty"`
 	// AmountMinor and Currency are the authoritative transaction amount (see Amount).
 	// Absent for disputes opened before the amount was recorded.
 	AmountMinor *int64  `json:"amountMinor,omitempty"`
@@ -57,10 +60,32 @@ type Case struct {
 
 var ErrConflict = errors.New("case command conflicts with current state")
 
+// ReasonCodes are the classifications a customer can put on a dispute.
+var ReasonCodes = map[string]struct{}{
+	"UNAUTHORIZED":     {},
+	"DUPLICATE":        {},
+	"NOT_RECEIVED":     {},
+	"NOT_AS_DESCRIBED": {},
+	"CANCELLED":        {},
+	"OTHER":            {},
+}
+
+// NormalizeReasonCode accepts a blank code or one of ReasonCodes.
+func NormalizeReasonCode(raw string) (string, error) {
+	code := strings.ToUpper(strings.TrimSpace(raw))
+	if code == "" {
+		return "", nil
+	}
+	if _, ok := ReasonCodes[code]; !ok {
+		return "", errors.New("unknown dispute reason code")
+	}
+	return code, nil
+}
+
 // Stage derives the investigation phase independently of escalation.
 func (c Case) Stage() string {
 	switch {
-	case c.Status == "RESOLVED":
+	case c.Status == "RESOLVED" || c.Status == "WITHDRAWN":
 		return "CLOSED"
 	case c.Pending != nil:
 		return "AWAITING_APPROVAL"

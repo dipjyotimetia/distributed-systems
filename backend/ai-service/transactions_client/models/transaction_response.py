@@ -32,6 +32,7 @@ class TransactionResponse(BaseModel):
     from_account_id: Optional[StrictInt] = Field(default=None, alias="fromAccountId")
     to_account_id: Optional[StrictInt] = Field(default=None, alias="toAccountId")
     amount: Optional[Union[StrictFloat, StrictInt]] = None
+    currency: Optional[StrictStr] = Field(default=None, description="ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.")
     type: Optional[StrictStr] = None
     status: Optional[StrictStr] = Field(default=None, description="PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved. ")
     processed_at: Optional[StrictStr] = Field(default=None, alias="processedAt")
@@ -46,7 +47,7 @@ class TransactionResponse(BaseModel):
     merchant_category_code: Optional[StrictStr] = Field(default=None, description="ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.", alias="merchantCategoryCode")
     counterparty_name: Optional[StrictStr] = Field(default=None, alias="counterpartyName")
     category_source: Optional[StrictStr] = Field(default=None, description="CUSTOMER after a recategorisation or when the create request named a category.", alias="categorySource")
-    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount", "description", "category", "merchantCategoryCode", "counterpartyName", "categorySource"]
+    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "currency", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount", "description", "category", "merchantCategoryCode", "counterpartyName", "categorySource"]
 
     @field_validator('category')
     def category_validate_enum(cls, value):
@@ -117,6 +118,11 @@ class TransactionResponse(BaseModel):
         if self.to_account_id is None and "to_account_id" in self.model_fields_set:
             _dict['toAccountId'] = None
 
+        # set to None if currency (nullable) is None
+        # and model_fields_set contains the field
+        if self.currency is None and "currency" in self.model_fields_set:
+            _dict['currency'] = None
+
         # set to None if fx_quote_id (nullable) is None
         # and model_fields_set contains the field
         if self.fx_quote_id is None and "fx_quote_id" in self.model_fields_set:
@@ -174,6 +180,7 @@ class TransactionResponse(BaseModel):
             "fromAccountId": obj.get("fromAccountId"),
             "toAccountId": obj.get("toAccountId"),
             "amount": obj.get("amount"),
+            "currency": obj.get("currency"),
             "type": obj.get("type"),
             "status": obj.get("status"),
             "processedAt": obj.get("processedAt"),
