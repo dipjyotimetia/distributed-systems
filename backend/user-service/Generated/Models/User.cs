@@ -50,6 +50,27 @@ namespace UserServiceDotnet.Generated.Models
         [DataMember(Name="roles", EmitDefaultValue=false)]
         public List<string> Roles { get; set; }
 
+        [DataMember(Name="legalName", EmitDefaultValue=false)]
+        public string? LegalName { get; set; }
+
+        [DataMember(Name="phone", EmitDefaultValue=false)]
+        public string? Phone { get; set; }
+
+        [DataMember(Name="addressLine1", EmitDefaultValue=false)]
+        public string? AddressLine1 { get; set; }
+
+        [DataMember(Name="locality", EmitDefaultValue=false)]
+        public string? Locality { get; set; }
+
+        [DataMember(Name="region", EmitDefaultValue=false)]
+        public string? Region { get; set; }
+
+        [DataMember(Name="postalCode", EmitDefaultValue=false)]
+        public string? PostalCode { get; set; }
+
+        [DataMember(Name="country", EmitDefaultValue=false)]
+        public string? Country { get; set; }
+
         /// <summary>
         /// Gets or Sets CreatedAt
         /// </summary>
@@ -80,6 +101,13 @@ namespace UserServiceDotnet.Generated.Models
             sb.Append("  Username: ").Append(Username).Append("\n");
             sb.Append("  Email: ").Append(Email).Append("\n");
             sb.Append("  Roles: ").Append(Roles).Append("\n");
+            sb.Append("  LegalName: ").Append(LegalName).Append("\n");
+            sb.Append("  Phone: ").Append(Phone).Append("\n");
+            sb.Append("  AddressLine1: ").Append(AddressLine1).Append("\n");
+            sb.Append("  Locality: ").Append(Locality).Append("\n");
+            sb.Append("  Region: ").Append(Region).Append("\n");
+            sb.Append("  PostalCode: ").Append(PostalCode).Append("\n");
+            sb.Append("  Country: ").Append(Country).Append("\n");
             sb.Append("  CreatedAt: ").Append(CreatedAt).Append("\n");
             sb.Append("  UpdatedAt: ").Append(UpdatedAt).Append("\n");
             sb.Append("  LastLoginAt: ").Append(LastLoginAt).Append("\n");
@@ -139,6 +167,41 @@ namespace UserServiceDotnet.Generated.Models
                     Roles != null &&
                     other.Roles != null &&
                     Roles.SequenceEqual(other.Roles)
+                ) &&
+                (
+                    LegalName == other.LegalName ||
+                    LegalName != null &&
+                    LegalName.Equals(other.LegalName)
+                ) &&
+                (
+                    Phone == other.Phone ||
+                    Phone != null &&
+                    Phone.Equals(other.Phone)
+                ) &&
+                (
+                    AddressLine1 == other.AddressLine1 ||
+                    AddressLine1 != null &&
+                    AddressLine1.Equals(other.AddressLine1)
+                ) &&
+                (
+                    Locality == other.Locality ||
+                    Locality != null &&
+                    Locality.Equals(other.Locality)
+                ) &&
+                (
+                    Region == other.Region ||
+                    Region != null &&
+                    Region.Equals(other.Region)
+                ) &&
+                (
+                    PostalCode == other.PostalCode ||
+                    PostalCode != null &&
+                    PostalCode.Equals(other.PostalCode)
+                ) &&
+                (
+                    Country == other.Country ||
+                    Country != null &&
+                    Country.Equals(other.Country)
                 ) && 
                 (
                     CreatedAt == other.CreatedAt ||
@@ -175,6 +238,20 @@ namespace UserServiceDotnet.Generated.Models
                     hashCode = hashCode * 59 + Email.GetHashCode();
                     if (Roles != null)
                     hashCode = hashCode * 59 + Roles.GetHashCode();
+                    if (LegalName != null)
+                    hashCode = hashCode * 59 + LegalName.GetHashCode();
+                    if (Phone != null)
+                    hashCode = hashCode * 59 + Phone.GetHashCode();
+                    if (AddressLine1 != null)
+                    hashCode = hashCode * 59 + AddressLine1.GetHashCode();
+                    if (Locality != null)
+                    hashCode = hashCode * 59 + Locality.GetHashCode();
+                    if (Region != null)
+                    hashCode = hashCode * 59 + Region.GetHashCode();
+                    if (PostalCode != null)
+                    hashCode = hashCode * 59 + PostalCode.GetHashCode();
+                    if (Country != null)
+                    hashCode = hashCode * 59 + Country.GetHashCode();
                     
                     hashCode = hashCode * 59 + CreatedAt.GetHashCode();
                     

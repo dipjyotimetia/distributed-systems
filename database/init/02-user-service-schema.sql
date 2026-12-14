@@ -15,6 +15,14 @@ CREATE TABLE IF NOT EXISTS users (
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS legal_name VARCHAR(80);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(16);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address_line1 VARCHAR(100);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS locality VARCHAR(80);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS region VARCHAR(40);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS postal_code VARCHAR(10);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS country CHAR(2);
+
 -- Refresh tokens (SHA-256 hashes only); mirrors backend/user-service/Models/RefreshToken.cs
 -- and database/migrations/user-service/V3__Create_refresh_tokens.sql.
 CREATE TABLE IF NOT EXISTS refresh_tokens (

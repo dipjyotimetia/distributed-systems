@@ -135,6 +135,15 @@ public class UserService
         return user;
     }
 
+    public async Task<User> UpdateProfile(string username, ProfilePatch patch)
+    {
+        var user = await GetProfile(username);
+        ProfileRules.Apply(user, patch);
+        user.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return user;
+    }
+
     public async Task<bool> UsernameExists(string username) =>
         await _db.Users.AnyAsync(u => u.Username == username);
 

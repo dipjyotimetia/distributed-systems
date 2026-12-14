@@ -5,6 +5,7 @@ import {
   decideResolution,
   decisionErrorMessage,
   formatMinor,
+  withdrawDispute,
 } from '../disputes';
 
 let fetchMock: jest.Mock;
@@ -12,6 +13,30 @@ let fetchMock: jest.Mock;
 beforeEach(() => {
   fetchMock = jest.fn();
   globalThis.fetch = fetchMock as unknown as typeof fetch;
+});
+
+describe('withdrawDispute', () => {
+  it('posts to the customer withdraw route with no body', async () => {
+    fetchMock.mockResolvedValue(Response.json({ id: 7, status: 'WITHDRAWN' }));
+    expect(await withdrawDispute(7)).toEqual({ id: 7, status: 'WITHDRAWN' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/api/v1/disputes/7/withdraw');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeUndefined();
+    expect(init.headers['Content-Type']).toBe('application/json');
+  });
+
+  it('surfaces the server message', async () => {
+    fetchMock.mockResolvedValue(
+      Response.json(
+        { message: 'Dispute command conflicts with the current case' },
+        { status: 409 },
+      ),
+    );
+    await expect(withdrawDispute(7)).rejects.toThrow(
+      'Dispute command conflicts with the current case',
+    );
+  });
 });
 
 describe('decideResolution', () => {

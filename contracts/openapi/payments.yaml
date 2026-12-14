@@ -280,7 +280,13 @@ components:
           $ref: '#/components/schemas/PaymentInstruction'
         status:
           type: string
-          description: REVIEW_REQUIRED can retain the hold. SETTLED requires durable account posting.
+          description: >
+            SCHEDULED is held until requestedExecutionDate and is not sent to clearing.
+            REVIEW_REQUIRED can retain the hold. SETTLED requires durable account posting.
+        requestedExecutionDate:
+          type: string
+          format: date
+          description: The pain.001 ReqdExctnDt. Absent for payments accepted through the JSON API.
         clearingReference:
           type: string
         createdAt:
