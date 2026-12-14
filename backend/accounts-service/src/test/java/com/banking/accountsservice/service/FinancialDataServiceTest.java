@@ -20,6 +20,15 @@ class FinancialDataServiceTest {
     private static final String BALANCE = "/accounts/balance/get";
 
     @Test
+    void unconfiguredProvidersAreNotCalled() {
+        var service = new FinancialDataService();
+        var client = mock(HttpClient.class);
+        ReflectionTestUtils.setField(service, "httpClient", client);
+        service.enrichAsync("account");
+        verifyNoInteractions(client);
+    }
+
+    @Test
     void fetchesAndReusesPlaidAccessTokenWhileEnrichingEachAccount() {
         List<String> calls = new ArrayList<>();
         var service = service(calls, Map.of(PUBLIC_TOKEN, "{\"public_token\":\"fixture-public\"}",

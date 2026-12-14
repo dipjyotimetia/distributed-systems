@@ -9,6 +9,7 @@ import io.opentelemetry.api.metrics.LongCounter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.web.server.ResponseStatusException;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -130,6 +131,23 @@ class AccountServiceTest {
         assertEquals(0, testAccount.getBalance().compareTo(result.getAvailableBalance()));
         
         verify(accountRepository, times(1)).findByIdAndUserId(testAccountId, testUserId);
+    }
+
+    @Test
+    void omittedCurrencyIsAudAndAnUnknownCodeIsRejected() {
+        when(accountRepository.existsByAccountNumber(anyString())).thenReturn(false);
+        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AccountResponse created = accountService.createAccount(new AccountCreateRequest("SAVINGS"), testUserId);
+        assertEquals("AUD", created.getCurrency());
+
+        AccountCreateRequest unknown = new AccountCreateRequest("SAVINGS");
+        unknown.setCurrency("XYZ");
+        assertThrows(ResponseStatusException.class, () -> accountService.createAccount(unknown, testUserId));
+
+        AccountCreateRequest dollars = new AccountCreateRequest("SAVINGS");
+        dollars.setCurrency("USD");
+        assertEquals("USD", accountService.createAccount(dollars, testUserId).getCurrency());
     }
 
     @Test

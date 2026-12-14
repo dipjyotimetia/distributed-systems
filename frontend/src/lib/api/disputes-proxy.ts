@@ -47,6 +47,10 @@ export function disputeProxy(operations: boolean) {
       action === 'resolution' &&
       (casePath[2] === 'approve' || casePath[2] === 'reject') &&
       casePath.length === 3;
+    const withdrawal =
+      !operations && validID && action === 'withdraw' && casePath.length === 2;
+    // Withdrawal, like a four-eyes decision, carries no request body.
+    const noBody = decision || withdrawal;
     const validPath = operations
       ? read
         ? casePath.length === 0
@@ -55,7 +59,7 @@ export function disputeProxy(operations: boolean) {
           (validID && action === 'resolve' && casePath.length === 2)
       : read
         ? casePath.length === 0 || (validID && casePath.length === 1)
-        : casePath.length === 0 || evidenceResponse;
+        : casePath.length === 0 || evidenceResponse || withdrawal;
     if (!validPath) {
       return NextResponse.json(
         { message: 'Dispute route not found' },
@@ -70,10 +74,11 @@ export function disputeProxy(operations: boolean) {
     const headers = new Headers();
     const auth = request.headers.get('authorization');
     if (auth) headers.set('authorization', auth);
-    if (decision) {
-      // A decision has no body to tell a deliberate request from a forged form post, so a
-      // browser that says the request is not from our own origin is refused outright. The
-      // JSON content type below is the second gate (a cross-site form cannot send it).
+    if (noBody) {
+      // A withdrawal or a decision has no body to tell a deliberate request from a forged
+      // form post, so a browser that says the request is not from our own origin is refused
+      // outright. The JSON content type below is the second gate (a cross-site form cannot
+      // send it).
       const site = request.headers.get('sec-fetch-site');
       if (site && site !== 'same-origin') {
         return NextResponse.json(
@@ -107,7 +112,7 @@ export function disputeProxy(operations: boolean) {
 
     const proxy = withTraceparent(request, headers, `proxy ${prefix}${suffix}`);
     try {
-      const body = read || decision ? undefined : await readBody(request.body);
+      const body = read || noBody ? undefined : await readBody(request.body);
       if (body === null) {
         proxy.end(413);
         return NextResponse.json(

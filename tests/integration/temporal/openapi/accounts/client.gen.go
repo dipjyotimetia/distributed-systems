@@ -245,9 +245,11 @@ func (e SearchAccountsParamsType) Valid() bool {
 
 // AccountCreateRequest defines model for AccountCreateRequest.
 type AccountCreateRequest struct {
-	AccountType    AccountCreateRequestAccountType `json:"accountType"`
-	Currency       *string                         `json:"currency,omitempty"`
-	InitialBalance *float32                        `json:"initialBalance,omitempty"`
+	AccountType AccountCreateRequestAccountType `json:"accountType"`
+
+	// Currency ISO 4217 code. Omitted means AUD.
+	Currency       *string  `json:"currency,omitempty"`
+	InitialBalance *float32 `json:"initialBalance,omitempty"`
 }
 
 // AccountCreateRequestAccountType defines model for AccountCreateRequest.AccountType.

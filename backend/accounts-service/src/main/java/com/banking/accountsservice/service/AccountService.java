@@ -151,9 +151,7 @@ public class AccountService {
         }
         account.setBalance(opening);
         account.setAccountType(request.getAccountType());
-        if (request.getCurrency() != null) {
-            account.setCurrency(request.getCurrency());
-        }
+        account.setCurrency(settlementCurrency(request.getCurrency()));
         
         Account savedAccount = accountRepository.save(account);
         movementReservations.recordPosting(savedAccount, java.util.UUID.randomUUID(), account.getBalance(), "OPENING");
@@ -165,6 +163,17 @@ public class AccountService {
         return convertToResponse(savedAccount);
     }
     
+    /** Omitted currency is Australian dollars. Any other code must be ISO 4217. */
+    static String settlementCurrency(String requested) {
+        String currency = requested == null || requested.isBlank() ? "AUD" : requested;
+        try {
+            java.util.Currency.getInstance(currency);
+        } catch (IllegalArgumentException unknown) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown currency");
+        }
+        return currency;
+    }
+
     private String generateAccountNumber() {
         String accountNumber;
         do {

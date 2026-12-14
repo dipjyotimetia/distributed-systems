@@ -9,7 +9,7 @@ public class BalanceResponse {
     private BigDecimal balance;
     private BigDecimal heldAmount = BigDecimal.ZERO;
     private BigDecimal availableBalance;
-    private String currency = "USD";
+    private String currency = "AUD";
 
     public String getCurrency() {
         return currency;

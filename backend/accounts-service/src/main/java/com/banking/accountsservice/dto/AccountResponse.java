@@ -15,7 +15,7 @@ public class AccountResponse {
     private BigDecimal heldAmount = BigDecimal.ZERO;
     /** Posted balance minus heldAmount. */
     private BigDecimal availableBalance;
-    private String currency = "USD";
+    private String currency = "AUD";
 
     public String getCurrency() {
         return currency;

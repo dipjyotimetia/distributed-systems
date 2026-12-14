@@ -743,7 +743,8 @@ components:
         currency:
           type: string
           pattern: ^[A-Z]{3}$
-          default: USD
+          default: AUD
+          description: ISO 4217 code. Omitted means AUD.
     BalanceResponse:
       type: object
       properties:

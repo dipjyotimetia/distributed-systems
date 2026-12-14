@@ -201,6 +201,32 @@ func (s *Postgres) RevokeConsent(ctx context.Context, customerID int64, id strin
 	return c, nil
 }
 
+func (s *Postgres) UpdateConsent(ctx context.Context, c domain.Consent, now time.Time) (domain.Consent, error) {
+	if !domain.ValidID(c.ID) {
+		return domain.Consent{}, domain.ErrNotFound
+	}
+	scopes, _ := json.Marshal(c.Scopes)
+	accounts, _ := json.Marshal(c.AccountIDs)
+	result, err := s.db.ExecContext(ctx, `UPDATE openbanking.consents SET scopes=$1, account_ids=$2, expires_at=$3
+		WHERE id=$4 AND customer_id=$5 AND status='ACTIVE' AND expires_at > $6`,
+		scopes, accounts, c.ExpiresAt, c.ID, c.CustomerID, now)
+	if err != nil {
+		return domain.Consent{}, err
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return domain.Consent{}, err
+	}
+	if updated == 1 {
+		return s.Consent(ctx, c.ID)
+	}
+	existing, err := s.Consent(ctx, c.ID)
+	if err != nil || existing.CustomerID != c.CustomerID {
+		return domain.Consent{}, domain.ErrNotFound
+	}
+	return domain.Consent{}, domain.ErrInactive
+}
+
 func (s *Postgres) ExpireDue(ctx context.Context, now time.Time) (int64, error) {
 	result, err := s.db.ExecContext(ctx, `UPDATE openbanking.consents SET status='EXPIRED' WHERE status='ACTIVE' AND expires_at <= $1`, now)
 	if err != nil {

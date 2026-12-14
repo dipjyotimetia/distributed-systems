@@ -16,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.UUID;
 
@@ -147,5 +148,75 @@ class Pain001IntakePostgresTest {
             // A rejected message leaves nothing behind.
             assertEquals(0, db.queryForObject("SELECT count(*) FROM payments.payment WHERE customer_id = ?", Integer.class, customer));
         }
+    }
+
+    @Test
+    void futureDatedPaymentsStayScheduledUntilTheExecutionDate() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET).properties("JWT_SECRET=" + SECRET, "server.port=0").run();
+             var client = HttpClient.newHttpClient()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var release = context.getBean(PaymentRelease.class);
+            URI server = URI.create("http://127.0.0.1:" + context.getWebServer().getPort());
+            String run = UUID.randomUUID().toString().substring(0, 8);
+            String message = sample()
+                    .replace("MSG-2026-11-20-0001", "F-" + run)
+                    .replace("<Dt>2026-11-20</Dt>", "<Dt>2099-06-01</Dt>");
+            long customer = 6_000_000L + Math.abs(run.hashCode() % 1_000_000);
+            var accepted = client.send(xml(server, token(customer), message), HttpResponse.BodyHandlers.ofString());
+            assertEquals(202, accepted.statusCode(), accepted.body());
+            assertTrue(accepted.body().contains("\"status\":\"SCHEDULED\""), accepted.body());
+            assertEquals(0, workflowRows(db, customer));
+            assertEquals(LocalDate.parse("2099-06-01"), db.queryForObject("""
+                    SELECT requested_execution_date FROM payments.payment WHERE customer_id = ? LIMIT 1
+                    """, LocalDate.class, customer));
+
+            assertEquals(0, release.releaseDue(LocalDate.parse("2099-05-31")));
+            assertEquals(0, workflowRows(db, customer));
+            assertEquals("SCHEDULED", db.queryForObject(
+                    "SELECT status FROM payments.payment WHERE customer_id = ? LIMIT 1", String.class, customer));
+
+            assertEquals(2, release.releaseDue(LocalDate.parse("2099-06-01")));
+            assertEquals(2, workflowRows(db, customer));
+            assertEquals(0, db.queryForObject(
+                    "SELECT count(*) FROM payments.payment WHERE customer_id = ? AND status <> 'PENDING'", Integer.class, customer));
+            assertEquals(0, release.releaseDue(LocalDate.parse("2099-06-02")));
+            assertEquals(2, workflowRows(db, customer));
+        }
+    }
+
+    @Test
+    void resendingAMessageAcceptedBeforeExecutionDatesWereStoredIsStillIdempotent() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET).properties("JWT_SECRET=" + SECRET, "server.port=0").run();
+             var client = HttpClient.newHttpClient()) {
+            var db = context.getBean(JdbcTemplate.class);
+            URI server = URI.create("http://127.0.0.1:" + context.getWebServer().getPort());
+            String run = UUID.randomUUID().toString().substring(0, 8);
+            String message = sample().replace("MSG-2026-11-20-0001", "L-" + run);
+            long customer = 5_000_000L + Math.abs(run.hashCode() % 1_000_000);
+            String token = token(customer);
+
+            assertEquals(202, client.send(xml(server, token, message), HttpResponse.BodyHandlers.ofString()).statusCode());
+            // Rows written before V10 have no requested_execution_date.
+            db.update("UPDATE payments.payment SET requested_execution_date = NULL WHERE customer_id = ?", customer);
+
+            var again = client.send(xml(server, token, message), HttpResponse.BodyHandlers.ofString());
+            assertEquals(202, again.statusCode(), again.body());
+            assertEquals(2, db.queryForObject("SELECT count(*) FROM payments.payment WHERE customer_id = ?", Integer.class, customer));
+
+            // A different amount under the same key still conflicts.
+            String changed = message.replace(">25.50</InstdAmt>", ">26.50</InstdAmt>")
+                    .replace("<CtrlSum>125.50</CtrlSum>", "<CtrlSum>126.50</CtrlSum>");
+            assertEquals(409, client.send(xml(server, token, changed), HttpResponse.BodyHandlers.ofString()).statusCode());
+        }
+    }
+
+    private static int workflowRows(JdbcTemplate db, long customer) {
+        return db.queryForObject("""
+                SELECT count(*) FROM payments.outbox o
+                JOIN payments.payment p ON p.id = o.payment_id
+                WHERE p.customer_id = ? AND o.destination = 'WORKFLOW'
+                """, Integer.class, customer);
     }
 }

@@ -18,6 +18,10 @@ func (c contractAPI) GetDispute(w http.ResponseWriter, r *http.Request, _ Id) {
 	c.authorized(false, c.API.customerRead)(w, r)
 }
 
+func (c contractAPI) WithdrawDispute(w http.ResponseWriter, r *http.Request, _ Id) {
+	c.authorized(false, c.API.withdraw)(w, r)
+}
+
 func (c contractAPI) RespondToEvidence(w http.ResponseWriter, r *http.Request, _ Id, _ RequestId, _ RespondToEvidenceParams) {
 	c.authorized(false, c.API.evidence)(w, r)
 }

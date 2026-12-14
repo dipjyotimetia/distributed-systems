@@ -19,7 +19,7 @@ export interface AccountCreateRequest {
      */
     initialBalance?: number;
     /**
-     *
+     * ISO 4217 code. Omitted means AUD.
      * @type {string}
      * @memberof AccountCreateRequest
      */
