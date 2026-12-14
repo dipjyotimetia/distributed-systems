@@ -55,7 +55,8 @@ test('transfer dispute survives replacement of the application worker', async ({
     expect((await page.request.get('/api/v1/operations/disputes')).status()).toBe(403);
 
     async function createAccount(accountType: string, initialBalance: number) {
-      const response = await page.request.post('/api/v1/accounts', { data: { accountType, initialBalance } });
+      // The transfer below moves USD; an account opened without a currency is AUD.
+      const response = await page.request.post('/api/v1/accounts', { data: { accountType, currency: 'USD', initialBalance } });
       expect(response.status()).toBe(201);
       return (await response.json()).id as number;
     }

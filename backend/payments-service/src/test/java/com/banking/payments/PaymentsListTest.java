@@ -36,7 +36,7 @@ class PaymentsListTest {
         PaymentStore store = mock(PaymentStore.class);
         UUID id = UUID.fromString("597a4c24-019f-4ed6-884f-bf7cf8486f65");
         var owned = new PaymentStore.Payment(id, new PaymentStore.Instruction(10, "DEST00000001", 25),
-                "PENDING", null, OffsetDateTime.parse("2026-11-21T00:00:00Z"), null);
+                "PENDING", null, OffsetDateTime.parse("2026-11-21T00:00:00Z"), null, null);
         when(store.listOwned(71)).thenReturn(List.of(owned));
         when(store.listOwned(72)).thenReturn(List.of());
         var controller = new PaymentsController(store, mock(JdbcTemplate.class), new ContractJson(), SECRET, "");
@@ -60,10 +60,10 @@ class PaymentsListTest {
         // The column stores an omitted category as '', which reads back as no category.
         when(store.findOwned(71, unset)).thenReturn(new PaymentStore.Payment(unset,
                 new PaymentStore.Instruction(10, "DEST00000001", 25, ""), "PENDING", null,
-                OffsetDateTime.parse("2026-11-21T00:00:00Z"), null));
+                OffsetDateTime.parse("2026-11-21T00:00:00Z"), null, null));
         when(store.findOwned(71, given)).thenReturn(new PaymentStore.Payment(given,
                 new PaymentStore.Instruction(10, "DEST00000001", 25, "5411"), "PENDING", null,
-                OffsetDateTime.parse("2026-11-21T00:00:00Z"), null));
+                OffsetDateTime.parse("2026-11-21T00:00:00Z"), null, null));
         var controller = new PaymentsController(store, mock(JdbcTemplate.class), new ContractJson(), SECRET, "");
 
         asCustomer(71);

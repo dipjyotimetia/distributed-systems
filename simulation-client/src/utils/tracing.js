@@ -1,6 +1,6 @@
 const { context, propagation, trace, SpanStatusCode } = require('@opentelemetry/api');
-const { NodeTracerProvider } = require('@opentelemetry/sdk-trace-node');
-const { BatchSpanProcessor } = require('@opentelemetry/sdk-trace-base');
+const { TracerProvider, BatchSpanProcessor } = require('@opentelemetry/sdk-trace');
+const { AsyncLocalStorageContextManager } = require('@opentelemetry/context-async-hooks');
 const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
 const { resourceFromAttributes } = require('@opentelemetry/resources');
 const { ATTR_SERVICE_NAME, ATTR_SERVICE_NAMESPACE } = require('@opentelemetry/semantic-conventions');
@@ -20,14 +20,17 @@ function initializeTracing() {
       || 'http://localhost:4318/v1/traces';
     const url = endpoint.includes('/v1/traces') ? endpoint : `${endpoint.replace(/\/$/, '')}/v1/traces`;
     propagation.setGlobalPropagator(new W3CTraceContextPropagator());
-    provider = new NodeTracerProvider({
+    // OpenTelemetry JS 3.x: one SDK package, processors take an options object,
+    // and the provider no longer registers itself globally.
+    provider = new TracerProvider({
       resource: resourceFromAttributes({
         [ATTR_SERVICE_NAME]: config.observability?.otel?.serviceName || process.env.OTEL_SERVICE_NAME || 'simulation-client',
         [ATTR_SERVICE_NAMESPACE]: 'banking-app',
       }),
-      spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({ url }))],
+      spanProcessors: [new BatchSpanProcessor({ exporter: new OTLPTraceExporter({ url }) })],
     });
-    provider.register();
+    context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+    trace.setGlobalTracerProvider(provider);
     logger.info('OpenTelemetry tracing initialized', {
       serviceName: config.observability?.otel?.serviceName,
       endpoint: url,

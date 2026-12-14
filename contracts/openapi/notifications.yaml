@@ -59,6 +59,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/notifications/me/unread-count:
+    get:
+      tags: [notifications]
+      operationId: unreadNotificationCount
+      summary: Count unread notifications in the signed-in customer's inbox
+      description: >
+        Counts the latest 1000 notifications that have not been marked read. Older rows are outside the inbox window.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCount'
+        '401':
+          description: Sign in required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Notification storage unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/notifications/me/read:
+    post:
+      tags: [notifications]
+      operationId: markNotificationsRead
+      summary: Mark notifications read
+      description: >
+        Marks the signed-in customer's notifications read. An empty id list marks the latest 1000.
+        Unknown ids are rejected and nothing is written. Repeating a read notification keeps the original read time.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkReadRequest'
+      responses:
+        '200':
+          description: How many of the targeted notifications are read, and how many in the inbox window are still unread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarkReadResult'
+        '401':
+          description: Sign in required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: One or more ids are not in this customer's inbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Notification storage unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/notifications/{user_id}:
     get:
       tags: [notifications]
@@ -121,6 +190,16 @@ components:
     Notification:
       type: object
       properties:
+        id:
+          type: string
+          description: Stable inbox id. Use it to mark the notification read.
+        read:
+          type: boolean
+          description: True once the customer has marked this notification read.
+        read_at:
+          type: string
+          format: date-time
+          nullable: true
         transaction_id:
           type: string
         payment_id:
@@ -146,6 +225,36 @@ components:
         timestamp:
           type: string
           format: date-time
+    MarkReadRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          maxItems: 100
+          description: Inbox ids to mark read. Omit or send an empty list to mark the latest 1000.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+    MarkReadResult:
+      type: object
+      required: [marked, unread]
+      properties:
+        marked:
+          type: integer
+          format: int32
+          description: Targeted notifications that are now read, including ones that were already read.
+        unread:
+          type: integer
+          format: int32
+          description: Unread notifications remaining in the latest 1000.
+    UnreadCount:
+      type: object
+      required: [unread]
+      properties:
+        unread:
+          type: integer
+          format: int32
     ErrorResponse:
       type: object
       properties:

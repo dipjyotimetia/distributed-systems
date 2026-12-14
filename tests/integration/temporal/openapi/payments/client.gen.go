@@ -147,13 +147,16 @@ type Pain001Payment struct {
 
 // Payment defines model for Payment.
 type Payment struct {
-	ClearingReference      *string             `json:"clearingReference,omitempty"`
-	CreatedAt              *time.Time          `json:"createdAt,omitempty"`
-	Id                     *openapi_types.UUID `json:"id,omitempty"`
-	Instruction            *PaymentInstruction `json:"instruction,omitempty"`
+	ClearingReference *string             `json:"clearingReference,omitempty"`
+	CreatedAt         *time.Time          `json:"createdAt,omitempty"`
+	Id                *openapi_types.UUID `json:"id,omitempty"`
+	Instruction       *PaymentInstruction `json:"instruction,omitempty"`
+
+	// RequestedExecutionDate The pain.001 ReqdExctnDt. Absent for payments accepted through the JSON API.
+	RequestedExecutionDate *openapi_types.Date `json:"requestedExecutionDate,omitempty"`
 	SettlementBusinessDate *openapi_types.Date `json:"settlementBusinessDate,omitempty"`
 
-	// Status REVIEW_REQUIRED can retain the hold. SETTLED requires durable account posting.
+	// Status SCHEDULED is held until requestedExecutionDate and is not sent to clearing. REVIEW_REQUIRED can retain the hold. SETTLED requires durable account posting.
 	Status *string `json:"status,omitempty"`
 }
 

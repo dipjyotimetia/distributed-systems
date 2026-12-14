@@ -29,7 +29,7 @@ class AccountCreateRequest(BaseModel):
     """ # noqa: E501
     account_type: StrictStr = Field(alias="accountType")
     initial_balance: Optional[Union[Annotated[float, Field(strict=True, ge=0)], Annotated[int, Field(strict=True, ge=0)]]] = Field(default=None, alias="initialBalance")
-    currency: Optional[Annotated[str, Field(strict=True)]] = 'USD'
+    currency: Optional[Annotated[str, Field(strict=True)]] = Field(default='AUD', description="ISO 4217 code. Omitted means AUD.")
     __properties: ClassVar[List[str]] = ["accountType", "initialBalance", "currency"]
 
     @field_validator('account_type')
@@ -102,7 +102,7 @@ class AccountCreateRequest(BaseModel):
         _obj = cls.model_validate({
             "accountType": obj.get("accountType"),
             "initialBalance": obj.get("initialBalance"),
-            "currency": obj.get("currency") if obj.get("currency") is not None else 'USD'
+            "currency": obj.get("currency") if obj.get("currency") is not None else 'AUD'
         })
         return _obj
 

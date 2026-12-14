@@ -2,6 +2,7 @@ package com.banking.payments.clearing;
 
 import com.banking.payments.PaymentTracing;
 import com.banking.payments.iso20022.Iso20022Exception;
+import com.banking.payments.iso20022.Pacs002;
 import com.banking.payments.iso20022.Pacs008;
 import org.apache.activemq.artemis.jms.client.ActiveMQConnectionFactory;
 import jakarta.jms.BytesMessage;
@@ -84,6 +85,10 @@ public final class MqClearingTransport {
                 byte[] xml = Pacs008.build(record, Instant.now(), LocalDate.now(SETTLEMENT_ZONE), originatorBsb, "Banking Demo");
                 message = context.createTextMessage(new String(xml, StandardCharsets.UTF_8));
                 message.setStringProperty("messageFormat", "pacs.008.001.08");
+            } else if (format == Format.PACS008) {
+                byte[] xml = Pacs002.build(record, Instant.now());
+                message = context.createTextMessage(new String(xml, StandardCharsets.UTF_8));
+                message.setStringProperty("messageFormat", "pacs.002.001.10");
             } else {
                 BytesMessage bytes = context.createBytesMessage();
                 bytes.writeBytes(record.encode());
@@ -174,10 +179,13 @@ public final class MqClearingTransport {
     private static ClearingRecord decodePacs008(TextMessage message) throws JMSException {
         String text = message.getText();
         if (text == null || text.length() > Pacs008.MAX_BYTES) throw new InvalidRecord("Invalid pacs.008 message size");
+        byte[] xml = text.getBytes(StandardCharsets.UTF_8);
+        boolean status = "pacs.002.001.10".equals(message.getStringProperty("messageFormat"))
+                || text.contains(Pacs002.NAMESPACE);
         try {
-            return Pacs008.parse(text.getBytes(StandardCharsets.UTF_8));
+            return status ? Pacs002.parse(xml) : Pacs008.parse(xml);
         } catch (Iso20022Exception | IllegalArgumentException invalid) {
-            throw new InvalidRecord("Malformed pacs.008 clearing message", invalid);
+            throw new InvalidRecord(status ? "Malformed pacs.002 clearing message" : "Malformed pacs.008 clearing message", invalid);
         }
     }
 
