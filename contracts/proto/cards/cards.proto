@@ -45,6 +45,8 @@ message Card {
   string last_four = 3;
   // Lifecycle only. Not a PAN, expiry, or verification value.
   CardStatus status = 4;
+  // When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
+  string issued_at = 5;
 }
 
 message Authorization {

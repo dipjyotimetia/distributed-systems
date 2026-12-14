@@ -320,6 +320,7 @@ type cdsAccount struct {
 	ProductName     string `json:"productName"`
 	OpenStatus      string `json:"openStatus"`
 	IsOwned         bool   `json:"isOwned"`
+	CreationDate    string `json:"creationDate,omitempty"`
 }
 
 func toCDSAccount(a bank.Account) cdsAccount {
@@ -356,9 +357,13 @@ func toCDSAccount(a bank.Account) cdsAccount {
 	if strings.EqualFold(a.Status, "CLOSED") {
 		open = "CLOSED"
 	}
+	opened := ""
+	if created := a.Opened(); !created.IsZero() {
+		opened = created.Format("2006-01-02")
+	}
 	return cdsAccount{
 		AccountID: strconv.FormatInt(a.ID, 10), DisplayName: display, MaskedNumber: masked,
-		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true,
+		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true, CreationDate: opened,
 	}
 }
 
@@ -447,7 +452,7 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 	}
 	return cdsTransaction{
 		AccountID: strconv.FormatInt(accountID, 10), TransactionID: strconv.FormatInt(t.ID, 10),
-		Type: kind, Status: "POSTED", Description: description,
+		IsDetailAvailable: true, Type: kind, Status: "POSTED", Description: description,
 		PostingDateTime: format(t.Processed()), ValueDateTime: format(t.Created()), Amount: text,
 		Currency: currency, Reference: strings.TrimSpace(t.FxQuoteID),
 		FxRate: rate, FxSourceCurrency: strings.TrimSpace(t.FxSourceCurrency), FxTargetCurrency: strings.TrimSpace(t.FxTargetCurrency),
@@ -515,6 +520,54 @@ func (s *Server) listTransactions(r *http.Request, g grant) result {
 	res := s.transactionsFor(r, g, accountID)
 	res.accountID = &accountID
 	return res
+}
+
+func (s *Server) getTransaction(r *http.Request, g grant) result {
+	accountID, err := strconv.ParseInt(r.PathValue("accountId"), 10, 64)
+	transactionID, txErr := strconv.ParseInt(r.PathValue("transactionId"), 10, 64)
+	if err != nil || txErr != nil || transactionID < 1 || !g.consent.HasAccount(accountID) {
+		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the transaction is not part of this consent arrangement")
+		if err == nil && g.consent.HasAccount(accountID) {
+			res.accountID = &accountID
+		}
+		return res
+	}
+	item, err := s.Bank.Transaction(r.Context(), g.consent.CustomerID, g.recipient.ClientID, transactionID)
+	if errors.Is(err, bank.ErrNotFound) || (err == nil && !postedOnAccount(accountID, item)) {
+		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the transaction is not part of this consent arrangement")
+		res.accountID = &accountID
+		return res
+	}
+	if err != nil {
+		log.Println("openbanking: transaction:", err)
+		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
+		res.accountID = &accountID
+		return res
+	}
+	body, err := toCDSTransaction(accountID, item)
+	if err != nil {
+		log.Println("openbanking: transaction mapping:", err)
+		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
+		res.accountID = &accountID
+		return res
+	}
+	self := s.baseURL() + r.URL.Path
+	if r.URL.RawQuery != "" {
+		self += "?" + r.URL.RawQuery
+	}
+	return result{
+		status: http.StatusOK, accountID: &accountID,
+		body: envelope{Data: body, Links: links{Self: self}, Meta: meta{TotalRecords: 1, TotalPages: 1}},
+	}
+}
+
+func postedOnAccount(accountID int64, t bank.Transaction) bool {
+	if !strings.EqualFold(strings.TrimSpace(t.Status), "COMPLETED") {
+		return false
+	}
+	onFrom := t.FromAccountID != nil && *t.FromAccountID == accountID
+	onTo := t.ToAccountID != nil && *t.ToAccountID == accountID
+	return onFrom || onTo
 }
 
 func (s *Server) transactionsFor(r *http.Request, g grant, accountID int64) result {

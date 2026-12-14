@@ -320,7 +320,9 @@ type Card struct {
 	AccountId int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	LastFour  string                 `protobuf:"bytes,3,opt,name=last_four,json=lastFour,proto3" json:"last_four,omitempty"`
 	// Lifecycle only. Not a PAN, expiry, or verification value.
-	Status        CardStatus `protobuf:"varint,4,opt,name=status,proto3,enum=cards.v1.CardStatus" json:"status,omitempty"`
+	Status CardStatus `protobuf:"varint,4,opt,name=status,proto3,enum=cards.v1.CardStatus" json:"status,omitempty"`
+	// When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
+	IssuedAt      string `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -381,6 +383,13 @@ func (x *Card) GetStatus() CardStatus {
 		return x.Status
 	}
 	return CardStatus_CARD_STATUS_UNSPECIFIED
+}
+
+func (x *Card) GetIssuedAt() string {
+	if x != nil {
+		return x.IssuedAt
+	}
+	return ""
 }
 
 type Authorization struct {
@@ -487,13 +496,14 @@ const file_cards_cards_proto_rawDesc = "" +
 	"\bmerchant\x18\x04 \x01(\tR\bmerchant\"\x12\n" +
 	"\x10ListCardsRequest\"9\n" +
 	"\x11ListCardsResponse\x12$\n" +
-	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"\x86\x01\n" +
+	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"\xa3\x01\n" +
 	"\x04Card\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\x03R\taccountId\x12\x1b\n" +
 	"\tlast_four\x18\x03 \x01(\tR\blastFour\x12,\n" +
-	"\x06status\x18\x04 \x01(\x0e2\x14.cards.v1.CardStatusR\x06status\"\xa6\x01\n" +
+	"\x06status\x18\x04 \x01(\x0e2\x14.cards.v1.CardStatusR\x06status\x12\x1b\n" +
+	"\tissued_at\x18\x05 \x01(\tR\bissuedAt\"\xa6\x01\n" +
 	"\rAuthorization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +

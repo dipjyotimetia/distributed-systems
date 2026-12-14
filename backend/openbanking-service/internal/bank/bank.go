@@ -22,13 +22,21 @@ import (
 
 var ErrUpstream = errors.New("banking service unavailable")
 
+// ErrNotFound is a missing account or transaction at the upstream, not a transport failure.
+var ErrNotFound = errors.New("banking resource not found")
+
 type Account struct {
 	ID            int64  `json:"id"`
 	AccountNumber string `json:"accountNumber"`
 	AccountType   string `json:"accountType"`
 	Currency      string `json:"currency"`
 	Status        string `json:"status"`
+	// CreatedAt is accounts-service's local date-time, interpreted as UTC.
+	CreatedAt string `json:"createdAt"`
 }
+
+// Opened is when the account was created. The zero time means the upstream omitted it.
+func (a Account) Opened() time.Time { return parseTime(a.CreatedAt) }
 
 // Transaction is transactions-service's TransactionResponse. Dates are ISO local
 // date-times in UTC, and amount is a Java Double, which may be written in
@@ -114,6 +122,8 @@ type Reader interface {
 	Accounts(ctx context.Context, customerID int64, recipientClientID string) ([]Account, error)
 	// Transactions lists the completed transactions touching one account.
 	Transactions(ctx context.Context, customerID int64, recipientClientID string, q TxQuery) (TxPage, error)
+	// Transaction reads one transaction the customer owns.
+	Transaction(ctx context.Context, customerID int64, recipientClientID string, id int64) (Transaction, error)
 }
 
 // HTTP implements Reader. Each call mints a fresh one-minute internal JWT for the
@@ -195,6 +205,19 @@ func (h *HTTP) Transactions(ctx context.Context, customerID int64, clientID stri
 	return out, nil
 }
 
+// Transaction reads one owned transaction. A missing id is ErrNotFound.
+func (h *HTTP) Transaction(ctx context.Context, customerID int64, clientID string, id int64) (Transaction, error) {
+	var item Transaction
+	path := h.TransactionsURL + "/api/v1/transactions/" + strconv.FormatInt(id, 10)
+	if err := h.get(ctx, path, nil, customerID, clientID, &item); err != nil {
+		return Transaction{}, err
+	}
+	if item.ID == 0 {
+		return Transaction{}, fmt.Errorf("%w: transaction %d", ErrNotFound, id)
+	}
+	return item, nil
+}
+
 func cloneValues(v url.Values) url.Values {
 	out := make(url.Values, len(v))
 	for k, vals := range v {
@@ -227,6 +250,10 @@ func (h *HTTP) get(ctx context.Context, endpoint string, query url.Values, custo
 		return fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+		return fmt.Errorf("%w: %s", ErrNotFound, req.URL.Path)
+	}
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		return fmt.Errorf("%w: %s returned %d", ErrUpstream, req.URL.Path, resp.StatusCode)
