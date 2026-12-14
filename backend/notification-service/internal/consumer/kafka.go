@@ -63,6 +63,14 @@ type TransactionEvent struct {
 	InboxID string     `json:"id,omitempty" bson:"-"`
 	Read    bool       `json:"read" bson:"-"`
 	ReadAt  *time.Time `json:"read_at,omitempty" bson:"-"`
+	// Deliveries is filled when a notification is read. It is not part of the Kafka message.
+	Deliveries map[string]ChannelDelivery `json:"deliveries,omitempty" bson:"-"`
+}
+
+// ChannelDelivery is one channel's outcome. Lease and due time stay inside the store.
+type ChannelDelivery struct {
+	State    string `json:"state"`
+	Attempts int    `json:"attempts"`
 }
 
 // NotificationID is the stable inbox id a customer sends back to mark the row read.

@@ -225,6 +225,21 @@ components:
         timestamp:
           type: string
           format: date-time
+        deliveries:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ChannelDelivery'
+          description: Per-channel outcome. Omitted when the notification has no delivery record.
+    ChannelDelivery:
+      type: object
+      required: [state, attempts]
+      properties:
+        state:
+          type: string
+          enum: [PENDING, DELIVERED, EXHAUSTED]
+        attempts:
+          type: integer
+          minimum: 0
     MarkReadRequest:
       type: object
       properties:

@@ -127,7 +127,8 @@ func (m memory) UnreadCount(_ context.Context, userID string) (int, error) {
 
 func TestInboxRequiresTheSignedInCustomer(t *testing.T) {
 	handler := NewHandler(memory{events: map[string][]*consumer.TransactionEvent{
-		"7": {{UserID: "7", TransactionType: "DEPOSIT", Status: "COMPLETED", Amount: 12}},
+		"7": {{UserID: "7", TransactionType: "DEPOSIT", Status: "COMPLETED", Amount: 12,
+			Deliveries: map[string]consumer.ChannelDelivery{"email": {State: "DELIVERED", Attempts: 1}}}},
 		"8": {{UserID: "8", TransactionType: "WITHDRAWAL", Status: "COMPLETED", Amount: 99}},
 	}}, secret)
 
@@ -156,7 +157,8 @@ func TestInboxRequiresTheSignedInCustomer(t *testing.T) {
 	if err := json.Unmarshal(owned.Body.Bytes(), &events); err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 1 || events[0].UserID.String() != "7" || events[0].Amount != 12 {
+	if len(events) != 1 || events[0].UserID.String() != "7" || events[0].Amount != 12 ||
+		events[0].Deliveries["email"].State != "DELIVERED" || events[0].Deliveries["email"].Attempts != 1 {
 		t.Fatalf("events %+v", events)
 	}
 }
