@@ -16,7 +16,7 @@ dependencyManagement {
     imports {
         mavenBom("io.opentelemetry:opentelemetry-bom:1.68.0")
         mavenBom("io.grpc:grpc-bom:1.86.0")
-        mavenBom("software.amazon.awssdk:bom:2.59.16")
+        mavenBom("software.amazon.awssdk:bom:2.60.3")
     }
     dependencies {
         dependency("com.google.guava:guava:33.8.0-android")
@@ -24,11 +24,11 @@ dependencyManagement {
 }
 
 dependencies {
-    implementation("io.temporal:temporal-sdk:1.41.1")
-    implementation("io.temporal:temporal-opentracing:1.41.1")
+    implementation("io.temporal:temporal-sdk:1.42.0")
+    implementation("io.temporal:temporal-opentracing:1.42.0")
     implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.68.0")
-    testImplementation("io.temporal:temporal-testing:1.41.1")
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    testImplementation("io.temporal:temporal-testing:1.42.0")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
     implementation("io.grpc:grpc-netty:1.86.0")
     implementation("io.grpc:grpc-protobuf:1.86.0")
     implementation("io.grpc:grpc-stub:1.86.0")
@@ -91,7 +91,7 @@ sourceSets.main {
 }
 
 protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
+    protoc { artifact = "com.google.protobuf:protoc:4.37.0" }
     plugins {
         id("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:1.86.0" }
     }

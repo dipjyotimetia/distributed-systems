@@ -24,7 +24,7 @@ class PaymentChecksTest {
     @Test
     void aCreditorNameDoesNotClearAListedDestination() throws Exception {
         try (var stubs = new ScreeningStubs()) {
-            assertFalse(stubs.checks().approved(71, 10, 25, "SCREEN000001", "Bob"));
+            assertFalse(stubs.checks().approved(71, 10, 25, "SCREEN000001", null, "Bob"));
             assertTrue(stubs.searched().contains("SCREEN000001"), stubs.searched().toString());
         }
     }
@@ -32,11 +32,19 @@ class PaymentChecksTest {
     @Test
     void aListedCreditorNameDeclinesAndAClearPaymentScreensBoth() throws Exception {
         try (var stubs = new ScreeningStubs()) {
-            assertFalse(stubs.checks().approved(71, 10, 25, "DEST00000001", "Listed Person"));
-            assertTrue(stubs.checks().approved(71, 10, 25, "033001654321", "Alice & Sons"));
+            assertFalse(stubs.checks().approved(71, 10, 25, "DEST00000001", null, "Listed Person"));
+            assertTrue(stubs.checks().approved(71, 10, 25, "033001654321", null, "Alice & Sons"));
             assertTrue(stubs.searched().containsAll(List.of("DEST00000001", "Listed Person", "033001654321", "Alice & Sons")),
                     stubs.searched().toString());
-            assertFalse(stubs.checks().approved(71, 10, 25, "SCREEN000001", ""));
+            assertFalse(stubs.checks().approved(71, 10, 25, "SCREEN000001", null, ""));
         }
+    }
+
+    @Test
+    void aFourDigitCategoryReplacesTheConfiguredDefault() {
+        assertEquals("5411", PaymentChecks.category("5411", "4829"));
+        assertEquals("4829", PaymentChecks.category("", "4829"));
+        assertEquals("4829", PaymentChecks.category(null, "4829"));
+        assertEquals("4829", PaymentChecks.category("54", "4829"));
     }
 }

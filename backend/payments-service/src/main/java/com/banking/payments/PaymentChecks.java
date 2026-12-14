@@ -74,13 +74,14 @@ public class PaymentChecks {
         this.json = json;
     }
 
-    boolean approved(long customer, long account, long cents, String destination, String creditorName) {
+    boolean approved(long customer, long account, long cents, String destination, String merchantCategory,
+                     String creditorName) {
         // The fraud contract carries the amount as a double; it is derived from exact minor units here and
         // only used for risk scoring, never for posting (the ledger gets the exact decimal string).
         FraudCheckResponse risk = FraudCheckerGrpc.newBlockingStub(fraud).withDeadlineAfter(4, TimeUnit.SECONDS)
                 .checkTransaction(TransactionRequest.newBuilder().setAccountId(Long.toString(account))
                         .setUserId(Long.toString(customer)).setAmount(BigDecimal.valueOf(cents, 2).doubleValue())
-                        .setTransactionType("TRANSFER").setMerchantCategory(merchantCategory).build());
+                        .setTransactionType("TRANSFER").setMerchantCategory(category(merchantCategory)).build());
         if ("external-verification-unavailable".equals(risk.getReason())) {
             throw new IllegalStateException("Fraud screening unavailable");
         }
@@ -122,6 +123,15 @@ public class PaymentChecks {
             throw new IllegalStateException("Incomplete compliance decision");
         }
         return data.path("total_matches").intValue() == 0 && "low".equalsIgnoreCase(data.path("risk_level").stringValue());
+    }
+
+    /** A four-digit code from the payment wins. Anything else uses the configured transfer category. */
+    String category(String requested) {
+        return category(requested, merchantCategory);
+    }
+
+    static String category(String requested, String fallback) {
+        return requested != null && requested.matches("[0-9]{4}") ? requested : fallback;
     }
 
     boolean move(UUID id, Movement action, long customer, long account, long cents) {

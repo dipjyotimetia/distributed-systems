@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Cards_IssueCard_FullMethodName = "/cards.v1.Cards/IssueCard"
-	Cards_ListCards_FullMethodName = "/cards.v1.Cards/ListCards"
-	Cards_Authorize_FullMethodName = "/cards.v1.Cards/Authorize"
+	Cards_IssueCard_FullMethodName     = "/cards.v1.Cards/IssueCard"
+	Cards_ListCards_FullMethodName     = "/cards.v1.Cards/ListCards"
+	Cards_SetCardStatus_FullMethodName = "/cards.v1.Cards/SetCardStatus"
+	Cards_Authorize_FullMethodName     = "/cards.v1.Cards/Authorize"
 )
 
 // CardsClient is the client API for Cards service.
@@ -30,6 +31,7 @@ const (
 type CardsClient interface {
 	IssueCard(ctx context.Context, in *IssueCardRequest, opts ...grpc.CallOption) (*Card, error)
 	ListCards(ctx context.Context, in *ListCardsRequest, opts ...grpc.CallOption) (*ListCardsResponse, error)
+	SetCardStatus(ctx context.Context, in *SetCardStatusRequest, opts ...grpc.CallOption) (*Card, error)
 	Authorize(ctx context.Context, in *AuthorizeRequest, opts ...grpc.CallOption) (*Authorization, error)
 }
 
@@ -61,6 +63,16 @@ func (c *cardsClient) ListCards(ctx context.Context, in *ListCardsRequest, opts 
 	return out, nil
 }
 
+func (c *cardsClient) SetCardStatus(ctx context.Context, in *SetCardStatusRequest, opts ...grpc.CallOption) (*Card, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Card)
+	err := c.cc.Invoke(ctx, Cards_SetCardStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *cardsClient) Authorize(ctx context.Context, in *AuthorizeRequest, opts ...grpc.CallOption) (*Authorization, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Authorization)
@@ -77,6 +89,7 @@ func (c *cardsClient) Authorize(ctx context.Context, in *AuthorizeRequest, opts 
 type CardsServer interface {
 	IssueCard(context.Context, *IssueCardRequest) (*Card, error)
 	ListCards(context.Context, *ListCardsRequest) (*ListCardsResponse, error)
+	SetCardStatus(context.Context, *SetCardStatusRequest) (*Card, error)
 	Authorize(context.Context, *AuthorizeRequest) (*Authorization, error)
 	mustEmbedUnimplementedCardsServer()
 }
@@ -93,6 +106,9 @@ func (UnimplementedCardsServer) IssueCard(context.Context, *IssueCardRequest) (*
 }
 func (UnimplementedCardsServer) ListCards(context.Context, *ListCardsRequest) (*ListCardsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCards not implemented")
+}
+func (UnimplementedCardsServer) SetCardStatus(context.Context, *SetCardStatusRequest) (*Card, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetCardStatus not implemented")
 }
 func (UnimplementedCardsServer) Authorize(context.Context, *AuthorizeRequest) (*Authorization, error) {
 	return nil, status.Error(codes.Unimplemented, "method Authorize not implemented")
@@ -154,6 +170,24 @@ func _Cards_ListCards_Handler(srv interface{}, ctx context.Context, dec func(int
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Cards_SetCardStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetCardStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(CardsServer).SetCardStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Cards_SetCardStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(CardsServer).SetCardStatus(ctx, req.(*SetCardStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Cards_Authorize_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AuthorizeRequest)
 	if err := dec(in); err != nil {
@@ -186,6 +220,10 @@ var Cards_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCards",
 			Handler:    _Cards_ListCards_Handler,
+		},
+		{
+			MethodName: "SetCardStatus",
+			Handler:    _Cards_SetCardStatus_Handler,
 		},
 		{
 			MethodName: "Authorize",

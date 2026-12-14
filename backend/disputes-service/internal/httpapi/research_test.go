@@ -63,6 +63,9 @@ func (s researchStore) RespondToEvidence(context.Context, int64, int64, string, 
 func (s researchStore) SaveAiDraft(context.Context, int64, json.RawMessage) (cases.Case, error) {
 	return s.item, s.err
 }
+func (s researchStore) Withdraw(context.Context, int64, int64) (cases.Case, error) {
+	return s.item, s.err
+}
 
 func TestResearchGRPC(t *testing.T) {
 	server := ResearchServer{API: NewWithInternal(nil, researchStore{item: cases.Case{ID: 9, Status: "ESCALATED"}}, nil, nil, nil, 0, "secret")}
