@@ -46,7 +46,7 @@ func TestCustomerWithdrawsOpenDispute(t *testing.T) {
 		}
 	})
 
-	opened, created, err := store.Create(ctx, 7, transfer, "Unrecognised transfer", time.Hour, nil)
+	opened, created, err := store.Create(ctx, 7, transfer, "Unrecognised transfer", time.Hour, nil, "")
 	if err != nil || !created || opened.Status != "OPEN" {
 		t.Fatalf("create %+v created=%v err=%v", opened, created, err)
 	}
@@ -79,7 +79,7 @@ func TestCustomerWithdrawsOpenDispute(t *testing.T) {
 
 	expect(t, call(routes, "POST", fmt.Sprintf("/api/v1/disputes/%d/withdraw", opened.ID), signed(t, "9"), ""), 404)
 
-	escalated, _, err := store.Create(ctx, 7, transfer+1, "Already with an operator", time.Hour, nil)
+	escalated, _, err := store.Create(ctx, 7, transfer+1, "Already with an operator", time.Hour, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestCustomerWithdrawsOpenDispute(t *testing.T) {
 	}
 	expect(t, call(routes, "POST", fmt.Sprintf("/api/v1/disputes/%d/withdraw", escalated.ID), customer, ""), 409)
 
-	pending, _, err := store.Create(ctx, 7, transfer+2, "Waiting on a second operator", time.Hour, nil)
+	pending, _, err := store.Create(ctx, 7, transfer+2, "Waiting on a second operator", time.Hour, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestOperatorsCannotResolveAWithdrawnDispute(t *testing.T) {
 	ctx := context.Background()
 	migrateTestDatabase(t, db)
 	store := mustStore(t, db)
-	opened, _, err := store.Create(ctx, 7, time.Now().UnixNano(), "Changed my mind", time.Hour, nil)
+	opened, _, err := store.Create(ctx, 7, time.Now().UnixNano(), "Changed my mind", time.Hour, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
