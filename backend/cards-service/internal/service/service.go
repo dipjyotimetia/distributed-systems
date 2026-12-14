@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"fmt"
 	"math/big"
 	"time"
@@ -143,8 +145,11 @@ func (s *Server) SetCardStatus(ctx context.Context, request *cardsv1.SetCardStat
 		return nil, status.Error(codes.InvalidArgument, "card token and status are required")
 	}
 	card, err := s.Repo.SetCardStatus(ctx, customer, request.GetCardToken(), next)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, status.Error(codes.NotFound, "card not found")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not update the card")
 	}
 	return toCard(card), nil
 }
@@ -218,12 +223,20 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 		}
 		item = existing
 	}
-	return s.resume(ctx, customer, card, item)
+	return s.resume(ctx, customer, card, item, card.Status == StatusFrozen)
 }
 
 // resume drives a claimed authorization to its outcome. Every step can be repeated: the ledger operation
 // id is derived from the idempotency key, and the ledger replays RESERVE and COMMIT of one operation.
-func (s *Server) resume(ctx context.Context, customer int64, card Card, item Authorization) (*cardsv1.Authorization, error) {
+//
+// On a frozen card only an authorization that already reached the ledger (LEDGER) is finished, so that its
+// hold settles. A PENDING one has moved no money: like a new authorization it is refused, and its lease is
+// released so that a retry after the card is unfrozen resumes it with the same operation.
+func (s *Server) resume(ctx context.Context, customer int64, card Card, item Authorization, frozen bool) (*cardsv1.Authorization, error) {
+	if item.State == StatePending && frozen {
+		s.release(ctx, item)
+		return nil, status.Error(codes.FailedPrecondition, "card is frozen")
+	}
 	if item.State == StatePending {
 		approved, reason := true, "approved"
 		if s.Fraud != nil {

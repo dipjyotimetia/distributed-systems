@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -61,7 +63,8 @@ func (m *memory) SetCardStatus(_ context.Context, customer int64, token, next st
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.owner[token] != customer {
-		return Card{}, status.Error(codes.NotFound, "missing")
+		// The Postgres store's UPDATE ... RETURNING finds no row.
+		return Card{}, sql.ErrNoRows
 	}
 	card := m.cards[token]
 	card.Status = next
@@ -503,5 +506,95 @@ func TestFreezeStopsANewAuthorizationAndKeepsASettledRetry(t *testing.T) {
 	listed, err := server.ListCards(ctx, &cardsv1.ListCardsRequest{})
 	if err != nil || len(listed.Cards) != 1 || listed.Cards[0].Status != cardsv1.CardStatus_CARD_STATUS_FROZEN {
 		t.Fatalf("list %+v %v", listed, err)
+	}
+}
+
+func TestFreezeStopsARetryOfAnAuthorizationThatNeverReachedTheLedger(t *testing.T) {
+	repo := newMemory()
+	ledger := &recordingLedger{}
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger,
+		Fraud: fakeFraud{err: status.Error(codes.Unavailable, "down")}}
+	ctx := signedIn(t)
+	card := issue(t, server)
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k", Amount: "5.00", Merchant: "Cafe"}
+	if _, err := server.Authorize(ctx, request); status.Code(err) != codes.Unavailable {
+		t.Fatalf("fraud outage: %v", err)
+	}
+	if state := repo.only(t).State; state != StatePending {
+		t.Fatalf("state after fraud outage %s, want %s", state, StatePending)
+	}
+	server.Fraud = fakeFraud{approved: true}
+	if _, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_FROZEN}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.Authorize(ctx, request); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("retry on a frozen card: %v", err)
+	}
+	if len(ledger.calls) != 0 {
+		t.Fatalf("a frozen card reached the ledger: %v", ledger.calls)
+	}
+	if state := repo.only(t).State; state != StatePending {
+		t.Fatalf("state after frozen retry %s, want %s", state, StatePending)
+	}
+	// The refusal released the lease, so the retry after unfreezing resumes the same operation at once.
+	if _, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_ACTIVE}); err != nil {
+		t.Fatal(err)
+	}
+	paid, err := server.Authorize(ctx, request)
+	if err != nil || !paid.Approved {
+		t.Fatal(err, paid)
+	}
+	if want := OperationID(card.Token, "k"); len(ledger.calls) != 1 || ledger.calls[0] != want {
+		t.Fatalf("ledger operations %v, want %s once", ledger.calls, want)
+	}
+}
+
+func TestFreezeStillSettlesAnAuthorizationThatReachedTheLedger(t *testing.T) {
+	repo := newMemory()
+	ledger := &recordingLedger{errs: []error{status.Error(codes.Unavailable, "down")}}
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: ledger, Fraud: fakeFraud{approved: true}}
+	ctx := signedIn(t)
+	card := issue(t, server)
+	request := &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "k", Amount: "5.00", Merchant: "Cafe"}
+	if _, err := server.Authorize(ctx, request); status.Code(err) != codes.Unavailable {
+		t.Fatalf("ledger outage: %v", err)
+	}
+	if state := repo.only(t).State; state != StateLedger {
+		t.Fatalf("state after ledger outage %s, want %s", state, StateLedger)
+	}
+	if _, err := server.SetCardStatus(ctx, &cardsv1.SetCardStatusRequest{CardToken: card.Token, Status: cardsv1.CardStatus_CARD_STATUS_FROZEN}); err != nil {
+		t.Fatal(err)
+	}
+	settled, err := server.Authorize(ctx, request)
+	if err != nil || !settled.Approved {
+		t.Fatal(err, settled)
+	}
+	if len(ledger.calls) != 2 {
+		t.Fatalf("ledger operations %v, want the same operation replayed once", ledger.calls)
+	}
+}
+
+type failingStatusRepo struct {
+	*memory
+	err error
+}
+
+func (r failingStatusRepo) SetCardStatus(context.Context, int64, string, string) (Card, error) {
+	return Card{}, r.err
+}
+
+func TestSetCardStatusMapsStoreErrors(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want codes.Code
+	}{
+		{sql.ErrNoRows, codes.NotFound},
+		{errors.New("connection reset"), codes.Internal},
+	} {
+		server := &Server{Repo: failingStatusRepo{memory: newMemory(), err: tc.err}, Secret: []byte("secret")}
+		_, err := server.SetCardStatus(signedIn(t), &cardsv1.SetCardStatusRequest{CardToken: "tok", Status: cardsv1.CardStatus_CARD_STATUS_FROZEN})
+		if status.Code(err) != tc.want {
+			t.Fatalf("store error %v: got %v, want %v", tc.err, err, tc.want)
+		}
 	}
 }
