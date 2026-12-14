@@ -159,6 +159,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags: [users]
+      operationId: updateProfile
+      summary: Update contact details on the authenticated profile
+      description: >
+        Absent fields are left unchanged. Null or a blank string clears a field. Username, email and
+        the password are not changed here.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+      responses:
+        '200':
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '400':
+          description: Invalid contact details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/users/check-username:
     get:
       tags: [users]
@@ -250,6 +284,30 @@ components:
           type: array
           items:
             type: string
+        legalName:
+          type: string
+          nullable: true
+          description: Name as it should appear on statements. Null until the customer sets one.
+        phone:
+          type: string
+          nullable: true
+          description: E.164 telephone number, or null.
+        addressLine1:
+          type: string
+          nullable: true
+        locality:
+          type: string
+          nullable: true
+        region:
+          type: string
+          nullable: true
+        postalCode:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+          description: ISO 3166-1 alpha-2. Required once any other address field is stored.
         createdAt:
           type: string
           format: date-time
@@ -295,6 +353,37 @@ components:
           type: string
         data:
           $ref: '#/components/schemas/User'
+    ProfileUpdate:
+      type: object
+      properties:
+        legalName:
+          type: string
+          nullable: true
+          maxLength: 80
+        phone:
+          type: string
+          nullable: true
+          description: E.164, for example +61400111222. Null clears it.
+        addressLine1:
+          type: string
+          nullable: true
+          maxLength: 100
+        locality:
+          type: string
+          nullable: true
+          maxLength: 80
+        region:
+          type: string
+          nullable: true
+          maxLength: 40
+        postalCode:
+          type: string
+          nullable: true
+          maxLength: 10
+        country:
+          type: string
+          nullable: true
+          pattern: '^[A-Za-z]{2}$'
     Availability:
       type: object
       properties:
