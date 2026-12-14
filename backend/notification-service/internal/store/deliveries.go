@@ -121,6 +121,8 @@ func deliverOne(ctx context.Context, collection *mongo.Collection, channel strin
 		switch {
 		case err == nil:
 			state = "DELIVERED"
+		case errors.Is(err, notify.ErrNotConfigured):
+			state = "SKIPPED"
 		case attempt < maxAttempts && (!errors.As(err, &providerStatus) || providerStatus.Retriable()):
 			state = "PENDING"
 		}
