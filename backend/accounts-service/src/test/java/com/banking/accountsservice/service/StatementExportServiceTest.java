@@ -85,7 +85,7 @@ class StatementExportServiceTest {
             assertThat(path.get()).isEqualTo("/statements-test/" + key);
             assertThat(object.get().get("accountId").asLong()).isEqualTo(12);
             assertThat(object.get().get("userId").asLong()).isEqualTo(7);
-            assertThat(object.get().get("currency").asText()).isEqualTo("USD");
+            assertThat(object.get().get("currency").asText()).isEqualTo("AUD");
             assertThat(object.get().get("balance").decimalValue()).isEqualByComparingTo("40.00");
             assertThat(object.get().get("entries")).isEmpty();
             assertThat(object.get().get("entriesTruncated").asBoolean()).isFalse();
