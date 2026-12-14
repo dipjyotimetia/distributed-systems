@@ -178,6 +178,7 @@ class HeldReviewPostgresTest {
         long b = insert(user, 1, 911L, "6000.00", "TRANSFER", "HELD", now);
         long c = insert(user, 1, 912L, "7000.00", "TRANSFER", "HELD", now);
         long cancelled = insert(user, 1, 913L, "8000.00", "TRANSFER", "CANCELLED", now);
+        jdbc.update("UPDATE transactions_service.transactions SET source_currency = 'AUD' WHERE id = ?", b);
         reviews.upsert(b, request("b review"));
 
         var all = reviews.listHeld(200, null).rows().stream().map(r -> r.transaction().getId()).toList();
@@ -190,11 +191,13 @@ class HeldReviewPostgresTest {
         assertEquals(c, page.getFirst().transaction().getId());
         assertNull(page.getFirst().riskLevel());
         assertNull(page.getFirst().reviewUpdatedAt());
+        assertNull(page.getFirst().transaction().getCurrency());
         var reviewed = page.stream().filter(r -> r.transaction().getId() == b).findFirst().orElseThrow();
         assertEquals("MEDIUM", reviewed.riskLevel());
         assertEquals("ESCALATE", reviewed.recommendation());
         assertNotNull(reviewed.reviewUpdatedAt());
         assertEquals(6000.0, reviewed.transaction().getAmount());
+        assertEquals("AUD", reviewed.transaction().getCurrency());
 
         // limit and beforeId: a one-row page points at the next one.
         var first = reviews.listHeld(1, c + 1);

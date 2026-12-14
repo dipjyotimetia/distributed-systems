@@ -73,7 +73,7 @@ public class HeldReviewService {
 
     private static final String HELD_LIST_SQL = """
             SELECT t.id, t.user_id, t.from_account_id, t.to_account_id, t.amount, t.type, t.description, t.status,
-                   t.created_at, t.processed_at, t.fx_quote_id, t.fx_rate, t.fx_source_currency,
+                   t.created_at, t.processed_at, t.source_currency, t.fx_quote_id, t.fx_rate, t.fx_source_currency,
                    t.fx_target_currency, t.fx_converted_amount,
                    r.risk_level, r.recommendation, r.updated_at AS review_updated_at
             FROM transactions_service.transactions t
@@ -96,6 +96,10 @@ public class HeldReviewService {
                     rs.getBigDecimal("amount").doubleValue(), TransactionType.valueOf(rs.getString("type")),
                     rs.getString("description"), TransactionStatus.valueOf(rs.getString("status")),
                     rs.getObject("created_at", LocalDateTime.class), rs.getObject("processed_at", LocalDateTime.class));
+            String currency = rs.getString("source_currency");
+            if (currency != null && !currency.isBlank()) {
+                response.setCurrency(currency);
+            }
             if (rs.getString("fx_quote_id") != null && rs.getBigDecimal("fx_converted_amount") != null) {
                 response.withFx(rs.getString("fx_quote_id"), rs.getBigDecimal("fx_rate").toPlainString(),
                         rs.getString("fx_source_currency"), rs.getString("fx_target_currency"),
