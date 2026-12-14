@@ -41,8 +41,14 @@ type Transaction struct {
 	Type          string      `json:"type"`
 	Description   string      `json:"description"`
 	Status        string      `json:"status"`
-	CreatedAt     string      `json:"createdAt"`
-	ProcessedAt   string      `json:"processedAt"`
+	// Cross-currency transfers only. Amount is the debit leg in FxSourceCurrency.
+	FxQuoteID         string      `json:"fxQuoteId"`
+	FxRate            string      `json:"fxRate"`
+	FxSourceCurrency  string      `json:"fxSourceCurrency"`
+	FxTargetCurrency  string      `json:"fxTargetCurrency"`
+	FxConvertedAmount json.Number `json:"fxConvertedAmount"`
+	CreatedAt         string      `json:"createdAt"`
+	ProcessedAt       string      `json:"processedAt"`
 	// Timestamp is the legacy field name; CreatedAt wins when both are present.
 	Timestamp string `json:"timestamp"`
 }
@@ -74,9 +80,14 @@ func (t Transaction) Processed() time.Time {
 
 // AmountRat returns the exact decimal amount of a transaction.
 func (t Transaction) AmountRat() (*big.Rat, error) {
-	r, ok := new(big.Rat).SetString(t.Amount.String())
+	return t.AmountRatOf(t.Amount)
+}
+
+// AmountRatOf parses one decimal field of a transaction.
+func (t Transaction) AmountRatOf(amount json.Number) (*big.Rat, error) {
+	r, ok := new(big.Rat).SetString(amount.String())
 	if !ok {
-		return nil, fmt.Errorf("%w: invalid amount %q", ErrUpstream, t.Amount.String())
+		return nil, fmt.Errorf("%w: invalid amount %q", ErrUpstream, amount.String())
 	}
 	return r, nil
 }

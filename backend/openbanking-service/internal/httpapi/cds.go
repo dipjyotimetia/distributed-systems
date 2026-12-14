@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"slices"
@@ -400,21 +402,21 @@ type cdsTransaction struct {
 	PostingDateTime   string `json:"postingDateTime"`
 	ValueDateTime     string `json:"valueDateTime"`
 	Amount            string `json:"amount"`
+	Currency          string `json:"currency,omitempty"`
 	Reference         string `json:"reference"`
+	FxRate            string `json:"fxRate,omitempty"`
+	FxSourceCurrency  string `json:"fxSourceCurrency,omitempty"`
+	FxTargetCurrency  string `json:"fxTargetCurrency,omitempty"`
 }
 
 // toCDSTransaction expresses a transaction from one account's point of view:
 // debits carry a negative amount, as in the CDR. The amount is parsed exactly
 // (the upstream Double may be written as 1.0E7) and written with two decimals.
+// A cross-currency credit uses the converted amount.
 func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, error) {
-	amount, err := t.AmountRat()
+	text, currency, err := accountAmount(accountID, t)
 	if err != nil {
 		return cdsTransaction{}, err
-	}
-	amount.Abs(amount)
-	text := amount.FloatString(2)
-	if t.FromAccountID != nil && *t.FromAccountID == accountID && amount.Sign() != 0 {
-		text = "-" + text
 	}
 	debit := strings.HasPrefix(text, "-")
 	kind, description := "OTHER", "Deposit"
@@ -436,11 +438,68 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 		}
 		return ts.Format(time.RFC3339)
 	}
+	rate := ""
+	if strings.TrimSpace(t.FxQuoteID) != "" || strings.TrimSpace(t.FxRate) != "" {
+		rate, err = canonicalRate(t.FxRate)
+		if err != nil {
+			return cdsTransaction{}, err
+		}
+	}
 	return cdsTransaction{
 		AccountID: strconv.FormatInt(accountID, 10), TransactionID: strconv.FormatInt(t.ID, 10),
 		Type: kind, Status: "POSTED", Description: description,
 		PostingDateTime: format(t.Processed()), ValueDateTime: format(t.Created()), Amount: text,
+		Currency: currency, Reference: strings.TrimSpace(t.FxQuoteID),
+		FxRate: rate, FxSourceCurrency: strings.TrimSpace(t.FxSourceCurrency), FxTargetCurrency: strings.TrimSpace(t.FxTargetCurrency),
 	}, nil
+}
+
+// accountAmount is the movement on accountID. A cross-currency credit is the
+// converted amount in the destination currency, not the debit leg.
+func accountAmount(accountID int64, t bank.Transaction) (string, string, error) {
+	source := t.FromAccountID != nil && *t.FromAccountID == accountID
+	destination := t.ToAccountID != nil && *t.ToAccountID == accountID
+	if destination && !source && strings.TrimSpace(t.FxConvertedAmount.String()) != "" {
+		converted, err := t.AmountRatOf(t.FxConvertedAmount)
+		if err != nil {
+			return "", "", err
+		}
+		converted.Abs(converted)
+		return converted.FloatString(2), strings.TrimSpace(t.FxTargetCurrency), nil
+	}
+	if destination && !source && (strings.TrimSpace(t.FxQuoteID) != "" || strings.TrimSpace(t.FxRate) != "") {
+		return "", "", fmt.Errorf("%w: fx transfer %d has no converted amount", bank.ErrUpstream, t.ID)
+	}
+	amount, err := t.AmountRat()
+	if err != nil {
+		return "", "", err
+	}
+	amount.Abs(amount)
+	text := amount.FloatString(2)
+	currency := ""
+	if source && (strings.TrimSpace(t.FxQuoteID) != "" || strings.TrimSpace(t.FxRate) != "") {
+		currency = strings.TrimSpace(t.FxSourceCurrency)
+	}
+	if source && amount.Sign() != 0 {
+		text = "-" + text
+	}
+	return text, currency, nil
+}
+
+func canonicalRate(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", fmt.Errorf("%w: fx transfer has no rate", bank.ErrUpstream)
+	}
+	rate, ok := new(big.Rat).SetString(raw)
+	if !ok || rate.Sign() <= 0 || strings.ContainsAny(raw, "eE+") {
+		return "", fmt.Errorf("%w: invalid fx rate %q", bank.ErrUpstream, raw)
+	}
+	scale := 0
+	if dot := strings.IndexByte(raw, '.'); dot >= 0 {
+		scale = len(raw) - dot - 1
+	}
+	return rate.FloatString(scale), nil
 }
 
 func (s *Server) listTransactions(r *http.Request, g grant) result {

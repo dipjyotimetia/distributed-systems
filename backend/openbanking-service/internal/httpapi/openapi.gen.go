@@ -242,11 +242,23 @@ type BankingAccountProductCategory string
 type BankingTransaction struct {
 	AccountId string `json:"accountId"`
 
-	// Amount Exact decimal with two places. Negative for a debit.
+	// Amount Exact decimal with two places, in the account's currency for that leg. Negative for a debit. A cross-currency credit is the converted amount, not the debit leg.
 	//
 	// Example: -12.50
-	Amount      string `json:"amount"`
-	Description string `json:"description"`
+	Amount string `json:"amount"`
+
+	// Currency ISO 4217 code of amount. Present on a cross-currency leg.
+	Currency    *string `json:"currency,omitempty"`
+	Description string  `json:"description"`
+
+	// FxRate Target currency units per one unit of source currency. Present on a cross-currency transfer.
+	FxRate *string `json:"fxRate,omitempty"`
+
+	// FxSourceCurrency Currency of the debit leg. Present on a cross-currency transfer.
+	FxSourceCurrency *string `json:"fxSourceCurrency,omitempty"`
+
+	// FxTargetCurrency Currency of the credit leg. Present on a cross-currency transfer.
+	FxTargetCurrency *string `json:"fxTargetCurrency,omitempty"`
 
 	// IsDetailAvailable Always false in this profile
 	IsDetailAvailable bool `json:"isDetailAvailable"`
@@ -254,7 +266,7 @@ type BankingTransaction struct {
 	// PostingDateTime RFC 3339 date-time, or empty when the upstream gave none
 	PostingDateTime string `json:"postingDateTime"`
 
-	// Reference Always empty in this profile
+	// Reference FX quote id when the transfer converted currency. Empty when there is no quote.
 	Reference     string                   `json:"reference"`
 	Status        BankingTransactionStatus `json:"status"`
 	TransactionId string                   `json:"transactionId"`

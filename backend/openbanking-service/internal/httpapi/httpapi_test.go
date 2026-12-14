@@ -1052,6 +1052,29 @@ func TestAmountFormatting(t *testing.T) {
 	}
 }
 
+func TestCrossCurrencyCreditUsesTheConvertedAmount(t *testing.T) {
+	from, to := int64(1), int64(2)
+	tx := bank.Transaction{
+		ID: 9, FromAccountID: &from, ToAccountID: &to, Amount: "100.00", Type: "TRANSFER",
+		Description: "Holiday", CreatedAt: "2026-06-01T10:00:00",
+		FxQuoteID: "6b1e0c2a-1111-2222-3333-444444444444", FxRate: "1.50",
+		FxSourceCurrency: "AUD", FxTargetCurrency: "USD", FxConvertedAmount: "150.00",
+	}
+	debit, err := toCDSTransaction(1, tx)
+	if err != nil || debit.Amount != "-100.00" || debit.Currency != "AUD" || debit.Reference != tx.FxQuoteID || debit.FxRate != "1.50" || debit.Type != "TRANSFER_OUTGOING" {
+		t.Fatalf("debit %+v %v", debit, err)
+	}
+	credit, err := toCDSTransaction(2, tx)
+	if err != nil || credit.Amount != "150.00" || credit.Currency != "USD" || credit.Type != "TRANSFER_INCOMING" || credit.FxSourceCurrency != "AUD" || credit.FxTargetCurrency != "USD" {
+		t.Fatalf("credit %+v %v", credit, err)
+	}
+	broken := tx
+	broken.FxConvertedAmount = ""
+	if _, err := toCDSTransaction(2, broken); err == nil {
+		t.Fatal("credit without a converted amount")
+	}
+}
+
 func TestNonUUIDIdentifiersAreNotFound(t *testing.T) {
 	f := newFixture(t)
 	jwtC := f.customerJWT(customerID)
