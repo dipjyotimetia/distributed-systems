@@ -60,7 +60,7 @@ func TestAccountsPagesThroughAndMintsInternalToken(t *testing.T) {
 		fmt.Fprintf(w, `{"content":[%s],"last":true,"totalElements":2}`, accountJSON(2, "A2", "SAVINGS"))
 	})
 	accounts, err := h.Accounts(context.Background(), 42, "rcp_x")
-	if err != nil || len(accounts) != 2 || accounts[1].ID != 2 || accounts[0].Currency != "AUD" || accounts[1].AccountType != "SAVINGS" || accounts[0].Status != "ACTIVE" {
+	if err != nil || len(accounts) != 2 || accounts[1].ID != 2 || accounts[0].Currency != "AUD" || accounts[1].AccountType != "SAVINGS" || accounts[0].Status != "ACTIVE" || !accounts[0].Opened().Equal(time.Date(2026, 1, 2, 3, 4, 5, 123456000, time.UTC)) {
 		t.Fatalf("%v %v", accounts, err)
 	}
 	c := (*calls)[0]

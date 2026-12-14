@@ -31,7 +31,12 @@ type Account struct {
 	AccountType   string `json:"accountType"`
 	Currency      string `json:"currency"`
 	Status        string `json:"status"`
+	// CreatedAt is accounts-service's local date-time, interpreted as UTC.
+	CreatedAt string `json:"createdAt"`
 }
+
+// Opened is when the account was created. The zero time means the upstream omitted it.
+func (a Account) Opened() time.Time { return parseTime(a.CreatedAt) }
 
 // Transaction is transactions-service's TransactionResponse. Dates are ISO local
 // date-times in UTC, and amount is a Java Double, which may be written in

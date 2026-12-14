@@ -320,6 +320,7 @@ type cdsAccount struct {
 	ProductName     string `json:"productName"`
 	OpenStatus      string `json:"openStatus"`
 	IsOwned         bool   `json:"isOwned"`
+	CreationDate    string `json:"creationDate,omitempty"`
 }
 
 func toCDSAccount(a bank.Account) cdsAccount {
@@ -356,9 +357,13 @@ func toCDSAccount(a bank.Account) cdsAccount {
 	if strings.EqualFold(a.Status, "CLOSED") {
 		open = "CLOSED"
 	}
+	opened := ""
+	if created := a.Opened(); !created.IsZero() {
+		opened = created.Format("2006-01-02")
+	}
 	return cdsAccount{
 		AccountID: strconv.FormatInt(a.ID, 10), DisplayName: display, MaskedNumber: masked,
-		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true,
+		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true, CreationDate: opened,
 	}
 }
 

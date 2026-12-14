@@ -221,9 +221,14 @@ type AmendConsentRequest struct {
 
 // BankingAccount defines model for BankingAccount.
 type BankingAccount struct {
-	AccountId   string `json:"accountId"`
-	DisplayName string `json:"displayName"`
-	IsOwned     bool   `json:"isOwned"`
+	AccountId string `json:"accountId"`
+
+	// CreationDate Calendar date the account was opened, yyyy-MM-dd in UTC. Omitted when the upstream account has no createdAt.
+	//
+	// Example: 2026-01-02
+	CreationDate *string `json:"creationDate,omitempty"`
+	DisplayName  string  `json:"displayName"`
+	IsOwned      bool    `json:"isOwned"`
 
 	// MaskedNumber Example: xxxx1234
 	MaskedNumber    string                        `json:"maskedNumber"`

@@ -228,7 +228,7 @@ func newFixture(t *testing.T) *fixture {
 	f.bank = &fakeBank{
 		accounts: map[int64][]bank.Account{
 			customerID: {
-				{ID: 1, AccountNumber: "ACC0000001111", AccountType: "CHECKING", Currency: "AUD", Status: "ACTIVE"},
+				{ID: 1, AccountNumber: "ACC0000001111", AccountType: "CHECKING", Currency: "AUD", Status: "ACTIVE", CreatedAt: "2026-01-02T03:04:05.123456"},
 				{ID: 2, AccountNumber: "ACC0000002222", AccountType: "SAVINGS", Currency: "AUD", Status: "ACTIVE"},
 				{ID: 3, AccountNumber: "ACC0000003333", AccountType: "CREDIT", Currency: "AUD", Status: "CLOSED"},
 			},
@@ -744,7 +744,7 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 		t.Fatalf("page 1 has %d accounts", len(accounts))
 	}
 	first := accounts[0].(map[string]any)
-	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking 1111", "isOwned": true}
+	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking 1111", "isOwned": true, "creationDate": "2026-01-02"}
 	for k, v := range want {
 		if first[k] != v {
 			t.Errorf("account %s = %v, want %v", k, first[k], v)
