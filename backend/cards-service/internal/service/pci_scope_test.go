@@ -46,14 +46,14 @@ func TestCardPatternMatchesTheFieldsItGuardsAgainst(t *testing.T) {
 			t.Errorf("%q should be flagged", name)
 		}
 	}
-	for _, name := range []string{"token", "last_four", "account_id", "idempotency_key", "card_token", "amount", "merchant", "merchant_category"} {
+	for _, name := range []string{"token", "last_four", "account_id", "idempotency_key", "card_token", "amount", "merchant", "merchant_category", "status", "issued_at"} {
 		if cardholderData.MatchString(name) {
 			t.Errorf("%q should not be flagged", name)
 		}
 	}
 }
 
-func TestIssuedCardExposesOnlyTokenAccountAndLastFour(t *testing.T) {
+func TestIssuedCardExposesTokenAccountLastFourAndStatus(t *testing.T) {
 	typ := reflect.TypeOf(cardsv1.Card{})
 	var exported []string
 	for i := 0; i < typ.NumField(); i++ {
@@ -61,7 +61,7 @@ func TestIssuedCardExposesOnlyTokenAccountAndLastFour(t *testing.T) {
 			exported = append(exported, typ.Field(i).Name)
 		}
 	}
-	want := []string{"Token", "AccountId", "LastFour"}
+	want := []string{"Token", "AccountId", "LastFour", "Status", "IssuedAt"}
 	if !reflect.DeepEqual(exported, want) {
 		t.Fatalf("Card message fields = %v, want %v", exported, want)
 	}

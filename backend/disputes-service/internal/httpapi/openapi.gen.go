@@ -14,6 +14,66 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for DisputeCaseReasonCode.
+const (
+	DisputeCaseReasonCodeCANCELLED      DisputeCaseReasonCode = "CANCELLED"
+	DisputeCaseReasonCodeDUPLICATE      DisputeCaseReasonCode = "DUPLICATE"
+	DisputeCaseReasonCodeNOTASDESCRIBED DisputeCaseReasonCode = "NOT_AS_DESCRIBED"
+	DisputeCaseReasonCodeNOTRECEIVED    DisputeCaseReasonCode = "NOT_RECEIVED"
+	DisputeCaseReasonCodeOTHER          DisputeCaseReasonCode = "OTHER"
+	DisputeCaseReasonCodeUNAUTHORIZED   DisputeCaseReasonCode = "UNAUTHORIZED"
+)
+
+// Valid indicates whether the value is a known member of the DisputeCaseReasonCode enum.
+func (e DisputeCaseReasonCode) Valid() bool {
+	switch e {
+	case DisputeCaseReasonCodeCANCELLED:
+		return true
+	case DisputeCaseReasonCodeDUPLICATE:
+		return true
+	case DisputeCaseReasonCodeNOTASDESCRIBED:
+		return true
+	case DisputeCaseReasonCodeNOTRECEIVED:
+		return true
+	case DisputeCaseReasonCodeOTHER:
+		return true
+	case DisputeCaseReasonCodeUNAUTHORIZED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileDisputeRequestReasonCode.
+const (
+	FileDisputeRequestReasonCodeCANCELLED      FileDisputeRequestReasonCode = "CANCELLED"
+	FileDisputeRequestReasonCodeDUPLICATE      FileDisputeRequestReasonCode = "DUPLICATE"
+	FileDisputeRequestReasonCodeNOTASDESCRIBED FileDisputeRequestReasonCode = "NOT_AS_DESCRIBED"
+	FileDisputeRequestReasonCodeNOTRECEIVED    FileDisputeRequestReasonCode = "NOT_RECEIVED"
+	FileDisputeRequestReasonCodeOTHER          FileDisputeRequestReasonCode = "OTHER"
+	FileDisputeRequestReasonCodeUNAUTHORIZED   FileDisputeRequestReasonCode = "UNAUTHORIZED"
+)
+
+// Valid indicates whether the value is a known member of the FileDisputeRequestReasonCode enum.
+func (e FileDisputeRequestReasonCode) Valid() bool {
+	switch e {
+	case FileDisputeRequestReasonCodeCANCELLED:
+		return true
+	case FileDisputeRequestReasonCodeDUPLICATE:
+		return true
+	case FileDisputeRequestReasonCodeNOTASDESCRIBED:
+		return true
+	case FileDisputeRequestReasonCodeNOTRECEIVED:
+		return true
+	case FileDisputeRequestReasonCodeOTHER:
+		return true
+	case FileDisputeRequestReasonCodeUNAUTHORIZED:
+		return true
+	default:
+		return false
+	}
+}
+
 // AuditEvent defines model for AuditEvent.
 type AuditEvent struct {
 	Action     string   `json:"action"`
@@ -77,14 +137,18 @@ type DisputeCase struct {
 	Id              *int64           `json:"id,omitempty"`
 
 	// InvestigationStage OPERATOR_REVIEW, WAITING_FOR_EVIDENCE, CLOSED, or (operators only) AWAITING_APPROVAL
-	InvestigationStage *string            `json:"investigationStage,omitempty"`
-	PendingResolution  *PendingResolution `json:"pendingResolution,omitempty"`
-	Reason             *string            `json:"reason,omitempty"`
-	Resolution         *string            `json:"resolution,omitempty"`
-	ResolvedAt         *time.Time         `json:"resolvedAt,omitempty"`
-	Status             *string            `json:"status,omitempty"`
-	TransferId         *int64             `json:"transferId,omitempty"`
+	InvestigationStage *string                `json:"investigationStage,omitempty"`
+	PendingResolution  *PendingResolution     `json:"pendingResolution,omitempty"`
+	Reason             *string                `json:"reason,omitempty"`
+	ReasonCode         *DisputeCaseReasonCode `json:"reasonCode,omitempty"`
+	Resolution         *string                `json:"resolution,omitempty"`
+	ResolvedAt         *time.Time             `json:"resolvedAt,omitempty"`
+	Status             *string                `json:"status,omitempty"`
+	TransferId         *int64                 `json:"transferId,omitempty"`
 }
+
+// DisputeCaseReasonCode defines model for DisputeCase.ReasonCode.
+type DisputeCaseReasonCode string
 
 // DisputePage defines model for DisputePage.
 type DisputePage struct {
@@ -117,9 +181,15 @@ type EvidenceText struct {
 
 // FileDisputeRequest defines model for FileDisputeRequest.
 type FileDisputeRequest struct {
-	Reason     string `json:"reason"`
-	TransferId int64  `json:"transferId"`
+	Reason string `json:"reason"`
+
+	// ReasonCode Optional classification. Omitted means the customer did not choose one.
+	ReasonCode *FileDisputeRequestReasonCode `json:"reasonCode,omitempty"`
+	TransferId int64                         `json:"transferId"`
 }
+
+// FileDisputeRequestReasonCode Optional classification. Omitted means the customer did not choose one.
+type FileDisputeRequestReasonCode string
 
 // PendingResolution defines model for PendingResolution.
 type PendingResolution struct {
@@ -197,6 +267,9 @@ type ServerInterface interface {
 	// RespondToEvidence Respond to an evidence request
 	// (POST /api/v1/disputes/{id}/evidence-requests/{requestId}/response)
 	RespondToEvidence(w http.ResponseWriter, r *http.Request, id Id, requestId RequestId, params RespondToEvidenceParams)
+	// WithdrawDispute Withdraw an open dispute
+	// (POST /api/v1/disputes/{id}/withdraw)
+	WithdrawDispute(w http.ResponseWriter, r *http.Request, id Id)
 	// OperationsQueue List the operations dispute queue
 	// (GET /api/v1/operations/disputes)
 	OperationsQueue(w http.ResponseWriter, r *http.Request, params OperationsQueueParams)
@@ -337,6 +410,32 @@ func (siw *ServerInterfaceWrapper) RespondToEvidence(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RespondToEvidence(w, r, id, requestId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawDispute operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawDispute(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawDispute(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -707,6 +806,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/disputes", wrapper.ListDisputes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/disputes", wrapper.FileDispute)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/disputes/{id}", wrapper.GetDispute)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/disputes/{id}/withdraw", wrapper.WithdrawDispute)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/disputes/{id}/evidence-requests/{requestId}/response", wrapper.RespondToEvidence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/operations/disputes", wrapper.OperationsQueue)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/operations/disputes/{id}/resolve", wrapper.ResolveDispute)

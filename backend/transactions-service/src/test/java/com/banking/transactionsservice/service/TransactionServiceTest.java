@@ -115,15 +115,20 @@ class TransactionServiceTest {
         assertEquals(testTransaction.getId(), result.get(0).getId());
         assertEquals(testTransaction.getAmount().doubleValue(), result.get(0).getAmount());
         assertEquals(testTransaction.getType(), result.get(0).getType());
+        assertNull(result.get(0).getCurrency());
         
         verify(transactionRepository, times(1)).findByUserIdOrderByCreatedAtDesc(testUserId);
+        testTransaction.setSourceCurrency("AUD");
+        assertEquals("AUD", transactionService.getUserTransactions(testUserId).get(0).getCurrency());
     }
 
     @Test
     void testDepositSuccess() {
         // Arrange
         DepositRequest request = new DepositRequest(testAccountId, 100.00, "Test deposit");
-        when(movementCoordinator.execute(any(Transaction.class))).thenReturn(testTransaction);
+        when(accountCurrencyClient.currencyOf(testAccountId, httpServletRequest)).thenReturn("AUD");
+        org.mockito.ArgumentCaptor<Transaction> posted = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        when(movementCoordinator.execute(posted.capture())).thenReturn(testTransaction);
 
         // Act
         TransactionResponse result = transactionService.deposit(request, testUserId, httpServletRequest);
@@ -135,6 +140,7 @@ class TransactionServiceTest {
         assertEquals(Transaction.TransactionType.DEPOSIT, result.getType());
         
         verify(movementCoordinator).execute(any(Transaction.class));
+        assertEquals("AUD", posted.getValue().getSourceCurrency());
     }
 
     @Test
@@ -177,6 +183,15 @@ class TransactionServiceTest {
         assertEquals("6011", transactionService.merchantCategory("WITHDRAWAL"));
         org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "transferMerchantCategory", "");
         assertEquals("4829", transactionService.merchantCategory("TRANSFER"));
+    }
+
+    @Test
+    void customerMovementsGetTheSameFourDigitMerchantCategory() {
+        // CustomerMovements calls the static form with the movement type's name.
+        assertEquals("6011", TransactionService.merchantCategory("DEPOSIT", "4829"));
+        assertEquals("6011", TransactionService.merchantCategory("WITHDRAWAL", "4829"));
+        assertEquals("4829", TransactionService.merchantCategory("TRANSFER", null));
+        assertEquals("4816", TransactionService.merchantCategory("TRANSFER", "4816"));
     }
 
     @Test

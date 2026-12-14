@@ -140,8 +140,10 @@ func (a *Activities) CreateAccount(ctx context.Context, input Input, kind string
 		return 0, err
 	}
 	initial := float32(balance)
+	// The journeys move and assert USD; an account created without a currency is AUD.
+	currency := "USD"
 	result, err := client.CreateAccountWithResponse(ctx, accounts.AccountCreateRequest{
-		AccountType: accounts.AccountCreateRequestAccountType(kind), InitialBalance: &initial,
+		AccountType: accounts.AccountCreateRequestAccountType(kind), InitialBalance: &initial, Currency: &currency,
 	}, accounts.RequestEditorFn(bearer(token)))
 	if err != nil {
 		return 0, fmt.Errorf("POST /api/v1/accounts request failed")
@@ -315,17 +317,22 @@ func (a *Activities) VerifyFraudRejections(ctx context.Context, transfer Transfe
 	if err := call(ctx, a.Deliveries, "/checks", "", nil, 200, &checks); err != nil {
 		return BoundaryEvidence{}, err
 	}
-	for _, amount := range []int{25, 90, 1200, 700} {
+	// 25 and 90 reach both vendors (low-risk answers). 1200 is declined by the amount rule, and a
+	// rule decline is final, so fraud-service never asks a vendor about it. 700 passes the rules
+	// with risk 0.35 > 0.3, so when every vendor answers 503 fraud-service declines it as
+	// external-verification-unavailable.
+	for _, amount := range []int{25, 90, 700} {
 		key := fmt.Sprintf("%d/%d/TRANSFER/%d.00", transfer.UserID, transfer.From, amount)
 		if checks.Fraud[key] != 1 {
 			return BoundaryEvidence{}, fmt.Errorf("wrong Sift evidence for transfer amount %d", amount)
 		}
 	}
-	// 25, 90 and 1200 reach both vendors (low-risk answers; 1200 is declined by the amount rule).
-	// 700 passes the rules with risk 0.35 > 0.3, so when every vendor answers 503 fraud-service
-	// declines it as external-verification-unavailable.
+	ruleDeclined := fmt.Sprintf("%d/%d/TRANSFER/%d.00", transfer.UserID, transfer.From, 1200)
+	if checks.Fraud[ruleDeclined] != 0 {
+		return BoundaryEvidence{}, fmt.Errorf("rule-declined transfer amount 1200 reached Sift")
+	}
 	for _, provider := range []string{"sift", "maxmind"} {
-		if !slices.Equal(checks.ProviderStatuses[provider], []int{200, 200, 200, 503}) {
+		if !slices.Equal(checks.ProviderStatuses[provider], []int{200, 200, 503}) {
 			return BoundaryEvidence{}, fmt.Errorf("wrong fraud request status sequence for %s", provider)
 		}
 	}

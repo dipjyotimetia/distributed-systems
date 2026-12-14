@@ -98,7 +98,7 @@ func statusFrom(approve bool) string {
 }
 
 // LoadReference returns the reference the workflow screens. A high-risk
-// reference (four-eyes rule) that the fixture screener would approve is reported
+// reference that the legacy Outcome function would approve is reported
 // as "REVIEW", so automation never approves it: the decision comes from an
 // activity result, which keeps the workflow deterministic.
 func (a *Activities) LoadReference(ctx context.Context, id string) (string, error) {
@@ -112,9 +112,10 @@ func (a *Activities) LoadReference(ctx context.Context, id string) (string, erro
 	return reference, nil
 }
 
-// Screen returns the screening outcome (APPROVED, REJECTED or REVIEW) of a reference.
+// Screen returns the screening outcome of a document reference. New executions use
+// Assess. Outcome stays available for histories that screened inline.
 func (a *Activities) Screen(_ context.Context, reference string) (string, error) {
-	return screen.Outcome(reference), nil
+	return screen.Assess(reference), nil
 }
 
 func (a *Activities) PendingDecision(ctx context.Context, id string) (*bool, error) {

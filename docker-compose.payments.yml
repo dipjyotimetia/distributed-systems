@@ -49,6 +49,7 @@ services:
       # fixed (default) or pacs008: wire format of outbound clearing instructions; receivers accept both.
       PAYMENTS_CLEARING_MESSAGE_FORMAT: ${BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT:-fixed}
       PAYMENTS_ORIGINATOR_BSB: ${BANKING_PAYMENTS_ORIGINATOR_BSB:-062000}
+      PAYMENTS_ORIGINATOR_NAME: ${BANKING_PAYMENTS_ORIGINATOR_NAME:-}
       PAYMENTS_KAFKA_BROKERS: redpanda:9092
       SCHEMA_REGISTRY_URL: http://redpanda:8081
       KAFKA_VALUE_FORMAT: avro

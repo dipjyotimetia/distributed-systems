@@ -145,7 +145,7 @@ func TestAuthoritativeAmountDrivesFourEyes(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE disputes.cases SET amount_minor=0 WHERE id=$1", unknown.ID); err == nil {
 		t.Fatal("a zero amount was accepted")
 	}
-	odd, _, err := s.Create(ctx, 7, base+4, "No currency", time.Hour, &casesmodel.Amount{MinorUnits: 100})
+	odd, _, err := s.Create(ctx, 7, base+4, "No currency", time.Hour, &casesmodel.Amount{MinorUnits: 100}, "")
 	if err != nil || odd.AmountMinor != nil || odd.Currency != nil {
 		t.Fatalf("amount without currency stored: %+v %v", odd, err)
 	}

@@ -57,6 +57,14 @@ public class TransactionService {
 
     /** Deterministic, so the same transfer always gets the same fraud decision. */
     String merchantCategory(String transactionType) {
+        return merchantCategory(transactionType, transferMerchantCategory);
+    }
+
+    /**
+     * The ISO 18245 merchant category fraud screens a movement under, by type. Shared with
+     * {@link CustomerMovements} so both money-movement paths send fraud the same four-digit code.
+     */
+    static String merchantCategory(String transactionType, String transferMerchantCategory) {
         if ("DEPOSIT".equals(transactionType) || "WITHDRAWAL".equals(transactionType)) {
             return BRANCH_MERCHANT_CATEGORY;
         }
@@ -259,6 +267,7 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.DEPOSIT, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
@@ -507,6 +516,10 @@ public class TransactionService {
             transaction.getCreatedAt(),
             transaction.getProcessedAt()
         );
+        String currency = transaction.getSourceCurrency();
+        if (currency != null && !currency.isBlank()) {
+            response.setCurrency(currency);
+        }
         if (transaction.getFxQuoteId() != null && transaction.getFxConvertedAmount() != null) {
             response.withFx(transaction.getFxQuoteId().toString(), transaction.getFxRate().toPlainString(),
                     transaction.getFxSourceCurrency(), transaction.getFxTargetCurrency(),

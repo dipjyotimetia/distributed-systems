@@ -28,9 +28,11 @@ class BalanceResponse(BaseModel):
     """ # noqa: E501
     account_id: Optional[StrictInt] = Field(default=None, alias="accountId")
     currency: Optional[StrictStr] = None
-    balance: Optional[Union[StrictFloat, StrictInt]] = None
+    balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted ledger balance.")
+    held_amount: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Sum of RESERVED movement reservations that debit this account.", alias="heldAmount")
+    available_balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted balance minus heldAmount.", alias="availableBalance")
     account_number: Optional[StrictStr] = Field(default=None, alias="accountNumber")
-    __properties: ClassVar[List[str]] = ["accountId", "currency", "balance", "accountNumber"]
+    __properties: ClassVar[List[str]] = ["accountId", "currency", "balance", "heldAmount", "availableBalance", "accountNumber"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -86,6 +88,8 @@ class BalanceResponse(BaseModel):
             "accountId": obj.get("accountId"),
             "currency": obj.get("currency"),
             "balance": obj.get("balance"),
+            "heldAmount": obj.get("heldAmount"),
+            "availableBalance": obj.get("availableBalance"),
             "accountNumber": obj.get("accountNumber")
         })
         return _obj
