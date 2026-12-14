@@ -32,6 +32,7 @@ func TestCheckTransaction(t *testing.T) {
 		{"gambling under the cap", 80, "CARD_PURCHASE", "7995", false, "Gambling merchant"},
 		{"gambling over the cap", 1500, "CARD_PURCHASE", "7995", false, "Gambling merchant"},
 		{"empty merchant category", 40, "DEPOSIT", "  ", true, "OK"},
+		{"padded merchant category", 40, "CARD_PURCHASE", " 5812", true, "OK"},
 	}
 
 	c := &Checker{}

@@ -67,7 +67,8 @@ class CustomerMovementsPostgresTest {
         movements.recover();
         assertEquals("SCREENING_UNAVAILABLE", movements.get(USER, id).getReasonCode());
         assertEquals(id, movements.submit(USER, key, deposit("25.5")).getId());
-        verify(fraud, times(1)).checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString());
+        // A movement is screened under the same ISO 18245 code as a legacy deposit, never a free-text category.
+        verify(fraud, times(1)).checkTransaction(anyString(), anyString(), anyDouble(), eq("DEPOSIT"), eq("6011"));
         verifyNoInteractions(accounts);
 
         when(fraud.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))

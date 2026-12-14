@@ -13,7 +13,7 @@
 - Movement worker: unresolved or failing movements go to `REVIEW_REQUIRED` after `transactions.movements.max-attempts` / `max-age`; operators compensate or resume them in SQL (`docs/money-movement-recovery.md`).
 - `Idempotency-Key`: the legacy `/transactions` endpoints and mandate payments accept `[A-Za-z0-9._:-]{1,128}` (`service/Idempotency.java`); `/api/v1/movements` accepts any printable ASCII, `[!-~]{1,128}` (`CustomerMovements.submit`). The legacy fingerprint is type+from+to+amount(scale 2)+description. Legacy keys are optional unless `TRANSACTIONS_REQUIRE_IDEMPOTENCY_KEY=true`.
 - `MOVEMENT_SECRET` signs ledger calls. The mandate key is derived from it (`mandates/MandateSigner.java`). There is no fallback.
-- Fraud fails open unless `FRAUD_FAIL_OPEN=false`. Legacy transfers send fraud the fixed MCC `FRAUD_TRANSFER_MERCHANT_CATEGORY` (default 4829).
+- Fraud fails open unless `FRAUD_FAIL_OPEN=false`. Legacy transfers and `/api/v1/movements` transfers send fraud the fixed MCC `FRAUD_TRANSFER_MERCHANT_CATEGORY` (default 4829); deposits and withdrawals on both paths send 6011 (`TransactionService.merchantCategory`).
 - External providers are opt-in. Without `PAYMENT_COMPLY_BASE_URL`, compliance uses the local rule (refuse accounts in `PAYMENT_COMPLY_BLOCKED_ACCOUNTS`, approve the rest); with it, the provider decides and screening throws when it is unreachable. Stripe/PayPal notifications are sent only when `PAYMENT_STRIPE_URL` / `PAYMENT_PAYPAL_URL` are set.
 - `JWT_SECRET`, `DB_USERNAME` and `DB_PASSWORD` have no defaults; startup fails without them.
 - `ErrorSpikeFilter` is **off unless `ERROR_SPIKE_ENABLED=true`**. When on, it returns 503 for 30% of requests at minutes :10–11 and :40–41.

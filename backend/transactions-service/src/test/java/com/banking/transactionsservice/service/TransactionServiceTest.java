@@ -180,6 +180,15 @@ class TransactionServiceTest {
     }
 
     @Test
+    void customerMovementsGetTheSameFourDigitMerchantCategory() {
+        // CustomerMovements calls the static form with the movement type's name.
+        assertEquals("6011", TransactionService.merchantCategory("DEPOSIT", "4829"));
+        assertEquals("6011", TransactionService.merchantCategory("WITHDRAWAL", "4829"));
+        assertEquals("4829", TransactionService.merchantCategory("TRANSFER", null));
+        assertEquals("4816", TransactionService.merchantCategory("TRANSFER", "4816"));
+    }
+
+    @Test
     void aMissingIdempotencyKeyIsRefusedWhenRequired() {
         org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "requireIdempotencyKey", true);
         DepositRequest request = new DepositRequest(testAccountId, 100.00, "Test deposit");

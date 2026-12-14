@@ -50,7 +50,7 @@ func (c *Checker) CheckTransaction(ctx context.Context, req *fraudv1.Transaction
 	// Escalate only high-risk merchant categories that the rules approved.
 	// A rule decline is final, so a prohibited or over-limit payment does not
 	// spend a vendor call.
-	_, escalate := highRiskMCCs[req.GetMerchantCategory()]
+	_, escalate := highRiskMCCs[categoryOf(req)]
 	var results []ExternalResult
 	if escalate && resp.GetApproved() {
 		results = c.Vendors.fanOut(ctx, req)
@@ -90,7 +90,7 @@ func evaluate(req *fraudv1.TransactionRequest) *fraudv1.FraudCheckResponse {
 	if math.IsNaN(amount) || math.IsInf(amount, 0) || amount <= 0 {
 		return decision(false, 1, "Invalid amount")
 	}
-	mcc := strings.TrimSpace(req.GetMerchantCategory())
+	mcc := categoryOf(req)
 	if mcc != "" && !merchantCategory.MatchString(mcc) {
 		return decision(false, 1, "Invalid merchant category")
 	}
@@ -112,6 +112,13 @@ func evaluate(req *fraudv1.TransactionRequest) *fraudv1.FraudCheckResponse {
 		}
 		return decision(true, score, "OK")
 	}
+}
+
+// categoryOf is the request's merchant category with surrounding whitespace
+// removed. The rules and the vendor escalation both use it, so " 5812" is
+// screened the same way as "5812".
+func categoryOf(req *fraudv1.TransactionRequest) string {
+	return strings.TrimSpace(req.GetMerchantCategory())
 }
 
 func decision(approved bool, score float64, reason string) *fraudv1.FraudCheckResponse {
