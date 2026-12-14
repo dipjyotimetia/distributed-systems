@@ -38,6 +38,7 @@ The customer JWT is validated like the other Go services validate `JWT_SECRET`: 
 - `POST /consents`: body `recipientClientId`, `scopes`, `accountIds`, `sharingDuration` (seconds, at most 31 536 000). The accounts are checked against the customer's own accounts by calling the accounts API as that customer.
 - `GET /consents`: the customer's consents. A consent past `expires_at` reports `EXPIRED` even before the background sweep stores it.
 - `POST /consents/{id}/revoke`: idempotent. Another customer's consent is a 404. An expired consent stays `EXPIRED`.
+- `PATCH /consents/{id}`: amend scopes, accounts, or shorten the sharing period. The new expiry cannot be later than the one already granted. A revoked or expired consent is 409. Another customer's consent is 404.
 - `GET /consents/{id}/data-access`: the audit of recipient reads, newest first.
 
 ### Recipient token endpoint
@@ -47,7 +48,7 @@ The customer JWT is validated like the other Go services validate `JWT_SECRET`: 
 ### CDR endpoints (`/cds-au/v1/banking`)
 
 - `GET /accounts` needs `bank:accounts.basic:read`. It returns only the accounts selected in the consent. `creationDate` is the account's `createdAt` as a UTC calendar date, and is omitted when the upstream account has none.
-- `GET /accounts/{accountId}/transactions` needs `bank:transactions:read` and an account in the consent (anything else is 404 `InvalidBankingAccount`). Query: `oldest-time`, `newest-time` (RFC 3339; the defaults follow the CDR, 90 days back from now). Only completed transactions are shared. Amounts are exact decimal strings with two places, signed from the account's point of view, so debits are negative (the upstream Java `Double`, which can be written as `1.0E7`, is parsed exactly). `postingDateTime` is the upstream `processedAt` and `valueDateTime` its `createdAt`.
+- `GET /accounts/{accountId}/transactions` and `GET /accounts/{accountId}/transactions/{transactionId}` need `bank:transactions:read` and an account in the consent (anything else is 404 `InvalidBankingAccount`). The detail resource is only a completed transaction that touches that account. `isDetailAvailable` is true. Query: `oldest-time`, `newest-time` (RFC 3339; the defaults follow the CDR, 90 days back from now). Only completed transactions are shared. Amounts are exact decimal strings with two places, signed from the account's point of view, so debits are negative (the upstream Java `Double`, which can be written as `1.0E7`, is parsed exactly). A cross-currency credit uses the converted amount and the destination currency; `reference` is the FX quote id and `fxRate` is the applied rate. A transaction with no quote leaves `reference` empty. `postingDateTime` is the upstream `processedAt` and `valueDateTime` its `createdAt`.
 
 Both follow the CDR envelope: `data`, `links` (`self`, `first`, `prev`, `next`, `last`) and `meta` (`totalRecords`, `totalPages`). Pagination uses `page` (1-based, default 1) and `page-size` (default 25, at most 1000); a page beyond the last, or one whose offset would not fit an upstream int, is 422. accounts-service and transactions-service reject a page size above 100, so a larger CDR page (up to 1000) is assembled from consecutive upstream pages of 100 (at most 11 calls). Versioning uses `x-v` (default and only value 1; a higher value gets 406) and `x-min-v`; every response echoes `x-v` and an `x-fapi-interaction-id` (the request's, if it is a UUID, otherwise a generated one). Errors use the CDR `{"errors":[{code,title,detail}]}` body with `urn:au-cds:error:...` codes modelled on the register but not guaranteed to match it one for one.
 
@@ -131,7 +132,7 @@ curl -s localhost:8097/cds-au/v1/banking/accounts -H "Authorization: Bearer $TOK
 | FAPI 1.0 Advanced: PAR, authorisation code + PKCE, `private_key_jwt` or mTLS client auth, sender-constrained tokens | `client_credentials` with a client secret or an mTLS certificate subject, and a `consent_id` request parameter. No redirect or customer authorisation UI: the customer creates the consent through the authenticated API. |
 | Dynamic Client Registration against the CDR Register; accreditation and software statements | Administrator-registered recipients. |
 | Pairwise account identifiers, many more clusters (balances, detail, payees, direct debits, scheduled payments), a full product model | Raw account ids, two scopes, fixed account projection. The transaction `type` is a coarse mapping of DEPOSIT / WITHDRAWAL / TRANSFER. |
-| Consent amendment, CDR receipts, joint-account preferences, data-holder dashboards, metrics reporting to the regulator | Create, list, revoke, audit. |
+| Consent amendment, CDR receipts, joint-account preferences, data-holder dashboards, metrics reporting to the regulator | Amend scopes, accounts and a shorter sharing period. Create, list, revoke, audit. No receipts, joint accounts or regulator metrics. |
 | Error codes from the published register | Names modelled on it. |
 
 ## Operational notes

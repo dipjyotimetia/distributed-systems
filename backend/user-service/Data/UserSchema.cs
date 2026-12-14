@@ -2,7 +2,7 @@ namespace UserServiceDotnet.Data;
 
 /// <summary>
 /// Idempotent DDL the service runs at startup (and the tests run against a scratch database).
-/// Mirrors database/migrations/user-service/V1 and V3 and database/init/02-user-service-schema.sql.
+/// Mirrors database/migrations/user-service/V1, V3 and V4 and database/init/02-user-service-schema.sql.
 /// </summary>
 public static class UserSchema
 {
@@ -16,6 +16,14 @@ public static class UserSchema
             created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
             updated_at    TIMESTAMP
         );
+
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS legal_name VARCHAR(80);
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS phone VARCHAR(16);
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS address_line1 VARCHAR(100);
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS locality VARCHAR(80);
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS region VARCHAR(40);
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS postal_code VARCHAR(10);
+        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS country CHAR(2);
 
         -- Refresh tokens: only the SHA-256 of the opaque token is stored.
         CREATE TABLE IF NOT EXISTS user_service.refresh_tokens (
