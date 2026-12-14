@@ -356,4 +356,30 @@ class AccountServiceIntegrationTest {
         
         assertEquals(numThreads, uniqueAccountNumbers);
     }
+
+    @Test
+    void nicknameIsStoredSearchedAndClearedWithoutChangingTheBalance() {
+        var request = new AccountCreateRequest("SAVINGS");
+        request.setInitialBalance(new BigDecimal("25.00"));
+        request.setNickname("  Holiday fund ");
+        var created = accountService.createAccount(request, testUserId);
+        assertEquals("Holiday fund", created.getNickname());
+        assertEquals(0, new BigDecimal("25.00").compareTo(created.getBalance()));
+
+        @SuppressWarnings("unchecked")
+        var found = (List<AccountResponse>) accountService.queryAccounts(testUserId,
+                new AccountQuery(null, null, "holiday", null, null, null), false);
+        assertEquals(List.of(created.getId()), found.stream().map(AccountResponse::getId).toList());
+
+        var renamed = accountService.rename(created.getId(), testUserId, null);
+        assertNull(renamed.getNickname());
+        assertEquals(0, new BigDecimal("25.00").compareTo(renamed.getBalance()));
+
+        var invalid = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> accountService.rename(created.getId(), testUserId, "!!!"));
+        assertEquals(400, invalid.getStatusCode().value());
+        var foreign = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> accountService.rename(created.getId(), otherUserId, "Bills"));
+        assertEquals(404, foreign.getStatusCode().value());
+    }
 }

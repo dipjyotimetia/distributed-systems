@@ -3,6 +3,7 @@ package com.banking.transactionsservice.integration;
 import com.banking.transactionsservice.client.AccountsServiceClient;
 import com.banking.transactionsservice.client.FraudServiceClient;
 import com.banking.transactionsservice.dto.TransferRequest;
+import com.banking.transactionsservice.dto.WithdrawRequest;
 import com.banking.transactionsservice.dto.TransactionQuery;
 import com.banking.transactionsservice.dto.TransactionResponse;
 import com.banking.transactionsservice.entity.Transaction;
@@ -110,7 +111,7 @@ class TransactionRollbackTest {
         var request = mock(HttpServletRequest.class);
         var filters = new TransactionQuery(accountId, Transaction.TransactionType.TRANSFER,
                 Transaction.TransactionStatus.PENDING, null, null, 25.0, 25.0,
-                null, "SYNTHETIC", 0, 1, "amount,asc");
+                null, "SYNTHETIC", 0, 1, "amount,asc", null);
 
         var page = (Page<?>) transactionService.queryTransactions(userId, filters, true, request);
         assertEquals(2, page.getTotalElements());
@@ -168,5 +169,54 @@ class TransactionRollbackTest {
         transactionService.transfer(new TransferRequest(21L, 22L, 20.00, "Second"), owner, httpServletRequest);
         verify(accountsServiceClient, times(2)).applyMovement(eq(first.getValue()), eq(Action.COMMIT), any());
         assertEquals(2, transactionRepository.findByUserIdOrderByCreatedAtDesc(owner).size());
+    }
+
+    @Test
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    void withdrawalStoresTheCallerMerchantCategoryAndScreensFraudWithIt() {
+        var request = new WithdrawRequest(31L, 18.40, "market");
+        request.setMerchantCategoryCode("5411");
+        request.setCounterpartyName("Market");
+        var result = transactionService.withdraw(request, 903L, httpServletRequest);
+        assertEquals(Transaction.TransactionCategory.GROCERIES, result.getCategory());
+        assertEquals(Transaction.CategorySource.SYSTEM, result.getCategorySource());
+        assertEquals("5411", result.getMerchantCategoryCode());
+        assertEquals("Market", result.getCounterpartyName());
+        verify(fraudServiceClient).checkTransaction(eq("31"), eq("903"), anyDouble(), eq("WITHDRAWAL"), eq("5411"));
+    }
+
+    @Test
+    void spendingExcludesUnsettledRowsAndRecategoriseDoesNotMoveMoney() {
+        long user = 777L;
+        var groceries = new Transaction(user, 1L, null, 12.50, Transaction.TransactionType.WITHDRAWAL, "market");
+        groceries.setStatus(Transaction.TransactionStatus.COMPLETED);
+        groceries.setCategory(Transaction.TransactionCategory.GROCERIES);
+        groceries.setSourceCurrency("AUD");
+        var income = new Transaction(user, null, 1L, 100.00, Transaction.TransactionType.DEPOSIT, "pay");
+        income.setStatus(Transaction.TransactionStatus.COMPLETED);
+        income.setCategory(Transaction.TransactionCategory.INCOME);
+        var transfer = new Transaction(user, 1L, 2L, 40.00, Transaction.TransactionType.TRANSFER, "save");
+        transfer.setStatus(Transaction.TransactionStatus.COMPLETED);
+        transfer.setCategory(Transaction.TransactionCategory.TRANSFER);
+        var pending = new Transaction(user, 1L, null, 9.00, Transaction.TransactionType.WITHDRAWAL, "later");
+        pending.setCategory(Transaction.TransactionCategory.DINING);
+        transactionRepository.saveAllAndFlush(List.of(groceries, income, transfer, pending));
+
+        var report = transactionService.spending(user, null, null, null, mock(HttpServletRequest.class));
+        assertEquals(1, report.spending().size());
+        assertEquals("GROCERIES", report.spending().get(0).category());
+        assertEquals("12.50", report.spending().get(0).total());
+        assertEquals("AUD", report.spending().get(0).currency());
+        assertEquals("100.00", report.income().get(0).total());
+        assertEquals("TRANSFER", report.internalTransfers().get(0).category());
+        assertEquals("40.00", report.internalTransfers().get(0).total());
+
+        var updated = transactionService.recategorize(groceries.getId(), user, "DINING");
+        assertEquals(Transaction.TransactionCategory.DINING, updated.getCategory());
+        assertEquals(Transaction.CategorySource.CUSTOMER, updated.getCategorySource());
+        assertEquals(12.50, updated.getAmount());
+        var foreign = assertThrows(ResponseStatusException.class,
+                () -> transactionService.recategorize(groceries.getId(), user + 1, "DINING"));
+        assertEquals(404, foreign.getStatusCode().value());
     }
 }

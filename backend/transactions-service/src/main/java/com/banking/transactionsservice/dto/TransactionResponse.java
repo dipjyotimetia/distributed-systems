@@ -24,6 +24,10 @@ public class TransactionResponse {
     private String fxSourceCurrency;
     private String fxTargetCurrency;
     private String fxConvertedAmount;
+    private Transaction.TransactionCategory category;
+    private String merchantCategoryCode;
+    private String counterpartyName;
+    private Transaction.CategorySource categorySource;
     
     public TransactionResponse() {}
     
@@ -160,5 +164,37 @@ public class TransactionResponse {
     
     public void setUserId(Long userId) {
         this.userId = userId;
+    }
+
+    public Transaction.TransactionCategory getCategory() {
+        return category;
+    }
+
+    public void setCategory(Transaction.TransactionCategory category) {
+        this.category = category;
+    }
+
+    public String getMerchantCategoryCode() {
+        return merchantCategoryCode;
+    }
+
+    public void setMerchantCategoryCode(String merchantCategoryCode) {
+        this.merchantCategoryCode = merchantCategoryCode;
+    }
+
+    public String getCounterpartyName() {
+        return counterpartyName;
+    }
+
+    public void setCounterpartyName(String counterpartyName) {
+        this.counterpartyName = counterpartyName;
+    }
+
+    public Transaction.CategorySource getCategorySource() {
+        return categorySource;
+    }
+
+    public void setCategorySource(Transaction.CategorySource categorySource) {
+        this.categorySource = categorySource;
     }
 }

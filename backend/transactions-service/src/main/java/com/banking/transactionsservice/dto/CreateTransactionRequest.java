@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 
-public class CreateTransactionRequest {
+public class CreateTransactionRequest extends ClassifiedRequest {
     
     @NotNull(message = "Account ID is required")
     private Long accountId;

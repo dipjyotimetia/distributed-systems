@@ -16,7 +16,9 @@
 # import models into model package
 from accounts_client.models.account_create_request import AccountCreateRequest
 from accounts_client.models.account_list_or_page import AccountListOrPage
+from accounts_client.models.account_nickname import AccountNickname
 from accounts_client.models.account_page import AccountPage
+from accounts_client.models.account_product import AccountProduct
 from accounts_client.models.account_response import AccountResponse
 from accounts_client.models.account_status import AccountStatus
 from accounts_client.models.account_summary import AccountSummary

@@ -20,6 +20,7 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing_extensions import Annotated
+from transactions_client.models.transaction_category import TransactionCategory
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -33,7 +34,10 @@ class CreateTransactionRequest(BaseModel):
     amount: Union[StrictFloat, StrictInt]
     currency: Annotated[str, Field(strict=True)]
     description: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["accountId", "toAccountId", "type", "amount", "currency", "description"]
+    merchant_category_code: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, alias="merchantCategoryCode")
+    category: Optional[TransactionCategory] = None
+    counterparty_name: Optional[Annotated[str, Field(strict=True, max_length=80)]] = Field(default=None, alias="counterpartyName")
+    __properties: ClassVar[List[str]] = ["accountId", "toAccountId", "type", "amount", "currency", "description", "merchantCategoryCode", "category", "counterpartyName"]
 
     @field_validator('type')
     def type_validate_enum(cls, value):
@@ -47,6 +51,16 @@ class CreateTransactionRequest(BaseModel):
         """Validates the regular expression"""
         if not re.match(r"^[A-Z]{3}$", value):
             raise ValueError(r"must validate the regular expression /^[A-Z]{3}$/")
+        return value
+
+    @field_validator('merchant_category_code')
+    def merchant_category_code_validate_regular_expression(cls, value):
+        """Validates the regular expression"""
+        if value is None:
+            return value
+
+        if not re.match(r"^[0-9]{4}$", value):
+            raise ValueError(r"must validate the regular expression /^[0-9]{4}$/")
         return value
 
     model_config = ConfigDict(
@@ -105,7 +119,10 @@ class CreateTransactionRequest(BaseModel):
             "type": obj.get("type"),
             "amount": obj.get("amount"),
             "currency": obj.get("currency"),
-            "description": obj.get("description")
+            "description": obj.get("description"),
+            "merchantCategoryCode": obj.get("merchantCategoryCode"),
+            "category": obj.get("category"),
+            "counterpartyName": obj.get("counterpartyName")
         })
         return _obj
 

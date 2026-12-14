@@ -122,7 +122,7 @@ class TransactionControllerTest {
     @Test
     void filteredListBindsAccountAndPage() throws Exception {
         var query = new TransactionQuery(testAccountId, null, Transaction.TransactionStatus.COMPLETED,
-                null, null, null, null, null, null, 0, 2, "id,asc");
+                null, null, null, null, null, null, 0, 2, "id,asc", null);
         when(transactionService.queryTransactions(eq(testUserId), eq(query), eq(false), any(HttpServletRequest.class)))
                 .thenReturn(new PageImpl<>(List.of(testTransactionResponse), PageRequest.of(0, 2, Sort.by("id")), 1));
 

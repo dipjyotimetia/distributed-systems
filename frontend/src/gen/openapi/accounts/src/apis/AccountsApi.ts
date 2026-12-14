@@ -17,6 +17,8 @@ import * as runtime from '../runtime';
 import type {
   AccountCreateRequest,
   AccountListOrPage,
+  AccountNickname,
+  AccountProduct,
   AccountResponse,
   AccountStatus,
   AccountSummary,
@@ -72,6 +74,11 @@ export interface UpdateAccountRequest {
 export interface UpdateAccountBalanceRequest {
     accountId: number;
     balanceUpdateRequest: BalanceUpdateRequest;
+}
+
+export interface UpdateAccountNicknameRequest {
+    accountId: number;
+    accountNickname: AccountNickname;
 }
 
 export interface UpdateAccountStatusRequest {
@@ -307,6 +314,45 @@ export class AccountsApi extends runtime.BaseAPI {
      */
     async getAccountBalance(requestParameters: GetAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<BalanceResponse> {
         const response = await this.getAccountBalanceRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+     * List account products and the terms the ledger posts
+     */
+    async listAccountProductsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AccountProduct>>> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/accounts/products`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+     * List account products and the terms the ledger posts
+     */
+    async listAccountProducts(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AccountProduct>> {
+        const response = await this.listAccountProductsRaw(initOverrides);
         return await response.value();
     }
 
@@ -574,6 +620,63 @@ export class AccountsApi extends runtime.BaseAPI {
      */
     async updateAccountBalance(requestParameters: UpdateAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
         await this.updateAccountBalanceRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+     * Set or clear the customer label on an owned account
+     */
+    async updateAccountNicknameRaw(requestParameters: UpdateAccountNicknameRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+        if (requestParameters['accountId'] == null) {
+            throw new runtime.RequiredError(
+                'accountId',
+                'Required parameter "accountId" was null or undefined when calling updateAccountNickname().'
+            );
+        }
+
+        if (requestParameters['accountNickname'] == null) {
+            throw new runtime.RequiredError(
+                'accountNickname',
+                'Required parameter "accountNickname" was null or undefined when calling updateAccountNickname().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/accounts/{accountId}/nickname`;
+        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'PATCH',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['accountNickname'],
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+     * Set or clear the customer label on an owned account
+     */
+    async updateAccountNickname(requestParameters: UpdateAccountNicknameRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<AccountResponse> {
+        const response = await this.updateAccountNicknameRaw(requestParameters, initOverrides);
+        return await response.value();
     }
 
     /**

@@ -36,6 +36,7 @@ public class AccountResponse {
     }
 
     private String accountType;
+    private String nickname;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     
@@ -98,6 +99,14 @@ public class AccountResponse {
     
     public void setAccountType(String accountType) {
         this.accountType = accountType;
+    }
+
+    public String getNickname() {
+        return nickname;
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
     }
     
     public LocalDateTime getCreatedAt() {
