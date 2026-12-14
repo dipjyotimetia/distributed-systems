@@ -2,7 +2,7 @@ namespace UserServiceDotnet.Data;
 
 /// <summary>
 /// Idempotent DDL the service runs at startup (and the tests run against a scratch database).
-/// Mirrors database/migrations/user-service/V1, V3 and V4 and database/init/02-user-service-schema.sql.
+/// Mirrors database/migrations/user-service/V1, V3, V4 and V5 and database/init/02-user-service-schema.sql.
 /// </summary>
 public static class UserSchema
 {
@@ -16,6 +16,18 @@ public static class UserSchema
             created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
             updated_at    TIMESTAMP
         );
+        -- ADD COLUMN needs table ownership. When database init created the table as another role, this
+        -- role cannot alter it: init (fresh volumes) and migration V5 (existing ones) add the column instead.
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'user_service' AND table_name = 'users' AND column_name = 'last_login_at'
+            ) THEN
+                ALTER TABLE user_service.users ADD COLUMN last_login_at TIMESTAMPTZ;
+            END IF;
+        EXCEPTION WHEN insufficient_privilege THEN
+            RAISE WARNING 'user_service.users.last_login_at is missing and this role may not add it; apply database/migrations/user-service/V5__Add_last_login_at.sql as the table owner';
+        END $$;
 
         ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS legal_name VARCHAR(80);
         ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS phone VARCHAR(16);

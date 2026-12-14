@@ -236,7 +236,8 @@ public class UsersController : UsersApiController
         PostalCode = user.PostalCode,
         Country = user.Country,
         CreatedAt = ContractTime(user.CreatedAt),
-        UpdatedAt = ContractTime(user.UpdatedAt ?? user.CreatedAt)
+        UpdatedAt = ContractTime(user.UpdatedAt ?? user.CreatedAt),
+        LastLoginAt = user.LastLoginAt is { } signedInAt ? ContractTime(signedInAt) : null
     };
 
     private static List<string> ContractRoles(string roles) =>
