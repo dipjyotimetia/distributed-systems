@@ -62,14 +62,21 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return err
 }
 
+// InsertCard stores a card. A zero IssuedAt is stored as the database's now(),
+// never as year 0001.
 func (s *Store) InsertCard(ctx context.Context, customer int64, card service.Card) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.cards (token, customer_id, account_id, last_four, status) VALUES ($1,$2,$3,$4,$5)`,
-		card.Token, customer, card.AccountID, card.LastFour, storedStatus(card.Status))
+	var issued any
+	if !card.IssuedAt.IsZero() {
+		issued = card.IssuedAt.UTC()
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.cards (token, customer_id, account_id, last_four, status, created_at)
+		VALUES ($1,$2,$3,$4,$5,COALESCE($6::timestamptz, now()))`,
+		card.Token, customer, card.AccountID, card.LastFour, storedStatus(card.Status), issued)
 	return err
 }
 
 func (s *Store) ListCards(ctx context.Context, customer int64) ([]service.Card, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT token, account_id, last_four, status FROM cards.cards WHERE customer_id=$1 ORDER BY created_at DESC`, customer)
+	rows, err := s.db.QueryContext(ctx, `SELECT token, account_id, last_four, status, created_at FROM cards.cards WHERE customer_id=$1 ORDER BY created_at DESC`, customer)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +84,7 @@ func (s *Store) ListCards(ctx context.Context, customer int64) ([]service.Card, 
 	cards := make([]service.Card, 0)
 	for rows.Next() {
 		var card service.Card
-		if err := rows.Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status); err != nil {
+		if err := rows.Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status, &card.IssuedAt); err != nil {
 			return nil, err
 		}
 		cards = append(cards, card)
@@ -87,8 +94,8 @@ func (s *Store) ListCards(ctx context.Context, customer int64) ([]service.Card, 
 
 func (s *Store) FindCard(ctx context.Context, customer int64, token string) (service.Card, error) {
 	var card service.Card
-	err := s.db.QueryRowContext(ctx, `SELECT token, account_id, last_four, status FROM cards.cards WHERE token=$1 AND customer_id=$2`, token, customer).
-		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status)
+	err := s.db.QueryRowContext(ctx, `SELECT token, account_id, last_four, status, created_at FROM cards.cards WHERE token=$1 AND customer_id=$2`, token, customer).
+		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status, &card.IssuedAt)
 	return card, err
 }
 
@@ -139,8 +146,8 @@ func (s *Store) UpdateAuthorization(ctx context.Context, item service.Authorizat
 func (s *Store) SetCardStatus(ctx context.Context, customer int64, token, next string) (service.Card, error) {
 	var card service.Card
 	err := s.db.QueryRowContext(ctx, `UPDATE cards.cards SET status=$1 WHERE token=$2 AND customer_id=$3
-		RETURNING token, account_id, last_four, status`, next, token, customer).
-		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status)
+		RETURNING token, account_id, last_four, status, created_at`, next, token, customer).
+		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status, &card.IssuedAt)
 	return card, err
 }
 

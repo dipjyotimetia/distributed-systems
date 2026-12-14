@@ -235,6 +235,14 @@ func TestIssueRequiresKycAndAuthorizeIsIdempotent(t *testing.T) {
 	}
 	server.Kyc = fakeKyc{status: "APPROVED"}
 	card := issue(t, server)
+	issued, err := time.Parse(time.RFC3339, card.GetIssuedAt())
+	if err != nil || time.Since(issued) > time.Minute {
+		t.Fatalf("issued_at %q: %v", card.GetIssuedAt(), err)
+	}
+	listed, err := server.ListCards(ctx, &cardsv1.ListCardsRequest{})
+	if err != nil || len(listed.GetCards()) != 1 || listed.GetCards()[0].GetIssuedAt() != card.GetIssuedAt() {
+		t.Fatalf("list %+v %v", listed, err)
+	}
 	first, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "retry", Amount: "10.50", Merchant: "Cafe"})
 	if err != nil || !first.Approved {
 		t.Fatal(err, first)
