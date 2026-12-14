@@ -975,6 +975,23 @@ func TestLargePageSizeAndPageBounds(t *testing.T) {
 	}
 }
 
+func TestAccountDisplayNameIsNeverEmpty(t *testing.T) {
+	for _, tc := range []struct {
+		account bank.Account
+		want    string
+	}{
+		{bank.Account{ID: 1, AccountType: "CHECKING", AccountNumber: "ACC0000001111"}, "Checking 1111"},
+		{bank.Account{ID: 2, AccountType: "SAVINGS"}, "Savings account"},
+		{bank.Account{ID: 3, AccountNumber: "ACC0000003333"}, "3333"},
+		{bank.Account{ID: 4}, "Account"},
+		{bank.Account{ID: 5, AccountNumber: "12"}, "Account"},
+	} {
+		if got := toCDSAccount(tc.account).DisplayName; got != tc.want {
+			t.Errorf("account %d: displayName %q, want %q", tc.account.ID, got, tc.want)
+		}
+	}
+}
+
 func TestAmountFormatting(t *testing.T) {
 	from := int64(1)
 	for _, tc := range []struct {

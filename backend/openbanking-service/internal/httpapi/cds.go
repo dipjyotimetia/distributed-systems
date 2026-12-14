@@ -344,8 +344,11 @@ func toCDSAccount(a bank.Account) cdsAccount {
 		display = name + " " + last4
 	case name != "":
 		display = name + " account"
-	default:
+	case last4 != "":
 		display = last4
+	default:
+		// displayName is required; never send it empty.
+		display = "Account"
 	}
 	open := "OPEN"
 	if strings.EqualFold(a.Status, "CLOSED") {
