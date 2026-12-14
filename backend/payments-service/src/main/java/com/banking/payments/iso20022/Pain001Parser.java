@@ -3,6 +3,7 @@ package com.banking.payments.iso20022;
 import com.banking.payments.PaymentStore.Instruction;
 import com.banking.payments.clearing.ClearingRecord;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,7 +24,8 @@ import java.util.regex.Pattern;
  *       removed, the BSB optionally cross-checked against CdtrAgt), or a 12-character clearing destination
  *       with SchmeNm/Prtry = {@value #DESTINATION_SCHEME}. Cdtr/Nm, when it is a real name, is the person
  *       sanctions screening searches;</li>
- *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree;</li>
+ *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree.
+ *       RmtInf/Ustrd lines of up to 140 characters each are kept, joined by a space, at most ten full lines;</li>
  *   <li>ReqdExctnDt is kept on each payment. A date after today is warehoused; a date of today or earlier
  *       is eligible to execute on receipt. The date is never ignored in order to pay early.</li>
  * </ul>
@@ -93,7 +95,8 @@ public final class Pain001Parser {
                 if (!endToEnd.add(e2e)) throw new Iso20022Exception("Duplicate EndToEndId within message");
                 long minor = SecureXml.audMinor(SecureXml.required(item, "Amt", "InstdAmt"), ClearingRecord.MAX_AMOUNT_MINOR, "Amt/InstdAmt");
                 blockTotal += minor;
-                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor, null, creditorName(item)), requested));
+                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor, null, creditorName(item),
+                        remittance(item)), requested));
                 if (transactions.size() > MAX_TRANSACTIONS) throw new Iso20022Exception("Too many transactions in one message");
             }
             checkControl(block, items.size(), blockTotal, "PmtInf");
@@ -148,6 +151,33 @@ public final class Pain001Parser {
         } catch (IllegalArgumentException invalid) {
             throw new Iso20022Exception(invalid.getMessage(), invalid);
         }
+    }
+
+    /** Each Ustrd line may hold up to 140 characters; the lines are stored joined with a space. */
+    private static String remittance(Element item) {
+        var lines = new ArrayList<String>();
+        try {
+            for (Element info : SecureXml.children(item, "RmtInf")) {
+                for (Element line : SecureXml.children(info, "Ustrd")) {
+                    // Text only. An unknown child such as xi:include is ignored, not fetched.
+                    String text = Instruction.normalizeRemittanceLine(textOnly(line));
+                    if (!text.isEmpty()) lines.add(text);
+                }
+            }
+            return Instruction.normalizeRemittance(String.join(" ", lines));
+        } catch (IllegalArgumentException invalid) {
+            throw new Iso20022Exception(invalid.getMessage(), invalid);
+        }
+    }
+
+    private static String textOnly(Element element) {
+        var text = new StringBuilder();
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node.getNodeType() == Node.TEXT_NODE || node.getNodeType() == Node.CDATA_SECTION_NODE) {
+                text.append(node.getNodeValue());
+            }
+        }
+        return text.toString().trim();
     }
 
     private static String reference(String value, String field) {

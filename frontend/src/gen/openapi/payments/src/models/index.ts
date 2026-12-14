@@ -189,6 +189,12 @@ export interface PaymentInstruction {
      * @memberof PaymentInstruction
      */
     merchantCategory?: string;
+    /**
+     * Unstructured remittance, the same text as pain.001 RmtInf/Ustrd (lines of up to 140 characters, joined with a space). Runs of whitespace become one space. Omitted means none.
+     * @type {string}
+     * @memberof PaymentInstruction
+     */
+    remittanceInformation?: string;
 }
 /**
  *

@@ -171,6 +171,9 @@ type PaymentInstruction struct {
 
 	// MerchantCategory ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
 	MerchantCategory *string `json:"merchantCategory,omitempty"`
+
+	// RemittanceInformation Unstructured remittance, the same text as pain.001 RmtInf/Ustrd (lines of up to 140 characters, joined with a space). Runs of whitespace become one space. Omitted means none.
+	RemittanceInformation *string `json:"remittanceInformation,omitempty"`
 }
 
 // PaymentResolution defines model for PaymentResolution.

@@ -316,6 +316,26 @@ class PaymentsPostgresTest {
     }
 
     @Test
+    void keepsRemittanceOnThePaymentAndRejectsADifferentRetry() {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String customer = token(71, Instant.now().plusSeconds(60));
+            String key = "rmt-" + UUID.randomUUID();
+            String body = "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"remittanceInformation\":\"Invoice 1001\"}";
+            assertEquals(202, status(client, post(server, customer, key, body)));
+            assertEquals("Invoice 1001", db.queryForObject(
+                    "SELECT remittance_information FROM payments.payment WHERE idempotency_key = ?", String.class, key));
+            assertEquals(202, status(client, post(server, customer, key, body)));
+            assertEquals(409, status(client, post(server, customer, key,
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"remittanceInformation\":\"Invoice 1002\"}")));
+        }
+    }
+
+    @Test
     void screensTheCreditorNameFromTheJsonInstruction() {
         try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
                 .web(WebApplicationType.SERVLET)
@@ -387,11 +407,11 @@ class PaymentsPostgresTest {
             assertEquals("5812", db.queryForObject(
                     "SELECT merchant_category FROM payments.payment WHERE idempotency_key = ?", String.class, "http-mcc"));
             String key = "mcc-" + UUID.randomUUID();
-            var payment = store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5411", ""));
+            var payment = store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5411", "", ""));
             assertEquals("5411", db.queryForObject(
                     "SELECT merchant_category FROM payments.payment WHERE id = ?", String.class, payment.id()));
             var conflict = assertThrows(ResponseStatusException.class, () ->
-                    store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5812", "")));
+                    store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5812", "", "")));
             assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
             // An omitted category is stored as '' and reads back as none, so the response leaves it out.
             UUID unset = newPayment(store);
