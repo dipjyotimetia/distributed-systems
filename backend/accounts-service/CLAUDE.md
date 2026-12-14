@@ -15,4 +15,5 @@
 - A customer's `initialBalance` is capped at `accounts.max-customer-opening-balance` (default 10000.00), since it posts Dr `CLEARING_NOSTRO` like a cash deposit; above the cap needs `ROLE_ADMIN`, otherwise 400.
 - No config fallbacks: `JWT_SECRET` (≥32 bytes, checked at startup), `DB_USERNAME`, `DB_PASSWORD` must be set. CORS allows only explicit `CORS_ALLOWED_ORIGINS` (empty by default; `*` refused).
 - The **statement-worker** is this same image with profile `statement-worker` and `LEDGER_GRPC_ENABLED=false`, on Temporal queue `accounts-statement-exports`. A change to statements code ships in both containers.
+- `POST /api/v1/accounts/{id}/export-statement`, when S3 is unset, returns the account plus its newest 500 postings (oldest first) and `entriesTruncated` when older rows were left out. A complete period is the statement job.
 - Keep OpenTelemetry instrumentation (`jdbc:otel:` datasource, OTel agent).
