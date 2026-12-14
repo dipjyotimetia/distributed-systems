@@ -278,15 +278,23 @@ type AccountPage struct {
 
 // AccountResponse defines model for AccountResponse.
 type AccountResponse struct {
-	AccountNumber *string        `json:"accountNumber,omitempty"`
-	AccountType   *string        `json:"accountType,omitempty"`
-	Balance       *float32       `json:"balance,omitempty"`
-	CreatedAt     *string        `json:"createdAt,omitempty"`
-	Currency      *string        `json:"currency,omitempty"`
-	Id            *int64         `json:"id,omitempty"`
-	Status        *AccountStatus `json:"status,omitempty"`
-	UpdatedAt     *string        `json:"updatedAt,omitempty"`
-	UserId        *int64         `json:"userId,omitempty"`
+	AccountNumber *string `json:"accountNumber,omitempty"`
+	AccountType   *string `json:"accountType,omitempty"`
+
+	// AvailableBalance Posted balance minus heldAmount. This is what the customer can still spend.
+	AvailableBalance *float32 `json:"availableBalance,omitempty"`
+
+	// Balance Posted ledger balance.
+	Balance   *float32 `json:"balance,omitempty"`
+	CreatedAt *string  `json:"createdAt,omitempty"`
+	Currency  *string  `json:"currency,omitempty"`
+
+	// HeldAmount Sum of RESERVED movement reservations that debit this account.
+	HeldAmount *float32       `json:"heldAmount,omitempty"`
+	Id         *int64         `json:"id,omitempty"`
+	Status     *AccountStatus `json:"status,omitempty"`
+	UpdatedAt  *string        `json:"updatedAt,omitempty"`
+	UserId     *int64         `json:"userId,omitempty"`
 }
 
 // AccountStatus defines model for AccountStatus.
@@ -314,10 +322,18 @@ type AccountUpdateRequestStatus string
 
 // BalanceResponse defines model for BalanceResponse.
 type BalanceResponse struct {
-	AccountId     *int64   `json:"accountId,omitempty"`
-	AccountNumber *string  `json:"accountNumber,omitempty"`
-	Balance       *float32 `json:"balance,omitempty"`
-	Currency      *string  `json:"currency,omitempty"`
+	AccountId     *int64  `json:"accountId,omitempty"`
+	AccountNumber *string `json:"accountNumber,omitempty"`
+
+	// AvailableBalance Posted balance minus heldAmount.
+	AvailableBalance *float32 `json:"availableBalance,omitempty"`
+
+	// Balance Posted ledger balance.
+	Balance  *float32 `json:"balance,omitempty"`
+	Currency *string  `json:"currency,omitempty"`
+
+	// HeldAmount Sum of RESERVED movement reservations that debit this account.
+	HeldAmount *float32 `json:"heldAmount,omitempty"`
 }
 
 // BalanceUpdateRequest defines model for BalanceUpdateRequest.
