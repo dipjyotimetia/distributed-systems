@@ -140,8 +140,10 @@ func (a *Activities) CreateAccount(ctx context.Context, input Input, kind string
 		return 0, err
 	}
 	initial := float32(balance)
+	// The journeys move and assert USD; an account created without a currency is AUD.
+	currency := "USD"
 	result, err := client.CreateAccountWithResponse(ctx, accounts.AccountCreateRequest{
-		AccountType: accounts.AccountCreateRequestAccountType(kind), InitialBalance: &initial,
+		AccountType: accounts.AccountCreateRequestAccountType(kind), InitialBalance: &initial, Currency: &currency,
 	}, accounts.RequestEditorFn(bearer(token)))
 	if err != nil {
 		return 0, fmt.Errorf("POST /api/v1/accounts request failed")
