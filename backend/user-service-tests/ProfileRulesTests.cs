@@ -43,6 +43,32 @@ public class ProfileRulesTests
         Assert.Equal("AU", user.Country);
     }
 
+    [Fact]
+    public async Task ChangingCountryChecksTheNewPostcodeAgainstTheNewCountry()
+    {
+        var user = new User { Country = "AU", PostalCode = "2000", Locality = "Sydney" };
+
+        ProfileRules.Apply(user, await ProfileRules.Read(Json("""{"country":"GB","postalCode":"SW1A 1AA","locality":"London"}""")));
+
+        Assert.Equal("GB", user.Country);
+        Assert.Equal("SW1A 1AA", user.PostalCode);
+        Assert.Equal("London", user.Locality);
+    }
+
+    [Theory]
+    [InlineData("সুনীল গঙ্গোপাধ্যায়")]
+    [InlineData("अनुराधा शर्मा")]
+    [InlineData("Jose\u0301 Mun\u0303oz")]
+    public async Task AcceptsNamesWithCombiningMarks(string name)
+    {
+        var user = new User();
+        var json = JsonSerializer.Serialize(new { legalName = name });
+
+        ProfileRules.Apply(user, await ProfileRules.Read(Json(json)));
+
+        Assert.Equal(name, user.LegalName);
+    }
+
     private static Task Apply(User user, string json) =>
         ApplyAsync(user, json);
 

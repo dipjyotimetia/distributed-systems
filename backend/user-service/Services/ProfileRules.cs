@@ -31,7 +31,8 @@ public sealed class ProfileValidationException : Exception
 /// <summary>Contact-detail rules for the customer profile. Username, email and password are not changed here.</summary>
 public static class ProfileRules
 {
-    private static readonly Regex LegalName = new(@"^[\p{L}][\p{L} .'-]{0,79}$", RegexOptions.CultureInvariant);
+    // Combining marks (\p{M}) follow a letter in Indic scripts (vowel signs, virama) and in decomposed accents.
+    private static readonly Regex LegalName = new(@"^[\p{L}][\p{L}\p{M} .'-]{0,79}$", RegexOptions.CultureInvariant);
     private static readonly Regex Phone = new(@"^\+[1-9]\d{7,14}$", RegexOptions.CultureInvariant);
     private static readonly Regex Postal = new(@"^[A-Z0-9][A-Z0-9 -]{1,8}[A-Z0-9]$", RegexOptions.CultureInvariant);
 
@@ -78,12 +79,11 @@ public static class ProfileRules
             user.Locality = Line(patch.Locality.Value, "locality", 80);
         if (patch.Region.Present)
             user.Region = Line(patch.Region.Value, "region", 40);
-        if (patch.PostalCode.Present)
-            user.PostalCode = Postcode(patch.PostalCode.Value, user.Country);
+        // Resolve the new country first, so a postcode sent with it is checked against that country.
         if (patch.Country.Present)
             user.Country = CountryCode(patch.Country.Value);
-        if (patch.PostalCode.Present && user.Country != null)
-            user.PostalCode = Postcode(user.PostalCode, user.Country);
+        if (patch.PostalCode.Present)
+            user.PostalCode = Postcode(patch.PostalCode.Value, user.Country);
         RequireCompleteAddress(user);
     }
 
