@@ -7,6 +7,8 @@ public class BalanceResponse {
     private Long accountId;
     private String accountNumber;
     private BigDecimal balance;
+    private BigDecimal heldAmount = BigDecimal.ZERO;
+    private BigDecimal availableBalance;
     private String currency = "AUD";
 
     public String getCurrency() {
@@ -48,5 +50,21 @@ public class BalanceResponse {
     
     public void setBalance(BigDecimal balance) {
         this.balance = balance;
+    }
+
+    public BigDecimal getHeldAmount() {
+        return heldAmount;
+    }
+
+    public void setHeldAmount(BigDecimal heldAmount) {
+        this.heldAmount = heldAmount;
+    }
+
+    public BigDecimal getAvailableBalance() {
+        return availableBalance;
+    }
+
+    public void setAvailableBalance(BigDecimal availableBalance) {
+        this.availableBalance = availableBalance;
     }
 }
