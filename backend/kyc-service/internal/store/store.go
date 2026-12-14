@@ -9,6 +9,7 @@ import (
 
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/approval"
 	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/audit"
+	"github.com/dipjyotimetia/distributed-systems/backend/kyc-service/internal/screen"
 	"github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"go.opentelemetry.io/otel/propagation"
@@ -168,13 +169,18 @@ func (s *Store) latest(ctx context.Context, customer int64) (Case, error) {
 	return item, err
 }
 
-// Queue lists cases waiting for an operator: screener REVIEW cases, high-risk
-// references (which are always routed to review) and proposals awaiting approval.
+// Queue lists cases waiting for an operator: pending cases that screen.Assess
+// sends to review (any reference that is neither a structured document id nor
+// REJECT), high-risk references (which are always routed to review) and
+// proposals awaiting approval. The review rule is screen.Assess's, expressed in
+// SQL with the same pattern and reject word.
 func (s *Store) Queue(ctx context.Context) ([]Case, error) {
 	rows, err := s.db.QueryContext(ctx, operatorColumns+`
-		WHERE (c.status='PENDING' AND (upper(c.document_reference)='REVIEW' OR upper(c.document_reference)=ANY($1)))
+		WHERE (c.status='PENDING' AND (
+				(upper(btrim(c.document_reference)) !~ $2 AND upper(btrim(c.document_reference)) <> $3)
+				OR upper(btrim(c.document_reference))=ANY($1)))
 			OR c.status='PENDING_APPROVAL'
-		ORDER BY c.created_at LIMIT 50`, pq(s.FourEyes.References()))
+		ORDER BY c.created_at LIMIT 50`, pq(s.FourEyes.References()), screen.DocumentIDPattern, screen.RejectReference)
 	if err != nil {
 		return nil, err
 	}
