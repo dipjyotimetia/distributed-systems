@@ -53,6 +53,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		-- Claim protocol (see service.Repository): rows written before it existed are final.
 		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'FINAL';
 		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ NOT NULL DEFAULT now();
+		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS merchant_category TEXT NOT NULL DEFAULT '';
 		ALTER TABLE cards.cards ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ACTIVE';
 		DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cards_status') THEN
@@ -101,9 +102,9 @@ func (s *Store) FindCard(ctx context.Context, customer int64, token string) (ser
 
 func (s *Store) FindAuthorization(ctx context.Context, token, key string) (service.Authorization, bool, error) {
 	item := service.Authorization{Key: key}
-	err := s.db.QueryRowContext(ctx, `SELECT id, card_token, amount, merchant, approved, reason, state
+	err := s.db.QueryRowContext(ctx, `SELECT id, card_token, amount, merchant, merchant_category, approved, reason, state
 		FROM cards.authorizations WHERE card_token=$1 AND idempotency_key=$2`, token, key).
-		Scan(&item.ID, &item.CardToken, &item.Amount, &item.Merchant, &item.Approved, &item.Reason, &item.State)
+		Scan(&item.ID, &item.CardToken, &item.Amount, &item.Merchant, &item.MerchantCategory, &item.Approved, &item.Reason, &item.State)
 	if errors.Is(err, sql.ErrNoRows) {
 		return service.Authorization{}, false, nil
 	}
@@ -114,10 +115,10 @@ func (s *Store) FindAuthorization(ctx context.Context, token, key string) (servi
 // (card_token, idempotency_key) constraint the arbiter between concurrent attempts.
 func (s *Store) ClaimAuthorization(ctx context.Context, item service.Authorization, lease time.Duration) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `INSERT INTO cards.authorizations
-		(id, card_token, idempotency_key, amount, merchant, approved, reason, state, lease_until)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now() + make_interval(secs => $9))
+		(id, card_token, idempotency_key, amount, merchant, merchant_category, approved, reason, state, lease_until)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now() + make_interval(secs => $10))
 		ON CONFLICT DO NOTHING`,
-		item.ID, item.CardToken, item.Key, item.Amount, item.Merchant, item.Approved, item.Reason, item.State, lease.Seconds())
+		item.ID, item.CardToken, item.Key, item.Amount, item.Merchant, item.MerchantCategory, item.Approved, item.Reason, item.State, lease.Seconds())
 	if err != nil {
 		return false, err
 	}

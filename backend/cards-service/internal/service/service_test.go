@@ -285,6 +285,49 @@ func TestFraudScreeningGetsCardPurchaseAndConfiguredMCC(t *testing.T) {
 	if len(seen) != 1 || seen[0].GetTransactionType() != CardPurchase || seen[0].GetMerchantCategory() != "5411" || seen[0].GetAmount() != 600 {
 		t.Fatalf("fraud request %v", seen)
 	}
+	if _, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{
+		CardToken: card.Token, IdempotencyKey: "groceries", Amount: "12.00", Merchant: "Market", MerchantCategory: "5812",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 2 || seen[1].GetMerchantCategory() != "5812" {
+		t.Fatalf("explicit category %v", seen)
+	}
+	if _, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{
+		CardToken: card.Token, IdempotencyKey: "bad", Amount: "12.00", Merchant: "Market", MerchantCategory: "54",
+	}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("invalid category: %v", err)
+	}
+	if _, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{
+		CardToken: card.Token, IdempotencyKey: "groceries", Amount: "12.00", Merchant: "Market", MerchantCategory: "5411",
+	}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("reused key with a different category: %v", err)
+	}
+}
+
+func TestLegacyAuthorizationWithoutStoredCategoryReplays(t *testing.T) {
+	repo := newMemory()
+	server := &Server{Repo: repo, Secret: []byte("secret"), Kyc: fakeKyc{status: "APPROVED"}, Ledger: fakeLedger{},
+		Fraud: fakeFraud{approved: true}, DefaultMCC: "5999"}
+	card := issue(t, server)
+	legacy := Authorization{
+		ID: "legacy", CardToken: card.Token, Key: "old", Amount: "4.00", Merchant: "Shop",
+		State: StateFinal, Approved: true, Reason: "approved",
+	}
+	if claimed, err := repo.ClaimAuthorization(context.Background(), legacy, time.Minute); err != nil || !claimed {
+		t.Fatal(err, claimed)
+	}
+	got, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{
+		CardToken: card.Token, IdempotencyKey: "old", Amount: "4.00", Merchant: "Shop",
+	})
+	if err != nil || !got.GetApproved() || got.GetReason() != "approved" {
+		t.Fatal(err, got)
+	}
+	if _, err := server.Authorize(signedIn(t), &cardsv1.AuthorizeRequest{
+		CardToken: card.Token, IdempotencyKey: "old", Amount: "4.00", Merchant: "Shop", MerchantCategory: "5812",
+	}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("legacy key with a new category: %v", err)
+	}
 }
 
 func TestListCardsReturnsOnlyTheSignedInCustomer(t *testing.T) {

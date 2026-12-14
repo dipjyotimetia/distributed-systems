@@ -46,7 +46,7 @@ func TestCardPatternMatchesTheFieldsItGuardsAgainst(t *testing.T) {
 			t.Errorf("%q should be flagged", name)
 		}
 	}
-	for _, name := range []string{"token", "last_four", "account_id", "idempotency_key", "card_token", "amount", "merchant", "status", "issued_at"} {
+	for _, name := range []string{"token", "last_four", "account_id", "idempotency_key", "card_token", "amount", "merchant", "merchant_category", "status", "issued_at"} {
 		if cardholderData.MatchString(name) {
 			t.Errorf("%q should not be flagged", name)
 		}

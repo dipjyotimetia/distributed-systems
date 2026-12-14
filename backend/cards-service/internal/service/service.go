@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"regexp"
 	"strings"
 	"time"
 
@@ -44,9 +45,24 @@ const (
 )
 
 type Authorization struct {
-	ID, CardToken, Key, Amount, Merchant, Reason string
-	Approved                                     bool
-	State                                        string
+	ID, CardToken, Key, Amount, Merchant, MerchantCategory, Reason string
+	Approved                                                       bool
+	State                                                          string
+}
+
+var merchantCategoryCode = regexp.MustCompile(`^[0-9]{4}$`)
+
+// merchantCategory returns the ISO 18245 code to screen and store. An empty
+// request uses fallback (CARD_DEFAULT_MCC). Anything else must be four digits.
+func merchantCategory(requested, fallback string) (string, error) {
+	requested = strings.TrimSpace(requested)
+	if requested == "" {
+		return fallback, nil
+	}
+	if !merchantCategoryCode.MatchString(requested) {
+		return "", status.Error(codes.InvalidArgument, "merchant category must be four digits")
+	}
+	return requested, nil
 }
 
 // Repository persists cards and authorizations. The authorization methods implement a claim protocol on
@@ -95,8 +111,8 @@ type Server struct {
 	Ledger ledger.API
 	Fraud  fraudv1.FraudCheckerClient
 	Kyc    kycv1.KycClient
-	// DefaultMCC is the merchant category code sent to fraud screening. AuthorizeRequest carries no MCC,
-	// so it comes from configuration (CARD_DEFAULT_MCC).
+	// DefaultMCC is the merchant category used when AuthorizeRequest omits merchant_category.
+	// It comes from CARD_DEFAULT_MCC.
 	DefaultMCC string
 }
 
@@ -165,6 +181,10 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 	if err != nil || request.GetIdempotencyKey() == "" || request.GetMerchant() == "" {
 		return nil, status.Error(codes.InvalidArgument, "amount, merchant, and idempotency key are required")
 	}
+	category, err := merchantCategory(request.GetMerchantCategory(), s.DefaultMCC)
+	if err != nil {
+		return nil, err
+	}
 	card, err := s.Repo.FindCard(ctx, customer, request.GetCardToken())
 	if err != nil {
 		return nil, status.Error(codes.NotFound, "card not found")
@@ -178,7 +198,11 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 		if !ok {
 			return nil, status.Error(codes.FailedPrecondition, "card is frozen")
 		}
-		if existing.Amount != amount || existing.Merchant != request.GetMerchant() {
+		frozenCategory := existing.MerchantCategory
+		if frozenCategory == "" {
+			frozenCategory = s.DefaultMCC
+		}
+		if existing.Amount != amount || existing.Merchant != request.GetMerchant() || frozenCategory != category {
 			return nil, status.Error(codes.FailedPrecondition, "idempotency key was reused")
 		}
 		if existing.State == StateFinal {
@@ -187,7 +211,7 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 	}
 	item := Authorization{
 		ID: OperationID(card.Token, key), CardToken: card.Token, Key: key,
-		Amount: amount, Merchant: request.GetMerchant(), State: StatePending, Reason: "pending",
+		Amount: amount, Merchant: request.GetMerchant(), MerchantCategory: category, State: StatePending, Reason: "pending",
 	}
 	// Claim the key before anything else, so only the attempt holding the lease screens and moves money.
 	claimed, err := s.Repo.ClaimAuthorization(ctx, item, AuthorizationLease)
@@ -199,7 +223,12 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 		if err != nil || !ok {
 			return nil, status.Error(codes.Internal, "could not read the authorization")
 		}
-		if existing.Amount != amount || existing.Merchant != request.GetMerchant() {
+		storedCategory := existing.MerchantCategory
+		if storedCategory == "" {
+			// Rows written before merchant_category was stored were screened with the configured default.
+			storedCategory = s.DefaultMCC
+		}
+		if existing.Amount != amount || existing.Merchant != request.GetMerchant() || storedCategory != category {
 			return nil, status.Error(codes.FailedPrecondition, "idempotency key was reused")
 		}
 		if existing.State == StateFinal {
@@ -242,9 +271,13 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 	if item.State == StatePending {
 		approved, reason := true, "approved"
 		if s.Fraud != nil {
+			category := item.MerchantCategory
+			if category == "" {
+				category = s.DefaultMCC
+			}
 			response, err := s.Fraud.CheckTransaction(ctx, &fraudv1.TransactionRequest{
 				AccountId: fmt.Sprint(card.AccountID), UserId: fmt.Sprint(customer), Amount: mustFloat(item.Amount),
-				TransactionType: CardPurchase, MerchantCategory: s.DefaultMCC,
+				TransactionType: CardPurchase, MerchantCategory: category,
 			})
 			if err != nil {
 				s.release(ctx, item)

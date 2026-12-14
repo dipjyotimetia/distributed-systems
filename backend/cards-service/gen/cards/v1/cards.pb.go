@@ -172,8 +172,10 @@ type AuthorizeRequest struct {
 	IdempotencyKey string                 `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	Amount         string                 `protobuf:"bytes,3,opt,name=amount,proto3" json:"amount,omitempty"`
 	Merchant       string                 `protobuf:"bytes,4,opt,name=merchant,proto3" json:"merchant,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// ISO 18245 merchant category. Empty uses CARD_DEFAULT_MCC.
+	MerchantCategory string `protobuf:"bytes,5,opt,name=merchant_category,json=merchantCategory,proto3" json:"merchant_category,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AuthorizeRequest) Reset() {
@@ -230,6 +232,13 @@ func (x *AuthorizeRequest) GetAmount() string {
 func (x *AuthorizeRequest) GetMerchant() string {
 	if x != nil {
 		return x.Merchant
+	}
+	return ""
+}
+
+func (x *AuthorizeRequest) GetMerchantCategory() string {
+	if x != nil {
+		return x.MerchantCategory
 	}
 	return ""
 }
@@ -487,13 +496,14 @@ const file_cards_cards_proto_rawDesc = "" +
 	"\x06status\x18\x02 \x01(\x0e2\x14.cards.v1.CardStatusR\x06status\"1\n" +
 	"\x10IssueCardRequest\x12\x1d\n" +
 	"\n" +
-	"account_id\x18\x01 \x01(\x03R\taccountId\"\x8e\x01\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\"\xbb\x01\n" +
 	"\x10AuthorizeRequest\x12\x1d\n" +
 	"\n" +
 	"card_token\x18\x01 \x01(\tR\tcardToken\x12'\n" +
 	"\x0fidempotency_key\x18\x02 \x01(\tR\x0eidempotencyKey\x12\x16\n" +
 	"\x06amount\x18\x03 \x01(\tR\x06amount\x12\x1a\n" +
-	"\bmerchant\x18\x04 \x01(\tR\bmerchant\"\x12\n" +
+	"\bmerchant\x18\x04 \x01(\tR\bmerchant\x12+\n" +
+	"\x11merchant_category\x18\x05 \x01(\tR\x10merchantCategory\"\x12\n" +
 	"\x10ListCardsRequest\"9\n" +
 	"\x11ListCardsResponse\x12$\n" +
 	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"\xa3\x01\n" +
