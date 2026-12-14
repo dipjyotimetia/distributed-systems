@@ -1,5 +1,5 @@
 # Multi-stage build for Next.js frontend
-FROM --platform=$BUILDPLATFORM node:26.13.1-slim AS builder
+FROM --platform=$BUILDPLATFORM node:26.15.0-slim AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ ENV NEXT_PUBLIC_JAEGER_URL=$NEXT_PUBLIC_JAEGER_URL
 RUN npm run build
 
 # Runtime image - use Alpine for Colima compatibility
-FROM node:26.13.1-alpine
+FROM node:26.15.0-alpine
 
 WORKDIR /app
 

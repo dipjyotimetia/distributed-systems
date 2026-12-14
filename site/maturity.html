@@ -16,21 +16,27 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html" aria-current="page">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html" aria-current="page"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 06</span>
@@ -47,7 +53,7 @@
     <div class="container">
       <h2>Reliability, <em>written as numbers</em></h2>
       <p>Service level objectives over a 30-day window. A 5xx spends error budget; a 4xx never does. Prometheus rules and the Grafana <code>banking-slos</code> dashboard are generated from one script, and CI fails if the checked-in rules drift from it.</p>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Journey</th><th scope="col">Availability</th><th scope="col">Latency (p95)</th></tr></thead>
           <tbody>
@@ -61,7 +67,7 @@
         </table>
       </div>
       <h3>Multi-window, multi-burn-rate alerting</h3>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register register--band">
           <thead><tr><th scope="col">Burn rate</th><th scope="col">Windows (long / short)</th><th scope="col">Action</th></tr></thead>
           <tbody>
@@ -92,7 +98,7 @@
       <div>
         <h3>Limits, holds and FX</h3>
         <p>Per-transaction, daily and velocity limits per customer tier, checked under a per-customer row lock with a <span class="num">1.5 s</span> lock timeout that answers <code>503 LIMIT_CHECK_BUSY</code> instead of queueing forever.</p>
-        <div class="register-wrap">
+        <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
           <table class="register">
             <thead><tr><th scope="col">Tier</th><th scope="col">Daily</th><th scope="col">Per transfer</th><th scope="col">Velocity</th><th scope="col">Held above</th></tr></thead>
             <tbody>
@@ -167,7 +173,7 @@
     <div class="container">
       <h2>Failure, <em>rehearsed</em></h2>
       <p>Chaos runs put Toxiproxy between the services and Postgres, Redpanda, fraud and the gateway, then check money invariants in SQL after every scenario: nothing lost or duplicated, one row per idempotency key, legs that sum to zero, and total balance conserved.</p>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Scenario</th><th scope="col">Expected behaviour</th></tr></thead>
           <tbody>
@@ -218,7 +224,7 @@
     <div class="container">
       <h2>A maturity map</h2>
       <p>Where each capability stands, stated plainly. Knowing the gap is part of the design.</p>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Capability</th><th scope="col">In place</th><th scope="col">Known gap</th></tr></thead>
           <tbody>
@@ -233,6 +239,18 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </section>
+
+  <section class="section" id="coverage">
+    <div class="container">
+      <h2>Where the evidence stops</h2>
+      <p>Use the journey matrix before relying on a capability. A service test, a provider fixture and a real-stack acceptance run answer different questions.</p>
+      <ul class="resource-list">
+        <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/specs/ai-agents/design.md">AI and money movement</a><span>Ordinary chat-agent tools are read-only. Mandate-bound payments are a separate path; check the tool and approval boundaries in the design. Fixture responses are not evidence of live provider behaviour.</span></li>
+        <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/open-banking.md">Open-banking consent</a><span>The consent API has service and database checks. The journey matrix distinguishes that from browser and real-stack coverage.</span></li>
+        <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/banking-journey-coverage.md">What the suites actually exercise</a><span>Find the exact recovery, screening, ledger and acceptance checks instead of inferring coverage from a test count.</span></li>
+      </ul>
     </div>
   </section>
 

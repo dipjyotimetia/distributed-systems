@@ -189,6 +189,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorMessage'
+  /api/v1/disputes/{id}/withdraw:
+    post:
+      tags: [disputes]
+      operationId: withdrawDispute
+      summary: Withdraw an open dispute
+      description: |
+        The customer closes a dispute that is still OPEN and has no resolution
+        waiting for a second operator. An escalated or resolved dispute conflicts.
+        Repeating the call returns the withdrawn dispute.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/id'
+      responses:
+        '200':
+          description: Dispute withdrawn
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DisputeCase'
+        '401':
+          description: Sign in required
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '404':
+          description: Dispute not found
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '409':
+          description: Dispute is not open
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
+        '500':
+          description: Could not access disputes
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControl'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorMessage'
   /api/v1/disputes/{id}/evidence-requests/{requestId}/response:
     post:
       tags: [disputes]
@@ -791,6 +850,10 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+        reasonCode:
+          type: string
+          enum: [UNAUTHORIZED, DUPLICATE, NOT_RECEIVED, NOT_AS_DESCRIBED, CANCELLED, OTHER]
+          description: Optional classification. Omitted means the customer did not choose one.
     EvidenceText:
       type: object
       required: [text]
@@ -956,6 +1019,9 @@ components:
           format: int64
         reason:
           type: string
+        reasonCode:
+          type: string
+          enum: [UNAUTHORIZED, DUPLICATE, NOT_RECEIVED, NOT_AS_DESCRIBED, CANCELLED, OTHER]
         status:
           type: string
         createdAt:

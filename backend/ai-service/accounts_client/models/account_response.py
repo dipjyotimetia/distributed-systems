@@ -30,13 +30,16 @@ class AccountResponse(BaseModel):
     id: Optional[StrictInt] = None
     user_id: Optional[StrictInt] = Field(default=None, alias="userId")
     account_number: Optional[StrictStr] = Field(default=None, alias="accountNumber")
-    balance: Optional[Union[StrictFloat, StrictInt]] = None
+    balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted ledger balance.")
+    held_amount: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Sum of RESERVED movement reservations that debit this account.", alias="heldAmount")
+    available_balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted balance minus heldAmount. This is what the customer can still spend.", alias="availableBalance")
     account_type: Optional[StrictStr] = Field(default=None, alias="accountType")
     currency: Optional[StrictStr] = None
     status: Optional[AccountStatus] = None
+    nickname: Optional[StrictStr] = Field(default=None, description="Customer label. Null when the account has none.")
     created_at: Optional[StrictStr] = Field(default=None, alias="createdAt")
     updated_at: Optional[StrictStr] = Field(default=None, alias="updatedAt")
-    __properties: ClassVar[List[str]] = ["id", "userId", "accountNumber", "balance", "accountType", "currency", "status", "createdAt", "updatedAt"]
+    __properties: ClassVar[List[str]] = ["id", "userId", "accountNumber", "balance", "heldAmount", "availableBalance", "accountType", "currency", "status", "nickname", "createdAt", "updatedAt"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -77,6 +80,11 @@ class AccountResponse(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if nickname (nullable) is None
+        # and model_fields_set contains the field
+        if self.nickname is None and "nickname" in self.model_fields_set:
+            _dict['nickname'] = None
+
         return _dict
 
     @classmethod
@@ -93,9 +101,12 @@ class AccountResponse(BaseModel):
             "userId": obj.get("userId"),
             "accountNumber": obj.get("accountNumber"),
             "balance": obj.get("balance"),
+            "heldAmount": obj.get("heldAmount"),
+            "availableBalance": obj.get("availableBalance"),
             "accountType": obj.get("accountType"),
             "currency": obj.get("currency"),
             "status": obj.get("status"),
+            "nickname": obj.get("nickname"),
             "createdAt": obj.get("createdAt"),
             "updatedAt": obj.get("updatedAt")
         })

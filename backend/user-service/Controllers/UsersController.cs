@@ -109,19 +109,9 @@ public class UsersController : UsersApiController
 
     public override async Task<IActionResult> GetProfile()
     {
-        var authHeader = Request.Headers.Authorization.ToString();
-        if (string.IsNullOrEmpty(authHeader) || !authHeader.StartsWith("Bearer "))
-            return Unauthorized(ContractError("Missing or invalid token"));
-
-        var token = authHeader["Bearer ".Length..];
-        var principal = _userService.ValidateToken(token);
-        if (principal == null)
-            return Unauthorized(ContractError("Invalid token"));
-
-        var username = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
-                    ?? principal.FindFirst("sub")?.Value;
+        var username = AuthenticatedUsername();
         if (username == null)
-            return Unauthorized(ContractError("Invalid token claims"));
+            return Unauthorized(ContractError("Missing or invalid token"));
 
         try
         {
@@ -147,6 +137,47 @@ public class UsersController : UsersApiController
         }
     }
 
+    public override async Task<IActionResult> UpdateProfile()
+    {
+        var username = AuthenticatedUsername();
+        if (username == null)
+            return Unauthorized(ContractError("Missing or invalid token"));
+
+        ProfilePatch patch;
+        try
+        {
+            patch = await ProfileRules.Read(Request.Body);
+        }
+        catch (ProfileValidationException ex)
+        {
+            return BadRequest(ContractError(ex.Message));
+        }
+
+        try
+        {
+            var user = await _userService.UpdateProfile(username, patch);
+            return Ok(new ProfileResponse
+            {
+                Success = true,
+                Message = "Profile updated",
+                Data = ContractUser(user)
+            });
+        }
+        catch (ProfileValidationException ex)
+        {
+            return BadRequest(ContractError(ex.Message));
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "User not found")
+        {
+            return BadRequest(ContractError("User not found"));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Profile update failed unexpectedly");
+            return StatusCode(500, ContractError("Profile update failed"));
+        }
+    }
+
     public override async Task<IActionResult> CheckUsername(string username)
     {
         _logger.LogDebug("Checking username availability: {Username}", username);
@@ -161,6 +192,18 @@ public class UsersController : UsersApiController
         var exists = await _userService.EmailExists(email);
 
         return Ok(ContractAvailability(!exists, exists ? "Email is not available" : "Email is available"));
+    }
+
+    private string? AuthenticatedUsername()
+    {
+        var authHeader = Request.Headers.Authorization.ToString();
+        if (string.IsNullOrEmpty(authHeader) || !authHeader.StartsWith("Bearer "))
+            return null;
+        var principal = _userService.ValidateToken(authHeader["Bearer ".Length..]);
+        if (principal == null)
+            return null;
+        return principal.FindFirst(ClaimTypes.NameIdentifier)?.Value
+            ?? principal.FindFirst("sub")?.Value;
     }
 
     private static LoginResponse ContractSession(SessionTokens session) => new()
@@ -185,8 +228,16 @@ public class UsersController : UsersApiController
         Username = user.Username,
         Email = user.Email,
         Roles = ContractRoles(user.Roles),
+        LegalName = user.LegalName,
+        Phone = user.Phone,
+        AddressLine1 = user.AddressLine1,
+        Locality = user.Locality,
+        Region = user.Region,
+        PostalCode = user.PostalCode,
+        Country = user.Country,
         CreatedAt = ContractTime(user.CreatedAt),
-        UpdatedAt = ContractTime(user.UpdatedAt ?? user.CreatedAt)
+        UpdatedAt = ContractTime(user.UpdatedAt ?? user.CreatedAt),
+        LastLoginAt = user.LastLoginAt is { } signedInAt ? ContractTime(signedInAt) : null
     };
 
     private static List<string> ContractRoles(string roles) =>

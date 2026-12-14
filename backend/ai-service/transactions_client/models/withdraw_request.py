@@ -17,8 +17,10 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from typing_extensions import Annotated
+from transactions_client.models.transaction_category import TransactionCategory
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -29,7 +31,20 @@ class WithdrawRequest(BaseModel):
     account_id: StrictInt = Field(alias="accountId")
     amount: Union[StrictFloat, StrictInt]
     description: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["accountId", "amount", "description"]
+    merchant_category_code: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, description="ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.", alias="merchantCategoryCode")
+    category: Optional[TransactionCategory] = None
+    counterparty_name: Optional[Annotated[str, Field(strict=True, max_length=80)]] = Field(default=None, alias="counterpartyName")
+    __properties: ClassVar[List[str]] = ["accountId", "amount", "description", "merchantCategoryCode", "category", "counterpartyName"]
+
+    @field_validator('merchant_category_code')
+    def merchant_category_code_validate_regular_expression(cls, value):
+        """Validates the regular expression"""
+        if value is None:
+            return value
+
+        if not re.match(r"^[0-9]{4}$", value):
+            raise ValueError(r"must validate the regular expression /^[0-9]{4}$/")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -84,7 +99,10 @@ class WithdrawRequest(BaseModel):
         _obj = cls.model_validate({
             "accountId": obj.get("accountId"),
             "amount": obj.get("amount"),
-            "description": obj.get("description")
+            "description": obj.get("description"),
+            "merchantCategoryCode": obj.get("merchantCategoryCode"),
+            "category": obj.get("category"),
+            "counterpartyName": obj.get("counterpartyName")
         })
         return _obj
 

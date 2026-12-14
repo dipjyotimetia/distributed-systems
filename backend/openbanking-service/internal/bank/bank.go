@@ -23,13 +23,21 @@ import (
 
 var ErrUpstream = errors.New("banking service unavailable")
 
+// ErrNotFound is a missing account or transaction at the upstream, not a transport failure.
+var ErrNotFound = errors.New("banking resource not found")
+
 type Account struct {
 	ID            int64  `json:"id"`
 	AccountNumber string `json:"accountNumber"`
 	AccountType   string `json:"accountType"`
 	Currency      string `json:"currency"`
 	Status        string `json:"status"`
+	// CreatedAt is accounts-service's local date-time, interpreted as UTC.
+	CreatedAt string `json:"createdAt"`
 }
+
+// Opened is when the account was created. The zero time means the upstream omitted it.
+func (a Account) Opened() time.Time { return parseTime(a.CreatedAt) }
 
 // Transaction is transactions-service's TransactionResponse. Dates are ISO local
 // date-times in UTC, and amount is a Java Double, which may be written in
@@ -42,8 +50,14 @@ type Transaction struct {
 	Type          string      `json:"type"`
 	Description   string      `json:"description"`
 	Status        string      `json:"status"`
-	CreatedAt     string      `json:"createdAt"`
-	ProcessedAt   string      `json:"processedAt"`
+	// Cross-currency transfers only. Amount is the debit leg in FxSourceCurrency.
+	FxQuoteID         string      `json:"fxQuoteId"`
+	FxRate            string      `json:"fxRate"`
+	FxSourceCurrency  string      `json:"fxSourceCurrency"`
+	FxTargetCurrency  string      `json:"fxTargetCurrency"`
+	FxConvertedAmount json.Number `json:"fxConvertedAmount"`
+	CreatedAt         string      `json:"createdAt"`
+	ProcessedAt       string      `json:"processedAt"`
 	// Timestamp is the legacy field name; CreatedAt wins when both are present.
 	Timestamp string `json:"timestamp"`
 }
@@ -75,9 +89,14 @@ func (t Transaction) Processed() time.Time {
 
 // AmountRat returns the exact decimal amount of a transaction.
 func (t Transaction) AmountRat() (*big.Rat, error) {
-	r, ok := new(big.Rat).SetString(t.Amount.String())
+	return t.AmountRatOf(t.Amount)
+}
+
+// AmountRatOf parses one decimal field of a transaction.
+func (t Transaction) AmountRatOf(amount json.Number) (*big.Rat, error) {
+	r, ok := new(big.Rat).SetString(amount.String())
 	if !ok {
-		return nil, fmt.Errorf("%w: invalid amount %q", ErrUpstream, t.Amount.String())
+		return nil, fmt.Errorf("%w: invalid amount %q", ErrUpstream, amount.String())
 	}
 	return r, nil
 }
@@ -104,6 +123,8 @@ type Reader interface {
 	Accounts(ctx context.Context, customerID int64, recipientClientID string) ([]Account, error)
 	// Transactions lists the completed transactions touching one account.
 	Transactions(ctx context.Context, customerID int64, recipientClientID string, q TxQuery) (TxPage, error)
+	// Transaction reads one transaction the customer owns.
+	Transaction(ctx context.Context, customerID int64, recipientClientID string, id int64) (Transaction, error)
 	// Balance reads the ledger balance of one account the customer owns.
 	Balance(ctx context.Context, customerID int64, recipientClientID string, accountID int64) (Balance, error)
 }
@@ -197,6 +218,19 @@ func (h *HTTP) Transactions(ctx context.Context, customerID int64, clientID stri
 	return out, nil
 }
 
+// Transaction reads one owned transaction. A missing id is ErrNotFound.
+func (h *HTTP) Transaction(ctx context.Context, customerID int64, clientID string, id int64) (Transaction, error) {
+	var item Transaction
+	path := h.TransactionsURL + "/api/v1/transactions/" + strconv.FormatInt(id, 10)
+	if err := h.get(ctx, path, nil, customerID, clientID, &item); err != nil {
+		return Transaction{}, err
+	}
+	if item.ID == 0 {
+		return Transaction{}, fmt.Errorf("%w: transaction %d", ErrNotFound, id)
+	}
+	return item, nil
+}
+
 func (h *HTTP) Balance(ctx context.Context, customerID int64, clientID string, accountID int64) (Balance, error) {
 	var raw struct {
 		Currency         string `json:"currency"`
@@ -277,6 +311,10 @@ func (h *HTTP) get(ctx context.Context, endpoint string, query url.Values, custo
 		return fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+		return fmt.Errorf("%w: %s", ErrNotFound, req.URL.Path)
+	}
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		return fmt.Errorf("%w: %s returned %d", ErrUpstream, req.URL.Path, resp.StatusCode)

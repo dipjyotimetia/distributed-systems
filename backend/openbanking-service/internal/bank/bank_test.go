@@ -60,7 +60,7 @@ func TestAccountsPagesThroughAndMintsInternalToken(t *testing.T) {
 		fmt.Fprintf(w, `{"content":[%s],"last":true,"totalElements":2}`, accountJSON(2, "A2", "SAVINGS"))
 	})
 	accounts, err := h.Accounts(context.Background(), 42, "rcp_x")
-	if err != nil || len(accounts) != 2 || accounts[1].ID != 2 || accounts[0].Currency != "AUD" || accounts[1].AccountType != "SAVINGS" || accounts[0].Status != "ACTIVE" {
+	if err != nil || len(accounts) != 2 || accounts[1].ID != 2 || accounts[0].Currency != "AUD" || accounts[1].AccountType != "SAVINGS" || accounts[0].Status != "ACTIVE" || !accounts[0].Opened().Equal(time.Date(2026, 1, 2, 3, 4, 5, 123456000, time.UTC)) {
 		t.Fatalf("%v %v", accounts, err)
 	}
 	c := (*calls)[0]
@@ -192,13 +192,20 @@ func TestUpstreamFailures(t *testing.T) {
 		"bad json": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
 	} {
 		h, _ := upstream(t, handler)
-		if _, err := h.Accounts(context.Background(), 1, "x"); !errors.Is(err, ErrUpstream) {
-			t.Errorf("%s: %v", name, err)
+		want := ErrUpstream
+		if name == "404" {
+			want = ErrNotFound
 		}
-		if _, err := h.Transactions(context.Background(), 1, "x", TxQuery{AccountID: 1, Limit: 1}); !errors.Is(err, ErrUpstream) {
-			t.Errorf("%s: %v", name, err)
+		if _, err := h.Accounts(context.Background(), 1, "x"); !errors.Is(err, want) {
+			t.Errorf("%s accounts: %v", name, err)
 		}
-		if _, err := h.Balance(context.Background(), 1, "x", 1); !errors.Is(err, ErrUpstream) {
+		if _, err := h.Transactions(context.Background(), 1, "x", TxQuery{AccountID: 1, Limit: 1}); !errors.Is(err, want) {
+			t.Errorf("%s transactions: %v", name, err)
+		}
+		if _, err := h.Transaction(context.Background(), 1, "x", 1); !errors.Is(err, want) {
+			t.Errorf("%s transaction: %v", name, err)
+		}
+		if _, err := h.Balance(context.Background(), 1, "x", 1); !errors.Is(err, want) {
 			t.Errorf("%s balance: %v", name, err)
 		}
 	}

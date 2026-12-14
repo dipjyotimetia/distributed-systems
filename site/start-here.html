@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Start here | Distributed banking</title>
+  <meta name="description" content="Trace a transfer, reason through common failure cases, or run the synthetic bank locally.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html" aria-current="page">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">Reader’s lab</span>
+      <h1>Follow one <em>transfer</em></h1>
+      <p class="lead">See who owns the state, what a retry does, and what to check before calling a transfer finished.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="#failure-cases">Walk through a failure</a>
+        <a class="btn" href="#run-locally">Run on your laptop</a>
+      </div>
+      <p class="lab-intro">This is a static guide to a synthetic banking playground. Nothing on this page sends a payment, runs a fault, or connects to a live bank.</p>
+    </div>
+  </header>
+
+  <section class="section" id="normal-path">
+    <div class="container">
+      <h2>Know which state to trust</h2>
+      <ol class="journey">
+        <li><h3>Accept the request</h3><p>The browser submits to <code>/api/v1/movements</code> and retains the intent and idempotency key in the tab. Accepting the request can mean <code>PENDING</code>, not that money has posted.</p></li>
+        <li><h3>Reserve and post</h3><p>Transactions-service progresses the movement. Accounts-service owns the reservation and the ledger. The same operation can be retried without creating another posting.</p></li>
+        <li><h3>Publish and catch up</h3><p>The movement state and its outbox record commit together. The relay sends to Redpanda later. Kafka consumers and notification providers can lag the ledger.</p></li>
+      </ol>
+      <p>Read the <a href="money-movement.html">movement chapter</a> for the state machine, or compare it with the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/money-movement-recovery.md">recovery guide</a>.</p>
+    </div>
+  </section>
+
+  <section class="section" id="failure-cases">
+    <div class="container">
+      <h2>Pick a failure</h2>
+      <p>Predict the outcome, then open the case. These are worked examples, not live telemetry or proof that a particular deployment passed a drill.</p>
+      <div class="case-list">
+        <details class="case" id="lost-reply">
+          <summary><span class="kicker">01 · Request replay</span><strong>The response disappears after submission</strong></summary>
+          <div>
+            <p><strong>Expected:</strong> Retry the same intent with the same idempotency key. Read the original movement rather than submitting a second transfer with a fresh key. If it is still <code>PENDING</code>, wait for its status; a missing reply says nothing about whether it posted.</p>
+            <p><strong>Check:</strong> The movement ID stays the same across retries. A single ledger operation accounts for the balance change. Do not infer that from the HTTP status alone.</p>
+            <p><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/contracts/openapi/transactions.yaml">Transactions API contract</a> · <a href="money-movement.html">State machine and ledger</a></p>
+          </div>
+        </details>
+        <details class="case" id="broker-pause">
+          <summary><span class="kicker">02 · Event delivery</span><strong>Redpanda stops while a movement posts</strong></summary>
+          <div>
+            <p><strong>Expected:</strong> The movement transaction can commit while the relay waits for the broker. After recovery the relay catches up. If it lost an acknowledgement, a consumer may see another delivery of the same logical event. A temporary outage does not by itself quarantine the row.</p>
+            <p><strong>Check:</strong> Compare movement status to unpublished outbox age in Grafana; the age rises while blocked and falls after recovery. Compare logical event IDs, not just the number of broker messages.</p>
+            <p><a href="events.html">Broker and consumers</a> · <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/money-movement-recovery.md">Retry and quarantine rules</a></p>
+          </div>
+        </details>
+        <details class="case" id="worker-restart">
+          <summary><span class="kicker">03 · Durable workflows</span><strong>A worker restarts while a dispute waits</strong></summary>
+          <div>
+            <p><strong>Expected:</strong> Durable workflow history and the case record survive the worker. A replacement can continue processing from history; durable execution does not imply that each external activity executes once.</p>
+            <p><strong>Check:</strong> Follow the existing workflow in the Temporal UI, compare its history with the case status, and use the documented integration run to see the worker-replacement assertions.</p>
+            <p><a href="workflows.html">Workflow patterns</a> · <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/tests/integration/README.md">Integration suite and Temporal UI</a></p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="run-locally">
+    <div class="container split">
+      <div><h2>Run the local lab</h2><p>Use Git and Docker with Compose v2. Start with the default stack; payments and analytics use separate overlays.</p></div>
+      <div>
+<pre class="code code--wrap" tabindex="0" aria-label="Start and check the local stack"><code>git clone https://github.com/dipjyotimetia/distributed-systems
+cd distributed-systems
+docker compose up -d
+docker compose ps
+curl -fsS http://localhost:3000/api/v1/healthz</code></pre>
+        <p>When it is ready, open <a href="http://localhost:3000/">the bank UI</a>, register a synthetic user and create accounts. Follow the transfer in <a href="http://localhost:16686/">Jaeger</a> and check the outbox in <a href="http://localhost:3001/">Grafana</a>. These links only work when your stack is running.</p>
+        <p>Follow the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/scripts/demo/walkthrough.sh">scripted walkthrough</a> or the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/scripts/demo/failure-scenarios.sh">failure drills</a>. Run fault exercises only in a disposable local stack you control. Restore any paused service as instructed by the drill, then use <code>docker compose down</code> when done. See <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/TROUBLESHOOTING.md">troubleshooting</a> if the stack does not start.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="diagrams">
+    <div class="container">
+      <h2>Open the diagrams</h2>
+      <ul class="resource-list">
+        <li><a href="index.html#topology">Current topology overview</a><span>Start here for today’s Compose services.</span></li>
+        <li><a href="diagrams/banking-runtime.html">Runtime diagram</a><span>Interactive snapshot of the original transfer stack.</span></li>
+        <li><a href="diagrams/transfer-money.html">Transfer sequence</a><span>Interactive snapshot of the original request and ledger path.</span></li>
+        <li><a href="diagrams/event-pipeline.html">Event pipeline</a><span>Interactive snapshot of the original outbox-to-consumer path.</span></li>
+      </ul>
+      <p>The interactive snapshots were rendered at <code>30c1ede9</code> and omit later services and the ledger mTLS hop. For current wiring use <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/architecture.md">the repository architecture</a>; for coverage, use the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/banking-journey-coverage.md">journey matrix</a>.</p>
+    </div>
+  </section>
+  <nav class="container pager" aria-label="Continue reading">
+    <a href="index.html#chapters"><span class="dir">All chapters</span><span class="t">Field guide</span></a>
+    <a class="next" href="request-path.html"><span class="dir">Chapter 01</span><span class="t">The request path</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div><p class="wordmark">Distributed banking</p><p class="muted">A synthetic teaching codebase, not a real bank.</p></div>
+    <ul><li><a href="https://github.com/dipjyotimetia/distributed-systems">Repository</a></li><li><a href="tradeoffs.html">Trade-offs</a></li></ul>
+  </div>
+</footer>
+</body>
+</html>

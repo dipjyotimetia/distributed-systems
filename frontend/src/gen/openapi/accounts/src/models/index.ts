@@ -19,11 +19,18 @@ export interface AccountCreateRequest {
      */
     initialBalance?: number;
     /**
-     *
+     * ISO 4217 code. Omitted means AUD.
      * @type {string}
      * @memberof AccountCreateRequest
      */
     currency?: string;
+    /**
+     * Customer label, 1-40 characters. It must start with a letter or number and may contain letters, numbers, spaces, periods, apostrophes and hyphens. Omitted leaves the account unnamed.
+     *
+     * @type {string}
+     * @memberof AccountCreateRequest
+     */
+    nickname?: string;
 }
 
 
@@ -44,6 +51,19 @@ export type AccountCreateRequestAccountTypeEnum = typeof AccountCreateRequestAcc
  * @export
  */
 export type AccountListOrPage = AccountPage | Array<AccountResponse>;
+/**
+ *
+ * @export
+ * @interface AccountNickname
+ */
+export interface AccountNickname {
+    /**
+     * Replacement label, or null to clear it.
+     * @type {string}
+     * @memberof AccountNickname
+     */
+    nickname: string | null;
+}
 /**
  *
  * @export
@@ -120,6 +140,102 @@ export interface AccountPage {
 /**
  *
  * @export
+ * @interface AccountProduct
+ */
+export interface AccountProduct {
+    /**
+     *
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    code: AccountProductCodeEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    name: string;
+    /**
+     *
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    summary: string;
+    /**
+     * Decimal fraction from ledger.eod.interest-rates. 0.0250 is 2.5% a year. Unlisted types are 0.
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    annualInterestRate: string;
+    /**
+     * Decimal from ledger.eod.monthly-fees, charged on the last business day in the account currency. A shortfall is waived into fee arrears and is not collected later. Unlisted types are 0.
+     *
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    monthlyFee: string;
+    /**
+     * MONTH_END when the rate is positive. Posted down to the currency minor unit; the residue is carried.
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    interestPosting: AccountProductInterestPostingEnum;
+    /**
+     *
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    feePosting: AccountProductFeePostingEnum;
+    /**
+     * ACT/365 Fixed (actual days over a 365-day year, including leap years) when the rate is positive.
+     * @type {string}
+     * @memberof AccountProduct
+     */
+    accrualBasis: AccountProductAccrualBasisEnum;
+}
+
+
+/**
+ * @export
+ */
+export const AccountProductCodeEnum = {
+    Checking: 'CHECKING',
+    Savings: 'SAVINGS',
+    Credit: 'CREDIT',
+    Investment: 'INVESTMENT'
+} as const;
+export type AccountProductCodeEnum = typeof AccountProductCodeEnum[keyof typeof AccountProductCodeEnum];
+
+/**
+ * @export
+ */
+export const AccountProductInterestPostingEnum = {
+    None: 'NONE',
+    MonthEnd: 'MONTH_END'
+} as const;
+export type AccountProductInterestPostingEnum = typeof AccountProductInterestPostingEnum[keyof typeof AccountProductInterestPostingEnum];
+
+/**
+ * @export
+ */
+export const AccountProductFeePostingEnum = {
+    None: 'NONE',
+    MonthEnd: 'MONTH_END'
+} as const;
+export type AccountProductFeePostingEnum = typeof AccountProductFeePostingEnum[keyof typeof AccountProductFeePostingEnum];
+
+/**
+ * @export
+ */
+export const AccountProductAccrualBasisEnum = {
+    None: 'NONE',
+    Act365F: 'ACT_365F'
+} as const;
+export type AccountProductAccrualBasisEnum = typeof AccountProductAccrualBasisEnum[keyof typeof AccountProductAccrualBasisEnum];
+
+/**
+ *
+ * @export
  * @interface AccountResponse
  */
 export interface AccountResponse {
@@ -142,11 +258,23 @@ export interface AccountResponse {
      */
     accountNumber?: string;
     /**
-     *
+     * Posted ledger balance.
      * @type {number}
      * @memberof AccountResponse
      */
     balance?: number;
+    /**
+     * Sum of RESERVED movement reservations that debit this account.
+     * @type {number}
+     * @memberof AccountResponse
+     */
+    heldAmount?: number;
+    /**
+     * Posted balance minus heldAmount. This is what the customer can still spend.
+     * @type {number}
+     * @memberof AccountResponse
+     */
+    availableBalance?: number;
     /**
      *
      * @type {string}
@@ -165,6 +293,12 @@ export interface AccountResponse {
      * @memberof AccountResponse
      */
     status?: AccountStatus;
+    /**
+     * Customer label. Null when the account has none.
+     * @type {string}
+     * @memberof AccountResponse
+     */
+    nickname?: string | null;
     /**
      *
      * @type {string}
@@ -285,11 +419,23 @@ export interface BalanceResponse {
      */
     currency?: string;
     /**
-     *
+     * Posted ledger balance.
      * @type {number}
      * @memberof BalanceResponse
      */
     balance?: number;
+    /**
+     * Sum of RESERVED movement reservations that debit this account.
+     * @type {number}
+     * @memberof BalanceResponse
+     */
+    heldAmount?: number;
+    /**
+     * Posted balance minus heldAmount.
+     * @type {number}
+     * @memberof BalanceResponse
+     */
+    availableBalance?: number;
     /**
      *
      * @type {string}

@@ -7,6 +7,8 @@ import com.banking.accountsservice.contract.model.AccountResponse;
 import com.banking.accountsservice.contract.model.AccountStatus;
 import com.banking.accountsservice.contract.model.AccountSummary;
 import com.banking.accountsservice.contract.model.AccountUpdateRequest;
+import com.banking.accountsservice.contract.model.AccountNickname;
+import com.banking.accountsservice.contract.model.AccountProduct;
 import com.banking.accountsservice.contract.model.BalanceResponse;
 import com.banking.accountsservice.contract.model.BalanceUpdateRequest;
 import com.banking.accountsservice.contract.model.StatementExport;
@@ -14,6 +16,7 @@ import com.banking.accountsservice.contract.model.StatusUpdateRequest;
 import com.banking.accountsservice.dto.AccountQuery;
 import com.banking.accountsservice.entity.Account.Status;
 import com.banking.accountsservice.security.UserAuthenticationDetails;
+import com.banking.accountsservice.service.AccountProductCatalog;
 import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.FinancialDataService;
 import com.banking.accountsservice.service.StatementExportService;
@@ -35,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -45,6 +49,9 @@ public class AccountController implements AccountsApi {
 
     @Autowired
     private AccountService accountService;
+
+    @Autowired
+    private AccountProductCatalog accountProductCatalog;
 
     @org.springframework.beans.factory.annotation.Value("${accounts.max-customer-opening-balance:10000.00}")
     private BigDecimal maxCustomerOpeningBalance = new BigDecimal("10000.00");
@@ -98,6 +105,14 @@ public class AccountController implements AccountsApi {
     @Override
     public ResponseEntity<AccountSummary> summarizeAccounts() {
         return ResponseEntity.ok(contractJson.convert(accountService.summarize(getUserIdFromAuthentication()), AccountSummary.class));
+    }
+
+    @Override
+    public ResponseEntity<List<AccountProduct>> listAccountProducts() {
+        List<AccountProduct> products = accountProductCatalog.list().stream()
+                .map(product -> contractJson.convert(product, AccountProduct.class))
+                .toList();
+        return ResponseEntity.ok(products);
     }
 
     @Override
@@ -166,6 +181,15 @@ public class AccountController implements AccountsApi {
         Status status = accountUpdateRequest.getStatus() == null ? null : Status.valueOf(accountUpdateRequest.getStatus().getValue());
         String accountType = accountUpdateRequest.getAccountType() == null ? null : accountUpdateRequest.getAccountType().getValue();
         var account = accountService.updateAccount(accountId, getUserIdFromAuthentication(), accountType, status);
+        return ResponseEntity.ok(contractJson.convert(account, AccountResponse.class));
+    }
+
+    @Override
+    public ResponseEntity<AccountResponse> updateAccountNickname(Long accountId, AccountNickname accountNickname) {
+        if (accountNickname == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        var account = accountService.rename(accountId, getUserIdFromAuthentication(), accountNickname.getNickname());
         return ResponseEntity.ok(contractJson.convert(account, AccountResponse.class));
     }
 

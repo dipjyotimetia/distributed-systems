@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
 
-public class WithdrawRequest {
+public class WithdrawRequest extends ClassifiedRequest {
     
     @NotNull(message = "Account ID is required")
     private Long accountId;

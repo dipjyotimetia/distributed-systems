@@ -30,6 +30,7 @@ const (
 var (
 	ErrNotFound   = errors.New("not found")
 	ErrDuplicate  = errors.New("already exists")
+	ErrInactive   = errors.New("consent is not active")
 	ErrValidation = errors.New("validation failed")
 )
 
@@ -114,6 +115,9 @@ type Repository interface {
 	// is idempotent for one that is already revoked or expired. A consent owned by
 	// someone else is ErrNotFound.
 	RevokeConsent(ctx context.Context, customerID int64, id string, now time.Time) (Consent, error)
+	// UpdateConsent replaces scopes, accounts and expiry of an ACTIVE, unexpired consent.
+	// ErrNotFound when it is not the customer's. ErrInactive when it is no longer active.
+	UpdateConsent(ctx context.Context, c Consent, now time.Time) (Consent, error)
 	// ExpireDue persists EXPIRED for consents past their sharing period.
 	ExpireDue(ctx context.Context, now time.Time) (int64, error)
 
@@ -165,4 +169,42 @@ func NewConsent(scopes []string, accountIDs []int64, duration time.Duration, now
 		return nil, nil, time.Time{}, fmt.Errorf("%w: sharing duration must be between 1 second and 365 days", ErrValidation)
 	}
 	return normScopes, normAccounts, now.Add(duration), nil
+}
+
+// Amend changes an active consent. Nil scopes or accounts keep the current values.
+// A new sharing duration may only shorten the period: the new expiry cannot be later
+// than the one the customer already granted.
+func Amend(current Consent, scopes []string, accounts []int64, duration *time.Duration, now time.Time) (Consent, error) {
+	if current.EffectiveStatus(now) != StatusActive {
+		return Consent{}, ErrInactive
+	}
+	useScopes, useAccounts := current.Scopes, current.AccountIDs
+	if scopes != nil {
+		useScopes = scopes
+	}
+	if accounts != nil {
+		useAccounts = accounts
+	}
+	remain := current.ExpiresAt.Sub(now)
+	if remain < time.Second {
+		remain = time.Second
+	}
+	normScopes, normAccounts, _, err := NewConsent(useScopes, useAccounts, remain, now)
+	if err != nil {
+		return Consent{}, err
+	}
+	next := current
+	next.Scopes, next.AccountIDs = normScopes, normAccounts
+	if duration == nil {
+		return next, nil
+	}
+	if *duration < time.Second {
+		return Consent{}, fmt.Errorf("%w: sharing duration must be at least 1 second", ErrValidation)
+	}
+	expires := now.Add(*duration)
+	if expires.After(current.ExpiresAt) {
+		return Consent{}, fmt.Errorf("%w: sharing period cannot be extended", ErrValidation)
+	}
+	next.ExpiresAt = expires
+	return next, nil
 }

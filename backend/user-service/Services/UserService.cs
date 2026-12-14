@@ -95,6 +95,9 @@ public class UserService
 
         await _throttle.ClearAsync(usernameOrEmail);
 
+        user.LastLoginAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+
         var refresh = await _refreshTokens.IssueAsync(user.Id);
         _logger.LogInformation("User authenticated successfully: {Username}", user.Username);
         return BuildSession(user, refresh);
@@ -129,6 +132,15 @@ public class UserService
         if (user == null)
             throw new InvalidOperationException("User not found");
 
+        return user;
+    }
+
+    public async Task<User> UpdateProfile(string username, ProfilePatch patch)
+    {
+        var user = await GetProfile(username);
+        ProfileRules.Apply(user, patch);
+        user.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
         return user;
     }
 

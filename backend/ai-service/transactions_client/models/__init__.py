@@ -15,6 +15,7 @@
 
 # import models into model package
 from transactions_client.models.agent_payment_request import AgentPaymentRequest
+from transactions_client.models.category_spending import CategorySpending
 from transactions_client.models.create_transaction_request import CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest
 from transactions_client.models.fx_quote import FxQuote
@@ -39,6 +40,9 @@ from transactions_client.models.movement_money import MovementMoney
 from transactions_client.models.movement_outcome import MovementOutcome
 from transactions_client.models.problem import Problem
 from transactions_client.models.rejection import Rejection
+from transactions_client.models.spending_bucket import SpendingBucket
+from transactions_client.models.transaction_category import TransactionCategory
+from transactions_client.models.transaction_category_update import TransactionCategoryUpdate
 from transactions_client.models.transaction_list_or_page import TransactionListOrPage
 from transactions_client.models.transaction_page import TransactionPage
 from transactions_client.models.transaction_response import TransactionResponse

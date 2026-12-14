@@ -267,7 +267,10 @@ Also on PRs/pushes: workflow `pr-base-guard.yml` — base must be `main` unless 
 mkdir -p _site && cp -R site/. _site/
 mkdir -p _site/diagrams && cp docs/architecture/*.html _site/diagrams/
 touch _site/.nojekyll
-# Then check relative href/src targets under _site/ as in .github/workflows/pages.yml
+python3 -m venv /tmp/banking-pages
+/tmp/banking-pages/bin/python -m pip install --require-hashes -r scripts/pages-requirements.txt
+/tmp/banking-pages/bin/python scripts/render-pages-docs.py _site
+python3 scripts/check-pages.py _site  # Paths, duplicate IDs, and fragment targets
 ```
 
 **Deploy:** push (or merge) to `main` changing `site/**` or architecture HTML → `pages` workflow `build` + `deploy` jobs (GitHub Pages environment). PRs only run build + link check.

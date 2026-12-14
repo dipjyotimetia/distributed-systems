@@ -11,7 +11,11 @@ public class AccountResponse {
     private Long userId;
     private String accountNumber;
     private BigDecimal balance;
-    private String currency = "USD";
+    /** Posted funds reserved by in-flight movements. Zero when nothing is reserved. */
+    private BigDecimal heldAmount = BigDecimal.ZERO;
+    /** Posted balance minus heldAmount. */
+    private BigDecimal availableBalance;
+    private String currency = "AUD";
 
     public String getCurrency() {
         return currency;
@@ -32,6 +36,7 @@ public class AccountResponse {
     }
 
     private String accountType;
+    private String nickname;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     
@@ -71,6 +76,22 @@ public class AccountResponse {
     public void setBalance(BigDecimal balance) {
         this.balance = balance;
     }
+
+    public BigDecimal getHeldAmount() {
+        return heldAmount;
+    }
+
+    public void setHeldAmount(BigDecimal heldAmount) {
+        this.heldAmount = heldAmount;
+    }
+
+    public BigDecimal getAvailableBalance() {
+        return availableBalance;
+    }
+
+    public void setAvailableBalance(BigDecimal availableBalance) {
+        this.availableBalance = availableBalance;
+    }
     
     public String getAccountType() {
         return accountType;
@@ -78,6 +99,14 @@ public class AccountResponse {
     
     public void setAccountType(String accountType) {
         this.accountType = accountType;
+    }
+
+    public String getNickname() {
+        return nickname;
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
     }
     
     public LocalDateTime getCreatedAt() {

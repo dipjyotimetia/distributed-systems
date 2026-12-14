@@ -39,6 +39,7 @@ final class Idempotency {
                 + "|" + transaction.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()
                 + "|" + (transaction.getDescription() == null ? "" : transaction.getDescription())
                 // Appended only for FX transfers so existing fingerprints are unchanged.
+                // Category, merchant category and counterparty are not included: a retry keeps the first assignment.
                 + (transaction.getFxQuoteId() == null ? "" : "|fx:" + transaction.getFxQuoteId());
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(material.getBytes(StandardCharsets.UTF_8));

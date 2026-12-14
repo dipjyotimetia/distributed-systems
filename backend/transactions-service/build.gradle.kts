@@ -54,7 +54,7 @@ dependencies {
     implementation("io.grpc:grpc-stub:1.86.0")
     // traceparent on gRPC calls (ledger, fraud) and spans for the transaction query server.
     implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.34.0-alpha")
-    implementation("com.google.protobuf:protobuf-java:4.36.2")
+    implementation("com.google.protobuf:protobuf-java:4.37.0")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.apache.avro:avro:1.12.2")
     developmentOnly("org.springframework.boot:spring-boot-devtools")
@@ -122,7 +122,7 @@ tasks.compileJava {
 }
 
 protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:4.36.2" }
+    protoc { artifact = "com.google.protobuf:protoc:4.37.0" }
     plugins {
         id("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:1.86.0" }
     }

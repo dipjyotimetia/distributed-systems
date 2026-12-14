@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,6 +14,10 @@ import (
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
+
+// ErrNotConfigured means the channel has no credentials or no destination.
+// Callers record the delivery as skipped. It is not a provider failure.
+var ErrNotConfigured = errors.New("notification channel is not configured")
 
 type TransactionInfo struct {
 	TransactionID string
@@ -34,21 +39,55 @@ type Notifier struct {
 	client          *http.Client
 	sendgridKey     string
 	sendgridURL     string
+	sendgridFrom    string
+	sendgridTo      string
 	twilioSID       string
 	twilioBaseURL   string
 	twilioToken     string
+	twilioFrom      string
+	twilioTo        string
 	slackWebhookURL string
 }
 
 func NewNotifier() *Notifier {
-	return &Notifier{
+	n := &Notifier{
 		client:          &http.Client{Timeout: 5 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)},
-		sendgridURL:     envOr("SENDGRID_API_URL", "https://api.sendgrid.com/v3/mail/send"),
-		twilioBaseURL:   strings.TrimRight(envOr("TWILIO_API_BASE_URL", "https://api.twilio.com"), "/"),
-		sendgridKey:     envOr("SENDGRID_API_KEY", "SG.placeholder-key"),
-		twilioSID:       envOr("TWILIO_ACCOUNT_SID", "ACplaceholder000000000000000000000"),
-		twilioToken:     envOr("TWILIO_AUTH_TOKEN", "placeholder-token"),
-		slackWebhookURL: envOr("SLACK_WEBHOOK_URL", "https://slack-webhook.example.com/mock-webhook"),
+		sendgridKey:     os.Getenv("SENDGRID_API_KEY"),
+		sendgridFrom:    os.Getenv("SENDGRID_FROM"),
+		sendgridTo:      os.Getenv("SENDGRID_TO"),
+		twilioSID:       os.Getenv("TWILIO_ACCOUNT_SID"),
+		twilioToken:     os.Getenv("TWILIO_AUTH_TOKEN"),
+		twilioFrom:      os.Getenv("TWILIO_FROM"),
+		twilioTo:        os.Getenv("TWILIO_TO"),
+		slackWebhookURL: os.Getenv("SLACK_WEBHOOK_URL"),
+	}
+	if n.sendgridKey != "" && n.sendgridFrom != "" && n.sendgridTo != "" {
+		n.sendgridURL = os.Getenv("SENDGRID_API_URL")
+		if n.sendgridURL == "" {
+			n.sendgridURL = "https://api.sendgrid.com/v3/mail/send"
+		}
+	}
+	if n.twilioSID != "" && n.twilioToken != "" && n.twilioFrom != "" && n.twilioTo != "" {
+		n.twilioBaseURL = strings.TrimRight(os.Getenv("TWILIO_API_BASE_URL"), "/")
+		if n.twilioBaseURL == "" {
+			n.twilioBaseURL = "https://api.twilio.com"
+		}
+	}
+	return n
+}
+
+// Configured reports whether a channel has credentials and a destination.
+// An unset channel is not called.
+func (n *Notifier) Configured(channel string) bool {
+	switch channel {
+	case "email":
+		return n.sendgridKey != "" && n.sendgridFrom != "" && n.sendgridTo != "" && n.sendgridURL != ""
+	case "sms":
+		return n.twilioSID != "" && n.twilioToken != "" && n.twilioFrom != "" && n.twilioTo != "" && n.twilioBaseURL != ""
+	case "slack":
+		return n.slackWebhookURL != ""
+	default:
+		return false
 	}
 }
 
@@ -78,11 +117,14 @@ func (status ProviderStatus) Retriable() bool {
 }
 
 func (n *Notifier) sendEmail(ctx context.Context, txn TransactionInfo) error {
+	if !n.Configured("email") {
+		return ErrNotConfigured
+	}
 	body := map[string]interface{}{
 		"personalizations": []map[string]interface{}{
-			{"to": []map[string]string{{"email": "customer@example.com"}}},
+			{"to": []map[string]string{{"email": n.sendgridTo}}},
 		},
-		"from":    map[string]string{"email": "alerts@apexbanking.com"},
+		"from":    map[string]string{"email": n.sendgridFrom},
 		"subject": fmt.Sprintf("Transaction %s: %s", txn.Status, txn.TransactionID),
 		"content": []map[string]string{
 			{
@@ -104,11 +146,14 @@ func (n *Notifier) sendEmail(ctx context.Context, txn TransactionInfo) error {
 }
 
 func (n *Notifier) sendSMS(ctx context.Context, txn TransactionInfo) error {
+	if !n.Configured("sms") {
+		return ErrNotConfigured
+	}
 	endpoint := fmt.Sprintf("%s/2010-04-01/Accounts/%s/Messages.json", n.twilioBaseURL, n.twilioSID)
 
 	form := url.Values{}
-	form.Set("To", "+15551234567")
-	form.Set("From", "+15559876543")
+	form.Set("To", n.twilioTo)
+	form.Set("From", n.twilioFrom)
 	form.Set("Body", fmt.Sprintf("Apex Banking: your %s of %s is %s (ref: %s)", txn.Type, txn.formattedAmount(), txn.Status, txn.TransactionID))
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
@@ -122,6 +167,9 @@ func (n *Notifier) sendSMS(ctx context.Context, txn TransactionInfo) error {
 }
 
 func (n *Notifier) sendSlack(ctx context.Context, txn TransactionInfo) error {
+	if !n.Configured("slack") {
+		return ErrNotConfigured
+	}
 	body := map[string]string{
 		"text":     fmt.Sprintf("[%s] Transaction %s: %s %s", txn.Status, txn.TransactionID, txn.formattedAmount(), txn.Type),
 		"channel":  "#transaction-alerts",
@@ -148,11 +196,4 @@ func (n *Notifier) send(req *http.Request) error {
 		return ProviderStatus(resp.StatusCode)
 	}
 	return nil
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }

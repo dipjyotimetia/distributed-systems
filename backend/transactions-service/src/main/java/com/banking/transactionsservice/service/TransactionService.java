@@ -30,7 +30,9 @@ import org.springframework.transaction.annotation.Propagation;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.Locale;
@@ -46,7 +48,7 @@ public class TransactionService {
 
     /** ISO 18245 merchant category sent to fraud for deposits and withdrawals: financial institutions. */
     static final String BRANCH_MERCHANT_CATEGORY = "6011";
-    /** Default for transfers: 4829, money transfer. The request carries no merchant category. */
+    /** Default for transfers when the request does not carry a merchant category: 4829, money transfer. */
     static final String DEFAULT_TRANSFER_MERCHANT_CATEGORY = "4829";
 
     @Value("${fraud.transfer-merchant-category:" + DEFAULT_TRANSFER_MERCHANT_CATEGORY + "}")
@@ -55,8 +57,22 @@ public class TransactionService {
     @Value("${transactions.legacy.require-idempotency-key:false}")
     private boolean requireIdempotencyKey;
 
-    /** Deterministic, so the same transfer always gets the same fraud decision. */
+    /** Caller-supplied ISO 18245 code when present; otherwise the fixed fraud default for the type. */
+    private String screeningCategory(Transaction draft) {
+        return draft.getMerchantCategoryCode() != null
+                ? draft.getMerchantCategoryCode() : merchantCategory(draft.getType().name());
+    }
+
+    /** Deterministic for a given type. Used only when the request did not carry a merchant category. */
     String merchantCategory(String transactionType) {
+        return merchantCategory(transactionType, transferMerchantCategory);
+    }
+
+    /**
+     * The ISO 18245 merchant category fraud screens a movement under, by type. Shared with
+     * {@link CustomerMovements} so both money-movement paths send fraud the same four-digit code.
+     */
+    static String merchantCategory(String transactionType, String transferMerchantCategory) {
         if ("DEPOSIT".equals(transactionType) || "WITHDRAWAL".equals(transactionType)) {
             return BRANCH_MERCHANT_CATEGORY;
         }
@@ -101,7 +117,8 @@ public class TransactionService {
     private DoubleHistogram transferAmountHistogram;
 
     
-    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "createdAt", "processedAt", "amount", "type", "status");
+    private static final Set<String> SORTABLE_FIELDS = Set.of(
+            "id", "createdAt", "processedAt", "amount", "type", "status", "category");
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
     @Transactional(readOnly = true)
@@ -125,11 +142,14 @@ public class TransactionService {
             if (end != null) predicates.add(builder.lessThanOrEqualTo(root.get("createdAt"), end));
             if (query.minAmount() != null) predicates.add(builder.ge(root.get("amount"), query.minAmount()));
             if (query.maxAmount() != null) predicates.add(builder.le(root.get("amount"), query.maxAmount()));
-            for (String text : new String[]{query.description(), query.q()}) {
-                if (text != null && !text.isBlank()) {
-                    String escaped = text.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
-                    predicates.add(builder.like(builder.lower(root.get("description")), "%" + escaped + "%", '!'));
-                }
+            if (query.category() != null) predicates.add(builder.equal(root.get("category"), query.category()));
+            if (query.description() != null && !query.description().isBlank()) {
+                predicates.add(like(builder, root.get("description"), query.description()));
+            }
+            if (query.q() != null && !query.q().isBlank()) {
+                predicates.add(builder.or(
+                        like(builder, root.get("description"), query.q()),
+                        like(builder, root.get("counterpartyName"), query.q())));
             }
             return builder.and(predicates.toArray(Predicate[]::new));
         };
@@ -208,6 +228,69 @@ public class TransactionService {
         return convertToResponse(requireOwnedTransaction(id, userId));
     }
 
+    /** Customer override. Does not move money and is not part of the idempotency fingerprint. */
+    public TransactionResponse recategorize(Long id, Long userId, String category) {
+        Transaction transaction = requireOwnedTransaction(id, userId);
+        transaction.setCategory(TransactionClassifier.parseCategory(category));
+        transaction.setCategorySource(Transaction.CategorySource.CUSTOMER);
+        return convertToResponse(transactionRepository.saveAndFlush(transaction));
+    }
+
+    /**
+     * Completed movements in {@code [start, end)}. Both bounds are required together; omitting both is the
+     * last 30 UTC days through tomorrow. Withdrawals are spending, deposits income, transfers internal.
+     */
+    @Transactional(readOnly = true)
+    public SpendingBreakdown spending(Long userId, String startText, String endText, Long accountId,
+                                      HttpServletRequest request) {
+        requireAccountOwnership(accountId, request);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate start;
+        LocalDate end;
+        if (startText == null && endText == null) {
+            end = today.plusDays(1);
+            start = end.minusDays(30);
+        } else if (startText == null || endText == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "start and end must be supplied together");
+        } else {
+            start = parseDay(startText);
+            end = parseDay(endText);
+        }
+        if (!start.isBefore(end) || ChronoUnit.DAYS.between(start, end) > 366) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid spending window");
+        }
+        var rows = transactionRepository.spending(userId, accountId, start.atStartOfDay(), end.atStartOfDay())
+                .stream()
+                .map(row -> new SpendingReport.Row(row.getCategory(), statedCurrency(row, request), row.getType(),
+                        row.getTotal(), row.getAmount()))
+                .toList();
+        return SpendingReport.assemble(rows, limitService.limitCurrency(), start, end);
+    }
+
+    /**
+     * The currency a spending row's amount is in. Rows written before the source currency was stored carry
+     * none, so it is the currency of the account the amount left (or, for a deposit, entered).
+     * Labelling them with the limit currency would sum different currencies under one label.
+     */
+    private String statedCurrency(TransactionRepository.CategoryAggregate row, HttpServletRequest request) {
+        if (row.getSourceCurrency() != null && !row.getSourceCurrency().isBlank()) {
+            return row.getSourceCurrency();
+        }
+        Long account = row.getFromAccountId() != null ? row.getFromAccountId() : row.getToAccountId();
+        return account == null ? null : accountCurrencyClient.currencyOf(account, request);
+    }
+
+    private static LocalDate parseDay(String value) {
+        try {
+            if (value.length() != 10) {
+                throw new DateTimeParseException("expected a date", value, 0);
+            }
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid spending date");
+        }
+    }
+
     public TransactionResponse cancelTransaction(Long id, Long userId) {
         transactionRepository.cancelPending(id, userId, Transaction.TransactionStatus.PENDING,
                 Transaction.TransactionStatus.CANCELLED, LocalDateTime.now());
@@ -259,11 +342,13 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.DEPOSIT, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        TransactionClassifier.apply(draft, request.getMerchantCategoryCode(), request.getCategory(), request.getCounterpartyName());
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
                 String.valueOf(request.getAccountId()), String.valueOf(userId),
-                request.getAmount(), "DEPOSIT", merchantCategory("DEPOSIT"));
+                request.getAmount(), "DEPOSIT", screeningCategory(draft));
         if (!fraudResult.getApproved()) {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
@@ -282,13 +367,14 @@ public class TransactionService {
                 request.getAmount(), Transaction.TransactionType.WITHDRAWAL, request.getDescription());
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        TransactionClassifier.apply(draft, request.getMerchantCategoryCode(), request.getCategory(), request.getCounterpartyName());
         draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
         limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
                 String.valueOf(request.getAccountId()), String.valueOf(userId),
-                request.getAmount(), "WITHDRAWAL", merchantCategory("WITHDRAWAL"));
+                request.getAmount(), "WITHDRAWAL", screeningCategory(draft));
         if (!fraudResult.getApproved()) {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
@@ -316,6 +402,7 @@ public class TransactionService {
         }
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
+        TransactionClassifier.apply(draft, request.getMerchantCategoryCode(), request.getCategory(), request.getCounterpartyName());
         draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getFromAccountId(), httpRequest));
         requireAmountPrecision(request.getAmount(), draft.getSourceCurrency());
         if (request.getQuoteId() != null) {
@@ -326,7 +413,7 @@ public class TransactionService {
         // Fraud check before processing
         var fraudResult = fraudServiceClient.checkTransaction(
                 String.valueOf(request.getFromAccountId()), String.valueOf(userId),
-                request.getAmount(), "TRANSFER", merchantCategory("TRANSFER"));
+                request.getAmount(), "TRANSFER", screeningCategory(draft));
         if (!fraudResult.getApproved()) {
             throw new RuntimeException("Transaction rejected by fraud check: " + fraudResult.getReason());
         }
@@ -469,6 +556,7 @@ public class TransactionService {
                 depositRequest.setAccountId(request.getAccountId());
                 depositRequest.setAmount(request.getAmount());
                 depositRequest.setDescription(request.getDescription());
+                request.copyClassificationTo(depositRequest);
                 return deposit(depositRequest, userId, httpRequest);
                 
             case "WITHDRAWAL":
@@ -476,6 +564,7 @@ public class TransactionService {
                 withdrawRequest.setAccountId(request.getAccountId());
                 withdrawRequest.setAmount(request.getAmount());
                 withdrawRequest.setDescription(request.getDescription());
+                request.copyClassificationTo(withdrawRequest);
                 return withdraw(withdrawRequest, userId, httpRequest);
                 
             case "TRANSFER":
@@ -487,6 +576,7 @@ public class TransactionService {
                 transferRequest.setToAccountId(request.getToAccountId());
                 transferRequest.setAmount(request.getAmount());
                 transferRequest.setDescription(request.getDescription());
+                request.copyClassificationTo(transferRequest);
                 return transfer(transferRequest, userId, httpRequest);
                 
             default:
@@ -507,11 +597,27 @@ public class TransactionService {
             transaction.getCreatedAt(),
             transaction.getProcessedAt()
         );
+        String currency = transaction.getSourceCurrency();
+        if (currency != null && !currency.isBlank()) {
+            response.setCurrency(currency);
+        }
         if (transaction.getFxQuoteId() != null && transaction.getFxConvertedAmount() != null) {
             response.withFx(transaction.getFxQuoteId().toString(), transaction.getFxRate().toPlainString(),
                     transaction.getFxSourceCurrency(), transaction.getFxTargetCurrency(),
                     CurrencyMath.format(transaction.getFxConvertedAmount(), transaction.getFxTargetCurrency()));
         }
+        response.setCategory(transaction.getCategory() == null
+                ? TransactionClassifier.fallback(transaction.getType()) : transaction.getCategory());
+        response.setCategorySource(transaction.getCategorySource() == null
+                ? Transaction.CategorySource.SYSTEM : transaction.getCategorySource());
+        response.setMerchantCategoryCode(transaction.getMerchantCategoryCode());
+        response.setCounterpartyName(transaction.getCounterpartyName());
         return response;
+    }
+
+    private static Predicate like(jakarta.persistence.criteria.CriteriaBuilder builder,
+                                  jakarta.persistence.criteria.Expression<String> field, String text) {
+        String escaped = text.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return builder.like(builder.lower(field), "%" + escaped + "%", '!');
     }
 }

@@ -15,21 +15,27 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html" aria-current="page">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html" aria-current="page"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 07</span>
@@ -51,7 +57,7 @@
         <dl>
           <dt>Today</dt><dd>A row that keeps failing is quarantined so the topic keeps moving. Later events for the same movement are then published, so a consumer can see <code>POSTED</code> without ever seeing <code>PENDING</code>. Quarantined rows are deleted after <span class="num">14 days</span>.</dd>
           <dt>Production</dt><dd>Block only that key, not the topic: hold later rows for the same aggregate while one is quarantined. Alert on quarantine and replay before retention runs out.</dd>
-          <dt>Try it</dt><dd>Stop Schema Registry for one publish attempt and watch <code>transactions.outbox.quarantined</code>.</dd>
+          <dt>Try it</dt><dd>Use the <a href="start-here.html#broker-pause">local broker-pause walkthrough</a> to distinguish retry backlog from quarantine. Registry unavailability is transient; it does not by itself quarantine a row.</dd>
         </dl>
       </article>
 
@@ -65,11 +71,10 @@
       </article>
 
       <article class="finding">
-        <div><h3>Single-entry deposits</h3><span class="sev">ledger design</span></div>
+        <div><h3>Journal coverage has a boundary</h3><span class="sev">ledger design</span></div>
         <dl>
-          <dt>Today</dt><dd>Transfers move value between two accounts, but deposits and withdrawals change one balance against nothing. The journal records what happened, but it is not a balanced double-entry ledger.</dd>
-          <dt>Production</dt><dd>Post every movement as debits and credits that sum to zero, using clearing or suspense accounts for money entering and leaving the bank.</dd>
-          <dt>Try it</dt><dd>Add a cash clearing account and write a test that the sum of all postings is always zero.</dd>
+          <dt>Today</dt><dd>The general ledger is double-entry. Openings and one-sided payments post against clearing; older balances enter the journal as an opening baseline.</dd>
+          <dt>Limit</dt><dd>Do not infer exact period statements before the posting coverage timestamp. See the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/general-ledger.md">journal model</a> and the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/money-movement-recovery.md">reconciliation procedure</a>.</dd>
         </dl>
       </article>
 
@@ -97,10 +102,10 @@
       </article>
 
       <article class="finding">
-        <div><h3>fraud-service trusts every caller</h3><span class="sev">defence in depth</span></div>
+        <div><h3>Development certificates are not production identity</h3><span class="sev">defence in depth</span></div>
         <dl>
-          <dt>Today</dt><dd>fraud-service accepts calls without authentication unless the mTLS overlay is on.</dd>
-          <dt>Production</dt><dd>Authenticate every internal call with mTLS or a service mesh, or at least a scoped service token.</dd>
+          <dt>Today</dt><dd>Default Compose uses a generated development CA and mTLS for fraud, ledger, KYC and cards. The repo also has opt-outs for local debugging. See <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/security-architecture.md">the actual trust boundaries</a>.</dd>
+          <dt>Production</dt><dd>Keep opt-outs disabled in shared environments and provision and rotate workload credentials outside the development CA.</dd>
         </dl>
       </article>
 
@@ -123,7 +128,7 @@
         <dl>
           <dt>Today</dt><dd>The movements API waits when fraud is down. The older transactions API approves by default. Both are defensible; having both in one bank is not.</dd>
           <dt>Production</dt><dd>One explicit policy, perhaps fail open under a small amount and closed above it, with the decision recorded on the movement.</dd>
-          <dt>Try it</dt><dd>Run <code>scripts/demo/failure-scenarios.sh</code>, stop fraud-service, and compare the two endpoints.</dd>
+          <dt>Try it</dt><dd>Compare the documented alternatives in the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/scripts/demo/failure-scenarios.sh">local failure script</a>; only use a disposable stack.</dd>
         </dl>
       </article>
 

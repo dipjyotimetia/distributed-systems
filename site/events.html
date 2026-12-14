@@ -16,26 +16,32 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html" aria-current="page">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html" aria-current="page"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 03</span>
       <h1>Events and Kafka</h1>
-      <p class="lead">Published once from an outbox, consumed by services that tolerate duplicates.</p>
+      <p class="lead">Recorded in an outbox, delivered at least once, and consumed with deduplication.</p>
       <dl class="thesis">
         <div><dt>The problem</dt><dd>A database and a broker cannot share a transaction, so an event can be published twice, and consumers in other teams must not break when the payload changes.</dd></div>
         <div><dt>The answer here</dt><dd>Promise at-least-once delivery and make it safe: schemas registered as contracts, deterministic event ids, one partition key per movement, and consumers that deduplicate before they commit an offset.</dd></div>
@@ -47,13 +53,13 @@
     <div class="container">
       <h2>Topics</h2>
       <p>The broker is Redpanda, which speaks the Kafka protocol and ships a Schema Registry. Three topics carry business events:</p>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Topic</th><th scope="col">Schema</th><th scope="col">Producer</th><th scope="col">Consumer</th></tr></thead>
           <tbody>
-            <tr><td class="num">transaction-events</td><td><code>transaction-event.avsc</code></td><td>transactions-service outbox</td><td>notification-service</td></tr>
+            <tr><td class="num">transaction-events</td><td><code>transaction-event.avsc</code></td><td>transactions-service outbox</td><td>notification-service; ai-worker</td></tr>
             <tr><td class="num">payment-events.v1</td><td><code>payment-event.avsc</code></td><td>payments-worker outbox (overlay)</td><td>notification-service</td></tr>
-            <tr><td class="num">movement-lifecycle-v1</td><td><code>movement-lifecycle-event.avsc</code></td><td>transactions-service outbox</td><td>external consumers, dedupe by <code>eventId</code></td></tr>
+            <tr><td class="num">movement-lifecycle-v1</td><td><code>movement-lifecycle-event.avsc</code></td><td>transactions-service outbox</td><td>ClickHouse (analytics overlay); dedupe by <code>eventId</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -69,14 +75,15 @@
         <p class="note">Set <code>KAFKA_VALUE_FORMAT=json</code> to publish plain JSON while debugging. The consumer accepts both and tells them apart by the magic byte.</p>
       </div>
       <figure class="fig" aria-labelledby="pipe-cap">
-<pre class="mermaid">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 flowchart LR
   tx[transactions-service] -->|outbox| te[transaction-events]
   tx -->|outbox| ml[movement-lifecycle-v1]
   pay[payments-service] -->|outbox| pe[payment-events.v1]
   te --> notif[notification-service]
   pe --> notif
-  ml --> ext[external consumers]
+  ml --> ext[ClickHouse analytics overlay]
+  te --> ai[ai-worker]
   tx -.-> sr[(Schema Registry)]
   pay -.-> sr
   notif -.-> sr
@@ -91,7 +98,7 @@ flowchart LR
     <div class="container split">
       <div>
         <h2>At least once, handled</h2>
-        <p>Exactly-once delivery across a database and a broker is not on offer. The outbox relay may publish a row and crash before marking it, so the row goes out again. The system therefore promises <strong>at least once</strong> and makes the consumer idempotent.</p>
+        <p>Exactly-once delivery across a database and a broker is not on offer. The outbox relay may publish a row and crash before marking it, so the row goes out again. The relay uses <strong>at-least-once delivery</strong>. Notification-service deduplicates its local delivery intents. If a provider accepted the send but did not acknowledge it, a retry can still send a duplicate. A row that fails deterministically may be quarantined instead of delivered automatically.</p>
       </div>
       <div>
         <h3>Inside notification-service</h3>
@@ -112,7 +119,7 @@ flowchart LR
       <h2>Interactive event pipeline</h2>
       <figure class="fig fig--frame">
         <iframe src="diagrams/event-pipeline.html?embed=1" title="Interactive event pipeline diagram" loading="lazy"></iframe>
-        <figcaption><a href="diagrams/event-pipeline.html">Open the diagram full screen</a></figcaption>
+        <figcaption><a href="diagrams/event-pipeline.html">Open the diagram full screen</a>. Historical snapshot; see the <a href="start-here.html#diagrams">diagram notes</a>.</figcaption>
       </figure>
     </div>
   </section>

@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"math"
+	"math/big"
 	"net/http"
 	"net/url"
 	"slices"
@@ -318,25 +320,50 @@ type cdsAccount struct {
 	ProductName     string `json:"productName"`
 	OpenStatus      string `json:"openStatus"`
 	IsOwned         bool   `json:"isOwned"`
+	CreationDate    string `json:"creationDate,omitempty"`
 }
 
 func toCDSAccount(a bank.Account) cdsAccount {
-	masked := "xxxx"
+	last4 := ""
 	if n := a.AccountNumber; len(n) >= 4 {
-		masked += n[len(n)-4:]
+		last4 = n[len(n)-4:]
+	}
+	masked := "xxxx"
+	if last4 != "" {
+		masked += last4
 	}
 	category := "TRANS_AND_SAVINGS_ACCOUNTS"
 	if strings.EqualFold(a.AccountType, "CREDIT") {
 		category = "CRED_AND_CHRG_CARDS"
 	}
-	name := strings.ToUpper(a.AccountType[:min(1, len(a.AccountType))]) + strings.ToLower(a.AccountType[min(1, len(a.AccountType)):])
+	name := ""
+	if a.AccountType != "" {
+		name = strings.ToUpper(a.AccountType[:1]) + strings.ToLower(a.AccountType[1:])
+	}
+	// Two accounts of the same type must not share a display name.
+	display := name
+	switch {
+	case name != "" && last4 != "":
+		display = name + " " + last4
+	case name != "":
+		display = name + " account"
+	case last4 != "":
+		display = last4
+	default:
+		// displayName is required; never send it empty.
+		display = "Account"
+	}
 	open := "OPEN"
 	if strings.EqualFold(a.Status, "CLOSED") {
 		open = "CLOSED"
 	}
+	opened := ""
+	if created := a.Opened(); !created.IsZero() {
+		opened = created.Format("2006-01-02")
+	}
 	return cdsAccount{
-		AccountID: strconv.FormatInt(a.ID, 10), DisplayName: name + " account", MaskedNumber: masked,
-		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true,
+		AccountID: strconv.FormatInt(a.ID, 10), DisplayName: display, MaskedNumber: masked,
+		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true, CreationDate: opened,
 	}
 }
 
@@ -432,6 +459,12 @@ func (s *Server) getBalance(r *http.Request, g grant) result {
 		return res
 	}
 	balance, err := s.Bank.Balance(r.Context(), g.consent.CustomerID, g.recipient.ClientID, accountID)
+	if errors.Is(err, bank.ErrNotFound) {
+		// The account is in the consent but no longer the customer's at the bank.
+		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the account is not part of this consent arrangement")
+		res.accountID = &accountID
+		return res
+	}
 	if err != nil {
 		log.Println("openbanking: balance:", err)
 		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "balance data is temporarily unavailable")
@@ -458,21 +491,21 @@ type cdsTransaction struct {
 	PostingDateTime   string `json:"postingDateTime"`
 	ValueDateTime     string `json:"valueDateTime"`
 	Amount            string `json:"amount"`
+	Currency          string `json:"currency,omitempty"`
 	Reference         string `json:"reference"`
+	FxRate            string `json:"fxRate,omitempty"`
+	FxSourceCurrency  string `json:"fxSourceCurrency,omitempty"`
+	FxTargetCurrency  string `json:"fxTargetCurrency,omitempty"`
 }
 
 // toCDSTransaction expresses a transaction from one account's point of view:
 // debits carry a negative amount, as in the CDR. The amount is parsed exactly
 // (the upstream Double may be written as 1.0E7) and written with two decimals.
+// A cross-currency credit uses the converted amount.
 func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, error) {
-	amount, err := t.AmountRat()
+	text, currency, err := accountAmount(accountID, t)
 	if err != nil {
 		return cdsTransaction{}, err
-	}
-	amount.Abs(amount)
-	text := amount.FloatString(2)
-	if t.FromAccountID != nil && *t.FromAccountID == accountID && amount.Sign() != 0 {
-		text = "-" + text
 	}
 	debit := strings.HasPrefix(text, "-")
 	kind, description := "OTHER", "Deposit"
@@ -494,11 +527,68 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 		}
 		return ts.Format(time.RFC3339)
 	}
+	rate := ""
+	if strings.TrimSpace(t.FxQuoteID) != "" || strings.TrimSpace(t.FxRate) != "" {
+		rate, err = canonicalRate(t.FxRate)
+		if err != nil {
+			return cdsTransaction{}, err
+		}
+	}
 	return cdsTransaction{
 		AccountID: strconv.FormatInt(accountID, 10), TransactionID: strconv.FormatInt(t.ID, 10),
-		Type: kind, Status: "POSTED", Description: description,
+		IsDetailAvailable: true, Type: kind, Status: "POSTED", Description: description,
 		PostingDateTime: format(t.Processed()), ValueDateTime: format(t.Created()), Amount: text,
+		Currency: currency, Reference: strings.TrimSpace(t.FxQuoteID),
+		FxRate: rate, FxSourceCurrency: strings.TrimSpace(t.FxSourceCurrency), FxTargetCurrency: strings.TrimSpace(t.FxTargetCurrency),
 	}, nil
+}
+
+// accountAmount is the movement on accountID. A cross-currency credit is the
+// converted amount in the destination currency, not the debit leg.
+func accountAmount(accountID int64, t bank.Transaction) (string, string, error) {
+	source := t.FromAccountID != nil && *t.FromAccountID == accountID
+	destination := t.ToAccountID != nil && *t.ToAccountID == accountID
+	if destination && !source && strings.TrimSpace(t.FxConvertedAmount.String()) != "" {
+		converted, err := t.AmountRatOf(t.FxConvertedAmount)
+		if err != nil {
+			return "", "", err
+		}
+		converted.Abs(converted)
+		return converted.FloatString(2), strings.TrimSpace(t.FxTargetCurrency), nil
+	}
+	if destination && !source && (strings.TrimSpace(t.FxQuoteID) != "" || strings.TrimSpace(t.FxRate) != "") {
+		return "", "", fmt.Errorf("%w: fx transfer %d has no converted amount", bank.ErrUpstream, t.ID)
+	}
+	amount, err := t.AmountRat()
+	if err != nil {
+		return "", "", err
+	}
+	amount.Abs(amount)
+	text := amount.FloatString(2)
+	currency := ""
+	if source && (strings.TrimSpace(t.FxQuoteID) != "" || strings.TrimSpace(t.FxRate) != "") {
+		currency = strings.TrimSpace(t.FxSourceCurrency)
+	}
+	if source && amount.Sign() != 0 {
+		text = "-" + text
+	}
+	return text, currency, nil
+}
+
+func canonicalRate(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", fmt.Errorf("%w: fx transfer has no rate", bank.ErrUpstream)
+	}
+	rate, ok := new(big.Rat).SetString(raw)
+	if !ok || rate.Sign() <= 0 || strings.ContainsAny(raw, "eE+") {
+		return "", fmt.Errorf("%w: invalid fx rate %q", bank.ErrUpstream, raw)
+	}
+	scale := 0
+	if dot := strings.IndexByte(raw, '.'); dot >= 0 {
+		scale = len(raw) - dot - 1
+	}
+	return rate.FloatString(scale), nil
 }
 
 func (s *Server) listTransactions(r *http.Request, g grant) result {
@@ -514,6 +604,54 @@ func (s *Server) listTransactions(r *http.Request, g grant) result {
 	res := s.transactionsFor(r, g, accountID)
 	res.accountID = &accountID
 	return res
+}
+
+func (s *Server) getTransaction(r *http.Request, g grant) result {
+	accountID, err := strconv.ParseInt(r.PathValue("accountId"), 10, 64)
+	transactionID, txErr := strconv.ParseInt(r.PathValue("transactionId"), 10, 64)
+	if err != nil || txErr != nil || transactionID < 1 || !g.consent.HasAccount(accountID) {
+		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the transaction is not part of this consent arrangement")
+		if err == nil && g.consent.HasAccount(accountID) {
+			res.accountID = &accountID
+		}
+		return res
+	}
+	item, err := s.Bank.Transaction(r.Context(), g.consent.CustomerID, g.recipient.ClientID, transactionID)
+	if errors.Is(err, bank.ErrNotFound) || (err == nil && !postedOnAccount(accountID, item)) {
+		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the transaction is not part of this consent arrangement")
+		res.accountID = &accountID
+		return res
+	}
+	if err != nil {
+		log.Println("openbanking: transaction:", err)
+		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
+		res.accountID = &accountID
+		return res
+	}
+	body, err := toCDSTransaction(accountID, item)
+	if err != nil {
+		log.Println("openbanking: transaction mapping:", err)
+		res := failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")
+		res.accountID = &accountID
+		return res
+	}
+	self := s.baseURL() + r.URL.Path
+	if r.URL.RawQuery != "" {
+		self += "?" + r.URL.RawQuery
+	}
+	return result{
+		status: http.StatusOK, accountID: &accountID,
+		body: envelope{Data: body, Links: links{Self: self}, Meta: meta{TotalRecords: 1, TotalPages: 1}},
+	}
+}
+
+func postedOnAccount(accountID int64, t bank.Transaction) bool {
+	if !strings.EqualFold(strings.TrimSpace(t.Status), "COMPLETED") {
+		return false
+	}
+	onFrom := t.FromAccountID != nil && *t.FromAccountID == accountID
+	onTo := t.ToAccountID != nil && *t.ToAccountID == accountID
+	return onFrom || onTo
 }
 
 func (s *Server) transactionsFor(r *http.Request, g grant, accountID int64) result {
