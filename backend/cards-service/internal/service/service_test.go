@@ -244,7 +244,7 @@ func TestIssueRequiresKycAndAuthorizeIsIdempotent(t *testing.T) {
 		t.Fatalf("list %+v %v", listed, err)
 	}
 	first, err := server.Authorize(ctx, &cardsv1.AuthorizeRequest{CardToken: card.Token, IdempotencyKey: "retry", Amount: "10.50", Merchant: "Cafe"})
-	if err != nil || !first.Approved {
+	if err != nil || !first.Approved || first.Reason != "rule" {
 		t.Fatal(err, first)
 	}
 	if first.Id != OperationID(card.Token, "retry") {
