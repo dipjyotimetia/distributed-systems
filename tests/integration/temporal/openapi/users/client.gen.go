@@ -63,6 +63,19 @@ type ProfileResponse struct {
 	Success *bool   `json:"success,omitempty"`
 }
 
+// ProfileUpdate defines model for ProfileUpdate.
+type ProfileUpdate struct {
+	AddressLine1 *string `json:"addressLine1"`
+	Country      *string `json:"country"`
+	LegalName    *string `json:"legalName"`
+	Locality     *string `json:"locality"`
+
+	// Phone E.164, for example +61400111222. Null clears it.
+	Phone      *string `json:"phone"`
+	PostalCode *string `json:"postalCode"`
+	Region     *string `json:"region"`
+}
+
 // RefreshRequest defines model for RefreshRequest.
 type RefreshRequest struct {
 	RefreshToken string `json:"refreshToken"`
@@ -80,12 +93,25 @@ type RegisterRequest struct {
 
 // User defines model for User.
 type User struct {
+	AddressLine1 *string `json:"addressLine1"`
+
+	// Country ISO 3166-1 alpha-2. Required once any other address field is stored.
+	Country   *string    `json:"country"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	Email     *string    `json:"email,omitempty"`
 	Id        *int64     `json:"id,omitempty"`
-	Roles     *[]string  `json:"roles,omitempty"`
-	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
-	Username  *string    `json:"username,omitempty"`
+
+	// LegalName Name as it should appear on statements. Null until the customer sets one.
+	LegalName *string `json:"legalName"`
+	Locality  *string `json:"locality"`
+
+	// Phone E.164 telephone number, or null.
+	Phone      *string    `json:"phone"`
+	PostalCode *string    `json:"postalCode"`
+	Region     *string    `json:"region"`
+	Roles      *[]string  `json:"roles,omitempty"`
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	Username   *string    `json:"username,omitempty"`
 }
 
 // CheckEmailParams defines parameters for CheckEmail.
@@ -103,6 +129,9 @@ type LoginJSONRequestBody = LoginRequest
 
 // LogoutJSONRequestBody defines body for Logout for application/json ContentType.
 type LogoutJSONRequestBody = RefreshRequest
+
+// UpdateProfileJSONRequestBody defines body for UpdateProfile for application/json ContentType.
+type UpdateProfileJSONRequestBody = ProfileUpdate
 
 // RefreshJSONRequestBody defines body for Refresh for application/json ContentType.
 type RefreshJSONRequestBody = RefreshRequest
@@ -230,6 +259,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/users/profile (the `GetProfile` operationId).
 	GetProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateProfileWithBody Update contact details on the authenticated profile
+	//
+	// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+	UpdateProfileWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateProfile Update contact details on the authenticated profile
+	//
+	// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+	UpdateProfile(ctx context.Context, body UpdateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RefreshWithBody Exchange a refresh token for a new access token and a rotated refresh token
 	//
@@ -371,6 +418,44 @@ func (c *Client) Logout(ctx context.Context, body LogoutJSONRequestBody, reqEdit
 // Corresponds with GET /api/v1/users/profile (the `GetProfile` operationId).
 func (c *Client) GetProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProfileRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateProfileWithBody Update contact details on the authenticated profile
+//
+// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+func (c *Client) UpdateProfileWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateProfileRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateProfile Update contact details on the authenticated profile
+//
+// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+func (c *Client) UpdateProfile(ctx context.Context, body UpdateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateProfileRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -660,6 +745,46 @@ func NewGetProfileRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewUpdateProfileRequest calls the generic UpdateProfile builder with application/json body
+func NewUpdateProfileRequest(server string, body UpdateProfileJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateProfileRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateProfileRequestWithBody constructs an http.Request for the UpdateProfile method, with any body, and a specified content type
+func NewUpdateProfileRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/users/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewRefreshRequest calls the generic Refresh builder with application/json body
 func NewRefreshRequest(server string, body RefreshJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -836,6 +961,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/users/profile (the `GetProfile` operationId).
 	GetProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetProfileHTTP, error)
+
+	// UpdateProfileWithBodyWithResponse Update contact details on the authenticated profile
+	//
+	// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+	UpdateProfileWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProfileHTTP, error)
+
+	// UpdateProfileWithResponse Update contact details on the authenticated profile
+	//
+	// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+	UpdateProfileWithResponse(ctx context.Context, body UpdateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProfileHTTP, error)
 
 	// RefreshWithBodyWithResponse Exchange a refresh token for a new access token and a rotated refresh token
 	//
@@ -1110,6 +1253,61 @@ func (r GetProfileHTTP) ContentType() string {
 	return ""
 }
 
+type UpdateProfileHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ProfileResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ErrorResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateProfileHTTP) GetJSON200() *ProfileResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateProfileHTTP) GetJSON400() *ErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateProfileHTTP) GetJSON401() *ErrorResponse {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateProfileHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateProfileHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateProfileHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateProfileHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RefreshHTTP503Headers the declared response headers of an HTTP 503 response for Refresh
 type RefreshHTTP503Headers struct {
 	RetryAfter *int
@@ -1322,6 +1520,36 @@ func (c *ClientWithResponses) GetProfileWithResponse(ctx context.Context, reqEdi
 	return ParseGetProfileHTTP(rsp)
 }
 
+// UpdateProfileWithBodyWithResponse Update contact details on the authenticated profile
+//
+// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+func (c *ClientWithResponses) UpdateProfileWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateProfileHTTP, error) {
+	rsp, err := c.UpdateProfileWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateProfileHTTP(rsp)
+}
+
+// UpdateProfileWithResponse Update contact details on the authenticated profile
+//
+// Absent fields are left unchanged. Null or a blank string clears a field. Username, email and the password are not changed here.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/users/profile (the `UpdateProfile` operationId).
+func (c *ClientWithResponses) UpdateProfileWithResponse(ctx context.Context, body UpdateProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateProfileHTTP, error) {
+	rsp, err := c.UpdateProfile(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateProfileHTTP(rsp)
+}
+
 // RefreshWithBodyWithResponse Exchange a refresh token for a new access token and a rotated refresh token
 //
 // The refresh token is single use. Presenting a token that was already exchanged revokes its whole token family, so every session descended from that login must sign in again. A token exchanged within the last REFRESH_REUSE_GRACE_SECONDS (default 30) is treated as a duplicate request instead and receives a sibling token in the same family.
@@ -1515,6 +1743,46 @@ func ParseGetProfileHTTP(rsp *http.Response) (*GetProfileHTTP, error) {
 	}
 
 	response := &GetProfileHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ProfileResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateProfileHTTP parses an HTTP response from a UpdateProfileWithResponse call
+func ParseUpdateProfileHTTP(rsp *http.Response) (*UpdateProfileHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateProfileHTTP{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

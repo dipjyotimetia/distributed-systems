@@ -8,7 +8,7 @@ WORKDIR /src/cards-service
 RUN go mod download
 RUN CGO_ENABLED=0 go build -trimpath -o /cards-service ./cmd/cards
 
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 RUN apk add --no-cache ca-certificates
 COPY --from=build /cards-service /usr/local/bin/cards-service
 USER 65532:65532

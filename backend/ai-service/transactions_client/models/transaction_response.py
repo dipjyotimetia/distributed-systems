@@ -32,6 +32,7 @@ class TransactionResponse(BaseModel):
     from_account_id: Optional[StrictInt] = Field(default=None, alias="fromAccountId")
     to_account_id: Optional[StrictInt] = Field(default=None, alias="toAccountId")
     amount: Optional[Union[StrictFloat, StrictInt]] = None
+    currency: Optional[StrictStr] = Field(default=None, description="ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.")
     type: Optional[StrictStr] = None
     status: Optional[StrictStr] = Field(default=None, description="PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved. ")
     processed_at: Optional[StrictStr] = Field(default=None, alias="processedAt")
@@ -41,7 +42,7 @@ class TransactionResponse(BaseModel):
     fx_source_currency: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Currency of amount, the debit leg.", alias="fxSourceCurrency")
     fx_target_currency: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Currency of the destination account.", alias="fxTargetCurrency")
     fx_converted_amount: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.", alias="fxConvertedAmount")
-    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount"]
+    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "currency", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount"]
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -92,6 +93,11 @@ class TransactionResponse(BaseModel):
         if self.to_account_id is None and "to_account_id" in self.model_fields_set:
             _dict['toAccountId'] = None
 
+        # set to None if currency (nullable) is None
+        # and model_fields_set contains the field
+        if self.currency is None and "currency" in self.model_fields_set:
+            _dict['currency'] = None
+
         # set to None if fx_quote_id (nullable) is None
         # and model_fields_set contains the field
         if self.fx_quote_id is None and "fx_quote_id" in self.model_fields_set:
@@ -134,6 +140,7 @@ class TransactionResponse(BaseModel):
             "fromAccountId": obj.get("fromAccountId"),
             "toAccountId": obj.get("toAccountId"),
             "amount": obj.get("amount"),
+            "currency": obj.get("currency"),
             "type": obj.get("type"),
             "status": obj.get("status"),
             "processedAt": obj.get("processedAt"),

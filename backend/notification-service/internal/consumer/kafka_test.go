@@ -189,6 +189,16 @@ func TestPaymentNotificationDecoding(t *testing.T) {
 		t.Fatalf("acceptance may not trigger a customer notification: %+v, %v", event, err)
 	}
 
+	record.Value = []byte(strings.Replace(body, "SETTLED", "SCHEDULED", 1))
+	if event, err := c.decode(context.Background(), record); event != nil || err != nil {
+		t.Fatalf("a scheduled payment must be skipped, not notified or quarantined: %+v, %v", event, err)
+	}
+
+	record.Value = []byte(strings.Replace(body, "SETTLED", "UNKNOWN", 1))
+	if _, err := c.decode(context.Background(), record); err == nil {
+		t.Fatal("an unknown payment status was accepted")
+	}
+
 	record.Value = []byte(body)
 	record.Key = []byte(eventID)
 	if _, err := c.decode(context.Background(), record); err == nil {

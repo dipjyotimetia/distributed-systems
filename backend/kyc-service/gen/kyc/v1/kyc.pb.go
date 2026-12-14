@@ -298,7 +298,9 @@ type Case struct {
 	// The proposed decision: "APPROVE" while pending, empty otherwise.
 	ProposedDecision string `protobuf:"bytes,8,opt,name=proposed_decision,json=proposedDecision,proto3" json:"proposed_decision,omitempty"`
 	// When the proposal was made, RFC 3339 UTC (empty when none is pending).
-	ProposedAt    string `protobuf:"bytes,9,opt,name=proposed_at,json=proposedAt,proto3" json:"proposed_at,omitempty"`
+	ProposedAt string `protobuf:"bytes,9,opt,name=proposed_at,json=proposedAt,proto3" json:"proposed_at,omitempty"`
+	// When the customer submitted the case, RFC 3339 UTC. Empty when there is no case.
+	SubmittedAt   string `protobuf:"bytes,10,opt,name=submitted_at,json=submittedAt,proto3" json:"submitted_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -392,6 +394,13 @@ func (x *Case) GetProposedDecision() string {
 func (x *Case) GetProposedAt() string {
 	if x != nil {
 		return x.ProposedAt
+	}
+	return ""
+}
+
+func (x *Case) GetSubmittedAt() string {
+	if x != nil {
+		return x.SubmittedAt
 	}
 	return ""
 }
@@ -506,7 +515,7 @@ const file_kyc_proto_rawDesc = "" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x18\n" +
 	"\aapprove\x18\x02 \x01(\bR\aapprove\x12,\n" +
 	"\x06action\x18\x03 \x01(\x0e2\x14.kyc.v1.DecideActionR\x06action\x120\n" +
-	"\x14expected_proposed_by\x18\x04 \x01(\x03R\x12expectedProposedBy\"\xb5\x02\n" +
+	"\x14expected_proposed_by\x18\x04 \x01(\x03R\x12expectedProposedBy\"\xd8\x02\n" +
 	"\x04Case\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcustomer_id\x18\x02 \x01(\x03R\n" +
@@ -519,7 +528,9 @@ const file_kyc_proto_rawDesc = "" +
 	"proposedBy\x12+\n" +
 	"\x11proposed_decision\x18\b \x01(\tR\x10proposedDecision\x12\x1f\n" +
 	"\vproposed_at\x18\t \x01(\tR\n" +
-	"proposedAt\"F\n" +
+	"proposedAt\x12!\n" +
+	"\fsubmitted_at\x18\n" +
+	" \x01(\tR\vsubmittedAt\"F\n" +
 	"\x06Status\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12$\n" +
 	"\x06latest\x18\x02 \x01(\v2\f.kyc.v1.CaseR\x06latest\"3\n" +

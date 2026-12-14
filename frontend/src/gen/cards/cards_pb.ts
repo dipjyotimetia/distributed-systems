@@ -2,15 +2,37 @@
 // @generated from file cards/cards.proto (package cards.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file cards/cards.proto.
  */
 export const file_cards_cards: GenFile = /*@__PURE__*/
-  fileDesc("ChFjYXJkcy9jYXJkcy5wcm90bxIIY2FyZHMudjEiJgoQSXNzdWVDYXJkUmVxdWVzdBISCgphY2NvdW50X2lkGAEgASgDImEKEEF1dGhvcml6ZVJlcXVlc3QSEgoKY2FyZF90b2tlbhgBIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYAiABKAkSDgoGYW1vdW50GAMgASgJEhAKCG1lcmNoYW50GAQgASgJIhIKEExpc3RDYXJkc1JlcXVlc3QiMgoRTGlzdENhcmRzUmVzcG9uc2USHQoFY2FyZHMYASADKAsyDi5jYXJkcy52MS5DYXJkIk8KBENhcmQSDQoFdG9rZW4YASABKAkSEgoKYWNjb3VudF9pZBgCIAEoAxIRCglsYXN0X2ZvdXIYAyABKAkSEQoJaXNzdWVkX2F0GAUgASgJInMKDUF1dGhvcml6YXRpb24SCgoCaWQYASABKAkSEgoKY2FyZF90b2tlbhgCIAEoCRIQCghhcHByb3ZlZBgDIAEoCBIOCgZyZWFzb24YBCABKAkSDgoGYW1vdW50GAUgASgJEhAKCG1lcmNoYW50GAYgASgJMsgBCgVDYXJkcxI3CglJc3N1ZUNhcmQSGi5jYXJkcy52MS5Jc3N1ZUNhcmRSZXF1ZXN0Gg4uY2FyZHMudjEuQ2FyZBJECglMaXN0Q2FyZHMSGi5jYXJkcy52MS5MaXN0Q2FyZHNSZXF1ZXN0GhsuY2FyZHMudjEuTGlzdENhcmRzUmVzcG9uc2USQAoJQXV0aG9yaXplEhouY2FyZHMudjEuQXV0aG9yaXplUmVxdWVzdBoXLmNhcmRzLnYxLkF1dGhvcml6YXRpb25CWVpXZ2l0aHViLmNvbS9kaXBqeW90aW1ldGlhL2Rpc3RyaWJ1dGVkLXN5c3RlbXMvYmFja2VuZC9jYXJkcy1zZXJ2aWNlL2dlbi9jYXJkcy92MTtjYXJkc3YxYgZwcm90bzM");
+  fileDesc("ChFjYXJkcy9jYXJkcy5wcm90bxIIY2FyZHMudjEiUAoUU2V0Q2FyZFN0YXR1c1JlcXVlc3QSEgoKY2FyZF90b2tlbhgBIAEoCRIkCgZzdGF0dXMYAiABKA4yFC5jYXJkcy52MS5DYXJkU3RhdHVzIiYKEElzc3VlQ2FyZFJlcXVlc3QSEgoKYWNjb3VudF9pZBgBIAEoAyJhChBBdXRob3JpemVSZXF1ZXN0EhIKCmNhcmRfdG9rZW4YASABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAIgASgJEg4KBmFtb3VudBgDIAEoCRIQCghtZXJjaGFudBgEIAEoCSISChBMaXN0Q2FyZHNSZXF1ZXN0IjIKEUxpc3RDYXJkc1Jlc3BvbnNlEh0KBWNhcmRzGAEgAygLMg4uY2FyZHMudjEuQ2FyZCJ1CgRDYXJkEg0KBXRva2VuGAEgASgJEhIKCmFjY291bnRfaWQYAiABKAMSEQoJbGFzdF9mb3VyGAMgASgJEiQKBnN0YXR1cxgEIAEoDjIULmNhcmRzLnYxLkNhcmRTdGF0dXMSEQoJaXNzdWVkX2F0GAUgASgJInMKDUF1dGhvcml6YXRpb24SCgoCaWQYASABKAkSEgoKY2FyZF90b2tlbhgCIAEoCRIQCghhcHByb3ZlZBgDIAEoCBIOCgZyZWFzb24YBCABKAkSDgoGYW1vdW50GAUgASgJEhAKCG1lcmNoYW50GAYgASgJKlkKCkNhcmRTdGF0dXMSGwoXQ0FSRF9TVEFUVVNfVU5TUEVDSUZJRUQQABIWChJDQVJEX1NUQVRVU19BQ1RJVkUQARIWChJDQVJEX1NUQVRVU19GUk9aRU4QAjKJAgoFQ2FyZHMSNwoJSXNzdWVDYXJkEhouY2FyZHMudjEuSXNzdWVDYXJkUmVxdWVzdBoOLmNhcmRzLnYxLkNhcmQSRAoJTGlzdENhcmRzEhouY2FyZHMudjEuTGlzdENhcmRzUmVxdWVzdBobLmNhcmRzLnYxLkxpc3RDYXJkc1Jlc3BvbnNlEj8KDVNldENhcmRTdGF0dXMSHi5jYXJkcy52MS5TZXRDYXJkU3RhdHVzUmVxdWVzdBoOLmNhcmRzLnYxLkNhcmQSQAoJQXV0aG9yaXplEhouY2FyZHMudjEuQXV0aG9yaXplUmVxdWVzdBoXLmNhcmRzLnYxLkF1dGhvcml6YXRpb25CWVpXZ2l0aHViLmNvbS9kaXBqeW90aW1ldGlhL2Rpc3RyaWJ1dGVkLXN5c3RlbXMvYmFja2VuZC9jYXJkcy1zZXJ2aWNlL2dlbi9jYXJkcy92MTtjYXJkc3YxYgZwcm90bzM");
+
+/**
+ * @generated from message cards.v1.SetCardStatusRequest
+ */
+export type SetCardStatusRequest = Message<"cards.v1.SetCardStatusRequest"> & {
+  /**
+   * @generated from field: string card_token = 1;
+   */
+  cardToken: string;
+
+  /**
+   * @generated from field: cards.v1.CardStatus status = 2;
+   */
+  status: CardStatus;
+};
+
+/**
+ * Describes the message cards.v1.SetCardStatusRequest.
+ * Use `create(SetCardStatusRequestSchema)` to create a new message.
+ */
+export const SetCardStatusRequestSchema: GenMessage<SetCardStatusRequest> = /*@__PURE__*/
+  messageDesc(file_cards_cards, 0);
 
 /**
  * @generated from message cards.v1.IssueCardRequest
@@ -27,7 +49,7 @@ export type IssueCardRequest = Message<"cards.v1.IssueCardRequest"> & {
  * Use `create(IssueCardRequestSchema)` to create a new message.
  */
 export const IssueCardRequestSchema: GenMessage<IssueCardRequest> = /*@__PURE__*/
-  messageDesc(file_cards_cards, 0);
+  messageDesc(file_cards_cards, 1);
 
 /**
  * @generated from message cards.v1.AuthorizeRequest
@@ -59,7 +81,7 @@ export type AuthorizeRequest = Message<"cards.v1.AuthorizeRequest"> & {
  * Use `create(AuthorizeRequestSchema)` to create a new message.
  */
 export const AuthorizeRequestSchema: GenMessage<AuthorizeRequest> = /*@__PURE__*/
-  messageDesc(file_cards_cards, 1);
+  messageDesc(file_cards_cards, 2);
 
 /**
  * @generated from message cards.v1.ListCardsRequest
@@ -72,7 +94,7 @@ export type ListCardsRequest = Message<"cards.v1.ListCardsRequest"> & {
  * Use `create(ListCardsRequestSchema)` to create a new message.
  */
 export const ListCardsRequestSchema: GenMessage<ListCardsRequest> = /*@__PURE__*/
-  messageDesc(file_cards_cards, 2);
+  messageDesc(file_cards_cards, 3);
 
 /**
  * @generated from message cards.v1.ListCardsResponse
@@ -89,7 +111,7 @@ export type ListCardsResponse = Message<"cards.v1.ListCardsResponse"> & {
  * Use `create(ListCardsResponseSchema)` to create a new message.
  */
 export const ListCardsResponseSchema: GenMessage<ListCardsResponse> = /*@__PURE__*/
-  messageDesc(file_cards_cards, 3);
+  messageDesc(file_cards_cards, 4);
 
 /**
  * @generated from message cards.v1.Card
@@ -111,6 +133,13 @@ export type Card = Message<"cards.v1.Card"> & {
   lastFour: string;
 
   /**
+   * Lifecycle only. Not a PAN, expiry, or verification value.
+   *
+   * @generated from field: cards.v1.CardStatus status = 4;
+   */
+  status: CardStatus;
+
+  /**
    * When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
    *
    * @generated from field: string issued_at = 5;
@@ -123,7 +152,7 @@ export type Card = Message<"cards.v1.Card"> & {
  * Use `create(CardSchema)` to create a new message.
  */
 export const CardSchema: GenMessage<Card> = /*@__PURE__*/
-  messageDesc(file_cards_cards, 4);
+  messageDesc(file_cards_cards, 5);
 
 /**
  * @generated from message cards.v1.Authorization
@@ -165,7 +194,33 @@ export type Authorization = Message<"cards.v1.Authorization"> & {
  * Use `create(AuthorizationSchema)` to create a new message.
  */
 export const AuthorizationSchema: GenMessage<Authorization> = /*@__PURE__*/
-  messageDesc(file_cards_cards, 5);
+  messageDesc(file_cards_cards, 6);
+
+/**
+ * @generated from enum cards.v1.CardStatus
+ */
+export enum CardStatus {
+  /**
+   * @generated from enum value: CARD_STATUS_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: CARD_STATUS_ACTIVE = 1;
+   */
+  ACTIVE = 1,
+
+  /**
+   * @generated from enum value: CARD_STATUS_FROZEN = 2;
+   */
+  FROZEN = 2,
+}
+
+/**
+ * Describes the enum cards.v1.CardStatus.
+ */
+export const CardStatusSchema: GenEnum<CardStatus> = /*@__PURE__*/
+  enumDesc(file_cards_cards, 0);
 
 /**
  * @generated from service cards.v1.Cards
@@ -186,6 +241,14 @@ export const Cards: GenService<{
     methodKind: "unary";
     input: typeof ListCardsRequestSchema;
     output: typeof ListCardsResponseSchema;
+  },
+  /**
+   * @generated from rpc cards.v1.Cards.SetCardStatus
+   */
+  setCardStatus: {
+    methodKind: "unary";
+    input: typeof SetCardStatusRequestSchema;
+    output: typeof CardSchema;
   },
   /**
    * @generated from rpc cards.v1.Cards.Authorize

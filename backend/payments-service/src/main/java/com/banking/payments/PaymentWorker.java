@@ -23,6 +23,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.UUID;
 
 @Component
@@ -30,13 +32,18 @@ import java.util.UUID;
 public class PaymentWorker {
     private static final Logger LOG = LoggerFactory.getLogger(PaymentWorker.class);
     private final JdbcTemplate db;
+    private final PaymentRelease release;
+    private final ZoneId settlementZone;
     private final WorkflowServiceStubs connection;
     private final WorkflowClient temporal;
     private final WorkerFactory factory;
 
-    public PaymentWorker(JdbcTemplate db, PaymentWorkflow.Steps steps, OpenTelemetry openTelemetry,
-                         @Value("${TEMPORAL_ADDRESS}") String address) {
+    public PaymentWorker(JdbcTemplate db, PaymentRelease release, PaymentWorkflow.Steps steps, OpenTelemetry openTelemetry,
+                         @Value("${TEMPORAL_ADDRESS}") String address,
+                         @Value("${SETTLEMENT_ZONE:Australia/Sydney}") String settlementZone) {
         this.db = db;
+        this.release = release;
+        this.settlementZone = ZoneId.of(settlementZone);
         connection = WorkflowServiceStubs.newServiceStubs(WorkflowServiceStubsOptions.newBuilder()
                 .setTarget(address).setRpcTimeout(Duration.ofSeconds(5)).build());
         temporal = WorkflowClient.newInstance(connection);
@@ -66,6 +73,7 @@ public class PaymentWorker {
 
     @Scheduled(fixedDelayString = "${PAYMENTS_WORKFLOW_POLL_INTERVAL:1000}")
     public void dispatch() {
+        release.releaseDue(LocalDate.now(settlementZone));
         var pending = db.query("""
                 SELECT id, payment_id FROM payments.outbox
                 WHERE destination = 'WORKFLOW' AND published_at IS NULL ORDER BY created_at, id LIMIT 20

@@ -205,8 +205,8 @@ public class GatewayConfig {
                 .route("knowledge-service", r -> r.path("/api/v1/knowledge/**")
                         .filters(f -> protectedRoute("knowledge-service", f))
                         .uri(knowledgeServiceUrl))
-                // The signed-in customer's notification feed (read-only; notification-service
-                // re-validates the JWT and scopes results to the caller).
+                // The signed-in customer's notification inbox. notification-service
+                // re-validates the JWT and scopes results to the caller.
                 .route("notification-service", r -> r.path("/api/v1/notifications", "/api/v1/notifications/**")
                         .filters(f -> protectedRoute("notification-service", f))
                         .uri(notificationServiceUrl));

@@ -52,7 +52,13 @@ func (s *Store) Migrate(ctx context.Context) error {
 		);
 		-- Claim protocol (see service.Repository): rows written before it existed are final.
 		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'FINAL';
-		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ NOT NULL DEFAULT now();`)
+		ALTER TABLE cards.authorizations ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ NOT NULL DEFAULT now();
+		ALTER TABLE cards.cards ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'ACTIVE';
+		DO $$ BEGIN
+			IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'cards_status') THEN
+				ALTER TABLE cards.cards ADD CONSTRAINT cards_status CHECK (status IN ('ACTIVE', 'FROZEN'));
+			END IF;
+		END $$;`)
 	return err
 }
 
@@ -63,14 +69,14 @@ func (s *Store) InsertCard(ctx context.Context, customer int64, card service.Car
 	if !card.IssuedAt.IsZero() {
 		issued = card.IssuedAt.UTC()
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.cards (token, customer_id, account_id, last_four, created_at)
-		VALUES ($1,$2,$3,$4,COALESCE($5::timestamptz, now()))`,
-		card.Token, customer, card.AccountID, card.LastFour, issued)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.cards (token, customer_id, account_id, last_four, status, created_at)
+		VALUES ($1,$2,$3,$4,$5,COALESCE($6::timestamptz, now()))`,
+		card.Token, customer, card.AccountID, card.LastFour, storedStatus(card.Status), issued)
 	return err
 }
 
 func (s *Store) ListCards(ctx context.Context, customer int64) ([]service.Card, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT token, account_id, last_four, created_at FROM cards.cards WHERE customer_id=$1 ORDER BY created_at DESC`, customer)
+	rows, err := s.db.QueryContext(ctx, `SELECT token, account_id, last_four, status, created_at FROM cards.cards WHERE customer_id=$1 ORDER BY created_at DESC`, customer)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +84,7 @@ func (s *Store) ListCards(ctx context.Context, customer int64) ([]service.Card, 
 	cards := make([]service.Card, 0)
 	for rows.Next() {
 		var card service.Card
-		if err := rows.Scan(&card.Token, &card.AccountID, &card.LastFour, &card.IssuedAt); err != nil {
+		if err := rows.Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status, &card.IssuedAt); err != nil {
 			return nil, err
 		}
 		cards = append(cards, card)
@@ -88,8 +94,8 @@ func (s *Store) ListCards(ctx context.Context, customer int64) ([]service.Card, 
 
 func (s *Store) FindCard(ctx context.Context, customer int64, token string) (service.Card, error) {
 	var card service.Card
-	err := s.db.QueryRowContext(ctx, `SELECT token, account_id, last_four, created_at FROM cards.cards WHERE token=$1 AND customer_id=$2`, token, customer).
-		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.IssuedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT token, account_id, last_four, status, created_at FROM cards.cards WHERE token=$1 AND customer_id=$2`, token, customer).
+		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status, &card.IssuedAt)
 	return card, err
 }
 
@@ -135,4 +141,19 @@ func (s *Store) UpdateAuthorization(ctx context.Context, item service.Authorizat
 		WHERE card_token=$1 AND idempotency_key=$2 AND state <> 'FINAL'`,
 		item.CardToken, item.Key, item.State, item.Approved, item.Reason, release)
 	return err
+}
+
+func (s *Store) SetCardStatus(ctx context.Context, customer int64, token, next string) (service.Card, error) {
+	var card service.Card
+	err := s.db.QueryRowContext(ctx, `UPDATE cards.cards SET status=$1 WHERE token=$2 AND customer_id=$3
+		RETURNING token, account_id, last_four, status, created_at`, next, token, customer).
+		Scan(&card.Token, &card.AccountID, &card.LastFour, &card.Status, &card.IssuedAt)
+	return card, err
+}
+
+func storedStatus(status string) string {
+	if status == "" {
+		return service.StatusActive
+	}
+	return status
 }

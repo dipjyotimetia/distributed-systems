@@ -21,6 +21,107 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type CardStatus int32
+
+const (
+	CardStatus_CARD_STATUS_UNSPECIFIED CardStatus = 0
+	CardStatus_CARD_STATUS_ACTIVE      CardStatus = 1
+	CardStatus_CARD_STATUS_FROZEN      CardStatus = 2
+)
+
+// Enum value maps for CardStatus.
+var (
+	CardStatus_name = map[int32]string{
+		0: "CARD_STATUS_UNSPECIFIED",
+		1: "CARD_STATUS_ACTIVE",
+		2: "CARD_STATUS_FROZEN",
+	}
+	CardStatus_value = map[string]int32{
+		"CARD_STATUS_UNSPECIFIED": 0,
+		"CARD_STATUS_ACTIVE":      1,
+		"CARD_STATUS_FROZEN":      2,
+	}
+)
+
+func (x CardStatus) Enum() *CardStatus {
+	p := new(CardStatus)
+	*p = x
+	return p
+}
+
+func (x CardStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CardStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_cards_cards_proto_enumTypes[0].Descriptor()
+}
+
+func (CardStatus) Type() protoreflect.EnumType {
+	return &file_cards_cards_proto_enumTypes[0]
+}
+
+func (x CardStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CardStatus.Descriptor instead.
+func (CardStatus) EnumDescriptor() ([]byte, []int) {
+	return file_cards_cards_proto_rawDescGZIP(), []int{0}
+}
+
+type SetCardStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CardToken     string                 `protobuf:"bytes,1,opt,name=card_token,json=cardToken,proto3" json:"card_token,omitempty"`
+	Status        CardStatus             `protobuf:"varint,2,opt,name=status,proto3,enum=cards.v1.CardStatus" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetCardStatusRequest) Reset() {
+	*x = SetCardStatusRequest{}
+	mi := &file_cards_cards_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetCardStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetCardStatusRequest) ProtoMessage() {}
+
+func (x *SetCardStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_cards_cards_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetCardStatusRequest.ProtoReflect.Descriptor instead.
+func (*SetCardStatusRequest) Descriptor() ([]byte, []int) {
+	return file_cards_cards_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *SetCardStatusRequest) GetCardToken() string {
+	if x != nil {
+		return x.CardToken
+	}
+	return ""
+}
+
+func (x *SetCardStatusRequest) GetStatus() CardStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CardStatus_CARD_STATUS_UNSPECIFIED
+}
+
 type IssueCardRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	AccountId     int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
@@ -30,7 +131,7 @@ type IssueCardRequest struct {
 
 func (x *IssueCardRequest) Reset() {
 	*x = IssueCardRequest{}
-	mi := &file_cards_cards_proto_msgTypes[0]
+	mi := &file_cards_cards_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -42,7 +143,7 @@ func (x *IssueCardRequest) String() string {
 func (*IssueCardRequest) ProtoMessage() {}
 
 func (x *IssueCardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cards_cards_proto_msgTypes[0]
+	mi := &file_cards_cards_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -55,7 +156,7 @@ func (x *IssueCardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueCardRequest.ProtoReflect.Descriptor instead.
 func (*IssueCardRequest) Descriptor() ([]byte, []int) {
-	return file_cards_cards_proto_rawDescGZIP(), []int{0}
+	return file_cards_cards_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *IssueCardRequest) GetAccountId() int64 {
@@ -77,7 +178,7 @@ type AuthorizeRequest struct {
 
 func (x *AuthorizeRequest) Reset() {
 	*x = AuthorizeRequest{}
-	mi := &file_cards_cards_proto_msgTypes[1]
+	mi := &file_cards_cards_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -89,7 +190,7 @@ func (x *AuthorizeRequest) String() string {
 func (*AuthorizeRequest) ProtoMessage() {}
 
 func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cards_cards_proto_msgTypes[1]
+	mi := &file_cards_cards_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -102,7 +203,7 @@ func (x *AuthorizeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthorizeRequest.ProtoReflect.Descriptor instead.
 func (*AuthorizeRequest) Descriptor() ([]byte, []int) {
-	return file_cards_cards_proto_rawDescGZIP(), []int{1}
+	return file_cards_cards_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *AuthorizeRequest) GetCardToken() string {
@@ -141,7 +242,7 @@ type ListCardsRequest struct {
 
 func (x *ListCardsRequest) Reset() {
 	*x = ListCardsRequest{}
-	mi := &file_cards_cards_proto_msgTypes[2]
+	mi := &file_cards_cards_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -153,7 +254,7 @@ func (x *ListCardsRequest) String() string {
 func (*ListCardsRequest) ProtoMessage() {}
 
 func (x *ListCardsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_cards_cards_proto_msgTypes[2]
+	mi := &file_cards_cards_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -166,7 +267,7 @@ func (x *ListCardsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCardsRequest.ProtoReflect.Descriptor instead.
 func (*ListCardsRequest) Descriptor() ([]byte, []int) {
-	return file_cards_cards_proto_rawDescGZIP(), []int{2}
+	return file_cards_cards_proto_rawDescGZIP(), []int{3}
 }
 
 type ListCardsResponse struct {
@@ -178,7 +279,7 @@ type ListCardsResponse struct {
 
 func (x *ListCardsResponse) Reset() {
 	*x = ListCardsResponse{}
-	mi := &file_cards_cards_proto_msgTypes[3]
+	mi := &file_cards_cards_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -190,7 +291,7 @@ func (x *ListCardsResponse) String() string {
 func (*ListCardsResponse) ProtoMessage() {}
 
 func (x *ListCardsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_cards_cards_proto_msgTypes[3]
+	mi := &file_cards_cards_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -203,7 +304,7 @@ func (x *ListCardsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCardsResponse.ProtoReflect.Descriptor instead.
 func (*ListCardsResponse) Descriptor() ([]byte, []int) {
-	return file_cards_cards_proto_rawDescGZIP(), []int{3}
+	return file_cards_cards_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListCardsResponse) GetCards() []*Card {
@@ -218,6 +319,8 @@ type Card struct {
 	Token     string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
 	AccountId int64                  `protobuf:"varint,2,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
 	LastFour  string                 `protobuf:"bytes,3,opt,name=last_four,json=lastFour,proto3" json:"last_four,omitempty"`
+	// Lifecycle only. Not a PAN, expiry, or verification value.
+	Status CardStatus `protobuf:"varint,4,opt,name=status,proto3,enum=cards.v1.CardStatus" json:"status,omitempty"`
 	// When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
 	IssuedAt      string `protobuf:"bytes,5,opt,name=issued_at,json=issuedAt,proto3" json:"issued_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -226,7 +329,7 @@ type Card struct {
 
 func (x *Card) Reset() {
 	*x = Card{}
-	mi := &file_cards_cards_proto_msgTypes[4]
+	mi := &file_cards_cards_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -238,7 +341,7 @@ func (x *Card) String() string {
 func (*Card) ProtoMessage() {}
 
 func (x *Card) ProtoReflect() protoreflect.Message {
-	mi := &file_cards_cards_proto_msgTypes[4]
+	mi := &file_cards_cards_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -251,7 +354,7 @@ func (x *Card) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Card.ProtoReflect.Descriptor instead.
 func (*Card) Descriptor() ([]byte, []int) {
-	return file_cards_cards_proto_rawDescGZIP(), []int{4}
+	return file_cards_cards_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Card) GetToken() string {
@@ -275,6 +378,13 @@ func (x *Card) GetLastFour() string {
 	return ""
 }
 
+func (x *Card) GetStatus() CardStatus {
+	if x != nil {
+		return x.Status
+	}
+	return CardStatus_CARD_STATUS_UNSPECIFIED
+}
+
 func (x *Card) GetIssuedAt() string {
 	if x != nil {
 		return x.IssuedAt
@@ -296,7 +406,7 @@ type Authorization struct {
 
 func (x *Authorization) Reset() {
 	*x = Authorization{}
-	mi := &file_cards_cards_proto_msgTypes[5]
+	mi := &file_cards_cards_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -308,7 +418,7 @@ func (x *Authorization) String() string {
 func (*Authorization) ProtoMessage() {}
 
 func (x *Authorization) ProtoReflect() protoreflect.Message {
-	mi := &file_cards_cards_proto_msgTypes[5]
+	mi := &file_cards_cards_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -321,7 +431,7 @@ func (x *Authorization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Authorization.ProtoReflect.Descriptor instead.
 func (*Authorization) Descriptor() ([]byte, []int) {
-	return file_cards_cards_proto_rawDescGZIP(), []int{5}
+	return file_cards_cards_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Authorization) GetId() string {
@@ -370,7 +480,11 @@ var File_cards_cards_proto protoreflect.FileDescriptor
 
 const file_cards_cards_proto_rawDesc = "" +
 	"\n" +
-	"\x11cards/cards.proto\x12\bcards.v1\"1\n" +
+	"\x11cards/cards.proto\x12\bcards.v1\"c\n" +
+	"\x14SetCardStatusRequest\x12\x1d\n" +
+	"\n" +
+	"card_token\x18\x01 \x01(\tR\tcardToken\x12,\n" +
+	"\x06status\x18\x02 \x01(\x0e2\x14.cards.v1.CardStatusR\x06status\"1\n" +
 	"\x10IssueCardRequest\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\"\x8e\x01\n" +
@@ -382,12 +496,13 @@ const file_cards_cards_proto_rawDesc = "" +
 	"\bmerchant\x18\x04 \x01(\tR\bmerchant\"\x12\n" +
 	"\x10ListCardsRequest\"9\n" +
 	"\x11ListCardsResponse\x12$\n" +
-	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"u\n" +
+	"\x05cards\x18\x01 \x03(\v2\x0e.cards.v1.CardR\x05cards\"\xa3\x01\n" +
 	"\x04Card\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x1d\n" +
 	"\n" +
 	"account_id\x18\x02 \x01(\x03R\taccountId\x12\x1b\n" +
-	"\tlast_four\x18\x03 \x01(\tR\blastFour\x12\x1b\n" +
+	"\tlast_four\x18\x03 \x01(\tR\blastFour\x12,\n" +
+	"\x06status\x18\x04 \x01(\x0e2\x14.cards.v1.CardStatusR\x06status\x12\x1b\n" +
 	"\tissued_at\x18\x05 \x01(\tR\bissuedAt\"\xa6\x01\n" +
 	"\rAuthorization\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
@@ -396,10 +511,16 @@ const file_cards_cards_proto_rawDesc = "" +
 	"\bapproved\x18\x03 \x01(\bR\bapproved\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12\x16\n" +
 	"\x06amount\x18\x05 \x01(\tR\x06amount\x12\x1a\n" +
-	"\bmerchant\x18\x06 \x01(\tR\bmerchant2\xc8\x01\n" +
+	"\bmerchant\x18\x06 \x01(\tR\bmerchant*Y\n" +
+	"\n" +
+	"CardStatus\x12\x1b\n" +
+	"\x17CARD_STATUS_UNSPECIFIED\x10\x00\x12\x16\n" +
+	"\x12CARD_STATUS_ACTIVE\x10\x01\x12\x16\n" +
+	"\x12CARD_STATUS_FROZEN\x10\x022\x89\x02\n" +
 	"\x05Cards\x127\n" +
 	"\tIssueCard\x12\x1a.cards.v1.IssueCardRequest\x1a\x0e.cards.v1.Card\x12D\n" +
-	"\tListCards\x12\x1a.cards.v1.ListCardsRequest\x1a\x1b.cards.v1.ListCardsResponse\x12@\n" +
+	"\tListCards\x12\x1a.cards.v1.ListCardsRequest\x1a\x1b.cards.v1.ListCardsResponse\x12?\n" +
+	"\rSetCardStatus\x12\x1e.cards.v1.SetCardStatusRequest\x1a\x0e.cards.v1.Card\x12@\n" +
 	"\tAuthorize\x12\x1a.cards.v1.AuthorizeRequest\x1a\x17.cards.v1.AuthorizationBYZWgithub.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/cards/v1;cardsv1b\x06proto3"
 
 var (
@@ -414,28 +535,35 @@ func file_cards_cards_proto_rawDescGZIP() []byte {
 	return file_cards_cards_proto_rawDescData
 }
 
-var file_cards_cards_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_cards_cards_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_cards_cards_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_cards_cards_proto_goTypes = []any{
-	(*IssueCardRequest)(nil),  // 0: cards.v1.IssueCardRequest
-	(*AuthorizeRequest)(nil),  // 1: cards.v1.AuthorizeRequest
-	(*ListCardsRequest)(nil),  // 2: cards.v1.ListCardsRequest
-	(*ListCardsResponse)(nil), // 3: cards.v1.ListCardsResponse
-	(*Card)(nil),              // 4: cards.v1.Card
-	(*Authorization)(nil),     // 5: cards.v1.Authorization
+	(CardStatus)(0),              // 0: cards.v1.CardStatus
+	(*SetCardStatusRequest)(nil), // 1: cards.v1.SetCardStatusRequest
+	(*IssueCardRequest)(nil),     // 2: cards.v1.IssueCardRequest
+	(*AuthorizeRequest)(nil),     // 3: cards.v1.AuthorizeRequest
+	(*ListCardsRequest)(nil),     // 4: cards.v1.ListCardsRequest
+	(*ListCardsResponse)(nil),    // 5: cards.v1.ListCardsResponse
+	(*Card)(nil),                 // 6: cards.v1.Card
+	(*Authorization)(nil),        // 7: cards.v1.Authorization
 }
 var file_cards_cards_proto_depIdxs = []int32{
-	4, // 0: cards.v1.ListCardsResponse.cards:type_name -> cards.v1.Card
-	0, // 1: cards.v1.Cards.IssueCard:input_type -> cards.v1.IssueCardRequest
-	2, // 2: cards.v1.Cards.ListCards:input_type -> cards.v1.ListCardsRequest
-	1, // 3: cards.v1.Cards.Authorize:input_type -> cards.v1.AuthorizeRequest
-	4, // 4: cards.v1.Cards.IssueCard:output_type -> cards.v1.Card
-	3, // 5: cards.v1.Cards.ListCards:output_type -> cards.v1.ListCardsResponse
-	5, // 6: cards.v1.Cards.Authorize:output_type -> cards.v1.Authorization
-	4, // [4:7] is the sub-list for method output_type
-	1, // [1:4] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	0, // 0: cards.v1.SetCardStatusRequest.status:type_name -> cards.v1.CardStatus
+	6, // 1: cards.v1.ListCardsResponse.cards:type_name -> cards.v1.Card
+	0, // 2: cards.v1.Card.status:type_name -> cards.v1.CardStatus
+	2, // 3: cards.v1.Cards.IssueCard:input_type -> cards.v1.IssueCardRequest
+	4, // 4: cards.v1.Cards.ListCards:input_type -> cards.v1.ListCardsRequest
+	1, // 5: cards.v1.Cards.SetCardStatus:input_type -> cards.v1.SetCardStatusRequest
+	3, // 6: cards.v1.Cards.Authorize:input_type -> cards.v1.AuthorizeRequest
+	6, // 7: cards.v1.Cards.IssueCard:output_type -> cards.v1.Card
+	5, // 8: cards.v1.Cards.ListCards:output_type -> cards.v1.ListCardsResponse
+	6, // 9: cards.v1.Cards.SetCardStatus:output_type -> cards.v1.Card
+	7, // 10: cards.v1.Cards.Authorize:output_type -> cards.v1.Authorization
+	7, // [7:11] is the sub-list for method output_type
+	3, // [3:7] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_cards_cards_proto_init() }
@@ -448,13 +576,14 @@ func file_cards_cards_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cards_cards_proto_rawDesc), len(file_cards_cards_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   6,
+			NumEnums:      1,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_cards_cards_proto_goTypes,
 		DependencyIndexes: file_cards_cards_proto_depIdxs,
+		EnumInfos:         file_cards_cards_proto_enumTypes,
 		MessageInfos:      file_cards_cards_proto_msgTypes,
 	}.Build()
 	File_cards_cards_proto = out.File
