@@ -7,7 +7,19 @@ option go_package = "github.com/dipjyotimetia/distributed-systems/backend/cards-
 service Cards {
   rpc IssueCard(IssueCardRequest) returns (Card);
   rpc ListCards(ListCardsRequest) returns (ListCardsResponse);
+  rpc SetCardStatus(SetCardStatusRequest) returns (Card);
   rpc Authorize(AuthorizeRequest) returns (Authorization);
+}
+
+enum CardStatus {
+  CARD_STATUS_UNSPECIFIED = 0;
+  CARD_STATUS_ACTIVE = 1;
+  CARD_STATUS_FROZEN = 2;
+}
+
+message SetCardStatusRequest {
+  string card_token = 1;
+  CardStatus status = 2;
 }
 
 message IssueCardRequest {
@@ -31,6 +43,10 @@ message Card {
   string token = 1;
   int64 account_id = 2;
   string last_four = 3;
+  // Lifecycle only. Not a PAN, expiry, or verification value.
+  CardStatus status = 4;
+  // When the card was issued, RFC3339 UTC. Not an expiry or a verification value.
+  string issued_at = 5;
 }
 
 message Authorization {

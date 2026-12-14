@@ -36,4 +36,32 @@ public class User
 
     [Column("updated_at")]
     public DateTime? UpdatedAt { get; set; }
+
+    [MaxLength(80)]
+    [Column("legal_name")]
+    public string? LegalName { get; set; }
+
+    [MaxLength(16)]
+    [Column("phone")]
+    public string? Phone { get; set; }
+
+    [MaxLength(100)]
+    [Column("address_line1")]
+    public string? AddressLine1 { get; set; }
+
+    [MaxLength(80)]
+    [Column("locality")]
+    public string? Locality { get; set; }
+
+    [MaxLength(40)]
+    [Column("region")]
+    public string? Region { get; set; }
+
+    [MaxLength(10)]
+    [Column("postal_code")]
+    public string? PostalCode { get; set; }
+
+    [MaxLength(2)]
+    [Column("country")]
+    public string? Country { get; set; }
 }

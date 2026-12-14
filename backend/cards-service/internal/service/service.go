@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -20,9 +22,17 @@ import (
 )
 
 type Card struct {
-	Token, LastFour string
-	AccountID       int64
+	Token, LastFour, Status string
+	AccountID               int64
+	IssuedAt                time.Time
 }
+
+const (
+	// StatusActive is the issued state. An empty status is treated as active so rows written
+	// before the column existed keep authorizing.
+	StatusActive = "ACTIVE"
+	StatusFrozen = "FROZEN"
+)
 
 // Authorization states. A row is claimed as PENDING before anything else happens, moves to LEDGER once
 // fraud screening approved it (so a resumed attempt never re-screens a request whose funds may already be
@@ -46,6 +56,7 @@ type Repository interface {
 	InsertCard(context.Context, int64, Card) error
 	ListCards(context.Context, int64) ([]Card, error)
 	FindCard(context.Context, int64, string) (Card, error)
+	SetCardStatus(context.Context, int64, string, string) (Card, error)
 	FindAuthorization(ctx context.Context, token, key string) (Authorization, bool, error)
 	// ClaimAuthorization inserts item (state PENDING) holding a lease for the given duration. It returns
 	// false, without error, when a row with the same (card_token, idempotency_key) already exists.
@@ -103,11 +114,11 @@ func (s *Server) IssueCard(ctx context.Context, request *cardsv1.IssueCardReques
 	if err := s.Ledger.Owns(ctx, authorization, request.GetAccountId()); err != nil {
 		return nil, status.Error(codes.PermissionDenied, "account is not owned")
 	}
-	card := Card{Token: uuid.NewString(), AccountID: request.GetAccountId(), LastFour: lastFour()}
+	card := Card{Token: uuid.NewString(), AccountID: request.GetAccountId(), LastFour: lastFour(), Status: StatusActive, IssuedAt: time.Now().UTC()}
 	if err := s.Repo.InsertCard(ctx, customer, card); err != nil {
 		return nil, status.Error(codes.Internal, "could not issue the card")
 	}
-	return &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour}, nil
+	return toCard(card), nil
 }
 
 func (s *Server) ListCards(ctx context.Context, _ *cardsv1.ListCardsRequest) (*cardsv1.ListCardsResponse, error) {
@@ -121,9 +132,28 @@ func (s *Server) ListCards(ctx context.Context, _ *cardsv1.ListCardsRequest) (*c
 	}
 	response := &cardsv1.ListCardsResponse{Cards: make([]*cardsv1.Card, 0, len(cards))}
 	for _, card := range cards {
-		response.Cards = append(response.Cards, &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour})
+		response.Cards = append(response.Cards, toCard(card))
 	}
 	return response, nil
+}
+
+func (s *Server) SetCardStatus(ctx context.Context, request *cardsv1.SetCardStatusRequest) (*cardsv1.Card, error) {
+	customer, _, err := auth.Customer(ctx, s.Secret)
+	if err != nil {
+		return nil, err
+	}
+	next, ok := domainStatus(request.GetStatus())
+	if !ok || request.GetCardToken() == "" {
+		return nil, status.Error(codes.InvalidArgument, "card token and status are required")
+	}
+	card, err := s.Repo.SetCardStatus(ctx, customer, request.GetCardToken(), next)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, status.Error(codes.NotFound, "card not found")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, "could not update the card")
+	}
+	return toCard(card), nil
 }
 
 func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeRequest) (*cardsv1.Authorization, error) {
@@ -140,6 +170,21 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 		return nil, status.Error(codes.NotFound, "card not found")
 	}
 	key := request.GetIdempotencyKey()
+	if card.Status == StatusFrozen {
+		existing, ok, err := s.Repo.FindAuthorization(ctx, card.Token, key)
+		if err != nil {
+			return nil, status.Error(codes.Internal, "could not read the authorization")
+		}
+		if !ok {
+			return nil, status.Error(codes.FailedPrecondition, "card is frozen")
+		}
+		if existing.Amount != amount || existing.Merchant != request.GetMerchant() {
+			return nil, status.Error(codes.FailedPrecondition, "idempotency key was reused")
+		}
+		if existing.State == StateFinal {
+			return toProto(existing), nil
+		}
+	}
 	item := Authorization{
 		ID: OperationID(card.Token, key), CardToken: card.Token, Key: key,
 		Amount: amount, Merchant: request.GetMerchant(), State: StatePending, Reason: "pending",
@@ -180,12 +225,20 @@ func (s *Server) Authorize(ctx context.Context, request *cardsv1.AuthorizeReques
 		}
 		item = existing
 	}
-	return s.resume(ctx, customer, card, item)
+	return s.resume(ctx, customer, card, item, card.Status == StatusFrozen)
 }
 
 // resume drives a claimed authorization to its outcome. Every step can be repeated: the ledger operation
 // id is derived from the idempotency key, and the ledger replays RESERVE and COMMIT of one operation.
-func (s *Server) resume(ctx context.Context, customer int64, card Card, item Authorization) (*cardsv1.Authorization, error) {
+//
+// On a frozen card only an authorization that already reached the ledger (LEDGER) is finished, so that its
+// hold settles. A PENDING one has moved no money: like a new authorization it is refused, and its lease is
+// released so that a retry after the card is unfrozen resumes it with the same operation.
+func (s *Server) resume(ctx context.Context, customer int64, card Card, item Authorization, frozen bool) (*cardsv1.Authorization, error) {
+	if item.State == StatePending && frozen {
+		s.release(ctx, item)
+		return nil, status.Error(codes.FailedPrecondition, "card is frozen")
+	}
 	if item.State == StatePending {
 		approved, reason := true, "approved"
 		if s.Fraud != nil {
@@ -269,6 +322,32 @@ func (s *Server) requireApproved(ctx context.Context, authorization string) erro
 
 func toProto(item Authorization) *cardsv1.Authorization {
 	return &cardsv1.Authorization{Id: item.ID, CardToken: item.CardToken, Approved: item.Approved, Reason: item.Reason, Amount: item.Amount, Merchant: item.Merchant}
+}
+
+func toCard(card Card) *cardsv1.Card {
+	message := &cardsv1.Card{Token: card.Token, AccountId: card.AccountID, LastFour: card.LastFour, Status: protoStatus(card.Status)}
+	if !card.IssuedAt.IsZero() {
+		message.IssuedAt = card.IssuedAt.UTC().Format(time.RFC3339)
+	}
+	return message
+}
+
+func protoStatus(statusName string) cardsv1.CardStatus {
+	if statusName == StatusFrozen {
+		return cardsv1.CardStatus_CARD_STATUS_FROZEN
+	}
+	return cardsv1.CardStatus_CARD_STATUS_ACTIVE
+}
+
+func domainStatus(value cardsv1.CardStatus) (string, bool) {
+	switch value {
+	case cardsv1.CardStatus_CARD_STATUS_ACTIVE:
+		return StatusActive, true
+	case cardsv1.CardStatus_CARD_STATUS_FROZEN:
+		return StatusFrozen, true
+	default:
+		return "", false
+	}
 }
 
 func lastFour() string {

@@ -59,7 +59,7 @@ curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' -H "Idempotenc
 
 echo "Apply for KYC and wait until the worker approves it"
 curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
-  -d '{"fullName":"Demo Customer","documentReference":"passport"}' \
+  -d '{"fullName":"Demo Customer","documentReference":"AU1234567"}' \
   "${base}/api/v1/kyc" >/dev/null
 python3 - "$base" "$jar" <<'PY'
 import json, sys, time, urllib.request
