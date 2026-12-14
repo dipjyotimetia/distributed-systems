@@ -17,6 +17,10 @@ const defaultLimit = 20
 
 type EventReader interface {
 	ForUser(context.Context, string, int) ([]*consumer.TransactionEvent, error)
+	// MarkRead records receipts for ids. An empty list marks the latest 1000.
+	// missing is true when an id is not in that window; nothing is written in that case.
+	MarkRead(context.Context, string, []string) (marked int, unread int, missing bool, err error)
+	UnreadCount(context.Context, string) (int, error)
 }
 
 // Handler wires HTTP routes to durable notification storage.
@@ -45,6 +49,43 @@ func (h *Handler) ListMyNotifications(w http.ResponseWriter, r *http.Request, pa
 	}
 	events, err := h.events.ForUser(r.Context(), userID, boundedLimit(params.Limit))
 	writeEvents(w, events, err)
+}
+
+func (h *Handler) UnreadNotificationCount(w http.ResponseWriter, r *http.Request) {
+	userID, ok := customerID(r, h.secret)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to continue"})
+		return
+	}
+	unread, err := h.events.UnreadCount(r.Context(), userID)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "notification storage unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"unread": unread})
+}
+
+func (h *Handler) MarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
+	userID, ok := customerID(r, h.secret)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to continue"})
+		return
+	}
+	ids, bad := readIDs(r)
+	if bad {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid read request"})
+		return
+	}
+	marked, unread, missing, err := h.events.MarkRead(r.Context(), userID, ids)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "notification storage unavailable"})
+		return
+	}
+	if missing {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "notification not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"marked": marked, "unread": unread})
 }
 
 // ListNotifications returns only the caller's own notifications. It used to list everyone's latest
@@ -142,6 +183,30 @@ func boundedLimit(limit *Limit) int {
 		return defaultLimit
 	}
 	return min(*limit, 1000)
+}
+
+func readIDs(r *http.Request) ([]string, bool) {
+	if r.Body == nil || r.ContentLength == 0 {
+		return nil, false
+	}
+	var body MarkReadRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		return nil, true
+	}
+	if body.Ids == nil {
+		return nil, false
+	}
+	if len(*body.Ids) > 100 {
+		return nil, true
+	}
+	for _, id := range *body.Ids {
+		if id == "" || len(id) > 200 {
+			return nil, true
+		}
+	}
+	return *body.Ids, false
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

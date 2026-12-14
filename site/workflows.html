@@ -16,21 +16,27 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html" aria-current="page">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html" aria-current="page"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 04</span>
@@ -47,7 +53,7 @@
     <div class="container">
       <h2>Task queues</h2>
       <p>Compose runs one shared Temporal development server. Each service owns its task queue and runs its own worker process.</p>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Queue</th><th scope="col">Worker</th><th scope="col">What it runs</th></tr></thead>
           <tbody>
@@ -71,7 +77,7 @@
         <p>The workflow id is deterministic (<code>dispute-{caseId}</code>) with a reject-duplicate reuse policy, and “already started” counts as success. A retried dispatch is therefore harmless.</p>
       </div>
       <figure class="fig" aria-labelledby="wf-cap">
-<pre class="mermaid">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 sequenceDiagram
   participant API as disputes API
   participant DB as Postgres
@@ -95,7 +101,7 @@ sequenceDiagram
     <div class="container split">
       <div>
         <h2>Carry ids, reload state</h2>
-        <p>Workflow inputs and history are stored by Temporal forever and replayed on every recovery. So workflows carry only a case id and revision, and read current deadlines and status through an activity.</p>
+        <p>Workflow inputs and history are durable in Temporal and can be replayed during recovery, subject to the namespace retention policy. So workflows carry only a case id and revision, and read current deadlines and status through an activity.</p>
         <ul>
           <li>History stays small and holds no copy of the case.</li>
           <li>The database stays the single source of truth.</li>

@@ -115,15 +115,20 @@ class TransactionServiceTest {
         assertEquals(testTransaction.getId(), result.get(0).getId());
         assertEquals(testTransaction.getAmount().doubleValue(), result.get(0).getAmount());
         assertEquals(testTransaction.getType(), result.get(0).getType());
+        assertNull(result.get(0).getCurrency());
         
         verify(transactionRepository, times(1)).findByUserIdOrderByCreatedAtDesc(testUserId);
+        testTransaction.setSourceCurrency("AUD");
+        assertEquals("AUD", transactionService.getUserTransactions(testUserId).get(0).getCurrency());
     }
 
     @Test
     void testDepositSuccess() {
         // Arrange
         DepositRequest request = new DepositRequest(testAccountId, 100.00, "Test deposit");
-        when(movementCoordinator.execute(any(Transaction.class))).thenReturn(testTransaction);
+        when(accountCurrencyClient.currencyOf(testAccountId, httpServletRequest)).thenReturn("AUD");
+        org.mockito.ArgumentCaptor<Transaction> posted = org.mockito.ArgumentCaptor.forClass(Transaction.class);
+        when(movementCoordinator.execute(posted.capture())).thenReturn(testTransaction);
 
         // Act
         TransactionResponse result = transactionService.deposit(request, testUserId, httpServletRequest);
@@ -135,6 +140,7 @@ class TransactionServiceTest {
         assertEquals(Transaction.TransactionType.DEPOSIT, result.getType());
         
         verify(movementCoordinator).execute(any(Transaction.class));
+        assertEquals("AUD", posted.getValue().getSourceCurrency());
     }
 
     @Test
@@ -168,6 +174,46 @@ class TransactionServiceTest {
     }
 
     @Test
+    void spendingLabelsRowsWithoutASourceCurrencyWithTheirAccountCurrency() {
+        when(limitService.limitCurrency()).thenReturn("AUD");
+        when(accountCurrencyClient.currencyOf(eq(5L), any())).thenReturn("USD");
+        when(accountCurrencyClient.currencyOf(eq(6L), any())).thenReturn("AUD");
+        // Deposits and /api/v1/movements rows carry no source currency; account 5 is a USD account.
+        var rows = List.of(
+                aggregate(Transaction.TransactionCategory.INCOME, null, Transaction.TransactionType.DEPOSIT, null, 5L, "80.00"),
+                aggregate(Transaction.TransactionCategory.INCOME, null, Transaction.TransactionType.DEPOSIT, null, 6L, "20.00"),
+                aggregate(Transaction.TransactionCategory.GROCERIES, null, Transaction.TransactionType.WITHDRAWAL, 5L, null, "4.00"),
+                aggregate(Transaction.TransactionCategory.GROCERIES, "AUD", Transaction.TransactionType.WITHDRAWAL, 6L, null, "10.00"));
+        when(transactionRepository.spending(eq(testUserId), isNull(), any(), any())).thenReturn(rows);
+
+        var report = transactionService.spending(testUserId, null, null, null, httpServletRequest);
+
+        assertEquals(2, report.income().size());
+        assertEquals("AUD", report.income().get(0).currency());
+        assertEquals("20.00", report.income().get(0).total());
+        assertEquals("USD", report.income().get(1).currency());
+        assertEquals("80.00", report.income().get(1).total());
+        assertEquals(2, report.spending().size());
+        assertEquals("AUD", report.spending().get(0).currency());
+        assertEquals("10.00", report.spending().get(0).total());
+        assertEquals("USD", report.spending().get(1).currency());
+        assertEquals("4.00", report.spending().get(1).total());
+    }
+
+    private static TransactionRepository.CategoryAggregate aggregate(Transaction.TransactionCategory category,
+            String currency, Transaction.TransactionType type, Long from, Long to, String amount) {
+        var row = mock(TransactionRepository.CategoryAggregate.class);
+        when(row.getCategory()).thenReturn(category);
+        when(row.getSourceCurrency()).thenReturn(currency);
+        when(row.getType()).thenReturn(type);
+        when(row.getFromAccountId()).thenReturn(from);
+        when(row.getToAccountId()).thenReturn(to);
+        when(row.getTotal()).thenReturn(1L);
+        when(row.getAmount()).thenReturn(new java.math.BigDecimal(amount));
+        return row;
+    }
+
+    @Test
     void transfersUseAFixedMerchantCategory() {
         org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "transferMerchantCategory", "4829");
         for (int i = 0; i < 20; i++) {
@@ -177,6 +223,15 @@ class TransactionServiceTest {
         assertEquals("6011", transactionService.merchantCategory("WITHDRAWAL"));
         org.springframework.test.util.ReflectionTestUtils.setField(transactionService, "transferMerchantCategory", "");
         assertEquals("4829", transactionService.merchantCategory("TRANSFER"));
+    }
+
+    @Test
+    void customerMovementsGetTheSameFourDigitMerchantCategory() {
+        // CustomerMovements calls the static form with the movement type's name.
+        assertEquals("6011", TransactionService.merchantCategory("DEPOSIT", "4829"));
+        assertEquals("6011", TransactionService.merchantCategory("WITHDRAWAL", "4829"));
+        assertEquals("4829", TransactionService.merchantCategory("TRANSFER", null));
+        assertEquals("4816", TransactionService.merchantCategory("TRANSFER", "4816"));
     }
 
     @Test

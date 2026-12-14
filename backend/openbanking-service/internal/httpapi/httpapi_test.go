@@ -121,6 +121,21 @@ func (m *memRepo) RevokeConsent(_ context.Context, customer int64, id string, no
 	return c, nil
 }
 
+func (m *memRepo) UpdateConsent(_ context.Context, next domain.Consent, now time.Time) (domain.Consent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.consents[next.ID]
+	if !ok || c.CustomerID != next.CustomerID {
+		return domain.Consent{}, domain.ErrNotFound
+	}
+	if c.EffectiveStatus(now) != domain.StatusActive {
+		return domain.Consent{}, domain.ErrInactive
+	}
+	c.Scopes, c.AccountIDs, c.ExpiresAt = next.Scopes, next.AccountIDs, next.ExpiresAt
+	m.consents[next.ID] = c
+	return c, nil
+}
+
 func (m *memRepo) ExpireDue(context.Context, time.Time) (int64, error) { return 0, nil }
 
 func (m *memRepo) RecordAccess(_ context.Context, e domain.AccessEntry) error {
@@ -179,6 +194,21 @@ func (f *fakeBank) Transactions(ctx context.Context, _ int64, actor string, q ba
 	return bank.TxPage{Items: all[start:end], TotalElements: len(all), TotalPages: (len(all) + 99) / 100}, nil
 }
 
+func (f *fakeBank) Transaction(_ context.Context, _ int64, actor string, id int64) (bank.Transaction, error) {
+	f.calls = append(f.calls, "transaction:"+actor)
+	if f.err != nil {
+		return bank.Transaction{}, f.err
+	}
+	for _, txs := range f.txs {
+		for _, item := range txs {
+			if item.ID == id {
+				return item, nil
+			}
+		}
+	}
+	return bank.Transaction{}, bank.ErrNotFound
+}
+
 type fixture struct {
 	t      *testing.T
 	repo   *memRepo
@@ -198,7 +228,7 @@ func newFixture(t *testing.T) *fixture {
 	f.bank = &fakeBank{
 		accounts: map[int64][]bank.Account{
 			customerID: {
-				{ID: 1, AccountNumber: "ACC0000001111", AccountType: "CHECKING", Currency: "AUD", Status: "ACTIVE"},
+				{ID: 1, AccountNumber: "ACC0000001111", AccountType: "CHECKING", Currency: "AUD", Status: "ACTIVE", CreatedAt: "2026-01-02T03:04:05.123456"},
 				{ID: 2, AccountNumber: "ACC0000002222", AccountType: "SAVINGS", Currency: "AUD", Status: "ACTIVE"},
 				{ID: 3, AccountNumber: "ACC0000003333", AccountType: "CREDIT", Currency: "AUD", Status: "CLOSED"},
 			},
@@ -326,6 +356,27 @@ func TestConsentLifecycle(t *testing.T) {
 	}
 	if other := f.do("GET", "/api/v1/openbanking/consents", f.customerJWT(7), nil, http.StatusOK)["consents"].([]any); len(other) != 0 {
 		t.Fatal("another customer sees this consent")
+	}
+
+	narrowed := f.do("PATCH", "/api/v1/openbanking/consents/"+id, jwtC, map[string]any{
+		"scopes": []string{domain.ScopeAccountsBasicRead}, "accountIds": []int64{1}, "sharingDuration": int64(1800),
+	}, http.StatusOK)
+	if narrowed["status"] != "ACTIVE" {
+		t.Fatalf("amended %v", narrowed)
+	}
+	if got := narrowed["scopes"].([]any); len(got) != 1 || got[0] != domain.ScopeAccountsBasicRead {
+		t.Fatalf("scopes %v", narrowed["scopes"])
+	}
+	if got := narrowed["accountIds"].([]any); len(got) != 1 || got[0].(float64) != 1 {
+		t.Fatalf("accounts %v", narrowed["accountIds"])
+	}
+	extended := f.request("PATCH", "/api/v1/openbanking/consents/"+id, jwtC, map[string]any{"sharingDuration": int64(7200)})
+	if extended.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("extension status %d %s", extended.Code, extended.Body)
+	}
+	foreign := f.request("PATCH", "/api/v1/openbanking/consents/"+id, f.customerJWT(7), map[string]any{"sharingDuration": int64(60)})
+	if foreign.Code != http.StatusNotFound {
+		t.Fatalf("foreign amend %d", foreign.Code)
 	}
 
 	token := f.accessToken(id)
@@ -693,7 +744,7 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 		t.Fatalf("page 1 has %d accounts", len(accounts))
 	}
 	first := accounts[0].(map[string]any)
-	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking account", "isOwned": true}
+	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking 1111", "isOwned": true, "creationDate": "2026-01-02"}
 	for k, v := range want {
 		if first[k] != v {
 			t.Errorf("account %s = %v, want %v", k, first[k], v)
@@ -704,6 +755,9 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 	}
 	if _, leaks := first["balance"]; leaks {
 		t.Error("balance shared without a balances scope")
+	}
+	if secondAccount := accounts[1].(map[string]any); secondAccount["displayName"] != "Savings 2222" || secondAccount["displayName"] == first["displayName"] {
+		t.Errorf("savings display name %v", secondAccount["displayName"])
 	}
 	links := body["links"].(map[string]any)
 	if links["self"] != "https://bank.test/cds-au/v1/banking/accounts?page=1&page-size=2" ||
@@ -815,7 +869,7 @@ func TestTransactionsEnvelopeAndPagination(t *testing.T) {
 	tx := txs[0].(map[string]any)
 	for k, v := range map[string]any{
 		"accountId": "1", "transactionId": "100", "type": "TRANSFER_OUTGOING", "status": "POSTED", "amount": "-12.50",
-		"postingDateTime": "2026-06-01T10:00:00Z", "valueDateTime": "2026-06-01T10:00:00Z", "description": "Rent", "isDetailAvailable": false,
+		"postingDateTime": "2026-06-01T10:00:00Z", "valueDateTime": "2026-06-01T10:00:00Z", "description": "Rent", "isDetailAvailable": true,
 	} {
 		if tx[k] != v {
 			t.Errorf("transaction %s = %v, want %v", k, tx[k], v)
@@ -1010,6 +1064,82 @@ func TestLargePageSizeAndPageBounds(t *testing.T) {
 	}
 }
 
+func TestTransactionDetailIsASharedMovementOnThatAccount(t *testing.T) {
+	f := newFixture(t)
+	basic := f.accessToken(f.consent([]string{domain.ScopeAccountsBasicRead}, []int64{1}, 3600))
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/100", basic); rr.Code != http.StatusForbidden {
+		t.Fatalf("without transactions scope: %d", rr.Code)
+	}
+	token := f.accessToken(f.consent(bothScopes, []int64{1}, 3600))
+	body := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/1/transactions/100", token))
+	data := body["data"].(map[string]any)
+	if data["transactionId"] != "100" || data["amount"] != "-12.50" || data["isDetailAvailable"] != true || data["status"] != "POSTED" {
+		t.Fatalf("%v", data)
+	}
+	if rr := f.cds("/cds-au/v1/banking/accounts/2/transactions/100", token); rr.Code != http.StatusNotFound {
+		t.Fatalf("other account: %d %s", rr.Code, rr.Body)
+	}
+	pending := f.bank.txs[1][0]
+	pending.ID = 50
+	pending.Status = "PENDING"
+	f.bank.txs[1] = append(f.bank.txs[1], pending)
+	// The list shares a pending movement as PENDING, so its detail is readable too.
+	pendingBody := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/1/transactions/50", token))
+	if got := pendingBody["data"].(map[string]any)["status"]; got != "PENDING" {
+		t.Fatalf("pending: %v", pendingBody)
+	}
+	for id, status := range map[int64]string{51: "FAILED", 52: "CANCELLED"} {
+		unposted := f.bank.txs[1][0]
+		unposted.ID = id
+		unposted.Status = status
+		f.bank.txs[1] = append(f.bank.txs[1], unposted)
+		if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/"+strconv.FormatInt(id, 10), token); rr.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d %s", status, rr.Code, rr.Body)
+		}
+	}
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/999", token); rr.Code != http.StatusNotFound {
+		t.Fatalf("missing: %d", rr.Code)
+	}
+	f.bank.err = bank.ErrUpstream
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/100", token); rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("upstream: %d", rr.Code)
+	}
+}
+
+// A consent that covers both accounts must not let a recipient read a movement of
+// account 1 through account 2's path: transaction 100 debits account 1 only.
+func TestTransactionDetailOnAnotherConsentedAccountIsNotFound(t *testing.T) {
+	f := newFixture(t)
+	token := f.accessToken(f.consent(bothScopes, []int64{1, 2}, 3600))
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/100", token); rr.Code != http.StatusOK {
+		t.Fatalf("own account: %d %s", rr.Code, rr.Body)
+	}
+	rr := f.cds("/cds-au/v1/banking/accounts/2/transactions/100", token)
+	if rr.Code != http.StatusNotFound || errCode(t, rr) != errInvalidAccount {
+		t.Fatalf("transaction of account 1 read through account 2: %d %s", rr.Code, rr.Body)
+	}
+	if strings.Contains(rr.Body.String(), "12.50") {
+		t.Fatalf("response leaked the transaction: %s", rr.Body)
+	}
+}
+
+func TestAccountDisplayNameIsNeverEmpty(t *testing.T) {
+	for _, tc := range []struct {
+		account bank.Account
+		want    string
+	}{
+		{bank.Account{ID: 1, AccountType: "CHECKING", AccountNumber: "ACC0000001111"}, "Checking 1111"},
+		{bank.Account{ID: 2, AccountType: "SAVINGS"}, "Savings account"},
+		{bank.Account{ID: 3, AccountNumber: "ACC0000003333"}, "3333"},
+		{bank.Account{ID: 4}, "Account"},
+		{bank.Account{ID: 5, AccountNumber: "12"}, "Account"},
+	} {
+		if got := toCDSAccount(tc.account).DisplayName; got != tc.want {
+			t.Errorf("account %d: displayName %q, want %q", tc.account.ID, got, tc.want)
+		}
+	}
+}
+
 func TestAmountFormatting(t *testing.T) {
 	from := int64(1)
 	for _, tc := range []struct {
@@ -1031,6 +1161,29 @@ func TestAmountFormatting(t *testing.T) {
 	}
 	if _, err := toCDSTransaction(1, bank.Transaction{Amount: "NaN"}); err == nil {
 		t.Error("invalid amount accepted")
+	}
+}
+
+func TestCrossCurrencyCreditUsesTheConvertedAmount(t *testing.T) {
+	from, to := int64(1), int64(2)
+	tx := bank.Transaction{
+		ID: 9, FromAccountID: &from, ToAccountID: &to, Amount: "100.00", Type: "TRANSFER",
+		Description: "Holiday", CreatedAt: "2026-06-01T10:00:00",
+		FxQuoteID: "6b1e0c2a-1111-2222-3333-444444444444", FxRate: "1.50",
+		FxSourceCurrency: "AUD", FxTargetCurrency: "USD", FxConvertedAmount: "150.00",
+	}
+	debit, err := toCDSTransaction(1, tx)
+	if err != nil || debit.Amount != "-100.00" || debit.Currency != "AUD" || debit.Reference != tx.FxQuoteID || debit.FxRate != "1.50" || debit.Type != "TRANSFER_OUTGOING" {
+		t.Fatalf("debit %+v %v", debit, err)
+	}
+	credit, err := toCDSTransaction(2, tx)
+	if err != nil || credit.Amount != "150.00" || credit.Currency != "USD" || credit.Type != "TRANSFER_INCOMING" || credit.FxSourceCurrency != "AUD" || credit.FxTargetCurrency != "USD" {
+		t.Fatalf("credit %+v %v", credit, err)
+	}
+	broken := tx
+	broken.FxConvertedAmount = ""
+	if _, err := toCDSTransaction(2, broken); err == nil {
+		t.Fatal("credit without a converted amount")
 	}
 }
 

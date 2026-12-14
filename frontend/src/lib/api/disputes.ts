@@ -8,7 +8,7 @@ export interface Dispute {
   id: number;
   transferId: number;
   reason: string;
-  status: 'OPEN' | 'ESCALATED' | 'RESOLVED';
+  status: 'OPEN' | 'ESCALATED' | 'RESOLVED' | 'WITHDRAWN';
   createdAt: string;
   resolution?: string;
   evidenceEnabled: boolean;
@@ -72,6 +72,20 @@ const operationsApi = new DisputesApi(new Configuration({ basePath: '', fetchApi
  * Approves (a different operator) or rejects a pending resolution. The proposer's own reject
  * withdraws the proposal; the proposer's approve is refused by the server with 403.
  */
+/** Closes one of the caller's open disputes. The server identifies the customer from the JWT. */
+export async function withdrawDispute(id: number): Promise<Dispute> {
+  try {
+    const result = await operationsApi.withdrawDispute({ id }, { headers: { 'Content-Type': 'application/json' } });
+    return result as unknown as Dispute;
+  } catch (error) {
+    if (error instanceof ResponseError) {
+      const body = await error.response.json().catch(() => null) as { message?: unknown } | null;
+      throw new Error(typeof body?.message === 'string' && body.message ? body.message : 'Could not withdraw the dispute');
+    }
+    throw new Error('Could not withdraw the dispute');
+  }
+}
+
 export async function decideResolution(id: number, decision: ResolutionDecision): Promise<Dispute> {
   try {
     // The BFF only accepts JSON posts (a cross-site form cannot send this header).

@@ -44,7 +44,7 @@ func TestDispatchContinuesTheOpeningTrace(t *testing.T) {
 		SpanID:     trace.SpanID{0xd2, 2, 3, 4, 5, 6, 7, 8},
 		TraceFlags: trace.FlagsSampled,
 	})
-	c, created, err := s.Create(trace.ContextWithSpanContext(context.Background(), request), 7, transfer, "Traced case", time.Hour, nil)
+	c, created, err := s.Create(trace.ContextWithSpanContext(context.Background(), request), 7, transfer, "Traced case", time.Hour, nil, "")
 	if err != nil || !created {
 		t.Fatal(err, created)
 	}

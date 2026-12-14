@@ -15,22 +15,28 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav">
   <div class="container nav__inner">
-    <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <a class="wordmark" href="./" aria-current="page">Distributed banking</a>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <section class="hero">
     <div class="container hero__grid">
       <div class="hero__text">
@@ -39,20 +45,17 @@
           <h1>Money must not be lost, <em>even when everything else is.</em></h1>
         </div>
         <div class="hero__aside">
-          <p class="lead">A working retail bank split across fifteen services in five languages. Each owns its own data, talks over a network that drops and repeats messages, and can crash between any two lines of code. This guide shows how it still applies every posting exactly once.</p>
-          <dl class="stats">
-            <div><dt>Services</dt><dd class="num">15</dd></div>
-            <div><dt>Languages</dt><dd class="num">5</dd></div>
-            <div><dt>Shared DB transactions</dt><dd class="num">0</dd></div>
-          </dl>
+          <p class="lead">A synthetic banking stack for studying partial failure. Follow one transfer from an accepted request to the ledger and outbox, then see what stays true when a reply, broker or worker goes missing.</p>
+          <p class="lab-intro">Read the architecture here, or run the playground locally with Docker Compose. This site is not a live bank.</p>
         </div>
       </div>
       <div class="actions">
-        <a class="btn btn--primary" href="#chapters">Read the chapters</a>
+        <a class="btn btn--primary" href="start-here.html">Follow a transfer</a>
+        <a class="btn" href="#chapters">Browse chapters</a>
         <a class="btn" href="https://github.com/dipjyotimetia/distributed-systems">Source on GitHub</a>
       </div>
-      <figure class="fig" aria-labelledby="topo-cap">
-<pre class="mermaid">
+      <figure class="fig" id="topology" aria-labelledby="topo-cap">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 flowchart LR
   browser([Browser]) --> fe[Next.js frontend]
   tpp([Data recipient]) --> ob[openbanking-service]
@@ -77,8 +80,9 @@ flowchart LR
   disp -.-> temporal[(Temporal)]
   kyc -.-> temporal
   ai -.-> temporal
+  ai --> knowledge[knowledge-service]
 </pre>
-        <figcaption id="topo-cap">Runtime topology of the default Docker Compose stack. Solid lines are synchronous calls; dotted lines are durable workflows.</figcaption>
+        <figcaption id="topo-cap">Selected paths in the default Compose stack. The outbox arrow is asynchronous; dotted links show durable workflows. See the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/architecture.md">full runtime inventory</a> for storage and optional services.</figcaption>
       </figure>
     </div>
   </section>
@@ -111,7 +115,7 @@ flowchart LR
         </li>
         <li>
           <div><h3>Messages arrive at least once</h3><p class="why">A publisher can crash after sending and before recording it, so events repeat.</p></div>
-          <p class="ans"><b>Answer</b>Deterministic event ids, Avro schemas in a registry, one partition key per movement, and consumers that deduplicate in MongoDB before they commit the offset.</p>
+          <p class="ans"><b>Answer</b>Deterministic event IDs and Avro schemas. Notification-service persists delivery intent before committing Kafka offsets. The optional analytics path deduplicates lifecycle events separately.</p>
           <span class="ch"><a href="events.html">Ch. 03</a></span>
         </li>
         <li>
@@ -136,16 +140,16 @@ flowchart LR
   <section class="section">
     <div class="container">
       <h2>What the system <em>promises</em>, and what it does not</h2>
-      <p>Being precise about guarantees is most of distributed-systems design. These are the ones the code actually provides.</p>
+      <p>Being precise about guarantees is most of distributed-systems design. These are the boundaries to check in code and tests, rather than end-to-end production guarantees.</p>
       <div class="promises">
         <div class="yes">
-          <h3>Guaranteed</h3>
+          <h3>What the design protects</h3>
           <ul>
-            <li>A ledger posting takes effect exactly once, however often the call is retried.<small><code>UNIQUE(account_id, operation_id)</code> in the journal.</small></li>
+            <li>Retrying a posting with the same ledger operation ID does not apply a second posting.<small><code>UNIQUE(account_id, operation_id)</code> in the journal.</small></li>
             <li>A movement and its events are committed together or not at all.<small>Same Postgres transaction as <code>event_outbox</code>.</small></li>
-            <li>Every committed event is published at least once.<small>Leased relay, marked published only after Kafka acknowledges.</small></li>
-            <li>Balances are strongly consistent inside the ledger.<small>Row locks taken in sorted account order, so transfers cannot deadlock.</small></li>
-            <li>Events for one movement share a partition key, so they are read in order.<small>Unless a poison row is quarantined: see the trade-offs.</small></li>
+            <li>A committed outbox row remains eligible for delivery while the relay retries transient failures.<small>A deterministic failure can quarantine the row; replay may be needed.</small></li>
+            <li>The ledger updates its balances within one database transaction.<small>Sorted account locking avoids opposite lock order on the transfer path.</small></li>
+            <li>The relay uses a shared movement key for partition ordering.<small>Quarantine can leave gaps in the observed sequence.</small></li>
           </ul>
         </div>
         <div class="no">
@@ -154,7 +158,7 @@ flowchart LR
             <li>Exactly-once delivery between the database and the broker.<small>Consumers deduplicate instead.</small></li>
             <li>A distributed transaction or two-phase commit across services.<small>Sagas and compensation instead.</small></li>
             <li>A global order across movements or topics.<small>Ordering is per key only.</small></li>
-            <li>Notifications and read models in step with the ledger.<small>They are eventually consistent, behind by at least the outbox poll interval.</small></li>
+            <li>Notifications and read models in step with the ledger.<small>They are eventually consistent and can lag much longer than a poll interval.</small></li>
           </ul>
         </div>
       </div>
@@ -164,16 +168,12 @@ flowchart LR
   <section class="section">
     <div class="container">
       <h2>Built past <em>the happy path</em></h2>
-      <p>A demo stops when the transfer works. This codebase keeps going: what happens when the broker restarts mid-publish, when a worker dies after a ledger commit, when a vendor schema changes, when a region is lost. Each of those has a test, an alert or a runbook in the repository.</p>
-      <dl class="evidence">
-        <div><dt>Automated tests</dt><dd class="num">1,000+</dd><p>JUnit, Go, pytest, xUnit, Jest and Playwright across every service.</p></div>
-        <div><dt>Versioned contracts</dt><dd class="num">22</dd><p>8 gRPC, 11 OpenAPI and 3 Avro; CI fails on generated-code drift.</p></div>
-        <div><dt>Alert rules</dt><dd class="num">40+</dd><p>Multi-window burn-rate SLO alerts and money-movement alerts, generated and checked with <code>promtool</code>.</p></div>
-        <div><dt>CI workflows</dt><dd class="num">8</dd><p>Unit, replay, Temporal journeys, reliability, performance, payments acceptance.</p></div>
-        <div><dt>Replay suites</dt><dd class="num">6</dd><p>Recorded vendor traffic replayed through WireMock, no keys needed.</p></div>
-        <div><dt>Kustomize overlays</dt><dd class="num">13</dd><p>mTLS, Kafka SASL, canary, external secrets, provider isolation and more.</p></div>
-      </dl>
-      <div class="actions"><a class="btn" href="maturity.html">See the depth chapter</a></div>
+      <p>Start with the evidence rather than counts that drift as the repository grows.</p>
+      <ul class="resource-list">
+        <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/banking-journey-coverage.md">Banking journey coverage</a><span>Which flows have a runnable integration or acceptance check.</span></li>
+        <li><a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/money-movement-recovery.md">Money movement recovery</a><span>Reconciliation, outbox retries and the boundary of provider delivery.</span></li>
+        <li><a href="maturity.html">Platform capabilities and limits</a><span>Ledger, security, resilience and what is not production-qualified.</span></li>
+      </ul>
     </div>
   </section>
 
@@ -198,7 +198,7 @@ flowchart LR
         <h2>The services</h2>
         <p>Each service owns its data and its contract. Java, Go, Python, C# and TypeScript sit side by side so that the patterns, not one framework, are what carries the design.</p>
       </div>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Service</th><th scope="col">Stack</th><th scope="col">Role</th></tr></thead>
           <tbody>
@@ -225,22 +225,8 @@ flowchart LR
 
   <section class="section">
     <div class="container split">
-      <div>
-        <h2>Run it locally</h2>
-      </div>
-      <div>
-        <p>Everything starts with Docker Compose. Register a user, sign in, open an account and make a transfer, then follow the same request through Jaeger.</p>
-<pre class="code"><code>git clone https://github.com/dipjyotimetia/distributed-systems
-cd distributed-systems
-docker compose up -d
-
-# frontend    http://localhost:3000
-# gateway     http://localhost:8080
-# grafana     http://localhost:3001
-# prometheus  http://localhost:9090
-# jaeger      http://localhost:16686</code></pre>
-        <p>Scripted tours live in <code>scripts/demo/walkthrough.sh</code> (transfer, dispute, statement, KYC, card, AI chat) and <code>scripts/demo/failure-scenarios.sh</code> (pause Kafka, stop fraud, watch the outbox panel).</p>
-      </div>
+      <div><h2>Try it yourself</h2></div>
+      <div><p>Trace a transfer, walk through a failure, or start the synthetic stack on your laptop.</p><div class="actions"><a class="btn btn--primary" href="start-here.html">Open the reader’s lab</a></div></div>
     </div>
   </section>
 </main>

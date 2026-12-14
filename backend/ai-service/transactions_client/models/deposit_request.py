@@ -17,8 +17,9 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from typing_extensions import Annotated
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -29,7 +30,30 @@ class DepositRequest(BaseModel):
     account_id: StrictInt = Field(alias="accountId")
     amount: Union[StrictFloat, StrictInt]
     description: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["accountId", "amount", "description"]
+    merchant_category_code: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, description="ISO 18245 merchant category. When set, fraud is screened with this code and it is stored. Four digits.", alias="merchantCategoryCode")
+    category: Optional[StrictStr] = Field(default=None, description="Customer category. When set, it wins over the merchant code and categorySource is CUSTOMER.")
+    counterparty_name: Optional[Annotated[str, Field(strict=True, max_length=80)]] = Field(default=None, alias="counterpartyName")
+    __properties: ClassVar[List[str]] = ["accountId", "amount", "description", "merchantCategoryCode", "category", "counterpartyName"]
+
+    @field_validator('merchant_category_code')
+    def merchant_category_code_validate_regular_expression(cls, value):
+        """Validates the regular expression"""
+        if value is None:
+            return value
+
+        if not re.match(r"^[0-9]{4}$", value):
+            raise ValueError(r"must validate the regular expression /^[0-9]{4}$/")
+        return value
+
+    @field_validator('category')
+    def category_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['INCOME', 'TRANSFER', 'CASH', 'GROCERIES', 'DINING', 'TRANSPORT', 'TRAVEL', 'UTILITIES', 'SHOPPING', 'HEALTH', 'ENTERTAINMENT', 'EDUCATION', 'INSURANCE', 'FEES', 'OTHER']):
+            raise ValueError("must be one of enum values ('INCOME', 'TRANSFER', 'CASH', 'GROCERIES', 'DINING', 'TRANSPORT', 'TRAVEL', 'UTILITIES', 'SHOPPING', 'HEALTH', 'ENTERTAINMENT', 'EDUCATION', 'INSURANCE', 'FEES', 'OTHER')")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -84,7 +108,10 @@ class DepositRequest(BaseModel):
         _obj = cls.model_validate({
             "accountId": obj.get("accountId"),
             "amount": obj.get("amount"),
-            "description": obj.get("description")
+            "description": obj.get("description"),
+            "merchantCategoryCode": obj.get("merchantCategoryCode"),
+            "category": obj.get("category"),
+            "counterpartyName": obj.get("counterpartyName")
         })
         return _obj
 

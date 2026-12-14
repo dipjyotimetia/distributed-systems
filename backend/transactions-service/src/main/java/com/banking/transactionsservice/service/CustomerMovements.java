@@ -92,6 +92,9 @@ public class CustomerMovements {
     private int maxAttempts = 20;
 
     /** A movement still unresolved this long after acceptance waits for an operator after its next failure. */
+    @Value("${fraud.transfer-merchant-category:" + TransactionService.DEFAULT_TRANSFER_MERCHANT_CATEGORY + "}")
+    private String transferMerchantCategory = TransactionService.DEFAULT_TRANSFER_MERCHANT_CATEGORY;
+
     @Value("${transactions.movements.max-age:24h}")
     private Duration maxAge = Duration.ofHours(24);
 
@@ -253,7 +256,8 @@ public class CustomerMovements {
         Intent intent = entry.intent();
         Long account = intent.from() != null ? intent.from() : intent.to();
         var decision = fraud.checkTransaction(account.toString(), Long.toString(entry.userId()),
-                intent.amount().doubleValue(), intent.type().name(), "other");
+                intent.amount().doubleValue(), intent.type().name(),
+                TransactionService.merchantCategory(intent.type().name(), transferMerchantCategory));
         if (decision.getReason().startsWith("fraud-service unavailable")
                 || "external-verification-unavailable".equals(decision.getReason())) {
             screeningOutages.increment();
@@ -338,11 +342,14 @@ public class CustomerMovements {
         jdbc.update("""
                 INSERT INTO transactions_service.transactions
                     (user_id, from_account_id, to_account_id, amount, type, description, status, processed_at,
-                     movement_posting, movement_id)
-                VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, TRUE, ?)
+                     movement_posting, movement_id, category, category_source, source_currency)
+                VALUES (?, ?, ?, ?, ?, ?, 'COMPLETED', ?, TRUE, ?, ?, 'SYSTEM', ?)
                 ON CONFLICT (movement_id) DO NOTHING
                 """, entry.userId(), intent.from(), intent.to(), intent.amount(), intent.type().name(),
-                intent.description(), now.toLocalDateTime(), entry.id());
+                intent.description(), now.toLocalDateTime(), entry.id(),
+                TransactionClassifier.fromMerchantOrType(
+                        Transaction.TransactionType.valueOf(intent.type().name()), null).name(),
+                intent.currency());
         Long ledgerId = jdbc.queryForObject("""
                 SELECT id FROM transactions_service.transactions WHERE movement_id = ?
                 """, Long.class, entry.id());
@@ -353,6 +360,7 @@ public class CustomerMovements {
             Transaction legacy = new Transaction(entry.userId(), intent.from(), intent.to(), intent.amount(),
                     Transaction.TransactionType.valueOf(intent.type().name()), intent.description());
             legacy.setId(ledgerId);
+            legacy.setSourceCurrency(intent.currency());
             legacy.setStatus(Transaction.TransactionStatus.COMPLETED);
             legacy.setProcessedAt(now.toLocalDateTime());
             outbox.enqueue(legacy);

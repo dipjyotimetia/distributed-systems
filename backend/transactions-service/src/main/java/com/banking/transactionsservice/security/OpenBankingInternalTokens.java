@@ -13,6 +13,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Verifies the read-only tokens minted by openbanking-service for a consenting
@@ -32,8 +33,9 @@ public class OpenBankingInternalTokens {
     static final long MAX_LIFETIME_SECONDS = 120;
     static final long CLOCK_SKEW_SECONDS = 30;
 
-    // Exactly the read openbanking-service performs: the transactions list.
+    // The transactions list, and one owned transaction. Cancel, search and admin paths stay closed.
     private static final String TRANSACTIONS = "/api/v1/transactions";
+    private static final Pattern ONE_TRANSACTION = Pattern.compile("/api/v1/transactions/[1-9][0-9]*");
 
     @Value("${OPENBANKING_INTERNAL_SECRET:}")
     private String internalSecret;
@@ -57,7 +59,7 @@ public class OpenBankingInternalTokens {
     public record Identity(Long userId, String actor) {}
 
     static boolean allowed(String method, String path) {
-        return "GET".equals(method) && TRANSACTIONS.equals(path);
+        return "GET".equals(method) && (TRANSACTIONS.equals(path) || ONE_TRANSACTION.matcher(path).matches());
     }
 
     /**

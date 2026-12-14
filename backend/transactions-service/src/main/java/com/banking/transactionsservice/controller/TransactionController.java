@@ -4,9 +4,12 @@ import com.banking.transactionsservice.contract.ContractJson;
 import com.banking.transactionsservice.contract.TransactionsApi;
 import com.banking.transactionsservice.contract.model.TransactionResponse;
 import com.banking.transactionsservice.contract.model.TransactionSummary;
+import com.banking.transactionsservice.contract.model.CategorySpending;
+import com.banking.transactionsservice.contract.model.TransactionCategoryUpdate;
 import com.banking.transactionsservice.dto.TransactionQuery;
 import com.banking.transactionsservice.entity.Transaction.TransactionStatus;
 import com.banking.transactionsservice.entity.Transaction.TransactionType;
+import com.banking.transactionsservice.entity.Transaction.TransactionCategory;
 import com.banking.transactionsservice.security.UserAuthenticationDetails;
 import com.banking.transactionsservice.service.InsufficientFundsException;
 import com.banking.transactionsservice.service.TransactionService;
@@ -30,6 +33,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,9 +60,10 @@ public class TransactionController implements TransactionsApi {
     public ResponseEntity<Object> listTransactions(@Nullable Long accountId, @Nullable String type, @Nullable String status,
                                                    @Nullable String startDate, @Nullable String endDate,
                                                    @Nullable BigDecimal minAmount, @Nullable BigDecimal maxAmount,
-                                                   @Nullable String description, @Nullable Integer page,
+                                                   @Nullable String description, @Nullable String category,
+                                                   @Nullable Integer page,
                                                    @Nullable Integer size, @Nullable String sort) {
-        TransactionQuery query = query(accountId, type, status, startDate, endDate, minAmount, maxAmount, description, null, page, size, sort);
+        TransactionQuery query = query(accountId, type, status, startDate, endDate, minAmount, maxAmount, description, category, null, page, size, sort);
         if (query.isUnfiltered()) {
             return ResponseEntity.ok(transactionService.getUserTransactions(getUserIdFromAuthentication()));
         }
@@ -69,9 +74,10 @@ public class TransactionController implements TransactionsApi {
     public ResponseEntity<Object> searchTransactions(@Nullable String q, @Nullable Long accountId, @Nullable String type,
                                                      @Nullable String status, @Nullable String startDate, @Nullable String endDate,
                                                      @Nullable BigDecimal minAmount, @Nullable BigDecimal maxAmount,
-                                                     @Nullable String description, @Nullable Integer page,
+                                                     @Nullable String description, @Nullable String category,
+                                                     @Nullable Integer page,
                                                      @Nullable Integer size, @Nullable String sort) {
-        TransactionQuery query = query(accountId, type, status, startDate, endDate, minAmount, maxAmount, description, q, page, size, sort);
+        TransactionQuery query = query(accountId, type, status, startDate, endDate, minAmount, maxAmount, description, category, q, page, size, sort);
         return ResponseEntity.ok(transactionService.queryTransactions(getUserIdFromAuthentication(), query, true, getCurrentRequest()));
     }
 
@@ -91,6 +97,15 @@ public class TransactionController implements TransactionsApi {
     }
 
     @Override
+    public ResponseEntity<CategorySpending> spendingByCategory(@Nullable LocalDate start, @Nullable LocalDate end,
+                                                               @Nullable Long accountId) {
+        var report = transactionService.spending(getUserIdFromAuthentication(),
+                start == null ? null : start.toString(), end == null ? null : end.toString(),
+                accountId, getCurrentRequest());
+        return ResponseEntity.ok(contractJson.convert(report, CategorySpending.class));
+    }
+
+    @Override
     public ResponseEntity<TransactionResponse> getTransaction(Long id) {
         return ResponseEntity.ok(contractJson.convert(
                 transactionService.getTransaction(id, getUserIdFromAuthentication()), TransactionResponse.class));
@@ -100,6 +115,17 @@ public class TransactionController implements TransactionsApi {
     public ResponseEntity<TransactionResponse> cancelTransaction(Long id) {
         return ResponseEntity.ok(contractJson.convert(
                 transactionService.cancelTransaction(id, getUserIdFromAuthentication()), TransactionResponse.class));
+    }
+
+    @Override
+    public ResponseEntity<TransactionResponse> recategorizeTransaction(Long id, TransactionCategoryUpdate transactionCategoryUpdate) {
+        if (transactionCategoryUpdate == null || transactionCategoryUpdate.getCategory() == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.ok(contractJson.convert(
+                transactionService.recategorize(id, getUserIdFromAuthentication(),
+                        transactionCategoryUpdate.getCategory().getValue()),
+                TransactionResponse.class));
     }
 
     @Override
@@ -252,11 +278,12 @@ public class TransactionController implements TransactionsApi {
     }
 
     private TransactionQuery query(Long accountId, String type, String status, String startDate, String endDate,
-                                   BigDecimal minAmount, BigDecimal maxAmount, String description, String q,
+                                   BigDecimal minAmount, BigDecimal maxAmount, String description, String category, String q,
                                    Integer page, Integer size, String sort) {
         return new TransactionQuery(accountId, enumValue(TransactionType.class, type), enumValue(TransactionStatus.class, status),
                 startDate, endDate, minAmount == null ? null : minAmount.doubleValue(),
-                maxAmount == null ? null : maxAmount.doubleValue(), description, q, page, size, sort);
+                maxAmount == null ? null : maxAmount.doubleValue(), description, q, page, size, sort,
+                enumValue(TransactionCategory.class, category));
     }
 
     private static <E extends Enum<E>> E enumValue(Class<E> type, String value) {

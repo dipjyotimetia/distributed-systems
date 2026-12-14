@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +16,26 @@ import (
 	"github.com/dipjyotimetia/distributed-systems/backend/notification-service/internal/consumer"
 	"github.com/dipjyotimetia/distributed-systems/backend/notification-service/internal/notify"
 )
+
+func TestPublishedNotificationKeepsStateAndAttempts(t *testing.T) {
+	evt := published(eventDocument{
+		TransactionEvent: consumer.TransactionEvent{UserID: "7"},
+		Deliveries: map[string]delivery{
+			"email": {State: "DELIVERED", Attempts: 1, DueAt: time.Now(), Lease: bson.NewObjectID()},
+			"sms":   {State: "PENDING"},
+		},
+	})
+	raw, err := json.Marshal(evt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evt.Deliveries["email"].State != "DELIVERED" || evt.Deliveries["email"].Attempts != 1 || evt.Deliveries["sms"].State != "PENDING" {
+		t.Fatalf("deliveries %+v", evt.Deliveries)
+	}
+	if strings.Contains(string(raw), "lease") || strings.Contains(string(raw), "dueAt") {
+		t.Fatalf("internal delivery fields leaked: %s", raw)
+	}
+}
 
 func TestDeliveryResumesAfterRestartAndBrokerRedelivery(t *testing.T) {
 	uri := os.Getenv("NOTIFICATION_TEST_MONGO_URI")
@@ -33,6 +54,8 @@ func TestDeliveryResumesAfterRestartAndBrokerRedelivery(t *testing.T) {
 	}))
 	defer provider.Close()
 	t.Setenv("SLACK_WEBHOOK_URL", provider.URL)
+	// Email is left unconfigured, so it is recorded as skipped and never called.
+	t.Setenv("SENDGRID_API_KEY", "")
 
 	database := "notification_test_" + bson.NewObjectID().Hex()
 	initial, err := NewMongoStore(ctx, uri, database, "events")
@@ -75,5 +98,9 @@ func TestDeliveryResumesAfterRestartAndBrokerRedelivery(t *testing.T) {
 	if stored.Deliveries["slack"].State != "DELIVERED" || requests.Load() != 2 {
 		t.Fatalf("expected one failed and one successful call, got %d and state %s",
 			requests.Load(), stored.Deliveries["slack"].State)
+	}
+	listed, err := restarted.ForUser(ctx, "71", 10)
+	if err != nil || len(listed) != 1 || listed[0].Deliveries["slack"].State != "DELIVERED" || listed[0].Deliveries["email"].State != "SKIPPED" {
+		t.Fatalf("inbox deliveries: %v %+v", err, listed)
 	}
 }

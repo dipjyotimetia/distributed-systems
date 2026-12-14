@@ -27,6 +27,7 @@ import {
   IssueCardRequestSchema,
   ListCardsRequestSchema,
   ListCardsResponseSchema,
+  SetCardStatusRequestSchema,
 } from '@/gen/cards/cards_pb';
 
 import { buildMtlsOptions } from './mtls';
@@ -135,6 +136,11 @@ export async function call(
       return responseJson(
         AuthorizationSchema,
         await client.authorize(fromJson(AuthorizeRequestSchema, body), options),
+      );
+    case 'SetCardStatus':
+      return responseJson(
+        CardSchema,
+        await client.setCardStatus(fromJson(SetCardStatusRequestSchema, body), options),
       );
     default:
       throw new Error(`unknown cards method ${method}`);

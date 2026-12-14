@@ -150,7 +150,7 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		item := cardAuthorization{ID: fmt.Sprintf("auth-%d", len(f.auths)+1), CardToken: fmt.Sprint(body["cardToken"]),
-			Approved: value <= 1000, Reason: "approved", Amount: amount, Merchant: merchant}
+			Approved: value <= 1000, Reason: cardsApprovalReason, Amount: amount, Merchant: merchant}
 		if !item.Approved {
 			item.Reason = cardsLimitDecline
 		}
@@ -190,7 +190,7 @@ func TestKYCCardsActivitiesFollowTheFrontendContract(t *testing.T) {
 	must("issue", err)
 	must("foreign account", a.AssertCardOnForeignAccount(ctx, customer, 8))
 	must("list", a.VerifyCardList(ctx, customer, rejected, card))
-	charge, err := a.AuthorizeCard(ctx, customer, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, "approved")
+	charge, err := a.AuthorizeCard(ctx, customer, card, cardsChargeKey, cardsAuthorization, "COFFEE", true, cardsApprovalReason)
 	must("authorize", err)
 	must("replay", a.AssertAuthorizationReplay(ctx, customer, card, cardsChargeKey, charge))
 	_, err = a.AuthorizeCard(ctx, customer, card, "decline", cardsOverLimit, "COFFEE", false, cardsLimitDecline)

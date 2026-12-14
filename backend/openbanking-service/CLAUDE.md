@@ -10,6 +10,6 @@ Read `docs/open-banking.md` before changing behaviour.
 
 ## Invariants
 - `JWT_SECRET`, `OPENBANKING_TOKEN_SECRET`, and `OPENBANKING_INTERNAL_SECRET` are all required and must all differ (the last two ≥32 bytes).
-- Upstream calls use a 1-minute internal token (`aud=openbanking-internal`). accounts and transactions accept it only for allowlisted GETs. Adding an upstream path means changing their allowlists too.
+- Upstream calls use a 1-minute internal token (`aud=openbanking-internal`). accounts accepts the account list. transactions accepts the list and `GET /api/v1/transactions/{id}`. Adding an upstream path means changing those allowlists too.
 - No consent caching: a revocation applies on the next call. A failed audit write → 500 (fail closed). Expiry is checked on every request.
-- Banking transactions are published with CDR status `POSTED` (completed) or `PENDING` (pending or held). Failed and cancelled rows are omitted. The upstream list is not filtered by status, so a page can be shorter than requested when it contained unposted rows.
+- Banking transactions are published with CDR status `POSTED` (completed) or `PENDING` (pending or held). Failed and cancelled rows are omitted. The upstream list is not filtered by status, so a page can be shorter than requested when it contained unposted rows. Transaction detail serves the same set and is 404 for a failed or cancelled one.

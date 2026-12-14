@@ -16,11 +16,14 @@ from pydantic import validate_call, Field, StrictFloat, StrictStr, StrictInt
 from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
-from pydantic import Field, StrictFloat, StrictInt, StrictStr
+from datetime import date
+from pydantic import Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import List, Optional, Union
 from typing_extensions import Annotated
+from transactions_client.models.category_spending import CategorySpending
 from transactions_client.models.create_transaction_request import CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest
+from transactions_client.models.transaction_category_update import TransactionCategoryUpdate
 from transactions_client.models.transaction_list_or_page import TransactionListOrPage
 from transactions_client.models.transaction_response import TransactionResponse
 from transactions_client.models.transaction_summary import TransactionSummary
@@ -1136,6 +1139,7 @@ class TransactionsApi:
         min_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         max_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         description: Optional[StrictStr] = None,
+        category: Annotated[Optional[StrictStr], Field(description="Spending category assigned to the transaction.")] = None,
         page: Optional[StrictInt] = None,
         size: Optional[StrictInt] = None,
         sort: Optional[StrictStr] = None,
@@ -1171,6 +1175,8 @@ class TransactionsApi:
         :type max_amount: float
         :param description:
         :type description: str
+        :param category: Spending category assigned to the transaction.
+        :type category: str
         :param page:
         :type page: int
         :param size:
@@ -1208,6 +1214,7 @@ class TransactionsApi:
             min_amount=min_amount,
             max_amount=max_amount,
             description=description,
+            category=category,
             page=page,
             size=size,
             sort=sort,
@@ -1243,6 +1250,7 @@ class TransactionsApi:
         min_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         max_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         description: Optional[StrictStr] = None,
+        category: Annotated[Optional[StrictStr], Field(description="Spending category assigned to the transaction.")] = None,
         page: Optional[StrictInt] = None,
         size: Optional[StrictInt] = None,
         sort: Optional[StrictStr] = None,
@@ -1278,6 +1286,8 @@ class TransactionsApi:
         :type max_amount: float
         :param description:
         :type description: str
+        :param category: Spending category assigned to the transaction.
+        :type category: str
         :param page:
         :type page: int
         :param size:
@@ -1315,6 +1325,7 @@ class TransactionsApi:
             min_amount=min_amount,
             max_amount=max_amount,
             description=description,
+            category=category,
             page=page,
             size=size,
             sort=sort,
@@ -1350,6 +1361,7 @@ class TransactionsApi:
         min_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         max_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         description: Optional[StrictStr] = None,
+        category: Annotated[Optional[StrictStr], Field(description="Spending category assigned to the transaction.")] = None,
         page: Optional[StrictInt] = None,
         size: Optional[StrictInt] = None,
         sort: Optional[StrictStr] = None,
@@ -1385,6 +1397,8 @@ class TransactionsApi:
         :type max_amount: float
         :param description:
         :type description: str
+        :param category: Spending category assigned to the transaction.
+        :type category: str
         :param page:
         :type page: int
         :param size:
@@ -1422,6 +1436,7 @@ class TransactionsApi:
             min_amount=min_amount,
             max_amount=max_amount,
             description=description,
+            category=category,
             page=page,
             size=size,
             sort=sort,
@@ -1452,6 +1467,7 @@ class TransactionsApi:
         min_amount,
         max_amount,
         description,
+        category,
         page,
         size,
         sort,
@@ -1509,6 +1525,10 @@ class TransactionsApi:
             
             _query_params.append(('description', description))
             
+        if category is not None:
+            
+            _query_params.append(('category', category))
+            
         if page is not None:
             
             _query_params.append(('page', page))
@@ -1543,6 +1563,301 @@ class TransactionsApi:
         return self.api_client.param_serialize(
             method='GET',
             resource_path='/api/v1/transactions',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
+    def recategorize_transaction(
+        self,
+        id: StrictInt,
+        transaction_category_update: TransactionCategoryUpdate,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> TransactionResponse:
+        """Recategorise an owned transaction
+
+        Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request. 
+
+        :param id: (required)
+        :type id: int
+        :param transaction_category_update: (required)
+        :type transaction_category_update: TransactionCategoryUpdate
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._recategorize_transaction_serialize(
+            id=id,
+            transaction_category_update=transaction_category_update,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "TransactionResponse",
+            '400': None,
+            '404': None,
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    def recategorize_transaction_with_http_info(
+        self,
+        id: StrictInt,
+        transaction_category_update: TransactionCategoryUpdate,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[TransactionResponse]:
+        """Recategorise an owned transaction
+
+        Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request. 
+
+        :param id: (required)
+        :type id: int
+        :param transaction_category_update: (required)
+        :type transaction_category_update: TransactionCategoryUpdate
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._recategorize_transaction_serialize(
+            id=id,
+            transaction_category_update=transaction_category_update,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "TransactionResponse",
+            '400': None,
+            '404': None,
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    def recategorize_transaction_without_preload_content(
+        self,
+        id: StrictInt,
+        transaction_category_update: TransactionCategoryUpdate,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Recategorise an owned transaction
+
+        Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request. 
+
+        :param id: (required)
+        :type id: int
+        :param transaction_category_update: (required)
+        :type transaction_category_update: TransactionCategoryUpdate
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._recategorize_transaction_serialize(
+            id=id,
+            transaction_category_update=transaction_category_update,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "TransactionResponse",
+            '400': None,
+            '404': None,
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _recategorize_transaction_serialize(
+        self,
+        id,
+        transaction_category_update,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        if id is not None:
+            _path_params['id'] = id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if transaction_category_update is not None:
+            _body_params = transaction_category_update
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json'
+                ]
+            )
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params['Content-Type'] = _content_type
+        else:
+            _default_content_type = (
+                self.api_client.select_header_content_type(
+                    [
+                        'application/json'
+                    ]
+                )
+            )
+            if _default_content_type is not None:
+                _header_params['Content-Type'] = _default_content_type
+
+        # authentication setting
+        _auth_settings: List[str] = [
+            'bearerAuth'
+        ]
+
+        return self.api_client.param_serialize(
+            method='PATCH',
+            resource_path='/api/v1/transactions/{id}/category',
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -1830,6 +2145,7 @@ class TransactionsApi:
         min_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         max_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         description: Optional[StrictStr] = None,
+        category: Annotated[Optional[StrictStr], Field(description="Spending category assigned to the transaction.")] = None,
         page: Optional[StrictInt] = None,
         size: Optional[StrictInt] = None,
         sort: Optional[StrictStr] = None,
@@ -1867,6 +2183,8 @@ class TransactionsApi:
         :type max_amount: float
         :param description:
         :type description: str
+        :param category: Spending category assigned to the transaction.
+        :type category: str
         :param page:
         :type page: int
         :param size:
@@ -1905,6 +2223,7 @@ class TransactionsApi:
             min_amount=min_amount,
             max_amount=max_amount,
             description=description,
+            category=category,
             page=page,
             size=size,
             sort=sort,
@@ -1940,6 +2259,7 @@ class TransactionsApi:
         min_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         max_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         description: Optional[StrictStr] = None,
+        category: Annotated[Optional[StrictStr], Field(description="Spending category assigned to the transaction.")] = None,
         page: Optional[StrictInt] = None,
         size: Optional[StrictInt] = None,
         sort: Optional[StrictStr] = None,
@@ -1977,6 +2297,8 @@ class TransactionsApi:
         :type max_amount: float
         :param description:
         :type description: str
+        :param category: Spending category assigned to the transaction.
+        :type category: str
         :param page:
         :type page: int
         :param size:
@@ -2015,6 +2337,7 @@ class TransactionsApi:
             min_amount=min_amount,
             max_amount=max_amount,
             description=description,
+            category=category,
             page=page,
             size=size,
             sort=sort,
@@ -2050,6 +2373,7 @@ class TransactionsApi:
         min_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         max_amount: Optional[Union[StrictFloat, StrictInt]] = None,
         description: Optional[StrictStr] = None,
+        category: Annotated[Optional[StrictStr], Field(description="Spending category assigned to the transaction.")] = None,
         page: Optional[StrictInt] = None,
         size: Optional[StrictInt] = None,
         sort: Optional[StrictStr] = None,
@@ -2087,6 +2411,8 @@ class TransactionsApi:
         :type max_amount: float
         :param description:
         :type description: str
+        :param category: Spending category assigned to the transaction.
+        :type category: str
         :param page:
         :type page: int
         :param size:
@@ -2125,6 +2451,7 @@ class TransactionsApi:
             min_amount=min_amount,
             max_amount=max_amount,
             description=description,
+            category=category,
             page=page,
             size=size,
             sort=sort,
@@ -2155,6 +2482,7 @@ class TransactionsApi:
         min_amount,
         max_amount,
         description,
+        category,
         page,
         size,
         sort,
@@ -2216,6 +2544,10 @@ class TransactionsApi:
             
             _query_params.append(('description', description))
             
+        if category is not None:
+            
+            _query_params.append(('category', category))
+            
         if page is not None:
             
             _query_params.append(('page', page))
@@ -2250,6 +2582,327 @@ class TransactionsApi:
         return self.api_client.param_serialize(
             method='GET',
             resource_path='/api/v1/transactions/search',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
+    def spending_by_category(
+        self,
+        start: Annotated[Optional[date], Field(description="Inclusive start date (UTC). Must be sent together with end.")] = None,
+        end: Annotated[Optional[date], Field(description="Exclusive end date (UTC). The window is at most 366 days.")] = None,
+        account_id: Optional[StrictInt] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CategorySpending:
+        """Split completed movements into spending, income and internal transfers
+
+        Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive. 
+
+        :param start: Inclusive start date (UTC). Must be sent together with end.
+        :type start: date
+        :param end: Exclusive end date (UTC). The window is at most 366 days.
+        :type end: date
+        :param account_id:
+        :type account_id: int
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._spending_by_category_serialize(
+            start=start,
+            end=end,
+            account_id=account_id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "CategorySpending",
+            '400': None,
+            '404': None,
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    def spending_by_category_with_http_info(
+        self,
+        start: Annotated[Optional[date], Field(description="Inclusive start date (UTC). Must be sent together with end.")] = None,
+        end: Annotated[Optional[date], Field(description="Exclusive end date (UTC). The window is at most 366 days.")] = None,
+        account_id: Optional[StrictInt] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CategorySpending]:
+        """Split completed movements into spending, income and internal transfers
+
+        Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive. 
+
+        :param start: Inclusive start date (UTC). Must be sent together with end.
+        :type start: date
+        :param end: Exclusive end date (UTC). The window is at most 366 days.
+        :type end: date
+        :param account_id:
+        :type account_id: int
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._spending_by_category_serialize(
+            start=start,
+            end=end,
+            account_id=account_id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "CategorySpending",
+            '400': None,
+            '404': None,
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    def spending_by_category_without_preload_content(
+        self,
+        start: Annotated[Optional[date], Field(description="Inclusive start date (UTC). Must be sent together with end.")] = None,
+        end: Annotated[Optional[date], Field(description="Exclusive end date (UTC). The window is at most 366 days.")] = None,
+        account_id: Optional[StrictInt] = None,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Split completed movements into spending, income and internal transfers
+
+        Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive. 
+
+        :param start: Inclusive start date (UTC). Must be sent together with end.
+        :type start: date
+        :param end: Exclusive end date (UTC). The window is at most 366 days.
+        :type end: date
+        :param account_id:
+        :type account_id: int
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._spending_by_category_serialize(
+            start=start,
+            end=end,
+            account_id=account_id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "CategorySpending",
+            '400': None,
+            '404': None,
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _spending_by_category_serialize(
+        self,
+        start,
+        end,
+        account_id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        # process the query parameters
+        if start is not None:
+            if isinstance(start, date):
+                _query_params.append(
+                    (
+                        'start',
+                        start.strftime(
+                            self.api_client.configuration.date_format
+                        )
+                    )
+                )
+            else:
+                _query_params.append(('start', start))
+            
+        if end is not None:
+            if isinstance(end, date):
+                _query_params.append(
+                    (
+                        'end',
+                        end.strftime(
+                            self.api_client.configuration.date_format
+                        )
+                    )
+                )
+            else:
+                _query_params.append(('end', end))
+            
+        if account_id is not None:
+            
+            _query_params.append(('accountId', account_id))
+            
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json'
+                ]
+            )
+
+
+        # authentication setting
+        _auth_settings: List[str] = [
+            'bearerAuth'
+        ]
+
+        return self.api_client.param_serialize(
+            method='GET',
+            resource_path='/api/v1/transactions/spending',
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

@@ -15,10 +15,12 @@
 
 import * as runtime from '../runtime';
 import type {
+  CategorySpending,
   CreateTransactionRequest,
   DepositRequest,
   Problem,
   Rejection,
+  TransactionCategoryUpdate,
   TransactionListOrPage,
   TransactionResponse,
   TransactionSummary,
@@ -51,9 +53,15 @@ export interface ListTransactionsRequest {
     minAmount?: number;
     maxAmount?: number;
     description?: string;
+    category?: ListTransactionsCategoryEnum;
     page?: number;
     size?: number;
     sort?: string;
+}
+
+export interface RecategorizeTransactionRequest {
+    id: number;
+    transactionCategoryUpdate: TransactionCategoryUpdate;
 }
 
 export interface RecentTransactionsRequest {
@@ -70,9 +78,16 @@ export interface SearchTransactionsRequest {
     minAmount?: number;
     maxAmount?: number;
     description?: string;
+    category?: SearchTransactionsCategoryEnum;
     page?: number;
     size?: number;
     sort?: string;
+}
+
+export interface SpendingByCategoryRequest {
+    start?: string;
+    end?: string;
+    accountId?: number;
 }
 
 export interface SummarizeTransactionsRequest {
@@ -314,6 +329,10 @@ export class TransactionsApi extends runtime.BaseAPI {
             queryParameters['description'] = requestParameters['description'];
         }
 
+        if (requestParameters['category'] != null) {
+            queryParameters['category'] = requestParameters['category'];
+        }
+
         if (requestParameters['page'] != null) {
             queryParameters['page'] = requestParameters['page'];
         }
@@ -354,6 +373,63 @@ export class TransactionsApi extends runtime.BaseAPI {
      */
     async listTransactions(requestParameters: ListTransactionsRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TransactionListOrPage> {
         const response = await this.listTransactionsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+     * Recategorise an owned transaction
+     */
+    async recategorizeTransactionRaw(requestParameters: RecategorizeTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling recategorizeTransaction().'
+            );
+        }
+
+        if (requestParameters['transactionCategoryUpdate'] == null) {
+            throw new runtime.RequiredError(
+                'transactionCategoryUpdate',
+                'Required parameter "transactionCategoryUpdate" was null or undefined when calling recategorizeTransaction().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/{id}/category`;
+        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'PATCH',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['transactionCategoryUpdate'],
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+     * Recategorise an owned transaction
+     */
+    async recategorizeTransaction(requestParameters: RecategorizeTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TransactionResponse> {
+        const response = await this.recategorizeTransactionRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -440,6 +516,10 @@ export class TransactionsApi extends runtime.BaseAPI {
             queryParameters['description'] = requestParameters['description'];
         }
 
+        if (requestParameters['category'] != null) {
+            queryParameters['category'] = requestParameters['category'];
+        }
+
         if (requestParameters['page'] != null) {
             queryParameters['page'] = requestParameters['page'];
         }
@@ -480,6 +560,57 @@ export class TransactionsApi extends runtime.BaseAPI {
      */
     async searchTransactions(requestParameters: SearchTransactionsRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TransactionListOrPage> {
         const response = await this.searchTransactionsRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Withdrawals are spending, deposits are income, and transfers between the caller\'s own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+     * Split completed movements into spending, income and internal transfers
+     */
+    async spendingByCategoryRaw(requestParameters: SpendingByCategoryRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CategorySpending>> {
+        const queryParameters: any = {};
+
+        if (requestParameters['start'] != null) {
+            queryParameters['start'] = requestParameters['start'];
+        }
+
+        if (requestParameters['end'] != null) {
+            queryParameters['end'] = requestParameters['end'];
+        }
+
+        if (requestParameters['accountId'] != null) {
+            queryParameters['accountId'] = requestParameters['accountId'];
+        }
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/spending`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Withdrawals are spending, deposits are income, and transfers between the caller\'s own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+     * Split completed movements into spending, income and internal transfers
+     */
+    async spendingByCategory(requestParameters: SpendingByCategoryRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<CategorySpending> {
+        const response = await this.spendingByCategoryRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -619,3 +750,46 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
 }
+
+/**
+ * @export
+ */
+export const ListTransactionsCategoryEnum = {
+    Income: 'INCOME',
+    Transfer: 'TRANSFER',
+    Cash: 'CASH',
+    Groceries: 'GROCERIES',
+    Dining: 'DINING',
+    Transport: 'TRANSPORT',
+    Travel: 'TRAVEL',
+    Utilities: 'UTILITIES',
+    Shopping: 'SHOPPING',
+    Health: 'HEALTH',
+    Entertainment: 'ENTERTAINMENT',
+    Education: 'EDUCATION',
+    Insurance: 'INSURANCE',
+    Fees: 'FEES',
+    Other: 'OTHER'
+} as const;
+export type ListTransactionsCategoryEnum = typeof ListTransactionsCategoryEnum[keyof typeof ListTransactionsCategoryEnum];
+/**
+ * @export
+ */
+export const SearchTransactionsCategoryEnum = {
+    Income: 'INCOME',
+    Transfer: 'TRANSFER',
+    Cash: 'CASH',
+    Groceries: 'GROCERIES',
+    Dining: 'DINING',
+    Transport: 'TRANSPORT',
+    Travel: 'TRAVEL',
+    Utilities: 'UTILITIES',
+    Shopping: 'SHOPPING',
+    Health: 'HEALTH',
+    Entertainment: 'ENTERTAINMENT',
+    Education: 'EDUCATION',
+    Insurance: 'INSURANCE',
+    Fees: 'FEES',
+    Other: 'OTHER'
+} as const;
+export type SearchTransactionsCategoryEnum = typeof SearchTransactionsCategoryEnum[keyof typeof SearchTransactionsCategoryEnum];
