@@ -16,21 +16,26 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html" aria-current="page">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html" aria-current="page"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 01</span>
@@ -51,7 +56,7 @@
         <p>The browser never learns where the backend lives, so there is no <code>NEXT_PUBLIC_API_URL</code> to configure per environment, and the token never touches JavaScript the user can read.</p>
       </div>
       <figure class="fig" aria-labelledby="seq-cap">
-<pre class="mermaid">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 sequenceDiagram
   participant B as Browser
   participant F as Next.js route handler
@@ -74,7 +79,7 @@ sequenceDiagram
   <section class="section">
     <div class="container">
       <h2>What the gateway does</h2>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Concern</th><th scope="col">How</th><th scope="col">Source</th></tr></thead>
           <tbody>
@@ -102,7 +107,7 @@ sequenceDiagram
       <div>
         <h3>Inside the backend</h3>
         <p>Services talk to each other over gRPC with contracts in <code>contracts/proto/</code>:</p>
-        <div class="register-wrap">
+        <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
           <table class="register">
             <thead><tr><th scope="col">Contract</th><th scope="col">Address</th><th scope="col">Callers</th></tr></thead>
             <tbody>

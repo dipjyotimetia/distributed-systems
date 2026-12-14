@@ -16,21 +16,26 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html" aria-current="page">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html" aria-current="page"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 05</span>
@@ -50,7 +55,7 @@
         <p>Compose runs a single Postgres with one schema per service. That is a shortcut to save memory on a laptop; the rule is still database per service. No service queries another’s schema. If transactions needs an account, it asks accounts over gRPC. Each service connects with its own Postgres role, and the kyc, cards and openbanking roles own only their schema.</p>
         <p>notification-service keeps events and delivery state in MongoDB. knowledge-service keeps document blobs in S3-compatible storage (RustFS) and embeddings for retrieval. Redis backs the gateway rate limiter.</p>
       </div>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Store</th><th scope="col">Owner</th></tr></thead>
           <tbody>
@@ -80,7 +85,7 @@
         <p>A W3C <code>traceparent</code> is carried from the browser through the gateway to the services, stored on the outbox row, sent as a Kafka header and picked up by notification-service. The Go Temporal workers use a tracing interceptor so activities join the trace. Two hops still lose context; they are listed in the trade-offs.</p>
       </div>
       <figure class="fig" aria-labelledby="otel-cap">
-<pre class="mermaid">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 flowchart LR
   svc[services, frontend] -- OTLP --> col[OTel Collector]
   col -- traces --> j[Jaeger]
@@ -97,7 +102,7 @@ flowchart LR
     <div class="container">
       <h2>Alerts that mean money</h2>
       <p>The alert rules watch business invariants, not CPU. Each one says a customer is waiting.</p>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register register--band">
           <thead><tr><th scope="col">Alert</th><th scope="col">Fires when</th></tr></thead>
           <tbody>
@@ -118,7 +123,7 @@ flowchart LR
         <h2>Deployment</h2>
         <p>Docker Compose is the everyday environment. Kubernetes manifests use a Kustomize base in <code>kubernetes/base</code> with overlays for each variant. CI builds container images and publishes them to GHCR.</p>
       </div>
-      <div class="register-wrap">
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register">
           <thead><tr><th scope="col">Overlay</th><th scope="col">Adds</th></tr></thead>
           <tbody>
