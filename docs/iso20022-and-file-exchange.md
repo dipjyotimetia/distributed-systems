@@ -44,10 +44,11 @@ Mapping onto the existing payment model:
 Rules: `PmtMtd` is `TRF`; at most 100 transfers and 1 MiB; `NbOfTxs` (required in `GrpHdr`) and any `CtrlSum` must
 match; `MsgId` and `EndToEndId` match `[A-Za-z0-9._-]{1,35}` and `EndToEndId` is unique in the message; when
 `CdtrAgt` carries a BSB it must equal the BSB in the account. The 12-character clearing destination is why BSB
-accounts must have a 6-digit account number; other account numbers go through `CLEARING_DEST`. `ReqdExctnDt` is
-honoured by refusal: there is no scheduler for warehoused payments, so a message whose latest `ReqdExctnDt` (`Dt`, or
-the date part of `DtTm`) is after today in `SETTLEMENT_ZONE` is rejected whole with `400 INVALID_PAIN001`
-("Future-dated ReqdExctnDt … is not supported"). Dates today or in the past start immediately.
+accounts must have a 6-digit account number; other account numbers go through `CLEARING_DEST`. `ReqdExctnDt`
+(`Dt`, or the date part of `DtTm`) is stored on the payment. A date after today in `SETTLEMENT_ZONE` is accepted as
+`SCHEDULED` and is not given a workflow outbox row. The payment-worker releases a due row (`requested_execution_date`
+on or before today) to `PENDING` and inserts that outbox row in one transaction. Dates today or in the past start
+immediately. A repeat of the same message returns the stored payment.
 
 Business dates are Monday to Friday in `SETTLEMENT_ZONE`, closing at `SETTLEMENT_CUTOFF` (public holidays are not
 modelled). A settlement after Friday's cutoff or at the weekend carries Monday's business date, lands in Monday's
@@ -73,12 +74,15 @@ fails like any JSON payment for the same account would.
 
 Set `PAYMENTS_CLEARING_MESSAGE_FORMAT=pacs008` on `payments-worker` (Compose: `BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT`)
 to send each instruction as an XML `TextMessage` with property `messageFormat=pacs.008.001.08` instead of the 66-byte
-record. `PAYMENTS_ORIGINATOR_BSB` (default `062000`) fills `DbtrAgt`.
+record. `PAYMENTS_ORIGINATOR_BSB` (default `062000`) fills `DbtrAgt`. `PAYMENTS_ORIGINATOR_NAME` (the sending institution's name, at most 140 characters, checked at startup) fills `DbtrAgt/FinInstnId/Nm` and is left out when unset. `Dbtr/Nm` is the paying customer, which the instruction does not carry, so it is `NOTPROVIDED`.
 
 * Receivers (`MqClearingTransport.receive`, so the simulator and the worker) accept both formats by message type, so
   a rollout can be staged: upgrade receivers first, then switch the sender.
-* Only the instruction changes. `ACCEPTED`/`SETTLED`/`REJECTED` replies, the settlement file and the backout queue
-  are unchanged (the ISO counterpart would be `pacs.002`, not implemented).
+* The clearing simulator reads the same variable (Compose passes `BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT` to both).
+  With `pacs008` it sends its replies as pacs.002; switch it only after the workers run a release that reads pacs.002.
+* Replies on that format are `pacs.002.001.10`: `ACCEPTED` is `ACSP`, `SETTLED` is `ACSC` and `REJECTED` is `RJCT`
+  with reason `MS03` (the fixed-width reply carries no reason). The clearing reference is `AcctSvcrRef`. The
+  settlement file stays the fixed-width or camt.053 evidence. Receivers still accept a fixed-width reply.
 * The 36-character payment id is the `UETR` (when it is a version 4 UUID, which generated ids are) and, as 32 hex
   digits, the `EndToEndId`/`InstrId`/`TxId`. The destination is carried verbatim in `CdtrAcct/Id/Othr/Id`; a
   12-digit destination is also split into a creditor-agent BSB (`ClrSysId/Cd` `AUBSB`). Names the instruction does

@@ -24,6 +24,23 @@ type delivery struct {
 	Lease    bson.ObjectID `bson:"lease,omitempty"`
 }
 
+func published(doc eventDocument) *consumer.TransactionEvent {
+	evt := doc.TransactionEvent
+	evt.Deliveries = customerDeliveries(doc.Deliveries)
+	return &evt
+}
+
+func customerDeliveries(stored map[string]delivery) map[string]consumer.ChannelDelivery {
+	if len(stored) == 0 {
+		return nil
+	}
+	out := make(map[string]consumer.ChannelDelivery, len(stored))
+	for channel, item := range stored {
+		out[channel] = consumer.ChannelDelivery{State: item.State, Attempts: item.Attempts}
+	}
+	return out
+}
+
 type eventDocument struct {
 	consumer.TransactionEvent `bson:",inline"`
 	ID                        bson.ObjectID       `bson:"_id,omitempty"`

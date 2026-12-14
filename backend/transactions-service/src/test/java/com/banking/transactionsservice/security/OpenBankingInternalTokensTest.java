@@ -61,7 +61,9 @@ class OpenBankingInternalTokensTest {
         assertFalse(authenticated("POST", "/api/v1/transactions", token));
         assertFalse(authenticated("POST", "/api/v1/movements", token));
         assertFalse(authenticated("GET", "/api/v1/movements/1", token));
-        assertFalse(authenticated("GET", "/api/v1/transactions/1", token));
+        assertTrue(authenticated("GET", "/api/v1/transactions/1", token));
+        assertFalse(authenticated("GET", "/api/v1/transactions/0", token));
+        assertFalse(authenticated("GET", "/api/v1/transactions/1/cancel", token));
         assertFalse(authenticated("GET", "/api/v1/transactions/search", token));
         assertFalse(authenticated("DELETE", "/api/v1/transactions", token));
     }

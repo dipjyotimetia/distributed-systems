@@ -15,7 +15,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at, amount_minor, currency"
+const caseColumns = "id, transfer_id, reason, status, created_at, escalated_at, resolved_at, resolved_by, resolution, evidence - 'requestKey' - 'responseKey', evidence_closed_at, escalation_deadline IS NOT NULL, ai_draft, pending_resolution, pending_amount_minor, pending_by, pending_at, amount_minor, currency, reason_code"
 const selectByTransfer = "SELECT " + caseColumns + " FROM disputes.cases WHERE customer_id=$1 AND transfer_id=$2"
 
 type Store struct {
@@ -34,7 +34,7 @@ func scanCase(row interface{ Scan(...any) error }) (cases.Case, error) {
 	var pendingAt *time.Time
 	err := row.Scan(&c.ID, &c.TransferID, &c.Reason, &c.Status, &c.CreatedAt,
 		&c.EscalatedAt, &c.ResolvedAt, &c.ResolvedBy, &c.Resolution, &evidence, &closed, &c.EvidenceEnabled, &aiDraft,
-		&pendingResolution, &pendingAmount, &pendingBy, &pendingAt, &c.AmountMinor, &c.Currency)
+		&pendingResolution, &pendingAmount, &pendingBy, &pendingAt, &c.AmountMinor, &c.Currency, &c.ReasonCode)
 	if err == nil && pendingBy != nil && pendingResolution != nil && pendingAt != nil {
 		c.Pending = &cases.PendingResolution{Resolution: *pendingResolution, ProposedBy: *pendingBy, ProposedAt: *pendingAt, AmountMinor: pendingAmount}
 	}
@@ -76,7 +76,7 @@ func TraceParent(ctx context.Context) string {
 
 // Create opens a dispute. amount is the authoritative transaction amount from the
 // transactions service, or nil when it could not state one.
-func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount) (cases.Case, bool, error) {
+func (s *Store) Create(ctx context.Context, customer, transfer int64, reason string, delay time.Duration, amount *cases.Amount, reasonCode string) (cases.Case, bool, error) {
 	var amountMinor *int64
 	var currency *string
 	if amount != nil && amount.MinorUnits > 0 && amount.Currency != "" {
@@ -87,9 +87,9 @@ func (s *Store) Create(ctx context.Context, customer, transfer int64, reason str
 		return cases.Case{}, false, err
 	}
 	defer tx.Rollback()
-	c, err := scanCase(tx.QueryRowContext(ctx, `INSERT INTO disputes.cases (customer_id, transfer_id, reason, escalation_deadline, amount_minor, currency)
-		VALUES ($1,$2,$3,now()+$4*interval '1 microsecond',$5,$6) ON CONFLICT (transfer_id) DO NOTHING RETURNING `+caseColumns,
-		customer, transfer, reason, delay.Microseconds(), amountMinor, currency))
+	c, err := scanCase(tx.QueryRowContext(ctx, `INSERT INTO disputes.cases (customer_id, transfer_id, reason, escalation_deadline, amount_minor, currency, reason_code)
+		VALUES ($1,$2,$3,now()+$4*interval '1 microsecond',$5,$6,$7) ON CONFLICT (transfer_id) DO NOTHING RETURNING `+caseColumns,
+		customer, transfer, reason, delay.Microseconds(), amountMinor, currency, reasonCode))
 	if errors.Is(err, sql.ErrNoRows) {
 		c, err = scanCase(tx.QueryRowContext(ctx, selectByTransfer, customer, transfer))
 		return c, false, err
@@ -103,6 +103,52 @@ func (s *Store) Create(ctx context.Context, customer, transfer int64, reason str
 		return c, false, err
 	}
 	return c, true, tx.Commit()
+}
+
+// Withdraw closes an OPEN dispute the customer no longer wants pursued.
+// A repeat withdrawal returns the same case. An escalated, resolved, or
+// pending-approval case conflicts, and another customer's case is not found.
+// The status change and the investigation signal share one transaction.
+func (s *Store) Withdraw(ctx context.Context, customer, id int64) (cases.Case, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return cases.Case{}, err
+	}
+	defer tx.Rollback()
+	var owner int64
+	var status string
+	var pending *string
+	err = tx.QueryRowContext(ctx, `SELECT customer_id, status, pending_resolution FROM disputes.cases WHERE id=$1 FOR UPDATE`, id).
+		Scan(&owner, &status, &pending)
+	if err != nil {
+		return cases.Case{}, err
+	}
+	if owner != customer {
+		return cases.Case{}, sql.ErrNoRows
+	}
+	if status == "WITHDRAWN" {
+		c, err := read(ctx, tx, id)
+		if err != nil {
+			return c, err
+		}
+		return c.CustomerView(), tx.Commit()
+	}
+	if status != "OPEN" || pending != nil {
+		return cases.Case{}, cases.ErrConflict
+	}
+	c, err := scanCase(tx.QueryRowContext(ctx, `WITH updated AS (
+  UPDATE disputes.cases SET status='WITHDRAWN', resolved_at=clock_timestamp(),
+    resolution='Withdrawn by the customer', revision=revision+1,
+    evidence_closed_at=CASE WHEN evidence IS NOT NULL THEN coalesce(evidence_closed_at, clock_timestamp()) ELSE evidence_closed_at END
+  WHERE id=$1 AND customer_id=$2 AND status='OPEN' AND pending_resolution IS NULL RETURNING *
+ ), queued AS (
+  INSERT INTO disputes.signal_outbox SELECT id, revision FROM updated WHERE escalation_deadline IS NOT NULL
+  ON CONFLICT(case_id) DO UPDATE SET revision=excluded.revision
+ ) SELECT `+caseColumns+` FROM updated`, id, customer))
+	if err != nil {
+		return cases.Case{}, err
+	}
+	return c.CustomerView(), tx.Commit()
 }
 
 func (s *Store) CustomerCases(ctx context.Context, customer int64) ([]cases.Case, error) {
@@ -185,6 +231,10 @@ func (s *Store) Resolve(ctx context.Context, id int64, actor audit.Actor, summar
 		return cases.Case{}, err
 	}
 	switch {
+	case st.status == "WITHDRAWN":
+		// The customer closed the case; an operator cannot resolve or propose a
+		// resolution for it (a proposal could never be approved).
+		return cases.Case{}, cases.ErrConflict
 	case st.status == "RESOLVED":
 		if st.resolution != nil && *st.resolution == summary {
 			return read(ctx, tx, id)
@@ -245,7 +295,7 @@ func (s *Store) ApproveResolution(ctx context.Context, id int64, actor audit.Act
 	if err != nil {
 		return cases.Case{}, err
 	}
-	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" {
+	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" || st.status == "WITHDRAWN" {
 		return cases.Case{}, cases.ErrConflict
 	}
 	if err = approval.CheckApprover(*st.pendingBy, actor.ID); err != nil {
@@ -280,7 +330,7 @@ func (s *Store) RejectResolution(ctx context.Context, id int64, actor audit.Acto
 	if err != nil {
 		return cases.Case{}, err
 	}
-	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" {
+	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" || st.status == "WITHDRAWN" {
 		return cases.Case{}, cases.ErrConflict
 	}
 	action := "dispute.resolution.rejected"
@@ -352,7 +402,7 @@ func (s *Store) Escalate(ctx context.Context, id int64) error {
 func (s *Store) SaveAiDraft(ctx context.Context, id int64, draft json.RawMessage) (cases.Case, error) {
 	c, err := scanCase(s.db.QueryRowContext(ctx, `WITH updated AS (
   UPDATE disputes.cases SET ai_draft=$2::jsonb, revision=revision+1
-  WHERE id=$1 AND status<>'RESOLVED' RETURNING *
+  WHERE id=$1 AND status IN ('OPEN','ESCALATED') RETURNING *
  ), queued AS (
   INSERT INTO disputes.signal_outbox SELECT id, revision FROM updated WHERE escalation_deadline IS NOT NULL
   ON CONFLICT(case_id) DO UPDATE SET revision=excluded.revision
@@ -376,7 +426,7 @@ func (s *Store) ByIDInternal(ctx context.Context, id int64) (cases.Case, error) 
 // NeedsAiDraft reports whether research should be started for the case.
 func (s *Store) NeedsAiDraft(ctx context.Context, id int64) (bool, error) {
 	var needed bool
-	err := s.db.QueryRowContext(ctx, `SELECT status<>'RESOLVED' AND ai_draft IS NULL
+	err := s.db.QueryRowContext(ctx, `SELECT status IN ('OPEN','ESCALATED') AND ai_draft IS NULL
 		AND (status='ESCALATED' OR evidence_closed_at IS NOT NULL OR
 			(evidence IS NULL AND escalation_deadline IS NOT NULL AND status='OPEN'))
 		FROM disputes.cases WHERE id=$1`, id).Scan(&needed)

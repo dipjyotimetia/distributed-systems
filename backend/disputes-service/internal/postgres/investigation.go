@@ -20,7 +20,7 @@ func (s *Store) RequestEvidence(ctx context.Context, id int64, actor audit.Actor
 		UPDATE disputes.cases SET revision=revision+1, evidence_deadline=statement_timestamp()+interval '168 hours',
 			evidence=jsonb_build_object('id', id::text, 'prompt', $4::text, 'requestedBy', $2::bigint,
 				'requestedAt', statement_timestamp(), 'deadline', statement_timestamp()+interval '168 hours', 'requestKey', $3::text)
-		WHERE id=$1 AND escalation_deadline IS NOT NULL AND status<>'RESOLVED' AND evidence IS NULL RETURNING *
+		WHERE id=$1 AND escalation_deadline IS NOT NULL AND status IN ('OPEN','ESCALATED') AND evidence IS NULL RETURNING *
 	` + signalCTE
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -49,7 +49,7 @@ func (s *Store) RespondToEvidence(ctx context.Context, id, customer int64, reque
 		UPDATE disputes.cases SET revision=revision+1, evidence_closed_at=clock_timestamp(),
 			evidence=evidence || jsonb_build_object('responseKey', $4::text, 'response', $5::text,
 				'respondedAt', clock_timestamp(), 'respondedBy', $2::bigint)
-		WHERE id=$1 AND customer_id=$2 AND evidence->>'id'=$3 AND status<>'RESOLVED'
+		WHERE id=$1 AND customer_id=$2 AND evidence->>'id'=$3 AND status IN ('OPEN','ESCALATED')
 			AND evidence_closed_at IS NULL AND evidence_deadline>clock_timestamp() RETURNING *
 	` + signalCTE
 	// Lock before checking wall time so a concurrent command cannot delay the
@@ -100,12 +100,12 @@ func (s *Store) Advance(ctx context.Context, id int64) (bool, *time.Time, error)
 			escalated_at=CASE WHEN status='OPEN' AND escalation_deadline<=statement_timestamp() THEN statement_timestamp() ELSE escalated_at END,
 			evidence_closed_at=CASE WHEN evidence_deadline<=statement_timestamp() THEN coalesce(evidence_closed_at,statement_timestamp()) ELSE evidence_closed_at END,
 			revision=revision+1
-		WHERE id=$1 AND status<>'RESOLVED' AND ((status='OPEN' AND escalation_deadline<=statement_timestamp())
+		WHERE id=$1 AND status IN ('OPEN','ESCALATED') AND ((status='OPEN' AND escalation_deadline<=statement_timestamp())
 			OR (evidence_closed_at IS NULL AND evidence_deadline<=statement_timestamp())) RETURNING *
 	), current_case AS (
 		SELECT * FROM updated UNION ALL SELECT * FROM disputes.cases WHERE id=$1 AND NOT EXISTS (SELECT FROM updated)
 	)
-	SELECT status='RESOLVED', LEAST(CASE WHEN status='OPEN' THEN escalation_deadline END,
+	SELECT status IN ('RESOLVED','WITHDRAWN'), LEAST(CASE WHEN status='OPEN' THEN escalation_deadline END,
 		CASE WHEN evidence_closed_at IS NULL THEN evidence_deadline END) FROM current_case`
 	var resolved bool
 	var deadline *time.Time

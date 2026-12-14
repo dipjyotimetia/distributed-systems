@@ -30,7 +30,7 @@ func (s researchStore) ByID(context.Context, int64, int64) (cases.Case, error) {
 func (s researchStore) ByIDInternal(context.Context, int64) (cases.Case, error) {
 	return s.item, s.err
 }
-func (s researchStore) Create(context.Context, int64, int64, string, time.Duration, *cases.Amount) (cases.Case, bool, error) {
+func (s researchStore) Create(context.Context, int64, int64, string, time.Duration, *cases.Amount, string) (cases.Case, bool, error) {
 	return s.item, false, s.err
 }
 func (s researchStore) CustomerCases(context.Context, int64) ([]cases.Case, error) {
@@ -61,6 +61,9 @@ func (s researchStore) RespondToEvidence(context.Context, int64, int64, string, 
 	return s.item, s.err
 }
 func (s researchStore) SaveAiDraft(context.Context, int64, json.RawMessage) (cases.Case, error) {
+	return s.item, s.err
+}
+func (s researchStore) Withdraw(context.Context, int64, int64) (cases.Case, error) {
 	return s.item, s.err
 }
 

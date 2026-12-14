@@ -37,7 +37,7 @@ class Pacs008Test {
     void roundTripsDigitAndAlphanumericDestinations() {
         for (String destination : new String[] {"033001654321", "DEST00000001", "SILENT000001"}) {
             var record = new ClearingRecord(ClearingRecord.Kind.INSTRUCTION, ID, 123456789, destination);
-            byte[] xml = Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "Banking Demo");
+            byte[] xml = Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "Test Originator Bank");
             assertEquals(record, Pacs008.parse(xml));
         }
     }
@@ -45,8 +45,20 @@ class Pacs008Test {
     @Test
     void buildsTheDocumentedStructureForABsbDestination() throws Exception {
         var record = new ClearingRecord(ClearingRecord.Kind.INSTRUCTION, ID, 2550, "033001654321");
-        String xml = new String(Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "Banking Demo"),
+        String xml = new String(Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", " Test Originator Bank "),
                 StandardCharsets.UTF_8);
+        // The debtor is the paying customer, whose name the instruction does not carry. The configured name is the
+        // sending institution's, so it belongs to the debtor agent, after its clearing system member id.
+        String debtor = xml.substring(xml.indexOf("<Dbtr>"), xml.indexOf("</Dbtr>"));
+        assertTrue(debtor.contains("<Nm>NOTPROVIDED</Nm>"), debtor);
+        String debtorAgent = xml.substring(xml.indexOf("<DbtrAgt>"), xml.indexOf("</DbtrAgt>"));
+        assertTrue(debtorAgent.contains("<Nm>Test Originator Bank</Nm>"), debtorAgent);
+        assertTrue(debtorAgent.indexOf("</ClrSysMmbId>") < debtorAgent.indexOf("<Nm>"), debtorAgent);
+        assertTrue(!xml.substring(xml.indexOf("<CdtrAgt>"), xml.indexOf("</CdtrAgt>")).contains("<Nm>"));
+        String unnamed = new String(Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "  "),
+                StandardCharsets.UTF_8);
+        assertTrue(!unnamed.substring(unnamed.indexOf("<DbtrAgt>"), unnamed.indexOf("</DbtrAgt>")).contains("<Nm>"));
+        assertTrue(unnamed.substring(unnamed.indexOf("<Dbtr>"), unnamed.indexOf("</Dbtr>")).contains("<Nm>NOTPROVIDED</Nm>"));
 
         assertTrue(xml.contains("xmlns=\"urn:iso:std:iso:20022:tech:xsd:pacs.008.001.08\""));
         assertTrue(xml.contains("<NbOfTxs>1</NbOfTxs>"));
@@ -85,6 +97,11 @@ class Pacs008Test {
                 () -> Pacs008.build(settled, NOW, LocalDate.of(2026, 11, 20), "062000", "X"));
         assertThrows(IllegalArgumentException.class,
                 () -> Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "06200", "X"));
+        assertThrows(IllegalArgumentException.class,
+                () -> Pacs008.build(record, NOW, LocalDate.of(2026, 11, 20), "062000", "N".repeat(141)));
+        assertThrows(IllegalArgumentException.class, () -> Pacs008.originatorName("Test\u0007Bank"));
+        assertEquals("N".repeat(140), Pacs008.originatorName("N".repeat(140)));
+        assertEquals(null, Pacs008.originatorName(" "));
     }
 
     @Test

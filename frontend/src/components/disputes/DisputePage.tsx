@@ -7,7 +7,7 @@ import Button from '@/components/ui/Button';
 import PendingApproval from '@/components/disputes/PendingApproval';
 import { useAuth } from '@/lib/auth/context';
 import TraceLink from '@/components/ui/TraceLink';
-import { Dispute, DisputeQueue, requestDisputes, requestDisputesTraced } from '@/lib/api/disputes';
+import { Dispute, DisputeQueue, requestDisputes, requestDisputesTraced, withdrawDispute } from '@/lib/api/disputes';
 
 function DisputeForm({ label, limit, submitLabel, onSubmit }: {
   label: string;
@@ -135,7 +135,7 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
       {!loading && !error && items.map(item => (
         <article key={item.id} className="space-y-2 rounded-3xl border border-line bg-surface p-5">
           <h2 className="font-semibold">Dispute #{item.id} · Transfer #{item.transferId}</h2>
-          <p>{item.status === 'OPEN' ? 'Open' : item.status === 'ESCALATED' ? 'Escalated' : 'Resolved'}</p>
+          <p>{item.status === 'OPEN' ? 'Open' : item.status === 'ESCALATED' ? 'Escalated' : item.status === 'WITHDRAWN' ? 'Withdrawn' : 'Resolved'}</p>
           <p className="text-sm text-ink/70">Filed {new Date(item.createdAt).toLocaleString()}</p>
           <p className="whitespace-pre-wrap break-words">{item.reason}</p>
           {item.resolution && <p className="whitespace-pre-wrap break-words"><strong>Resolution</strong><br />{item.resolution}</p>}
@@ -166,6 +166,18 @@ function Cases({ operations, transferId }: { operations: boolean; transferId?: n
               await requestDisputes(`${prefix}/${item.id}/evidence-requests`, { text }, undefined, key);
               reload();
             }} />
+          )}
+          {!operations && item.status === 'OPEN' && (
+            <Button type="button" variant="secondary" onClick={async () => {
+              setError('');
+              try {
+                const dispute = await withdrawDispute(item.id);
+                setNotice(`Dispute #${dispute.id} was withdrawn.`);
+                reload();
+              } catch (failure) {
+                setError(failure instanceof Error ? failure.message : 'Could not withdraw the dispute');
+              }
+            }}>Withdraw dispute</Button>
           )}
           {operations && item.pendingResolution && (
             <PendingApproval dispute={item} operatorId={user?.id} onStale={message => { setNotice(message); reload(); }} onDecided={decision => {

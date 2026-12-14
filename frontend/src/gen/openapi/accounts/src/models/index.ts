@@ -19,7 +19,7 @@ export interface AccountCreateRequest {
      */
     initialBalance?: number;
     /**
-     *
+     * ISO 4217 code. Omitted means AUD.
      * @type {string}
      * @memberof AccountCreateRequest
      */
@@ -142,11 +142,23 @@ export interface AccountResponse {
      */
     accountNumber?: string;
     /**
-     *
+     * Posted ledger balance.
      * @type {number}
      * @memberof AccountResponse
      */
     balance?: number;
+    /**
+     * Sum of RESERVED movement reservations that debit this account.
+     * @type {number}
+     * @memberof AccountResponse
+     */
+    heldAmount?: number;
+    /**
+     * Posted balance minus heldAmount. This is what the customer can still spend.
+     * @type {number}
+     * @memberof AccountResponse
+     */
+    availableBalance?: number;
     /**
      *
      * @type {string}
@@ -285,11 +297,23 @@ export interface BalanceResponse {
      */
     currency?: string;
     /**
-     *
+     * Posted ledger balance.
      * @type {number}
      * @memberof BalanceResponse
      */
     balance?: number;
+    /**
+     * Sum of RESERVED movement reservations that debit this account.
+     * @type {number}
+     * @memberof BalanceResponse
+     */
+    heldAmount?: number;
+    /**
+     * Posted balance minus heldAmount.
+     * @type {number}
+     * @memberof BalanceResponse
+     */
+    availableBalance?: number;
     /**
      *
      * @type {string}

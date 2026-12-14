@@ -59,6 +59,36 @@ type TransactionEvent struct {
 	TransactionType string       `json:"transaction_type" bson:"transactiontype"`
 	Status          string       `json:"status" bson:"status"`
 	Timestamp       time.Time    `json:"timestamp" bson:"timestamp"`
+	// Inbox fields are derived when the notification is read. They are not part of the Kafka document.
+	InboxID string     `json:"id,omitempty" bson:"-"`
+	Read    bool       `json:"read" bson:"-"`
+	ReadAt  *time.Time `json:"read_at,omitempty" bson:"-"`
+	// Deliveries is filled when a notification is read. It is not part of the Kafka message.
+	Deliveries map[string]ChannelDelivery `json:"deliveries,omitempty" bson:"-"`
+}
+
+// ChannelDelivery is one channel's outcome. Lease and due time stay inside the store.
+type ChannelDelivery struct {
+	State    string `json:"state"`
+	Attempts int    `json:"attempts"`
+}
+
+// NotificationID is the stable inbox id a customer sends back to mark the row read.
+// An event id wins, then a payment id, then the transaction id plus status.
+func (e *TransactionEvent) NotificationID() string {
+	if e == nil {
+		return ""
+	}
+	switch {
+	case e.EventID != "":
+		return "event:" + e.EventID
+	case e.PaymentID != "":
+		return "payment:" + e.PaymentID
+	case e.TransactionID.String() != "":
+		return "txn:" + e.TransactionID.String() + ":" + e.Status
+	default:
+		return ""
+	}
 }
 
 // Store atomically persists events and their delivery intents.
@@ -331,7 +361,10 @@ func (c *Consumer) decodePayment(ctx context.Context, message *kgo.Record) (*Tra
 		return nil, fmt.Errorf("invalid payment event")
 	}
 	switch status {
-	case "PENDING", "SUBMITTED", "ACCEPTED", "REJECTED", "REVIEW_REQUIRED":
+	case "SCHEDULED", "PENDING", "SUBMITTED", "ACCEPTED", "REJECTED", "REVIEW_REQUIRED":
+		// Only a settled payment notifies the customer. A future-dated pain.001
+		// payment is published as SCHEDULED until its execution date releases it
+		// to PENDING, and is skipped like PENDING rather than quarantined.
 		return nil, nil
 	case "SETTLED":
 		return &TransactionEvent{

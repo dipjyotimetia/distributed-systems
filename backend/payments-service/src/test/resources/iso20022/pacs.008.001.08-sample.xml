@@ -18,11 +18,12 @@
       </PmtId>
       <IntrBkSttlmAmt Ccy="AUD">25.50</IntrBkSttlmAmt>
       <ChrgBr>SLEV</ChrgBr>
-      <Dbtr><Nm>Banking Demo</Nm></Dbtr>
+      <Dbtr><Nm>NOTPROVIDED</Nm></Dbtr>
       <DbtrAcct><Id><Othr><Id>NOTPROVIDED</Id></Othr></Id></DbtrAcct>
       <DbtrAgt>
         <FinInstnId>
           <ClrSysMmbId><ClrSysId><Cd>AUBSB</Cd></ClrSysId><MmbId>062000</MmbId></ClrSysMmbId>
+          <Nm>Test Originator Bank</Nm>
         </FinInstnId>
       </DbtrAgt>
       <CdtrAgt>
