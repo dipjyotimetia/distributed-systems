@@ -45,6 +45,10 @@ func (c contractAPI) RevokeConsent(w http.ResponseWriter, r *http.Request, _ Con
 	c.s.revokeConsent(w, r)
 }
 
+func (c contractAPI) AmendConsent(w http.ResponseWriter, r *http.Request, _ string) {
+	c.s.amendConsent(w, r)
+}
+
 func (c contractAPI) ListDataAccess(w http.ResponseWriter, r *http.Request, _ ConsentId) {
 	c.s.dataAccess(w, r)
 }

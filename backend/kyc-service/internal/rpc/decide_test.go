@@ -93,7 +93,7 @@ func TestDecideSignalsOnlyAfterFinalApproval(t *testing.T) {
 	}
 	// The applicant keeps seeing an ordinary pending review, without proposal details.
 	if got, err := server.GetStatus(applicant, &kycv1.GetStatusRequest{}); err != nil || got.Status != "PENDING" || got.Latest.Status != "PENDING" ||
-		got.Latest.PendingApproval || got.Latest.ProposedBy != 0 || got.Latest.ProposedAt != "" {
+		got.Latest.PendingApproval || got.Latest.ProposedBy != 0 || got.Latest.ProposedAt != "" || got.Latest.SubmittedAt == "" {
 		t.Fatalf("%v %v", got, err)
 	}
 	queue, err := server.Queue(asUser(t, "9"), &kycv1.QueueRequest{})

@@ -171,5 +171,9 @@ func operatorView(item store.Case) *kycv1.Case {
 }
 
 func toProto(item store.Case) *kycv1.Case {
-	return &kycv1.Case{Id: item.ID, CustomerId: item.CustomerID, FullName: item.FullName, DocumentReference: item.DocumentReference, Status: item.Status}
+	view := &kycv1.Case{Id: item.ID, CustomerId: item.CustomerID, FullName: item.FullName, DocumentReference: item.DocumentReference, Status: item.Status}
+	if !item.SubmittedAt.IsZero() {
+		view.SubmittedAt = item.SubmittedAt.UTC().Format(time.RFC3339)
+	}
+	return view
 }

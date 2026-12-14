@@ -184,7 +184,7 @@ services:
       - banking-network
 
   disputes-temporal:
-    image: temporalio/temporal:1.10.1
+    image: temporalio/temporal:1.10.2
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/home/temporal/disputes.db", "--headless"]
     volumes:
       - disputes_temporal_data:/home/temporal
@@ -366,7 +366,7 @@ services:
   # One-shot: sets BACKWARD compatibility on the Avro subjects once Schema Registry is up, so
   # an incompatible producer schema is rejected at registration. Idempotent (PUT /config).
   schema-registry-init:
-    image: alpine:3.24
+    image: alpine:3.25
     depends_on:
       redpanda:
         condition: service_healthy
@@ -507,7 +507,7 @@ services:
 
   # Redis for rate limiting
   redis:
-    image: redis:8.12.0-alpine
+    image: redis:8.12.1-alpine
     container_name: banking-redis
     ports:
       - "127.0.0.1:6379:6379"
@@ -783,7 +783,7 @@ services:
   # S3-compatible object store for knowledge-service blobs (MinIO Docker Hub pulls are blocked).
   # https://github.com/rustfs/rustfs — Apache-2.0, path-style S3 on :9000, console on :9001.
   rustfs-volume-init:
-    image: alpine:3.24
+    image: alpine:3.25
     volumes:
       - rustfs_data:/data
     command: ["sh", "-c", "chown -R 10001:10001 /data"]
@@ -1059,7 +1059,7 @@ services:
   # services, plus infrastructure) and pushes it to Loki. Containers labelled
   # banking.logs=otlp are skipped because their logs already arrive over OTLP.
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.22.1
     container_name: banking-alloy
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     volumes:
@@ -1109,7 +1109,7 @@ services:
       - banking-network
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     container_name: banking-grafana
     ports:
       - "3001:3000"
