@@ -25,7 +25,7 @@ One shared Temporal server runs in Compose and Kubernetes. The pattern in every 
 
 `PaymentSteps.process` is a state machine over `payments.payment`. Each step is idempotent and runs under a row lock:
 
-1. Screening. A denied payment moves to `REJECTED` (`SCREENING_DENIED`) and nothing has been reserved.
+1. Screening. A denied payment moves to `REJECTED`. The audit reason is `SCREENING_DENIED`, and when fraud sent a reason it is appended (`SCREENING_DENIED: …`). Nothing has been reserved.
 2. Reserve. The accounts service places a hold (`Movement.RESERVE`). A refused hold moves the payment to `REJECTED` (`RESERVATION_DENIED`). On success the instruction is written to `payments.outbox` in the same transaction.
 3. Clearing replies. `SETTLED` calls `Movement.COMMIT`, which posts the debit and releases the hold. `REJECTED` calls `Movement.COMPENSATE`, which releases the hold with no posting. A settlement counts only when it matches the reconciliation result for its business date.
 4. Doubt goes to a human. Contradictory or mismatched evidence, or no reply before `PAYMENTS_REPLY_TIMEOUT`, moves the payment to `REVIEW_REQUIRED` and keeps the hold. An operator records a decision against a specific evidence ID, and the workflow applies it. Late conflicting replies are flagged for investigation instead of overwriting the outcome.
