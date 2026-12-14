@@ -88,6 +88,9 @@ class CustomerMovementsPostgresTest {
         verify(accounts, times(1)).applyExact(eq(id), eq(Action.RESERVE), any(), eq("AUD"));
         verify(accounts, times(2)).applyExact(eq(id), eq(Action.COMMIT), any(), eq("AUD"));
         assertEquals(1, legacyRows(id));
+        assertEquals("AUD", jdbc.queryForObject("""
+                SELECT source_currency FROM transactions_service.transactions WHERE movement_id = ?
+                """, String.class, id));
 
         jdbc.update("""
                 UPDATE transactions_service.customer_movements

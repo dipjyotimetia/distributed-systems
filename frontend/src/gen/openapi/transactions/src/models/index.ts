@@ -1193,6 +1193,12 @@ export interface TransactionResponse {
      */
     amount?: number;
     /**
+     * ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    currency?: string | null;
+    /**
      *
      * @type {string}
      * @memberof TransactionResponse
