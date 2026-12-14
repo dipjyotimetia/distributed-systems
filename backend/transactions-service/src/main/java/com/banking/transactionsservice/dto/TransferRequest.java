@@ -4,7 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
 
-public class TransferRequest {
+public class TransferRequest extends ClassifiedRequest {
     
     @NotNull(message = "From Account ID is required")
     private Long fromAccountId;

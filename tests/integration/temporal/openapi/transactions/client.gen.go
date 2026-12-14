@@ -18,6 +18,63 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for DepositRequestCategory.
+const (
+	DepositRequestCategoryCASH          DepositRequestCategory = "CASH"
+	DepositRequestCategoryDINING        DepositRequestCategory = "DINING"
+	DepositRequestCategoryEDUCATION     DepositRequestCategory = "EDUCATION"
+	DepositRequestCategoryENTERTAINMENT DepositRequestCategory = "ENTERTAINMENT"
+	DepositRequestCategoryFEES          DepositRequestCategory = "FEES"
+	DepositRequestCategoryGROCERIES     DepositRequestCategory = "GROCERIES"
+	DepositRequestCategoryHEALTH        DepositRequestCategory = "HEALTH"
+	DepositRequestCategoryINCOME        DepositRequestCategory = "INCOME"
+	DepositRequestCategoryINSURANCE     DepositRequestCategory = "INSURANCE"
+	DepositRequestCategoryOTHER         DepositRequestCategory = "OTHER"
+	DepositRequestCategorySHOPPING      DepositRequestCategory = "SHOPPING"
+	DepositRequestCategoryTRANSFER      DepositRequestCategory = "TRANSFER"
+	DepositRequestCategoryTRANSPORT     DepositRequestCategory = "TRANSPORT"
+	DepositRequestCategoryTRAVEL        DepositRequestCategory = "TRAVEL"
+	DepositRequestCategoryUTILITIES     DepositRequestCategory = "UTILITIES"
+)
+
+// Valid indicates whether the value is a known member of the DepositRequestCategory enum.
+func (e DepositRequestCategory) Valid() bool {
+	switch e {
+	case DepositRequestCategoryCASH:
+		return true
+	case DepositRequestCategoryDINING:
+		return true
+	case DepositRequestCategoryEDUCATION:
+		return true
+	case DepositRequestCategoryENTERTAINMENT:
+		return true
+	case DepositRequestCategoryFEES:
+		return true
+	case DepositRequestCategoryGROCERIES:
+		return true
+	case DepositRequestCategoryHEALTH:
+		return true
+	case DepositRequestCategoryINCOME:
+		return true
+	case DepositRequestCategoryINSURANCE:
+		return true
+	case DepositRequestCategoryOTHER:
+		return true
+	case DepositRequestCategorySHOPPING:
+		return true
+	case DepositRequestCategoryTRANSFER:
+		return true
+	case DepositRequestCategoryTRANSPORT:
+		return true
+	case DepositRequestCategoryTRAVEL:
+		return true
+	case DepositRequestCategoryUTILITIES:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HeldAiReviewRecommendation.
 const (
 	HeldAiReviewRecommendationESCALATE HeldAiReviewRecommendation = "ESCALATE"
@@ -246,6 +303,252 @@ func (e ProblemLimit) Valid() bool {
 	}
 }
 
+// Defines values for TransactionCategory.
+const (
+	TransactionCategoryCASH          TransactionCategory = "CASH"
+	TransactionCategoryDINING        TransactionCategory = "DINING"
+	TransactionCategoryEDUCATION     TransactionCategory = "EDUCATION"
+	TransactionCategoryENTERTAINMENT TransactionCategory = "ENTERTAINMENT"
+	TransactionCategoryFEES          TransactionCategory = "FEES"
+	TransactionCategoryGROCERIES     TransactionCategory = "GROCERIES"
+	TransactionCategoryHEALTH        TransactionCategory = "HEALTH"
+	TransactionCategoryINCOME        TransactionCategory = "INCOME"
+	TransactionCategoryINSURANCE     TransactionCategory = "INSURANCE"
+	TransactionCategoryOTHER         TransactionCategory = "OTHER"
+	TransactionCategorySHOPPING      TransactionCategory = "SHOPPING"
+	TransactionCategoryTRANSFER      TransactionCategory = "TRANSFER"
+	TransactionCategoryTRANSPORT     TransactionCategory = "TRANSPORT"
+	TransactionCategoryTRAVEL        TransactionCategory = "TRAVEL"
+	TransactionCategoryUTILITIES     TransactionCategory = "UTILITIES"
+)
+
+// Valid indicates whether the value is a known member of the TransactionCategory enum.
+func (e TransactionCategory) Valid() bool {
+	switch e {
+	case TransactionCategoryCASH:
+		return true
+	case TransactionCategoryDINING:
+		return true
+	case TransactionCategoryEDUCATION:
+		return true
+	case TransactionCategoryENTERTAINMENT:
+		return true
+	case TransactionCategoryFEES:
+		return true
+	case TransactionCategoryGROCERIES:
+		return true
+	case TransactionCategoryHEALTH:
+		return true
+	case TransactionCategoryINCOME:
+		return true
+	case TransactionCategoryINSURANCE:
+		return true
+	case TransactionCategoryOTHER:
+		return true
+	case TransactionCategorySHOPPING:
+		return true
+	case TransactionCategoryTRANSFER:
+		return true
+	case TransactionCategoryTRANSPORT:
+		return true
+	case TransactionCategoryTRAVEL:
+		return true
+	case TransactionCategoryUTILITIES:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransactionResponseCategory.
+const (
+	TransactionResponseCategoryCASH          TransactionResponseCategory = "CASH"
+	TransactionResponseCategoryDINING        TransactionResponseCategory = "DINING"
+	TransactionResponseCategoryEDUCATION     TransactionResponseCategory = "EDUCATION"
+	TransactionResponseCategoryENTERTAINMENT TransactionResponseCategory = "ENTERTAINMENT"
+	TransactionResponseCategoryFEES          TransactionResponseCategory = "FEES"
+	TransactionResponseCategoryGROCERIES     TransactionResponseCategory = "GROCERIES"
+	TransactionResponseCategoryHEALTH        TransactionResponseCategory = "HEALTH"
+	TransactionResponseCategoryINCOME        TransactionResponseCategory = "INCOME"
+	TransactionResponseCategoryINSURANCE     TransactionResponseCategory = "INSURANCE"
+	TransactionResponseCategoryOTHER         TransactionResponseCategory = "OTHER"
+	TransactionResponseCategorySHOPPING      TransactionResponseCategory = "SHOPPING"
+	TransactionResponseCategoryTRANSFER      TransactionResponseCategory = "TRANSFER"
+	TransactionResponseCategoryTRANSPORT     TransactionResponseCategory = "TRANSPORT"
+	TransactionResponseCategoryTRAVEL        TransactionResponseCategory = "TRAVEL"
+	TransactionResponseCategoryUTILITIES     TransactionResponseCategory = "UTILITIES"
+)
+
+// Valid indicates whether the value is a known member of the TransactionResponseCategory enum.
+func (e TransactionResponseCategory) Valid() bool {
+	switch e {
+	case TransactionResponseCategoryCASH:
+		return true
+	case TransactionResponseCategoryDINING:
+		return true
+	case TransactionResponseCategoryEDUCATION:
+		return true
+	case TransactionResponseCategoryENTERTAINMENT:
+		return true
+	case TransactionResponseCategoryFEES:
+		return true
+	case TransactionResponseCategoryGROCERIES:
+		return true
+	case TransactionResponseCategoryHEALTH:
+		return true
+	case TransactionResponseCategoryINCOME:
+		return true
+	case TransactionResponseCategoryINSURANCE:
+		return true
+	case TransactionResponseCategoryOTHER:
+		return true
+	case TransactionResponseCategorySHOPPING:
+		return true
+	case TransactionResponseCategoryTRANSFER:
+		return true
+	case TransactionResponseCategoryTRANSPORT:
+		return true
+	case TransactionResponseCategoryTRAVEL:
+		return true
+	case TransactionResponseCategoryUTILITIES:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransactionResponseCategorySource.
+const (
+	CUSTOMER TransactionResponseCategorySource = "CUSTOMER"
+	SYSTEM   TransactionResponseCategorySource = "SYSTEM"
+)
+
+// Valid indicates whether the value is a known member of the TransactionResponseCategorySource enum.
+func (e TransactionResponseCategorySource) Valid() bool {
+	switch e {
+	case CUSTOMER:
+		return true
+	case SYSTEM:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Category.
+const (
+	CategoryCASH          Category = "CASH"
+	CategoryDINING        Category = "DINING"
+	CategoryEDUCATION     Category = "EDUCATION"
+	CategoryENTERTAINMENT Category = "ENTERTAINMENT"
+	CategoryFEES          Category = "FEES"
+	CategoryGROCERIES     Category = "GROCERIES"
+	CategoryHEALTH        Category = "HEALTH"
+	CategoryINCOME        Category = "INCOME"
+	CategoryINSURANCE     Category = "INSURANCE"
+	CategoryOTHER         Category = "OTHER"
+	CategorySHOPPING      Category = "SHOPPING"
+	CategoryTRANSFER      Category = "TRANSFER"
+	CategoryTRANSPORT     Category = "TRANSPORT"
+	CategoryTRAVEL        Category = "TRAVEL"
+	CategoryUTILITIES     Category = "UTILITIES"
+)
+
+// Valid indicates whether the value is a known member of the Category enum.
+func (e Category) Valid() bool {
+	switch e {
+	case CategoryCASH:
+		return true
+	case CategoryDINING:
+		return true
+	case CategoryEDUCATION:
+		return true
+	case CategoryENTERTAINMENT:
+		return true
+	case CategoryFEES:
+		return true
+	case CategoryGROCERIES:
+		return true
+	case CategoryHEALTH:
+		return true
+	case CategoryINCOME:
+		return true
+	case CategoryINSURANCE:
+		return true
+	case CategoryOTHER:
+		return true
+	case CategorySHOPPING:
+		return true
+	case CategoryTRANSFER:
+		return true
+	case CategoryTRANSPORT:
+		return true
+	case CategoryTRAVEL:
+		return true
+	case CategoryUTILITIES:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListTransactionsParamsCategory.
+const (
+	ListTransactionsParamsCategoryCASH          ListTransactionsParamsCategory = "CASH"
+	ListTransactionsParamsCategoryDINING        ListTransactionsParamsCategory = "DINING"
+	ListTransactionsParamsCategoryEDUCATION     ListTransactionsParamsCategory = "EDUCATION"
+	ListTransactionsParamsCategoryENTERTAINMENT ListTransactionsParamsCategory = "ENTERTAINMENT"
+	ListTransactionsParamsCategoryFEES          ListTransactionsParamsCategory = "FEES"
+	ListTransactionsParamsCategoryGROCERIES     ListTransactionsParamsCategory = "GROCERIES"
+	ListTransactionsParamsCategoryHEALTH        ListTransactionsParamsCategory = "HEALTH"
+	ListTransactionsParamsCategoryINCOME        ListTransactionsParamsCategory = "INCOME"
+	ListTransactionsParamsCategoryINSURANCE     ListTransactionsParamsCategory = "INSURANCE"
+	ListTransactionsParamsCategoryOTHER         ListTransactionsParamsCategory = "OTHER"
+	ListTransactionsParamsCategorySHOPPING      ListTransactionsParamsCategory = "SHOPPING"
+	ListTransactionsParamsCategoryTRANSFER      ListTransactionsParamsCategory = "TRANSFER"
+	ListTransactionsParamsCategoryTRANSPORT     ListTransactionsParamsCategory = "TRANSPORT"
+	ListTransactionsParamsCategoryTRAVEL        ListTransactionsParamsCategory = "TRAVEL"
+	ListTransactionsParamsCategoryUTILITIES     ListTransactionsParamsCategory = "UTILITIES"
+)
+
+// Valid indicates whether the value is a known member of the ListTransactionsParamsCategory enum.
+func (e ListTransactionsParamsCategory) Valid() bool {
+	switch e {
+	case ListTransactionsParamsCategoryCASH:
+		return true
+	case ListTransactionsParamsCategoryDINING:
+		return true
+	case ListTransactionsParamsCategoryEDUCATION:
+		return true
+	case ListTransactionsParamsCategoryENTERTAINMENT:
+		return true
+	case ListTransactionsParamsCategoryFEES:
+		return true
+	case ListTransactionsParamsCategoryGROCERIES:
+		return true
+	case ListTransactionsParamsCategoryHEALTH:
+		return true
+	case ListTransactionsParamsCategoryINCOME:
+		return true
+	case ListTransactionsParamsCategoryINSURANCE:
+		return true
+	case ListTransactionsParamsCategoryOTHER:
+		return true
+	case ListTransactionsParamsCategorySHOPPING:
+		return true
+	case ListTransactionsParamsCategoryTRANSFER:
+		return true
+	case ListTransactionsParamsCategoryTRANSPORT:
+		return true
+	case ListTransactionsParamsCategoryTRAVEL:
+		return true
+	case ListTransactionsParamsCategoryUTILITIES:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateTransactionJSONBodyType.
 const (
 	CreateTransactionJSONBodyTypeDEPOSIT    CreateTransactionJSONBodyType = "DEPOSIT"
@@ -267,6 +570,63 @@ func (e CreateTransactionJSONBodyType) Valid() bool {
 	}
 }
 
+// Defines values for SearchTransactionsParamsCategory.
+const (
+	SearchTransactionsParamsCategoryCASH          SearchTransactionsParamsCategory = "CASH"
+	SearchTransactionsParamsCategoryDINING        SearchTransactionsParamsCategory = "DINING"
+	SearchTransactionsParamsCategoryEDUCATION     SearchTransactionsParamsCategory = "EDUCATION"
+	SearchTransactionsParamsCategoryENTERTAINMENT SearchTransactionsParamsCategory = "ENTERTAINMENT"
+	SearchTransactionsParamsCategoryFEES          SearchTransactionsParamsCategory = "FEES"
+	SearchTransactionsParamsCategoryGROCERIES     SearchTransactionsParamsCategory = "GROCERIES"
+	SearchTransactionsParamsCategoryHEALTH        SearchTransactionsParamsCategory = "HEALTH"
+	SearchTransactionsParamsCategoryINCOME        SearchTransactionsParamsCategory = "INCOME"
+	SearchTransactionsParamsCategoryINSURANCE     SearchTransactionsParamsCategory = "INSURANCE"
+	SearchTransactionsParamsCategoryOTHER         SearchTransactionsParamsCategory = "OTHER"
+	SearchTransactionsParamsCategorySHOPPING      SearchTransactionsParamsCategory = "SHOPPING"
+	SearchTransactionsParamsCategoryTRANSFER      SearchTransactionsParamsCategory = "TRANSFER"
+	SearchTransactionsParamsCategoryTRANSPORT     SearchTransactionsParamsCategory = "TRANSPORT"
+	SearchTransactionsParamsCategoryTRAVEL        SearchTransactionsParamsCategory = "TRAVEL"
+	SearchTransactionsParamsCategoryUTILITIES     SearchTransactionsParamsCategory = "UTILITIES"
+)
+
+// Valid indicates whether the value is a known member of the SearchTransactionsParamsCategory enum.
+func (e SearchTransactionsParamsCategory) Valid() bool {
+	switch e {
+	case SearchTransactionsParamsCategoryCASH:
+		return true
+	case SearchTransactionsParamsCategoryDINING:
+		return true
+	case SearchTransactionsParamsCategoryEDUCATION:
+		return true
+	case SearchTransactionsParamsCategoryENTERTAINMENT:
+		return true
+	case SearchTransactionsParamsCategoryFEES:
+		return true
+	case SearchTransactionsParamsCategoryGROCERIES:
+		return true
+	case SearchTransactionsParamsCategoryHEALTH:
+		return true
+	case SearchTransactionsParamsCategoryINCOME:
+		return true
+	case SearchTransactionsParamsCategoryINSURANCE:
+		return true
+	case SearchTransactionsParamsCategoryOTHER:
+		return true
+	case SearchTransactionsParamsCategorySHOPPING:
+		return true
+	case SearchTransactionsParamsCategoryTRANSFER:
+		return true
+	case SearchTransactionsParamsCategoryTRANSPORT:
+		return true
+	case SearchTransactionsParamsCategoryTRAVEL:
+		return true
+	case SearchTransactionsParamsCategoryUTILITIES:
+		return true
+	default:
+		return false
+	}
+}
+
 // AgentPaymentRequest defines model for AgentPaymentRequest.
 type AgentPaymentRequest struct {
 	// AgentRunId The Temporal workflow id.
@@ -278,12 +638,32 @@ type AgentPaymentRequest struct {
 	ToAccountId       int64   `json:"toAccountId"`
 }
 
+// CategorySpending defines model for CategorySpending.
+type CategorySpending struct {
+	// End Exclusive.
+	End               openapi_types.Date `json:"end"`
+	Income            []SpendingBucket   `json:"income"`
+	InternalTransfers []SpendingBucket   `json:"internalTransfers"`
+	Spending          []SpendingBucket   `json:"spending"`
+	Start             openapi_types.Date `json:"start"`
+}
+
 // DepositRequest defines model for DepositRequest.
 type DepositRequest struct {
-	AccountId   int64   `json:"accountId"`
-	Amount      float32 `json:"amount"`
-	Description *string `json:"description,omitempty"`
+	AccountId int64   `json:"accountId"`
+	Amount    float32 `json:"amount"`
+
+	// Category Customer category. When set, it wins over the merchant code and categorySource is CUSTOMER.
+	Category         *DepositRequestCategory `json:"category,omitempty"`
+	CounterpartyName *string                 `json:"counterpartyName,omitempty"`
+	Description      *string                 `json:"description,omitempty"`
+
+	// MerchantCategoryCode ISO 18245 merchant category. When set, fraud is screened with this code and it is stored. Four digits.
+	MerchantCategoryCode *string `json:"merchantCategoryCode,omitempty"`
 }
+
+// DepositRequestCategory Customer category. When set, it wins over the merchant code and categorySource is CUSTOMER.
+type DepositRequestCategory string
 
 // FieldErrors Validation errors keyed by request field.
 type FieldErrors map[string]string
@@ -557,6 +937,26 @@ type Rejection struct {
 	union json.RawMessage
 }
 
+// SpendingBucket defines model for SpendingBucket.
+type SpendingBucket struct {
+	Category TransactionCategory `json:"category"`
+	Count    int64               `json:"count"`
+
+	// Currency ISO 4217. Rows with no recorded currency use the limit currency.
+	Currency string `json:"currency"`
+
+	// Total Decimal string at scale 2. Not summed across currencies.
+	Total string `json:"total"`
+}
+
+// TransactionCategory defines model for TransactionCategory.
+type TransactionCategory string
+
+// TransactionCategoryUpdate defines model for TransactionCategoryUpdate.
+type TransactionCategoryUpdate struct {
+	Category TransactionCategory `json:"category"`
+}
+
 // TransactionList defines model for TransactionList.
 type TransactionList = []TransactionResponse
 
@@ -584,10 +984,18 @@ type TransactionPage struct {
 type TransactionResponse struct {
 	Amount *float32 `json:"amount,omitempty"`
 
+	// Category Spending category. Defaults from the merchant category code, or from the transaction type when no code was sent.
+	Category *TransactionResponseCategory `json:"category,omitempty"`
+
+	// CategorySource CUSTOMER after a recategorisation or when the create request named a category.
+	CategorySource   *TransactionResponseCategorySource `json:"categorySource,omitempty"`
+	CounterpartyName *string                            `json:"counterpartyName"`
+
 	// Currency ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.
 	//
 	// Example: AUD
 	Currency      *string `json:"currency"`
+	Description   *string `json:"description"`
 	FromAccountId *int64  `json:"fromAccountId"`
 
 	// FxConvertedAmount Cross-currency transfers only. Exact decimal credited to the destination account in fxTargetCurrency.
@@ -605,7 +1013,10 @@ type TransactionResponse struct {
 	// FxTargetCurrency Cross-currency transfers only. Currency of the destination account.
 	FxTargetCurrency *string `json:"fxTargetCurrency"`
 	Id               *int64  `json:"id,omitempty"`
-	ProcessedAt      *string `json:"processedAt,omitempty"`
+
+	// MerchantCategoryCode ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.
+	MerchantCategoryCode *string `json:"merchantCategoryCode"`
+	ProcessedAt          *string `json:"processedAt,omitempty"`
 
 	// Status PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved.
 	//
@@ -617,6 +1028,12 @@ type TransactionResponse struct {
 	Type        *string    `json:"type,omitempty"`
 	UserId      *int64     `json:"userId,omitempty"`
 }
+
+// TransactionResponseCategory Spending category. Defaults from the merchant category code, or from the transaction type when no code was sent.
+type TransactionResponseCategory string
+
+// TransactionResponseCategorySource CUSTOMER after a recategorisation or when the create request named a category.
+type TransactionResponseCategorySource string
 
 // TransactionSummary defines model for TransactionSummary.
 type TransactionSummary struct {
@@ -633,9 +1050,14 @@ type TransactionSummary struct {
 
 // TransferRequest defines model for TransferRequest.
 type TransferRequest struct {
-	Amount        float32 `json:"amount"`
-	Description   *string `json:"description,omitempty"`
-	FromAccountId int64   `json:"fromAccountId"`
+	Amount           float32              `json:"amount"`
+	Category         *TransactionCategory `json:"category,omitempty"`
+	CounterpartyName *string              `json:"counterpartyName,omitempty"`
+	Description      *string              `json:"description,omitempty"`
+	FromAccountId    int64                `json:"fromAccountId"`
+
+	// MerchantCategoryCode ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.
+	MerchantCategoryCode *string `json:"merchantCategoryCode,omitempty"`
 
 	// QuoteId FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency.
 	QuoteId     *openapi_types.UUID `json:"quoteId,omitempty"`
@@ -644,9 +1066,14 @@ type TransferRequest struct {
 
 // WithdrawRequest defines model for WithdrawRequest.
 type WithdrawRequest struct {
-	AccountId   int64   `json:"accountId"`
-	Amount      float32 `json:"amount"`
-	Description *string `json:"description,omitempty"`
+	AccountId        int64                `json:"accountId"`
+	Amount           float32              `json:"amount"`
+	Category         *TransactionCategory `json:"category,omitempty"`
+	CounterpartyName *string              `json:"counterpartyName,omitempty"`
+	Description      *string              `json:"description,omitempty"`
+
+	// MerchantCategoryCode ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.
+	MerchantCategoryCode *string `json:"merchantCategoryCode,omitempty"`
 }
 
 // MandateId defines model for MandateId.
@@ -657,6 +1084,9 @@ type TransactionId = int64
 
 // AccountId defines model for accountId.
 type AccountId = int64
+
+// Category defines model for category.
+type Category string
 
 // Description defines model for description.
 type Description = string
@@ -715,10 +1145,16 @@ type ListTransactionsParams struct {
 	MinAmount   *MinAmount   `form:"minAmount,omitempty" json:"minAmount,omitempty"`
 	MaxAmount   *MaxAmount   `form:"maxAmount,omitempty" json:"maxAmount,omitempty"`
 	Description *Description `form:"description,omitempty" json:"description,omitempty"`
-	Page        *Page        `form:"page,omitempty" json:"page,omitempty"`
-	Size        *Size        `form:"size,omitempty" json:"size,omitempty"`
-	Sort        *Sort        `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Category Spending category assigned to the transaction.
+	Category *ListTransactionsParamsCategory `form:"category,omitempty" json:"category,omitempty"`
+	Page     *Page                           `form:"page,omitempty" json:"page,omitempty"`
+	Size     *Size                           `form:"size,omitempty" json:"size,omitempty"`
+	Sort     *Sort                           `form:"sort,omitempty" json:"sort,omitempty"`
 }
+
+// ListTransactionsParamsCategory defines parameters for ListTransactions.
+type ListTransactionsParamsCategory string
 
 // ListHeldTransfersParams defines parameters for ListHeldTransfers.
 type ListHeldTransfersParams struct {
@@ -730,12 +1166,15 @@ type ListHeldTransfersParams struct {
 
 // CreateTransactionJSONBody defines body for CreateTransaction for application/json ContentType.
 type CreateTransactionJSONBody struct {
-	AccountId   int64                         `json:"accountId"`
-	Amount      float32                       `json:"amount"`
-	Currency    string                        `json:"currency"`
-	Description *string                       `json:"description,omitempty"`
-	ToAccountId *int64                        `json:"toAccountId,omitempty"`
-	Type        CreateTransactionJSONBodyType `json:"type"`
+	AccountId            int64                         `json:"accountId"`
+	Amount               float32                       `json:"amount"`
+	Category             *TransactionCategory          `json:"category,omitempty"`
+	CounterpartyName     *string                       `json:"counterpartyName,omitempty"`
+	Currency             string                        `json:"currency"`
+	Description          *string                       `json:"description,omitempty"`
+	MerchantCategoryCode *string                       `json:"merchantCategoryCode,omitempty"`
+	ToAccountId          *int64                        `json:"toAccountId,omitempty"`
+	Type                 CreateTransactionJSONBodyType `json:"type"`
 }
 
 // CreateTransactionJSONBodyType defines model for CreateTransactionJSONBody.Type.
@@ -762,9 +1201,25 @@ type SearchTransactionsParams struct {
 	MinAmount   *MinAmount   `form:"minAmount,omitempty" json:"minAmount,omitempty"`
 	MaxAmount   *MaxAmount   `form:"maxAmount,omitempty" json:"maxAmount,omitempty"`
 	Description *Description `form:"description,omitempty" json:"description,omitempty"`
-	Page        *Page        `form:"page,omitempty" json:"page,omitempty"`
-	Size        *Size        `form:"size,omitempty" json:"size,omitempty"`
-	Sort        *Sort        `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// Category Spending category assigned to the transaction.
+	Category *SearchTransactionsParamsCategory `form:"category,omitempty" json:"category,omitempty"`
+	Page     *Page                             `form:"page,omitempty" json:"page,omitempty"`
+	Size     *Size                             `form:"size,omitempty" json:"size,omitempty"`
+	Sort     *Sort                             `form:"sort,omitempty" json:"sort,omitempty"`
+}
+
+// SearchTransactionsParamsCategory defines parameters for SearchTransactions.
+type SearchTransactionsParamsCategory string
+
+// SpendingByCategoryParams defines parameters for SpendingByCategory.
+type SpendingByCategoryParams struct {
+	// Start Inclusive start date (UTC). Must be sent together with end.
+	Start *openapi_types.Date `form:"start,omitempty" json:"start,omitempty"`
+
+	// End Exclusive end date (UTC). The window is at most 366 days.
+	End       *openapi_types.Date `form:"end,omitempty" json:"end,omitempty"`
+	AccountId *AccountId          `form:"accountId,omitempty" json:"accountId,omitempty"`
 }
 
 // SummarizeTransactionsParams defines parameters for SummarizeTransactions.
@@ -801,6 +1256,9 @@ type TransferJSONRequestBody = TransferRequest
 
 // WithdrawJSONRequestBody defines body for Withdraw for application/json ContentType.
 type WithdrawJSONRequestBody = WithdrawRequest
+
+// RecategorizeTransactionJSONRequestBody defines body for RecategorizeTransaction for application/json ContentType.
+type RecategorizeTransactionJSONRequestBody = TransactionCategoryUpdate
 
 // Getter for additional properties for Problem. Returns the specified
 // element and whether it was found
@@ -1412,6 +1870,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/transactions/search (the `SearchTransactions` operationId).
 	SearchTransactions(ctx context.Context, params *SearchTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SpendingByCategory Split completed movements into spending, income and internal transfers
+	//
+	// Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+	//
+	// Corresponds with GET /api/v1/transactions/spending (the `SpendingByCategory` operationId).
+	SpendingByCategory(ctx context.Context, params *SpendingByCategoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SummarizeTransactions Count owned transactions by type and status
 	//
 	// Corresponds with GET /api/v1/transactions/summary (the `SummarizeTransactions` operationId).
@@ -1454,6 +1919,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /api/v1/transactions/{id}/cancel (the `CancelTransaction` operationId).
 	CancelTransaction(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecategorizeTransactionWithBody Recategorise an owned transaction
+	//
+	// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+	RecategorizeTransactionWithBody(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecategorizeTransaction Recategorise an owned transaction
+	//
+	// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+	RecategorizeTransaction(ctx context.Context, id TransactionId, body RecategorizeTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // SubmitMovementWithBody Durably accept a movement
@@ -1957,6 +2440,23 @@ func (c *Client) SearchTransactions(ctx context.Context, params *SearchTransacti
 	return c.Client.Do(req)
 }
 
+// SpendingByCategory Split completed movements into spending, income and internal transfers
+//
+// Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+//
+// Corresponds with GET /api/v1/transactions/spending (the `SpendingByCategory` operationId).
+func (c *Client) SpendingByCategory(ctx context.Context, params *SpendingByCategoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSpendingByCategoryRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SummarizeTransactions Count owned transactions by type and status
 //
 // Corresponds with GET /api/v1/transactions/summary (the `SummarizeTransactions` operationId).
@@ -2060,6 +2560,44 @@ func (c *Client) GetTransaction(ctx context.Context, id TransactionId, reqEditor
 // Corresponds with PATCH /api/v1/transactions/{id}/cancel (the `CancelTransaction` operationId).
 func (c *Client) CancelTransaction(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCancelTransactionRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecategorizeTransactionWithBody Recategorise an owned transaction
+//
+// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+func (c *Client) RecategorizeTransactionWithBody(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecategorizeTransactionRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecategorizeTransaction Recategorise an owned transaction
+//
+// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+func (c *Client) RecategorizeTransaction(ctx context.Context, id TransactionId, body RecategorizeTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecategorizeTransactionRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2272,6 +2810,18 @@ func NewListTransactionsRequest(server string, params *ListTransactionsParams) (
 		if params.Description != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "description", *params.Description, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Category != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "category", *params.Category, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3166,6 +3716,18 @@ func NewSearchTransactionsRequest(server string, params *SearchTransactionsParam
 
 		}
 
+		if params.Category != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "category", *params.Category, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Page != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "page", *params.Page, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
@@ -3193,6 +3755,84 @@ func NewSearchTransactionsRequest(server string, params *SearchTransactionsParam
 		if params.Sort != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sort", *params.Sort, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSpendingByCategoryRequest constructs an http.Request for the SpendingByCategory method
+func NewSpendingByCategoryRequest(server string, params *SpendingByCategoryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/spending"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Start != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "start", *params.Start, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.End != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "end", *params.End, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.AccountId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "accountId", *params.AccountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3414,6 +4054,53 @@ func NewCancelTransactionRequest(server string, id TransactionId) (*http.Request
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewRecategorizeTransactionRequest calls the generic RecategorizeTransaction builder with application/json body
+func NewRecategorizeTransactionRequest(server string, id TransactionId, body RecategorizeTransactionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRecategorizeTransactionRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewRecategorizeTransactionRequestWithBody constructs an http.Request for the RecategorizeTransaction method, with any body, and a specified content type
+func NewRecategorizeTransactionRequestWithBody(server string, id TransactionId, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/" + pathParam0 + "/category"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -3699,6 +4386,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/transactions/search (the `SearchTransactions` operationId).
 	SearchTransactionsWithResponse(ctx context.Context, params *SearchTransactionsParams, reqEditors ...RequestEditorFn) (*SearchTransactionsHTTP, error)
 
+	// SpendingByCategoryWithResponse Split completed movements into spending, income and internal transfers
+	//
+	// Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/spending (the `SpendingByCategory` operationId).
+	SpendingByCategoryWithResponse(ctx context.Context, params *SpendingByCategoryParams, reqEditors ...RequestEditorFn) (*SpendingByCategoryHTTP, error)
+
 	// SummarizeTransactionsWithResponse Count owned transactions by type and status
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3747,6 +4443,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /api/v1/transactions/{id}/cancel (the `CancelTransaction` operationId).
 	CancelTransactionWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*CancelTransactionHTTP, error)
+
+	// RecategorizeTransactionWithBodyWithResponse Recategorise an owned transaction
+	//
+	// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+	RecategorizeTransactionWithBodyWithResponse(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecategorizeTransactionHTTP, error)
+
+	// RecategorizeTransactionWithResponse Recategorise an owned transaction
+	//
+	// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+	RecategorizeTransactionWithResponse(ctx context.Context, id TransactionId, body RecategorizeTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*RecategorizeTransactionHTTP, error)
 }
 
 // SubmitMovementHTTP202Headers the declared response headers of an HTTP 202 response for SubmitMovement
@@ -4897,6 +5611,47 @@ func (r SearchTransactionsHTTP) ContentType() string {
 	return ""
 }
 
+type SpendingByCategoryHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CategorySpending
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SpendingByCategoryHTTP) GetJSON200() *CategorySpending {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r SpendingByCategoryHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SpendingByCategoryHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SpendingByCategoryHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SpendingByCategoryHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SummarizeTransactionsHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5138,6 +5893,47 @@ func (r CancelTransactionHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CancelTransactionHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RecategorizeTransactionHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TransactionRecord
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RecategorizeTransactionHTTP) GetJSON200() *TransactionRecord {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r RecategorizeTransactionHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RecategorizeTransactionHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RecategorizeTransactionHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RecategorizeTransactionHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5555,6 +6351,21 @@ func (c *ClientWithResponses) SearchTransactionsWithResponse(ctx context.Context
 	return ParseSearchTransactionsHTTP(rsp)
 }
 
+// SpendingByCategoryWithResponse Split completed movements into spending, income and internal transfers
+//
+// Withdrawals are spending, deposits are income, and transfers between the caller's own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/spending (the `SpendingByCategory` operationId).
+func (c *ClientWithResponses) SpendingByCategoryWithResponse(ctx context.Context, params *SpendingByCategoryParams, reqEditors ...RequestEditorFn) (*SpendingByCategoryHTTP, error) {
+	rsp, err := c.SpendingByCategory(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSpendingByCategoryHTTP(rsp)
+}
+
 // SummarizeTransactionsWithResponse Count owned transactions by type and status
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5644,6 +6455,36 @@ func (c *ClientWithResponses) CancelTransactionWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseCancelTransactionHTTP(rsp)
+}
+
+// RecategorizeTransactionWithBodyWithResponse Recategorise an owned transaction
+//
+// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+func (c *ClientWithResponses) RecategorizeTransactionWithBodyWithResponse(ctx context.Context, id TransactionId, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecategorizeTransactionHTTP, error) {
+	rsp, err := c.RecategorizeTransactionWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecategorizeTransactionHTTP(rsp)
+}
+
+// RecategorizeTransactionWithResponse Recategorise an owned transaction
+//
+// Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/transactions/{id}/category (the `RecategorizeTransaction` operationId).
+func (c *ClientWithResponses) RecategorizeTransactionWithResponse(ctx context.Context, id TransactionId, body RecategorizeTransactionJSONRequestBody, reqEditors ...RequestEditorFn) (*RecategorizeTransactionHTTP, error) {
+	rsp, err := c.RecategorizeTransaction(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecategorizeTransactionHTTP(rsp)
 }
 
 // ParseSubmitMovementHTTP parses an HTTP response from a SubmitMovementWithResponse call
@@ -6507,6 +7348,38 @@ func ParseSearchTransactionsHTTP(rsp *http.Response) (*SearchTransactionsHTTP, e
 	return response, nil
 }
 
+// ParseSpendingByCategoryHTTP parses an HTTP response from a SpendingByCategoryWithResponse call
+func ParseSpendingByCategoryHTTP(rsp *http.Response) (*SpendingByCategoryHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SpendingByCategoryHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CategorySpending
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParseSummarizeTransactionsHTTP parses an HTTP response from a SummarizeTransactionsWithResponse call
 func ParseSummarizeTransactionsHTTP(rsp *http.Response) (*SummarizeTransactionsHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6680,6 +7553,38 @@ func ParseCancelTransactionHTTP(rsp *http.Response) (*CancelTransactionHTTP, err
 		break // No content-type
 
 	case rsp.StatusCode == 409:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseRecategorizeTransactionHTTP parses an HTTP response from a RecategorizeTransactionWithResponse call
+func ParseRecategorizeTransactionHTTP(rsp *http.Response) (*RecategorizeTransactionHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RecategorizeTransactionHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TransactionRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
 		break // No content-type
 
 	}

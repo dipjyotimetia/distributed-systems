@@ -114,7 +114,7 @@ class PaymentsPostgresTest {
             UUID id = store.initiate(71, UUID.randomUUID().toString(),
                     new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001", "", "")).thenReturn(true);
+            when(checks.screeningDenial(71, 10, 25, "DEST00000001", "", "")).thenReturn(null);
             when(checks.move(id, PaymentChecks.Movement.RESERVE, 71, 10, 25)).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.COMMIT, 71, 10, 25)).thenReturn(true);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
@@ -354,11 +354,11 @@ class PaymentsPostgresTest {
                     "SELECT creditor_name FROM payments.payment WHERE idempotency_key = ?", String.class, key));
             UUID id = db.queryForObject("SELECT id FROM payments.payment WHERE idempotency_key = ?", UUID.class, key);
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001", "", "Alice & Sons")).thenReturn(false);
+            when(checks.screeningDenial(71, 10, 25, "DEST00000001", "", "Alice & Sons")).thenReturn("SCREENING_DENIED");
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
                     context.getBean(PaymentLifecycle.class), checks, context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
             assertTrue(steps.advance(id));
-            verify(checks).approved(71, 10, 25, "DEST00000001", "", "Alice & Sons");
+            verify(checks).screeningDenial(71, 10, 25, "DEST00000001", "", "Alice & Sons");
             assertEquals("REJECTED", store.findOwned(71, id).status());
         }
     }
@@ -419,11 +419,11 @@ class PaymentsPostgresTest {
                     "SELECT merchant_category FROM payments.payment WHERE id = ?", String.class, unset));
             assertNull(store.findOwned(71, unset).instruction().merchantCategory());
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001", "5411", "")).thenReturn(false);
+            when(checks.screeningDenial(71, 10, 25, "DEST00000001", "5411", "")).thenReturn("SCREENING_DENIED");
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
                     context.getBean(PaymentLifecycle.class), checks, context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
             assertTrue(steps.advance(payment.id()));
-            verify(checks).approved(71, 10, 25, "DEST00000001", "5411", "");
+            verify(checks).screeningDenial(71, 10, 25, "DEST00000001", "5411", "");
             assertEquals("REJECTED", store.findOwned(71, payment.id()).status());
         }
     }

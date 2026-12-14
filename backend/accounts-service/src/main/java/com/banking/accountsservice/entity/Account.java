@@ -33,6 +33,10 @@ public class Account {
     @NotBlank
     @Column(name = "account_type", nullable = false, length = 20)
     private String accountType;
+
+    /** Customer label. Null when the account has none. */
+    @Column(length = 40)
+    private String nickname;
     
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -117,6 +121,14 @@ public class Account {
     
     public void setAccountType(String accountType) {
         this.accountType = accountType;
+    }
+
+    public String getNickname() {
+        return nickname;
+    }
+
+    public void setNickname(String nickname) {
+        this.nickname = nickname;
     }
     
     public LocalDateTime getCreatedAt() {

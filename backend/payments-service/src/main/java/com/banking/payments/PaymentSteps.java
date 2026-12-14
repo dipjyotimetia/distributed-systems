@@ -65,8 +65,10 @@ public class PaymentSteps implements PaymentWorkflow.Steps {
         if ("SETTLED".equals(p.status()) || "REJECTED".equals(p.status())) return true;
 
         if (!p.screened()) {
-            if (!checks.approved(p.customer(), p.account(), p.cents(), p.destination(), p.merchantCategory(), p.creditorName())) {
-                lifecycle.transition(id, p.status(), "REJECTED", null, "SCREENING_DENIED");
+            String denial = checks.screeningDenial(p.customer(), p.account(), p.cents(), p.destination(),
+                    p.merchantCategory(), p.creditorName());
+            if (denial != null) {
+                lifecycle.transition(id, p.status(), "REJECTED", null, denial);
                 return true;
             }
             db.update("UPDATE payments.payment SET screened_at = clock_timestamp() WHERE id = ?", id);

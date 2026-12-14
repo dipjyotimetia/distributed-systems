@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.regex.Pattern;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,8 +56,9 @@ public class AccountService {
     }
     
     private static final List<String> ACCOUNT_TYPES = List.of("CHECKING", "SAVINGS", "CREDIT", "INVESTMENT");
+    private static final Pattern NICKNAME = Pattern.compile("^[\\p{L}\\p{N}][\\p{L}\\p{N} .'\\-]{0,39}$");
     private static final Set<String> SORTABLE_FIELDS = Set.of(
-            "id", "accountNumber", "accountType", "balance", "status", "createdAt", "updatedAt");
+            "id", "accountNumber", "accountType", "nickname", "balance", "status", "createdAt", "updatedAt");
 
     @Transactional(readOnly = true)
     public Object queryAccounts(Long userId, AccountQuery query, boolean search) {
@@ -72,7 +74,8 @@ public class AccountService {
                 String escaped = query.q().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
                 String pattern = "%" + escaped + "%";
                 predicates.add(builder.or(builder.like(root.get("accountNumber"), pattern, '!'),
-                        builder.like(builder.lower(root.get("accountType")), pattern, '!')));
+                        builder.like(builder.lower(root.get("accountType")), pattern, '!'),
+                        builder.like(builder.lower(root.get("nickname")), pattern, '!')));
             }
             return builder.and(predicates.toArray(Predicate[]::new));
         };
@@ -152,6 +155,9 @@ public class AccountService {
         account.setBalance(opening);
         account.setAccountType(request.getAccountType());
         account.setCurrency(settlementCurrency(request.getCurrency()));
+        if (request.getNickname() != null) {
+            account.setNickname(normalizeNickname(request.getNickname()));
+        }
         
         Account savedAccount = accountRepository.save(account);
         movementReservations.recordPosting(savedAccount, java.util.UUID.randomUUID(), account.getBalance(), "OPENING");
@@ -216,6 +222,22 @@ public class AccountService {
         return convertToResponse(accountRepository.saveAndFlush(account));
     }
 
+    /** {@code null} clears the label. A closed account can still be renamed; the balance is untouched. */
+    public AccountResponse rename(Long accountId, Long userId, String nickname) {
+        Account account = accountRepository.findOwnedForUpdate(accountId, userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+        account.setNickname(nickname == null ? null : normalizeNickname(nickname));
+        return convertToResponse(accountRepository.saveAndFlush(account));
+    }
+
+    static String normalizeNickname(String nickname) {
+        String trimmed = nickname.trim();
+        if (!NICKNAME.matcher(trimmed).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid account nickname");
+        }
+        return trimmed;
+    }
+
     public boolean updateBalance(Long accountId, BigDecimal newBalance, Long userId) {
         logger.info("Updating balance for account {} to {} for user: {}", accountId, newBalance, userId);
         Account account = accountRepository.findOwnedForUpdate(accountId, userId)
@@ -247,6 +269,7 @@ public class AccountService {
         );
         response.setCurrency(account.getCurrency());
         response.setStatus(account.getStatus());
+        response.setNickname(account.getNickname());
         BigDecimal held = held(account.getId());
         response.setHeldAmount(held);
         response.setAvailableBalance(account.getBalance().subtract(held));

@@ -260,6 +260,8 @@ needed.
 | `monthly-fees` | `CHECKING: 0.00` | Fee in account currency units. Zero or missing means no fee. |
 | `lease-seconds` | `300` | Time before another worker may take over a run. |
 
+`GET /api/v1/accounts/products` reads these same maps. The rate and fee a customer sees are the ones the batch posts.
+
 ## Tests
 
 - Unit: `InterestCalculatorTest` (ACT/365F, HALF_EVEN and DOWN, scale), `BusinessCalendarTest` (cutoff, open

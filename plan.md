@@ -96,7 +96,9 @@ These capabilities landed after the numbered Phase 9 checklist and are part of t
   - [x] Performance monitoring and alerting: SLOs, recording rules, multi-window burn-rate alerts and a Banking SLOs dashboard (`docs/slos.md`)
 
 ## Phase 11: Advanced Features & Documentation
-- [ ] Enhanced banking features (account types, transaction categories)
+- [x] Enhanced banking features (account types, transaction categories)
+  - `GET /api/v1/accounts/products` publishes the interest rates and monthly fees the end-of-day batch posts, and accounts carry a customer nickname.
+  - Transactions store an ISO 18245 merchant category, a spending category and an optional counterparty. Customers can recategorise. `GET /api/v1/transactions/spending` splits completed withdrawals, deposits and internal transfers by category and currency.
 - [ ] Performance optimizations (caching, database tuning)
 - [ ] API documentation and security audit
 - [ ] Load testing and production validation

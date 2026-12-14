@@ -33,6 +33,7 @@ __all__ = [
     "ApiAttributeError",
     "ApiException",
     "AgentPaymentRequest",
+    "CategorySpending",
     "CreateTransactionRequest",
     "DepositRequest",
     "FxQuote",
@@ -57,6 +58,9 @@ __all__ = [
     "MovementOutcome",
     "Problem",
     "Rejection",
+    "SpendingBucket",
+    "TransactionCategory",
+    "TransactionCategoryUpdate",
     "TransactionListOrPage",
     "TransactionPage",
     "TransactionResponse",
@@ -85,6 +89,7 @@ from transactions_client.exceptions import ApiException as ApiException
 
 # import models into sdk package
 from transactions_client.models.agent_payment_request import AgentPaymentRequest as AgentPaymentRequest
+from transactions_client.models.category_spending import CategorySpending as CategorySpending
 from transactions_client.models.create_transaction_request import CreateTransactionRequest as CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest as DepositRequest
 from transactions_client.models.fx_quote import FxQuote as FxQuote
@@ -109,6 +114,9 @@ from transactions_client.models.movement_money import MovementMoney as MovementM
 from transactions_client.models.movement_outcome import MovementOutcome as MovementOutcome
 from transactions_client.models.problem import Problem as Problem
 from transactions_client.models.rejection import Rejection as Rejection
+from transactions_client.models.spending_bucket import SpendingBucket as SpendingBucket
+from transactions_client.models.transaction_category import TransactionCategory as TransactionCategory
+from transactions_client.models.transaction_category_update import TransactionCategoryUpdate as TransactionCategoryUpdate
 from transactions_client.models.transaction_list_or_page import TransactionListOrPage as TransactionListOrPage
 from transactions_client.models.transaction_page import TransactionPage as TransactionPage
 from transactions_client.models.transaction_response import TransactionResponse as TransactionResponse

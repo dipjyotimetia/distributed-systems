@@ -42,6 +42,84 @@ func (e AccountCreateRequestAccountType) Valid() bool {
 	}
 }
 
+// Defines values for AccountProductAccrualBasis.
+const (
+	AccountProductAccrualBasisACT365F AccountProductAccrualBasis = "ACT_365F"
+	AccountProductAccrualBasisNONE    AccountProductAccrualBasis = "NONE"
+)
+
+// Valid indicates whether the value is a known member of the AccountProductAccrualBasis enum.
+func (e AccountProductAccrualBasis) Valid() bool {
+	switch e {
+	case AccountProductAccrualBasisACT365F:
+		return true
+	case AccountProductAccrualBasisNONE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountProductCode.
+const (
+	AccountProductCodeCHECKING   AccountProductCode = "CHECKING"
+	AccountProductCodeCREDIT     AccountProductCode = "CREDIT"
+	AccountProductCodeINVESTMENT AccountProductCode = "INVESTMENT"
+	AccountProductCodeSAVINGS    AccountProductCode = "SAVINGS"
+)
+
+// Valid indicates whether the value is a known member of the AccountProductCode enum.
+func (e AccountProductCode) Valid() bool {
+	switch e {
+	case AccountProductCodeCHECKING:
+		return true
+	case AccountProductCodeCREDIT:
+		return true
+	case AccountProductCodeINVESTMENT:
+		return true
+	case AccountProductCodeSAVINGS:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountProductFeePosting.
+const (
+	AccountProductFeePostingMONTHEND AccountProductFeePosting = "MONTH_END"
+	AccountProductFeePostingNONE     AccountProductFeePosting = "NONE"
+)
+
+// Valid indicates whether the value is a known member of the AccountProductFeePosting enum.
+func (e AccountProductFeePosting) Valid() bool {
+	switch e {
+	case AccountProductFeePostingMONTHEND:
+		return true
+	case AccountProductFeePostingNONE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccountProductInterestPosting.
+const (
+	AccountProductInterestPostingMONTHEND AccountProductInterestPosting = "MONTH_END"
+	AccountProductInterestPostingNONE     AccountProductInterestPosting = "NONE"
+)
+
+// Valid indicates whether the value is a known member of the AccountProductInterestPosting enum.
+func (e AccountProductInterestPosting) Valid() bool {
+	switch e {
+	case AccountProductInterestPostingMONTHEND:
+		return true
+	case AccountProductInterestPostingNONE:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccountStatus.
 const (
 	AccountStatusACTIVE   AccountStatus = "ACTIVE"
@@ -250,6 +328,9 @@ type AccountCreateRequest struct {
 	// Currency ISO 4217 code. Omitted means AUD.
 	Currency       *string  `json:"currency,omitempty"`
 	InitialBalance *float32 `json:"initialBalance,omitempty"`
+
+	// Nickname Customer label, 1-40 characters. It must start with a letter or number and may contain letters, numbers, spaces, periods, apostrophes and hyphens. Omitted leaves the account unnamed.
+	Nickname *string `json:"nickname,omitempty"`
 }
 
 // AccountCreateRequestAccountType defines model for AccountCreateRequest.AccountType.
@@ -262,6 +343,12 @@ type AccountListOrPage struct {
 
 // AccountListOrPage0 defines model for AccountListOrPage.0.
 type AccountListOrPage0 = []AccountResponse
+
+// AccountNickname defines model for AccountNickname.
+type AccountNickname struct {
+	// Nickname Replacement label, or null to clear it.
+	Nickname *string `json:"nickname"`
+}
 
 // AccountPage defines model for AccountPage.
 type AccountPage struct {
@@ -278,6 +365,37 @@ type AccountPage struct {
 	TotalPages       int               `json:"totalPages"`
 }
 
+// AccountProduct defines model for AccountProduct.
+type AccountProduct struct {
+	// AccrualBasis ACT/365 Fixed (actual days over a 365-day year, including leap years) when the rate is positive.
+	AccrualBasis AccountProductAccrualBasis `json:"accrualBasis"`
+
+	// AnnualInterestRate Decimal fraction from ledger.eod.interest-rates. 0.0250 is 2.5% a year. Unlisted types are 0.
+	AnnualInterestRate string                   `json:"annualInterestRate"`
+	Code               AccountProductCode       `json:"code"`
+	FeePosting         AccountProductFeePosting `json:"feePosting"`
+
+	// InterestPosting MONTH_END when the rate is positive. Posted down to the currency minor unit; the residue is carried.
+	InterestPosting AccountProductInterestPosting `json:"interestPosting"`
+
+	// MonthlyFee Decimal from ledger.eod.monthly-fees, charged on the last business day in the account currency. A shortfall is waived into fee arrears and is not collected later. Unlisted types are 0.
+	MonthlyFee string `json:"monthlyFee"`
+	Name       string `json:"name"`
+	Summary    string `json:"summary"`
+}
+
+// AccountProductAccrualBasis ACT/365 Fixed (actual days over a 365-day year, including leap years) when the rate is positive.
+type AccountProductAccrualBasis string
+
+// AccountProductCode defines model for AccountProduct.Code.
+type AccountProductCode string
+
+// AccountProductFeePosting defines model for AccountProduct.FeePosting.
+type AccountProductFeePosting string
+
+// AccountProductInterestPosting MONTH_END when the rate is positive. Posted down to the currency minor unit; the residue is carried.
+type AccountProductInterestPosting string
+
 // AccountResponse defines model for AccountResponse.
 type AccountResponse struct {
 	AccountNumber *string `json:"accountNumber,omitempty"`
@@ -292,11 +410,14 @@ type AccountResponse struct {
 	Currency  *string  `json:"currency,omitempty"`
 
 	// HeldAmount Sum of RESERVED movement reservations that debit this account.
-	HeldAmount *float32       `json:"heldAmount,omitempty"`
-	Id         *int64         `json:"id,omitempty"`
-	Status     *AccountStatus `json:"status,omitempty"`
-	UpdatedAt  *string        `json:"updatedAt,omitempty"`
-	UserId     *int64         `json:"userId,omitempty"`
+	HeldAmount *float32 `json:"heldAmount,omitempty"`
+	Id         *int64   `json:"id,omitempty"`
+
+	// Nickname Customer label. Null when the account has none.
+	Nickname  *string        `json:"nickname"`
+	Status    *AccountStatus `json:"status,omitempty"`
+	UpdatedAt *string        `json:"updatedAt,omitempty"`
+	UserId    *int64         `json:"userId,omitempty"`
 }
 
 // AccountStatus defines model for AccountStatus.
@@ -559,6 +680,9 @@ type UpdateAccountJSONRequestBody = AccountUpdateRequest
 
 // UpdateAccountBalanceJSONRequestBody defines body for UpdateAccountBalance for application/json ContentType.
 type UpdateAccountBalanceJSONRequestBody = BalanceUpdateRequest
+
+// UpdateAccountNicknameJSONRequestBody defines body for UpdateAccountNickname for application/json ContentType.
+type UpdateAccountNicknameJSONRequestBody = AccountNickname
 
 // UpdateAccountStatusJSONRequestBody defines body for UpdateAccountStatus for application/json ContentType.
 type UpdateAccountStatusJSONRequestBody = StatusUpdateRequest
@@ -849,6 +973,13 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/accounts (the `CreateAccount` operationId).
 	CreateAccount(ctx context.Context, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAccountProducts List account products and the terms the ledger posts
+	//
+	// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+	//
+	// Corresponds with GET /api/v1/accounts/products (the `ListAccountProducts` operationId).
+	ListAccountProducts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SearchAccounts Search owned accounts by number or type
 	//
 	// Corresponds with GET /api/v1/accounts/search (the `SearchAccounts` operationId).
@@ -910,6 +1041,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/accounts/{accountId}/export-statement (the `ExportStatement` operationId).
 	ExportStatement(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAccountNicknameWithBody Set or clear the customer label on an owned account
+	//
+	// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+	UpdateAccountNicknameWithBody(ctx context.Context, accountId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateAccountNickname Set or clear the customer label on an owned account
+	//
+	// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+	UpdateAccountNickname(ctx context.Context, accountId int64, body UpdateAccountNicknameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListStatementJobs List statement jobs
 	//
@@ -1028,6 +1177,23 @@ func (c *Client) CreateAccountWithBody(ctx context.Context, contentType string, 
 // Corresponds with POST /api/v1/accounts (the `CreateAccount` operationId).
 func (c *Client) CreateAccount(ctx context.Context, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateAccountRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAccountProducts List account products and the terms the ledger posts
+//
+// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+//
+// Corresponds with GET /api/v1/accounts/products (the `ListAccountProducts` operationId).
+func (c *Client) ListAccountProducts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAccountProductsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -1190,6 +1356,44 @@ func (c *Client) UpdateAccountBalance(ctx context.Context, accountId int64, body
 // Corresponds with POST /api/v1/accounts/{accountId}/export-statement (the `ExportStatement` operationId).
 func (c *Client) ExportStatement(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewExportStatementRequest(c.Server, accountId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAccountNicknameWithBody Set or clear the customer label on an owned account
+//
+// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+func (c *Client) UpdateAccountNicknameWithBody(ctx context.Context, accountId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAccountNicknameRequestWithBody(c.Server, accountId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateAccountNickname Set or clear the customer label on an owned account
+//
+// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+func (c *Client) UpdateAccountNickname(ctx context.Context, accountId int64, body UpdateAccountNicknameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateAccountNicknameRequest(c.Server, accountId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1569,6 +1773,33 @@ func NewCreateAccountRequestWithBody(server string, contentType string, body io.
 	return req, nil
 }
 
+// NewListAccountProductsRequest constructs an http.Request for the ListAccountProducts method
+func NewListAccountProductsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/accounts/products"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSearchAccountsRequest constructs an http.Request for the SearchAccounts method
 func NewSearchAccountsRequest(server string, params *SearchAccountsParams) (*http.Request, error) {
 	var err error
@@ -1936,6 +2167,53 @@ func NewExportStatementRequest(server string, accountId int64) (*http.Request, e
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateAccountNicknameRequest calls the generic UpdateAccountNickname builder with application/json body
+func NewUpdateAccountNicknameRequest(server string, accountId int64, body UpdateAccountNicknameJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateAccountNicknameRequestWithBody(server, accountId, "application/json", bodyReader)
+}
+
+// NewUpdateAccountNicknameRequestWithBody constructs an http.Request for the UpdateAccountNickname method, with any body, and a specified content type
+func NewUpdateAccountNicknameRequestWithBody(server string, accountId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/accounts/" + pathParam0 + "/nickname"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -2574,6 +2852,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/accounts (the `CreateAccount` operationId).
 	CreateAccountWithResponse(ctx context.Context, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountHTTP, error)
 
+	// ListAccountProductsWithResponse List account products and the terms the ledger posts
+	//
+	// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/accounts/products (the `ListAccountProducts` operationId).
+	ListAccountProductsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAccountProductsHTTP, error)
+
 	// SearchAccountsWithResponse Search owned accounts by number or type
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -2647,6 +2934,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/accounts/{accountId}/export-statement (the `ExportStatement` operationId).
 	ExportStatementWithResponse(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*ExportStatementHTTP, error)
+
+	// UpdateAccountNicknameWithBodyWithResponse Set or clear the customer label on an owned account
+	//
+	// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+	UpdateAccountNicknameWithBodyWithResponse(ctx context.Context, accountId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAccountNicknameHTTP, error)
+
+	// UpdateAccountNicknameWithResponse Set or clear the customer label on an owned account
+	//
+	// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+	UpdateAccountNicknameWithResponse(ctx context.Context, accountId int64, body UpdateAccountNicknameJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountNicknameHTTP, error)
 
 	// ListStatementJobsWithResponse List statement jobs
 	//
@@ -2826,6 +3131,47 @@ func (r CreateAccountHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateAccountHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAccountProductsHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]AccountProduct
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAccountProductsHTTP) GetJSON200() *[]AccountProduct {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAccountProductsHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAccountProductsHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAccountProductsHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAccountProductsHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3140,6 +3486,47 @@ func (r ExportStatementHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ExportStatementHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateAccountNicknameHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AccountResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateAccountNicknameHTTP) GetJSON200() *AccountResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateAccountNicknameHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateAccountNicknameHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateAccountNicknameHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateAccountNicknameHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3753,6 +4140,21 @@ func (c *ClientWithResponses) CreateAccountWithResponse(ctx context.Context, bod
 	return ParseCreateAccountHTTP(rsp)
 }
 
+// ListAccountProductsWithResponse List account products and the terms the ledger posts
+//
+// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/accounts/products (the `ListAccountProducts` operationId).
+func (c *ClientWithResponses) ListAccountProductsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListAccountProductsHTTP, error) {
+	rsp, err := c.ListAccountProducts(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAccountProductsHTTP(rsp)
+}
+
 // SearchAccountsWithResponse Search owned accounts by number or type
 //
 // Returns a wrapper object for the known response body format(s).
@@ -3885,6 +4287,36 @@ func (c *ClientWithResponses) ExportStatementWithResponse(ctx context.Context, a
 		return nil, err
 	}
 	return ParseExportStatementHTTP(rsp)
+}
+
+// UpdateAccountNicknameWithBodyWithResponse Set or clear the customer label on an owned account
+//
+// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+func (c *ClientWithResponses) UpdateAccountNicknameWithBodyWithResponse(ctx context.Context, accountId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateAccountNicknameHTTP, error) {
+	rsp, err := c.UpdateAccountNicknameWithBody(ctx, accountId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAccountNicknameHTTP(rsp)
+}
+
+// UpdateAccountNicknameWithResponse Set or clear the customer label on an owned account
+//
+// Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/accounts/{accountId}/nickname (the `UpdateAccountNickname` operationId).
+func (c *ClientWithResponses) UpdateAccountNicknameWithResponse(ctx context.Context, accountId int64, body UpdateAccountNicknameJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountNicknameHTTP, error) {
+	rsp, err := c.UpdateAccountNickname(ctx, accountId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateAccountNicknameHTTP(rsp)
 }
 
 // ListStatementJobsWithResponse List statement jobs
@@ -4130,6 +4562,35 @@ func ParseCreateAccountHTTP(rsp *http.Response) (*CreateAccountHTTP, error) {
 	return response, nil
 }
 
+// ParseListAccountProductsHTTP parses an HTTP response from a ListAccountProductsWithResponse call
+func ParseListAccountProductsHTTP(rsp *http.Response) (*ListAccountProductsHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAccountProductsHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []AccountProduct
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParseSearchAccountsHTTP parses an HTTP response from a SearchAccountsWithResponse call
 func ParseSearchAccountsHTTP(rsp *http.Response) (*SearchAccountsHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -4329,6 +4790,41 @@ func ParseExportStatementHTTP(rsp *http.Response) (*ExportStatementHTTP, error) 
 		response.JSON200 = &dest
 
 	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateAccountNicknameHTTP parses an HTTP response from a UpdateAccountNicknameWithResponse call
+func ParseUpdateAccountNicknameHTTP(rsp *http.Response) (*UpdateAccountNicknameHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateAccountNicknameHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AccountResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
 		break // No content-type
 
 	}

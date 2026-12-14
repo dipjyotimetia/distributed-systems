@@ -87,6 +87,22 @@ public class Transaction {
     @Column(name = "fx_converted_amount", precision = 19, scale = 4)
     private BigDecimal fxConvertedAmount;
 
+    /** Spending category. Existing constructors leave {@link TransactionCategory#OTHER} until classification runs. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category", nullable = false, length = 32)
+    private TransactionCategory category = TransactionCategory.OTHER;
+
+    /** ISO 18245 code the caller sent. The fraud default is not stored here. */
+    @Column(name = "merchant_category_code", length = 4)
+    private String merchantCategoryCode;
+
+    @Column(name = "counterparty_name", length = 80)
+    private String counterpartyName;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "category_source", nullable = false, length = 16)
+    private CategorySource categorySource = CategorySource.SYSTEM;
+
     public void setMovementPosting(boolean movementPosting) {
         this.movementPosting = movementPosting;
     }
@@ -263,6 +279,61 @@ public class Transaction {
         this.fxSourceCurrency = sourceCurrency;
         this.fxTargetCurrency = targetCurrency;
         this.fxConvertedAmount = convertedAmount;
+    }
+
+    public TransactionCategory getCategory() {
+        return category;
+    }
+
+    public void setCategory(TransactionCategory category) {
+        this.category = category;
+    }
+
+    public String getMerchantCategoryCode() {
+        return merchantCategoryCode;
+    }
+
+    public void setMerchantCategoryCode(String merchantCategoryCode) {
+        this.merchantCategoryCode = merchantCategoryCode;
+    }
+
+    public String getCounterpartyName() {
+        return counterpartyName;
+    }
+
+    public void setCounterpartyName(String counterpartyName) {
+        this.counterpartyName = counterpartyName;
+    }
+
+    public CategorySource getCategorySource() {
+        return categorySource;
+    }
+
+    public void setCategorySource(CategorySource categorySource) {
+        this.categorySource = categorySource;
+    }
+
+    public enum TransactionCategory {
+        INCOME,
+        TRANSFER,
+        CASH,
+        GROCERIES,
+        DINING,
+        TRANSPORT,
+        TRAVEL,
+        UTILITIES,
+        SHOPPING,
+        HEALTH,
+        ENTERTAINMENT,
+        EDUCATION,
+        INSURANCE,
+        FEES,
+        OTHER
+    }
+
+    public enum CategorySource {
+        SYSTEM,
+        CUSTOMER
     }
 
     public enum TransactionType {
