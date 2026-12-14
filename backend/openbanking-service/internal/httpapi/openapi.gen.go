@@ -53,12 +53,15 @@ func (e BankingAccountProductCategory) Valid() bool {
 
 // Defines values for BankingTransactionStatus.
 const (
-	POSTED BankingTransactionStatus = "POSTED"
+	PENDING BankingTransactionStatus = "PENDING"
+	POSTED  BankingTransactionStatus = "POSTED"
 )
 
 // Valid indicates whether the value is a known member of the BankingTransactionStatus enum.
 func (e BankingTransactionStatus) Valid() bool {
 	switch e {
+	case PENDING:
+		return true
 	case POSTED:
 		return true
 	default:
@@ -246,7 +249,9 @@ type BankingTransaction struct {
 	PostingDateTime string `json:"postingDateTime"`
 
 	// Reference Always empty in this profile
-	Reference     string                   `json:"reference"`
+	Reference string `json:"reference"`
+
+	// Status POSTED for a completed movement, PENDING for a pending or held one. Failed and cancelled movements are not shared.
 	Status        BankingTransactionStatus `json:"status"`
 	TransactionId string                   `json:"transactionId"`
 	Type          BankingTransactionType   `json:"type"`
@@ -255,7 +260,7 @@ type BankingTransaction struct {
 	ValueDateTime string `json:"valueDateTime"`
 }
 
-// BankingTransactionStatus defines model for BankingTransaction.Status.
+// BankingTransactionStatus POSTED for a completed movement, PENDING for a pending or held one. Failed and cancelled movements are not shared.
 type BankingTransactionStatus string
 
 // BankingTransactionType defines model for BankingTransaction.Type.

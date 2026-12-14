@@ -764,6 +764,16 @@ func TestVersionNegotiation(t *testing.T) {
 	}
 }
 
+// Every status the feed publishes must be in the contract's BankingTransaction.status enum.
+func TestCDRStatusesAreInTheContract(t *testing.T) {
+	for _, upstream := range []string{"", "COMPLETED", "PENDING", "HELD"} {
+		status, ok := cdsStatus(upstream)
+		if !ok || !BankingTransactionStatus(status).Valid() {
+			t.Errorf("upstream %q maps to %q, which the contract does not allow", upstream, status)
+		}
+	}
+}
+
 func TestCDRStatusKeepsPendingAndDropsUnposted(t *testing.T) {
 	f := newFixture(t)
 	from := int64(2)

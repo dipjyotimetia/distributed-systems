@@ -719,7 +719,8 @@ components:
           enum: [TRANSFER_INCOMING, TRANSFER_OUTGOING, PAYMENT, OTHER]
         status:
           type: string
-          enum: [POSTED]
+          enum: [PENDING, POSTED]
+          description: POSTED for a completed movement, PENDING for a pending or held one. Failed and cancelled movements are not shared.
         description:
           type: string
         postingDateTime:
