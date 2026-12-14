@@ -321,21 +321,41 @@ type cdsAccount struct {
 }
 
 func toCDSAccount(a bank.Account) cdsAccount {
-	masked := "xxxx"
+	last4 := ""
 	if n := a.AccountNumber; len(n) >= 4 {
-		masked += n[len(n)-4:]
+		last4 = n[len(n)-4:]
+	}
+	masked := "xxxx"
+	if last4 != "" {
+		masked += last4
 	}
 	category := "TRANS_AND_SAVINGS_ACCOUNTS"
 	if strings.EqualFold(a.AccountType, "CREDIT") {
 		category = "CRED_AND_CHRG_CARDS"
 	}
-	name := strings.ToUpper(a.AccountType[:min(1, len(a.AccountType))]) + strings.ToLower(a.AccountType[min(1, len(a.AccountType)):])
+	name := ""
+	if a.AccountType != "" {
+		name = strings.ToUpper(a.AccountType[:1]) + strings.ToLower(a.AccountType[1:])
+	}
+	// Two accounts of the same type must not share a display name.
+	display := name
+	switch {
+	case name != "" && last4 != "":
+		display = name + " " + last4
+	case name != "":
+		display = name + " account"
+	case last4 != "":
+		display = last4
+	default:
+		// displayName is required; never send it empty.
+		display = "Account"
+	}
 	open := "OPEN"
 	if strings.EqualFold(a.Status, "CLOSED") {
 		open = "CLOSED"
 	}
 	return cdsAccount{
-		AccountID: strconv.FormatInt(a.ID, 10), DisplayName: name + " account", MaskedNumber: masked,
+		AccountID: strconv.FormatInt(a.ID, 10), DisplayName: display, MaskedNumber: masked,
 		ProductCategory: category, ProductName: name, OpenStatus: open, IsOwned: true,
 	}
 }

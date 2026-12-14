@@ -729,7 +729,7 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 		t.Fatalf("page 1 has %d accounts", len(accounts))
 	}
 	first := accounts[0].(map[string]any)
-	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking account", "isOwned": true}
+	want := map[string]any{"accountId": "1", "maskedNumber": "xxxx1111", "productCategory": "TRANS_AND_SAVINGS_ACCOUNTS", "openStatus": "OPEN", "displayName": "Checking 1111", "isOwned": true}
 	for k, v := range want {
 		if first[k] != v {
 			t.Errorf("account %s = %v, want %v", k, first[k], v)
@@ -740,6 +740,9 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 	}
 	if _, leaks := first["balance"]; leaks {
 		t.Error("balance shared without a balances scope")
+	}
+	if secondAccount := accounts[1].(map[string]any); secondAccount["displayName"] != "Savings 2222" || secondAccount["displayName"] == first["displayName"] {
+		t.Errorf("savings display name %v", secondAccount["displayName"])
 	}
 	links := body["links"].(map[string]any)
 	if links["self"] != "https://bank.test/cds-au/v1/banking/accounts?page=1&page-size=2" ||
@@ -1004,6 +1007,23 @@ func TestLargePageSizeAndPageBounds(t *testing.T) {
 		}
 		if len(f.bank.calls) != before {
 			t.Errorf("%s reached the bank", path)
+		}
+	}
+}
+
+func TestAccountDisplayNameIsNeverEmpty(t *testing.T) {
+	for _, tc := range []struct {
+		account bank.Account
+		want    string
+	}{
+		{bank.Account{ID: 1, AccountType: "CHECKING", AccountNumber: "ACC0000001111"}, "Checking 1111"},
+		{bank.Account{ID: 2, AccountType: "SAVINGS"}, "Savings account"},
+		{bank.Account{ID: 3, AccountNumber: "ACC0000003333"}, "3333"},
+		{bank.Account{ID: 4}, "Account"},
+		{bank.Account{ID: 5, AccountNumber: "12"}, "Account"},
+	} {
+		if got := toCDSAccount(tc.account).DisplayName; got != tc.want {
+			t.Errorf("account %d: displayName %q, want %q", tc.account.ID, got, tc.want)
 		}
 	}
 }
