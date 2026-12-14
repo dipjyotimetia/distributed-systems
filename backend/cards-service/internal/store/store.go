@@ -56,9 +56,16 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return err
 }
 
+// InsertCard stores a card. A zero IssuedAt is stored as the database's now(),
+// never as year 0001.
 func (s *Store) InsertCard(ctx context.Context, customer int64, card service.Card) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.cards (token, customer_id, account_id, last_four, created_at) VALUES ($1,$2,$3,$4,$5)`,
-		card.Token, customer, card.AccountID, card.LastFour, card.IssuedAt.UTC())
+	var issued any
+	if !card.IssuedAt.IsZero() {
+		issued = card.IssuedAt.UTC()
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO cards.cards (token, customer_id, account_id, last_four, created_at)
+		VALUES ($1,$2,$3,$4,COALESCE($5::timestamptz, now()))`,
+		card.Token, customer, card.AccountID, card.LastFour, issued)
 	return err
 }
 

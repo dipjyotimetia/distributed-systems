@@ -31,14 +31,26 @@ func TestAuthorizationClaimProtocol(t *testing.T) {
 	if err := db.Ping(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// A customer id of its own, so the listing holds only this run's cards on a reused database.
+	customer := time.Now().UnixNano()
 	card := uuid.NewString()
 	issued := time.Now().UTC().Truncate(time.Microsecond)
-	if err := db.InsertCard(ctx, 7, service.Card{Token: card, AccountID: 4, LastFour: "4242", IssuedAt: issued}); err != nil {
+	if err := db.InsertCard(ctx, customer, service.Card{Token: card, AccountID: 4, LastFour: "4242", IssuedAt: issued}); err != nil {
 		t.Fatal(err)
 	}
-	listed, err := db.ListCards(ctx, 7)
+	listed, err := db.ListCards(ctx, customer)
 	if err != nil || len(listed) != 1 || !listed[0].IssuedAt.Equal(issued) || listed[0].LastFour != "4242" {
 		t.Fatalf("listed %+v %v", listed, err)
+	}
+	// A card without an issue time is stamped with the database's now(), not year 0001.
+	undated := uuid.NewString()
+	before := time.Now().Add(-time.Minute)
+	if err := db.InsertCard(ctx, customer+1, service.Card{Token: undated, AccountID: 4, LastFour: "1111"}); err != nil {
+		t.Fatal(err)
+	}
+	stamped, err := db.FindCard(ctx, customer+1, undated)
+	if err != nil || stamped.IssuedAt.Before(before) || stamped.IssuedAt.After(time.Now().Add(time.Minute)) {
+		t.Fatalf("undated card %+v %v", stamped, err)
 	}
 	item := service.Authorization{ID: service.OperationID(card, "k"), CardToken: card, Key: "k", Amount: "5.00", Merchant: "Cafe", State: service.StatePending, Reason: "pending"}
 
