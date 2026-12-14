@@ -11,7 +11,7 @@ public class AccountResponse {
     private Long userId;
     private String accountNumber;
     private BigDecimal balance;
-    private String currency = "USD";
+    private String currency = "AUD";
 
     public String getCurrency() {
         return currency;
