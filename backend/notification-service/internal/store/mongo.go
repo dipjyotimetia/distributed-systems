@@ -20,6 +20,7 @@ type MongoStore struct {
 	coll       *mongo.Collection
 	payments   *mongo.Collection
 	quarantine *mongo.Collection
+	reads      *mongo.Collection
 }
 
 type quarantineDocument struct {
@@ -75,7 +76,14 @@ func NewMongoStore(ctx context.Context, uri, db, collection string) (*MongoStore
 		_ = client.Disconnect(context.Background())
 		return nil, fmt.Errorf("create quarantine index: %w", err)
 	}
-	store := &MongoStore{coll: coll, payments: payments, quarantine: quarantine}
+	store := &MongoStore{coll: coll, payments: payments, quarantine: quarantine, reads: client.Database(db).Collection(collection + "_reads")}
+	if _, err := store.reads.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "userid", Value: 1}, {Key: "key", Value: 1}},
+		Options: options.Index().SetUnique(true),
+	}); err != nil {
+		_ = client.Disconnect(context.Background())
+		return nil, fmt.Errorf("create read receipt index: %w", err)
+	}
 	for _, collection := range []*mongo.Collection{coll, payments} {
 		if err := createDeliveryIndexes(ctx, collection); err != nil {
 			_ = client.Disconnect(context.Background())
@@ -119,7 +127,7 @@ func (s *MongoStore) Insert(ctx context.Context, evt *consumer.TransactionEvent)
 	return err == nil, err
 }
 
-func (s *MongoStore) ForUser(ctx context.Context, userID string, n int) ([]*consumer.TransactionEvent, error) {
+func (s *MongoStore) eventsForUser(ctx context.Context, userID string, n int) ([]*consumer.TransactionEvent, error) {
 	id, err := strconv.ParseInt(userID, 10, 64)
 	if err != nil || id <= 0 {
 		return nil, nil
@@ -147,4 +155,17 @@ func (s *MongoStore) read(ctx context.Context, filter bson.D, n int) ([]*consume
 		return b.Timestamp.Compare(a.Timestamp)
 	})
 	return combined[:min(n, len(combined))], nil
+}
+
+func (s *MongoStore) ForUser(ctx context.Context, userID string, n int) ([]*consumer.TransactionEvent, error) {
+	events, err := s.eventsForUser(ctx, userID, n)
+	if err != nil || len(events) == 0 {
+		return events, err
+	}
+	receipts, err := s.readReceipts(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	annotateInbox(events, receipts)
+	return events, nil
 }

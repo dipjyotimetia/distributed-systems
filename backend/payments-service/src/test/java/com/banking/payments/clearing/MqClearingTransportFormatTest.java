@@ -51,7 +51,7 @@ class MqClearingTransportFormatTest {
     }
 
     @Test
-    void pacs008FormatSendsAnXmlTextMessageForInstructionsOnly() throws Exception {
+    void pacs008FormatSendsInstructionsAsPacs008AndRepliesAsPacs002() throws Exception {
         var text = mock(TextMessage.class);
         var sent = new AtomicReference<String>();
         when(context.createTextMessage(any(String.class))).thenAnswer(call -> {
@@ -72,10 +72,11 @@ class MqClearingTransportFormatTest {
         verify(text).setStringProperty("messageFormat", "pacs.008.001.08");
         verify(text).setJMSCorrelationID(ID.toString());
 
-        // Replies keep the fixed-width layout.
         var accepted = new ClearingRecord(ClearingRecord.Kind.ACCEPTED, ID, 2550, "C00000000001");
         transport.send("REPLY", accepted);
-        verify(bytes).writeBytes(accepted.encode());
+        assertTrue(sent.get().contains("pacs.002.001.10"));
+        assertEquals(accepted, com.banking.payments.iso20022.Pacs002.parse(sent.get().getBytes(StandardCharsets.UTF_8)));
+        verify(text).setStringProperty("messageFormat", "pacs.002.001.10");
     }
 
     @Test
@@ -107,6 +108,15 @@ class MqClearingTransportFormatTest {
         received.set(null);
         assertTrue(transport.receive("REQ", "BACKOUT", 100, (actual, metadata) -> received.set(actual)));
         assertEquals(record, received.get());
+
+        var accepted = new ClearingRecord(ClearingRecord.Kind.ACCEPTED, ID, 2550, "C00000000001");
+        TextMessage status = mock(TextMessage.class);
+        when(status.getText()).thenReturn(new String(com.banking.payments.iso20022.Pacs002.build(accepted, java.time.Instant.parse("2026-11-20T01:15:00Z")), StandardCharsets.UTF_8));
+        when(status.getJMSCorrelationID()).thenReturn(ID.toString());
+        when(consumer.receive(100)).thenReturn(status);
+        received.set(null);
+        assertTrue(transport.receive("REPLY", "BACKOUT", 100, (actual, metadata) -> received.set(actual)));
+        assertEquals(accepted, received.get());
 
         TextMessage wrongCorrelation = mock(TextMessage.class);
         when(wrongCorrelation.getText()).thenReturn(xml);
