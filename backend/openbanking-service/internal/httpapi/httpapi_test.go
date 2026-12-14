@@ -121,6 +121,21 @@ func (m *memRepo) RevokeConsent(_ context.Context, customer int64, id string, no
 	return c, nil
 }
 
+func (m *memRepo) UpdateConsent(_ context.Context, next domain.Consent, now time.Time) (domain.Consent, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.consents[next.ID]
+	if !ok || c.CustomerID != next.CustomerID {
+		return domain.Consent{}, domain.ErrNotFound
+	}
+	if c.EffectiveStatus(now) != domain.StatusActive {
+		return domain.Consent{}, domain.ErrInactive
+	}
+	c.Scopes, c.AccountIDs, c.ExpiresAt = next.Scopes, next.AccountIDs, next.ExpiresAt
+	m.consents[next.ID] = c
+	return c, nil
+}
+
 func (m *memRepo) ExpireDue(context.Context, time.Time) (int64, error) { return 0, nil }
 
 func (m *memRepo) RecordAccess(_ context.Context, e domain.AccessEntry) error {
@@ -326,6 +341,27 @@ func TestConsentLifecycle(t *testing.T) {
 	}
 	if other := f.do("GET", "/api/v1/openbanking/consents", f.customerJWT(7), nil, http.StatusOK)["consents"].([]any); len(other) != 0 {
 		t.Fatal("another customer sees this consent")
+	}
+
+	narrowed := f.do("PATCH", "/api/v1/openbanking/consents/"+id, jwtC, map[string]any{
+		"scopes": []string{domain.ScopeAccountsBasicRead}, "accountIds": []int64{1}, "sharingDuration": int64(1800),
+	}, http.StatusOK)
+	if narrowed["status"] != "ACTIVE" {
+		t.Fatalf("amended %v", narrowed)
+	}
+	if got := narrowed["scopes"].([]any); len(got) != 1 || got[0] != domain.ScopeAccountsBasicRead {
+		t.Fatalf("scopes %v", narrowed["scopes"])
+	}
+	if got := narrowed["accountIds"].([]any); len(got) != 1 || got[0].(float64) != 1 {
+		t.Fatalf("accounts %v", narrowed["accountIds"])
+	}
+	extended := f.request("PATCH", "/api/v1/openbanking/consents/"+id, jwtC, map[string]any{"sharingDuration": int64(7200)})
+	if extended.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("extension status %d %s", extended.Code, extended.Body)
+	}
+	foreign := f.request("PATCH", "/api/v1/openbanking/consents/"+id, f.customerJWT(7), map[string]any{"sharingDuration": int64(60)})
+	if foreign.Code != http.StatusNotFound {
+		t.Fatalf("foreign amend %d", foreign.Code)
 	}
 
 	token := f.accessToken(id)

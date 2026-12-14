@@ -38,6 +38,7 @@ The customer JWT is validated like the other Go services validate `JWT_SECRET`: 
 - `POST /consents`: body `recipientClientId`, `scopes`, `accountIds`, `sharingDuration` (seconds, at most 31 536 000). The accounts are checked against the customer's own accounts by calling the accounts API as that customer.
 - `GET /consents`: the customer's consents. A consent past `expires_at` reports `EXPIRED` even before the background sweep stores it.
 - `POST /consents/{id}/revoke`: idempotent. Another customer's consent is a 404. An expired consent stays `EXPIRED`.
+- `PATCH /consents/{id}`: amend scopes, accounts, or shorten the sharing period. The new expiry cannot be later than the one already granted. A revoked or expired consent is 409. Another customer's consent is 404.
 - `GET /consents/{id}/data-access`: the audit of recipient reads, newest first.
 
 ### Recipient token endpoint
@@ -131,7 +132,7 @@ curl -s localhost:8097/cds-au/v1/banking/accounts -H "Authorization: Bearer $TOK
 | FAPI 1.0 Advanced: PAR, authorisation code + PKCE, `private_key_jwt` or mTLS client auth, sender-constrained tokens | `client_credentials` with a client secret or an mTLS certificate subject, and a `consent_id` request parameter. No redirect or customer authorisation UI: the customer creates the consent through the authenticated API. |
 | Dynamic Client Registration against the CDR Register; accreditation and software statements | Administrator-registered recipients. |
 | Pairwise account identifiers, many more clusters (balances, detail, payees, direct debits, scheduled payments), a full product model | Raw account ids, two scopes, fixed account projection. The transaction `type` is a coarse mapping of DEPOSIT / WITHDRAWAL / TRANSFER. |
-| Consent amendment, CDR receipts, joint-account preferences, data-holder dashboards, metrics reporting to the regulator | Create, list, revoke, audit. |
+| Consent amendment, CDR receipts, joint-account preferences, data-holder dashboards, metrics reporting to the regulator | Amend scopes, accounts and a shorter sharing period. Create, list, revoke, audit. No receipts, joint accounts or regulator metrics. |
 | Error codes from the published register | Names modelled on it. |
 
 ## Operational notes
