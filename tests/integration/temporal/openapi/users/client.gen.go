@@ -83,9 +83,12 @@ type User struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	Email     *string    `json:"email,omitempty"`
 	Id        *int64     `json:"id,omitempty"`
-	Roles     *[]string  `json:"roles,omitempty"`
-	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
-	Username  *string    `json:"username,omitempty"`
+
+	// LastLoginAt When this user last signed in with a password. Null until the first successful login.
+	LastLoginAt *time.Time `json:"lastLoginAt"`
+	Roles       *[]string  `json:"roles,omitempty"`
+	UpdatedAt   *time.Time `json:"updatedAt,omitempty"`
+	Username    *string    `json:"username,omitempty"`
 }
 
 // CheckEmailParams defines parameters for CheckEmail.

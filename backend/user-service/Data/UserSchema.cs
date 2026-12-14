@@ -16,7 +16,18 @@ public static class UserSchema
             created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
             updated_at    TIMESTAMP
         );
-        ALTER TABLE user_service.users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+        -- ADD COLUMN needs table ownership. When database init created the table as another role, this
+        -- role cannot alter it: init (fresh volumes) and migration V4 (existing ones) add the column instead.
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'user_service' AND table_name = 'users' AND column_name = 'last_login_at'
+            ) THEN
+                ALTER TABLE user_service.users ADD COLUMN last_login_at TIMESTAMPTZ;
+            END IF;
+        EXCEPTION WHEN insufficient_privilege THEN
+            RAISE WARNING 'user_service.users.last_login_at is missing and this role may not add it; apply database/migrations/user-service/V4__Add_last_login_at.sql as the table owner';
+        END $$;
 
         -- Refresh tokens: only the SHA-256 of the opaque token is stored.
         CREATE TABLE IF NOT EXISTS user_service.refresh_tokens (
