@@ -6,6 +6,7 @@
 - There is no `flywayMigrate` task. Migrations run at startup (`db/migration`, schema `payments`).
 - ISO 20022 lives in `iso20022/` (pain.001, pacs.008, pacs.002, camt.053), and SFTP lives in `sftp/` (needs `sftp.enabled=true`). With `PAYMENTS_CLEARING_MESSAGE_FORMAT=pacs008` (worker and clearing simulator), instructions are pacs.008 and replies are pacs.002 (`ACSP`/`ACSC`/`RJCT`). Receivers still accept the fixed-width record.
 - An outbound payment may carry `merchantCategory` (four digits). Fraud screening uses it; an omitted category uses `PAYMENTS_FRAUD_MCC` (default `4829`). The idempotency key includes the category, so a retry with a different code is a conflict. pain.001 has no category and keeps the default.
+- Sanctions screening always searches the destination, and also `Cdtr/Nm` from pain.001 or `creditorName` on the JSON instruction when given. A match on either declines, so `SCREEN000001` stays a decline whatever the name. The idempotency key includes the name.
 - Payments are unique on `(customer_id, idempotency_key)`. The worker requires `MOVEMENT_SECRET` (no default).
 - Integration: `make test-integration-payments`. There is no replay suite for this service.
 - Bump `serviceVersion` for code changes.

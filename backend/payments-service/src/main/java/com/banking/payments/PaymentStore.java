@@ -21,13 +21,29 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Repository
 public class PaymentStore {
     /** {@code merchantCategory} is null when the payer gave none; the column stores that as ''. */
-    public record Instruction(long accountId, String destination, long amountMinor, String merchantCategory) {
+    public record Instruction(long accountId, String destination, long amountMinor, String merchantCategory,
+                              String creditorName) {
         public Instruction(long accountId, String destination, long amountMinor) {
-            this(accountId, destination, amountMinor, null);
+            this(accountId, destination, amountMinor, null, "");
         }
 
         public Instruction {
             if (merchantCategory != null && merchantCategory.isEmpty()) merchantCategory = null;
+            creditorName = normalizeCreditorName(creditorName);
+        }
+
+        /** A blank or NOTPROVIDED name means the payment has no creditor to screen. */
+        public static String normalizeCreditorName(String raw) {
+            if (raw == null) return "";
+            String name = raw.trim();
+            if (name.isEmpty() || name.equalsIgnoreCase("NOTPROVIDED")) return "";
+            if (name.length() > 140) throw new IllegalArgumentException("Creditor name is too long");
+            for (int i = 0; i < name.length(); ) {
+                int point = name.codePointAt(i);
+                if (point < 0x20 || point == 0x7f) throw new IllegalArgumentException("Creditor name has a control character");
+                i += Character.charCount(point);
+            }
+            return name;
         }
     }
 
@@ -67,11 +83,11 @@ public class PaymentStore {
         UUID id = UUID.randomUUID();
         int inserted = db.update("""
                 INSERT INTO payments.payment
-                    (id, customer_id, idempotency_key, account_id, destination, amount_minor, merchant_category, status, trace_parent, requested_execution_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (id, customer_id, idempotency_key, account_id, destination, amount_minor, merchant_category, creditor_name, status, trace_parent, requested_execution_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (customer_id, idempotency_key) DO NOTHING
                 """, id, customer, key, instruction.accountId(), instruction.destination(), instruction.amountMinor(),
-                instruction.merchantCategory() == null ? "" : instruction.merchantCategory(), status,
+                instruction.merchantCategory() == null ? "" : instruction.merchantCategory(), instruction.creditorName(), status,
                 PaymentTracing.currentParent(), requestedExecution);
         if (inserted == 1) {
             lifecycle.append(id, status, warehouse ? "WAREHOUSED" : "REQUEST_RECEIVED");
@@ -109,7 +125,7 @@ public class PaymentStore {
     private static Payment read(ResultSet row, int index) throws SQLException {
         return new Payment(row.getObject("id", UUID.class),
                 new Instruction(row.getLong("account_id"), row.getString("destination"), row.getLong("amount_minor"),
-                        row.getString("merchant_category")),
+                        row.getString("merchant_category"), row.getString("creditor_name")),
                 row.getString("status"), row.getString("clearing_reference"),
                 row.getObject("created_at", OffsetDateTime.class), row.getObject("settlement_business_date", LocalDate.class),
                 row.getObject("requested_execution_date", LocalDate.class));

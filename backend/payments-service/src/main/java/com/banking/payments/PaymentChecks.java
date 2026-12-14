@@ -31,6 +31,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -72,7 +74,8 @@ public class PaymentChecks {
         this.json = json;
     }
 
-    boolean approved(long customer, long account, long cents, String destination, String merchantCategory) {
+    boolean approved(long customer, long account, long cents, String destination, String merchantCategory,
+                     String creditorName) {
         // The fraud contract carries the amount as a double; it is derived from exact minor units here and
         // only used for risk scoring, never for posting (the ledger gets the exact decimal string).
         FraudCheckResponse risk = FraudCheckerGrpc.newBlockingStub(fraud).withDeadlineAfter(4, TimeUnit.SECONDS)
@@ -83,12 +86,36 @@ public class PaymentChecks {
             throw new IllegalStateException("Fraud screening unavailable");
         }
         if (!risk.getApproved()) return false;
+        return cleared(destination, creditorName);
+    }
 
+    /**
+     * Sanctions screening. The destination is always screened, and the creditor name too when the payment has one:
+     * a named creditor must not hide a listed destination. Any match, or a risk level other than low, declines.
+     */
+    boolean cleared(String destination, String creditorName) {
+        for (String term : screenTerms(creditorName, destination)) {
+            if (!screen(term)) return false;
+        }
+        return true;
+    }
+
+    /** The destination, then the trimmed creditor name when one is given and differs from it. */
+    static List<String> screenTerms(String creditorName, String destination) {
+        if (creditorName == null || creditorName.isBlank() || creditorName.trim().equals(destination)) {
+            return List.of(destination);
+        }
+        return List.of(destination, creditorName.trim());
+    }
+
+    private boolean screen(String term) {
+        String body = json.writeValueAsString(Map.of(
+                "search_term", term,
+                "search_type", "individual",
+                "fuzziness", 0.6));
         var request = HttpRequest.newBuilder(complianceUrl).timeout(TIMEOUT)
                 .header("Authorization", "Token " + complianceToken).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"search_term":"%s","search_type":"individual","fuzziness":0.6}
-                        """.formatted(destination))).build();
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build();
         var response = send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) throw new IllegalStateException("Compliance screening unavailable");
         var data = json.readTree(response.body()).path("content").path("data");

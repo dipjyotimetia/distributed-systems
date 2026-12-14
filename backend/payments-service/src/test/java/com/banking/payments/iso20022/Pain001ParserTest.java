@@ -38,9 +38,9 @@ class Pain001ParserTest {
         var first = message.transactions().get(0);
         assertEquals("INV-1001", first.endToEndId());
         // BSB 033-001 (hyphen in CdtrAgt, none in the account) + 6-digit account number
-        assertEquals(new Instruction(10, "033001654321", 2550), first.instruction());
+        assertEquals(new Instruction(10, "033001654321", 2550, null, "Alice & Sons"), first.instruction());
         var second = message.transactions().get(1);
-        assertEquals(new Instruction(10, "DEST00000001", 10000), second.instruction());
+        assertEquals(new Instruction(10, "DEST00000001", 10000, null, "Bob"), second.instruction());
         assertEquals("iso:MSG-2026-11-20-0001:INV-1002", message.idempotencyKey(second));
         assertEquals(java.time.LocalDate.parse("2026-11-20"), first.requestedExecution());
         assertEquals(java.time.LocalDate.parse("2026-11-20"), second.requestedExecution());

@@ -270,6 +270,10 @@ components:
         amountMinor:
           type: integer
           format: int64
+        creditorName:
+          type: string
+          maxLength: 140
+          description: Person or business to sanctions-screen in addition to the destination. A match on either declines the payment, so a destination of SCREEN000001 is declined whatever the name.
         merchantCategory:
           type: string
           pattern: '^[0-9]{4}$'

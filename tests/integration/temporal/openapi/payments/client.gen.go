@@ -162,9 +162,12 @@ type Payment struct {
 
 // PaymentInstruction defines model for PaymentInstruction.
 type PaymentInstruction struct {
-	AccountId   int64  `json:"accountId"`
-	AmountMinor int64  `json:"amountMinor"`
-	Destination string `json:"destination"`
+	AccountId   int64 `json:"accountId"`
+	AmountMinor int64 `json:"amountMinor"`
+
+	// CreditorName Person or business to sanctions-screen in addition to the destination. A match on either declines the payment, so a destination of SCREEN000001 is declined whatever the name.
+	CreditorName *string `json:"creditorName,omitempty"`
+	Destination  string  `json:"destination"`
 
 	// MerchantCategory ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
 	MerchantCategory *string `json:"merchantCategory,omitempty"`

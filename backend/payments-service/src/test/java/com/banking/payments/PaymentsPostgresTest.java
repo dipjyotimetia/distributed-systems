@@ -114,7 +114,7 @@ class PaymentsPostgresTest {
             UUID id = store.initiate(71, UUID.randomUUID().toString(),
                     new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001", "")).thenReturn(true);
+            when(checks.approved(71, 10, 25, "DEST00000001", "", "")).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.RESERVE, 71, 10, 25)).thenReturn(true);
             when(checks.move(id, PaymentChecks.Movement.COMMIT, 71, 10, 25)).thenReturn(true);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
@@ -315,6 +315,56 @@ class PaymentsPostgresTest {
         }
     }
 
+    @Test
+    void screensTheCreditorNameFromTheJsonInstruction() {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var store = context.getBean(PaymentStore.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String customer = token(71, Instant.now().plusSeconds(60));
+            String key = "payee-" + UUID.randomUUID();
+            assertEquals(400, status(client, post(server, customer, "bad-" + key,
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"creditorName\":\"a\\nb\"}")));
+            assertEquals(202, status(client, post(server, customer, key,
+                    "{\"accountId\":10,\"destination\":\"DEST00000001\",\"amountMinor\":25,\"creditorName\":\"Alice & Sons\"}")));
+            assertEquals("Alice & Sons", db.queryForObject(
+                    "SELECT creditor_name FROM payments.payment WHERE idempotency_key = ?", String.class, key));
+            UUID id = db.queryForObject("SELECT id FROM payments.payment WHERE idempotency_key = ?", UUID.class, key);
+            PaymentChecks checks = mock(PaymentChecks.class);
+            when(checks.approved(71, 10, 25, "DEST00000001", "", "Alice & Sons")).thenReturn(false);
+            var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
+                    context.getBean(PaymentLifecycle.class), checks, context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
+            assertTrue(steps.advance(id));
+            verify(checks).approved(71, 10, 25, "DEST00000001", "", "Alice & Sons");
+            assertEquals("REJECTED", store.findOwned(71, id).status());
+        }
+    }
+
+    @Test
+    void rejectsAListedDestinationWhateverTheCreditorName() throws Exception {
+        try (var context = (ServletWebServerApplicationContext) new SpringApplicationBuilder(PaymentsApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("JWT_SECRET=" + SECRET, "server.port=0").run();
+             var stubs = new ScreeningStubs()) {
+            var db = context.getBean(JdbcTemplate.class);
+            var store = context.getBean(PaymentStore.class);
+            var server = URI.create("http://localhost:" + context.getWebServer().getPort());
+            var client = HttpClient.newHttpClient();
+            String key = "listed-" + UUID.randomUUID();
+            assertEquals(202, status(client, post(server, token(71, Instant.now().plusSeconds(60)), key,
+                    "{\"accountId\":10,\"destination\":\"SCREEN000001\",\"amountMinor\":25,\"creditorName\":\"Bob\"}")));
+            UUID id = db.queryForObject("SELECT id FROM payments.payment WHERE idempotency_key = ?", UUID.class, key);
+            var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
+                    context.getBean(PaymentLifecycle.class), stubs.checks(), context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
+            assertTrue(steps.advance(id));
+            assertEquals("REJECTED", store.findOwned(71, id).status());
+            assertTrue(stubs.searched().contains("SCREEN000001"), stubs.searched().toString());
+        }
+    }
+
     private static UUID newPayment(PaymentStore store) {
         return store.initiate(71, UUID.randomUUID().toString(),
                 new PaymentStore.Instruction(10, "DEST00000001", 25)).id();
@@ -337,11 +387,11 @@ class PaymentsPostgresTest {
             assertEquals("5812", db.queryForObject(
                     "SELECT merchant_category FROM payments.payment WHERE idempotency_key = ?", String.class, "http-mcc"));
             String key = "mcc-" + UUID.randomUUID();
-            var payment = store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5411"));
+            var payment = store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5411", ""));
             assertEquals("5411", db.queryForObject(
                     "SELECT merchant_category FROM payments.payment WHERE id = ?", String.class, payment.id()));
             var conflict = assertThrows(ResponseStatusException.class, () ->
-                    store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5812")));
+                    store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5812", "")));
             assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
             // An omitted category is stored as '' and reads back as none, so the response leaves it out.
             UUID unset = newPayment(store);
@@ -349,11 +399,11 @@ class PaymentsPostgresTest {
                     "SELECT merchant_category FROM payments.payment WHERE id = ?", String.class, unset));
             assertNull(store.findOwned(71, unset).instruction().merchantCategory());
             PaymentChecks checks = mock(PaymentChecks.class);
-            when(checks.approved(71, 10, 25, "DEST00000001", "5411")).thenReturn(false);
+            when(checks.approved(71, 10, 25, "DEST00000001", "5411", "")).thenReturn(false);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),
                     context.getBean(PaymentLifecycle.class), checks, context.getBean(PaymentTracing.class), Duration.ofMinutes(2));
             assertTrue(steps.advance(payment.id()));
-            verify(checks).approved(71, 10, 25, "DEST00000001", "5411");
+            verify(checks).approved(71, 10, 25, "DEST00000001", "5411", "");
             assertEquals("REJECTED", store.findOwned(71, payment.id()).status());
         }
     }

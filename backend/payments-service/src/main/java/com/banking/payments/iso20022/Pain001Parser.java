@@ -21,7 +21,8 @@ import java.util.regex.Pattern;
  *   <li>debtor account: DbtrAcct/Id/Othr/Id holding the banking account id (digits);</li>
  *   <li>creditor: CdtrAcct/Id/Othr/Id as "BSB-account" (e.g. 062000-123456, 12 digits once the hyphens are
  *       removed, the BSB optionally cross-checked against CdtrAgt), or a 12-character clearing destination
- *       with SchmeNm/Prtry = {@value #DESTINATION_SCHEME};</li>
+ *       with SchmeNm/Prtry = {@value #DESTINATION_SCHEME}. Cdtr/Nm, when it is a real name, is the person
+ *       sanctions screening searches;</li>
  *   <li>InstdAmt in AUD with at most two decimals; GrpHdr/NbOfTxs and CtrlSum, when present, must agree;</li>
  *   <li>ReqdExctnDt is kept on each payment. A date after today is warehoused; a date of today or earlier
  *       is eligible to execute on receipt. The date is never ignored in order to pay early.</li>
@@ -92,7 +93,7 @@ public final class Pain001Parser {
                 if (!endToEnd.add(e2e)) throw new Iso20022Exception("Duplicate EndToEndId within message");
                 long minor = SecureXml.audMinor(SecureXml.required(item, "Amt", "InstdAmt"), ClearingRecord.MAX_AMOUNT_MINOR, "Amt/InstdAmt");
                 blockTotal += minor;
-                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor), requested));
+                transactions.add(new Transaction(e2e, new Instruction(accountId, destination(item), minor, null, creditorName(item)), requested));
                 if (transactions.size() > MAX_TRANSACTIONS) throw new Iso20022Exception("Too many transactions in one message");
             }
             checkControl(block, items.size(), blockTotal, "PmtInf");
@@ -139,6 +140,14 @@ public final class Pain001Parser {
         String agent = SecureXml.optionalText(item, "CdtrAgt", "FinInstnId", "ClrSysMmbId", "MmbId");
         if (agent != null && !agent.replace("-", "").equals(bsb)) throw new Iso20022Exception("CdtrAgt BSB does not match creditor account");
         return bsb + match.group(2);
+    }
+
+    private static String creditorName(Element item) {
+        try {
+            return Instruction.normalizeCreditorName(SecureXml.optionalText(item, "Cdtr", "Nm"));
+        } catch (IllegalArgumentException invalid) {
+            throw new Iso20022Exception(invalid.getMessage(), invalid);
+        }
     }
 
     private static String reference(String value, String field) {
