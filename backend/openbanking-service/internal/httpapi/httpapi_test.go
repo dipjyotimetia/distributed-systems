@@ -1018,6 +1018,23 @@ func TestTransactionDetailIsThePostedMovementOnThatAccount(t *testing.T) {
 	}
 }
 
+// A consent that covers both accounts must not let a recipient read a movement of
+// account 1 through account 2's path: transaction 100 debits account 1 only.
+func TestTransactionDetailOnAnotherConsentedAccountIsNotFound(t *testing.T) {
+	f := newFixture(t)
+	token := f.accessToken(f.consent(bothScopes, []int64{1, 2}, 3600))
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/transactions/100", token); rr.Code != http.StatusOK {
+		t.Fatalf("own account: %d %s", rr.Code, rr.Body)
+	}
+	rr := f.cds("/cds-au/v1/banking/accounts/2/transactions/100", token)
+	if rr.Code != http.StatusNotFound || errCode(t, rr) != errInvalidAccount {
+		t.Fatalf("transaction of account 1 read through account 2: %d %s", rr.Code, rr.Body)
+	}
+	if strings.Contains(rr.Body.String(), "12.50") {
+		t.Fatalf("response leaked the transaction: %s", rr.Body)
+	}
+}
+
 func TestAmountFormatting(t *testing.T) {
 	from := int64(1)
 	for _, tc := range []struct {
