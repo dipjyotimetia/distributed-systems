@@ -165,6 +165,9 @@ type PaymentInstruction struct {
 	AccountId   int64  `json:"accountId"`
 	AmountMinor int64  `json:"amountMinor"`
 	Destination string `json:"destination"`
+
+	// MerchantCategory ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
+	MerchantCategory *string `json:"merchantCategory,omitempty"`
 }
 
 // PaymentResolution defines model for PaymentResolution.

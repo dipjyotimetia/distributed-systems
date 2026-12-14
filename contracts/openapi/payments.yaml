@@ -270,6 +270,10 @@ components:
         amountMinor:
           type: integer
           format: int64
+        merchantCategory:
+          type: string
+          pattern: '^[0-9]{4}$'
+          description: ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
     Payment:
       type: object
       properties:

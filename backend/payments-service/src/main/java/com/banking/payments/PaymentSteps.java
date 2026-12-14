@@ -35,7 +35,7 @@ public class PaymentSteps implements PaymentWorkflow.Steps {
     }
 
     private record Payment(String status, long customer, long account, long cents, String destination,
-                           String reference, boolean screened, boolean reserved, boolean expired) {}
+                           String merchantCategory, String reference, boolean screened, boolean reserved, boolean expired) {}
     private record Reply(String kind, long cents, String reference, LocalDate date, boolean reconciled) {}
 
     @Override
@@ -58,12 +58,13 @@ public class PaymentSteps implements PaymentWorkflow.Steps {
                 FROM payments.payment WHERE id = ? FOR UPDATE
                 """, (row, index) -> new Payment(row.getString("status"), row.getLong("customer_id"),
                 row.getLong("account_id"), row.getLong("amount_minor"), row.getString("destination"),
-                row.getString("clearing_reference"), row.getObject("screened_at") != null,
-                row.getObject("reserved_at") != null, row.getBoolean("expired")), replyTimeout.toMillis(), id);
+                row.getString("merchant_category"), row.getString("clearing_reference"),
+                row.getObject("screened_at") != null, row.getObject("reserved_at") != null, row.getBoolean("expired")),
+                replyTimeout.toMillis(), id);
         if ("SETTLED".equals(p.status()) || "REJECTED".equals(p.status())) return true;
 
         if (!p.screened()) {
-            if (!checks.approved(p.customer(), p.account(), p.cents(), p.destination())) {
+            if (!checks.approved(p.customer(), p.account(), p.cents(), p.destination(), p.merchantCategory())) {
                 lifecycle.transition(id, p.status(), "REJECTED", null, "SCREENING_DENIED");
                 return true;
             }
