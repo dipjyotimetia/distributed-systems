@@ -16,21 +16,26 @@
 <header class="nav">
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
-    <nav aria-label="Chapters">
-      <ul class="nav__links">
-        <li><a href="request-path.html">Request path</a></li>
-        <li><a href="money-movement.html" aria-current="page">Money movement</a></li>
-        <li><a href="events.html">Events</a></li>
-        <li><a href="workflows.html">Workflows</a></li>
-        <li><a href="platform.html">Platform</a></li>
-        <li><a href="maturity.html">Maturity</a></li>
-        <li><a href="tradeoffs.html">Trade-offs</a></li>
-      </ul>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html" aria-current="page"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
     </nav>
   </div>
 </header>
 
-<main id="main">
+<main id="main" tabindex="-1">
   <header class="page-head">
     <div class="container">
       <span class="sheet-no">Chapter 02</span>
@@ -54,7 +59,7 @@
         <li><h3>Post</h3><p>Ledger gRPC commits the hold, then the ledger row and its events are written together. Status <code>POSTED</code>.</p></li>
       </ol>
       <figure class="fig" aria-labelledby="state-cap">
-<pre class="mermaid">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 flowchart LR
   start((POST)) --> S[SCREENING]
   S -- approved --> R[RESERVE]
@@ -126,7 +131,7 @@ WHERE user_id = ? AND idempotency_key = ?;
         <p>Lifecycle event ids are derived from <code>movement id + status</code>, so a re-sent event has the same id and consumers can drop the duplicate.</p>
       </div>
       <figure class="fig" aria-labelledby="outbox-cap">
-<pre class="mermaid">
+<pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 flowchart TB
   subgraph tx [one database transaction]
     L[(transactions row)]
@@ -149,7 +154,7 @@ flowchart TB
       <p>An animated sequence of the transfer path through frontend, gateway, transactions, fraud, accounts and Kafka. It was drawn for the older <code>/transactions/transfer</code> endpoint, which calls the same services synchronously.</p>
       <figure class="fig fig--frame">
         <iframe src="diagrams/transfer-money.html?embed=1" title="Interactive transfer sequence diagram" loading="lazy"></iframe>
-        <figcaption><a href="diagrams/transfer-money.html">Open the diagram full screen</a></figcaption>
+        <figcaption><a href="diagrams/transfer-money.html">Open the diagram full screen</a>. Historical snapshot; see the <a href="start-here.html#diagrams">diagram notes</a>.</figcaption>
       </figure>
     </div>
   </section>
