@@ -59,7 +59,8 @@ public final class MqClearingTransport {
         this.password = password;
         this.format = format;
         this.originatorBsb = originatorBsb;
-        this.originatorName = originatorName;
+        // Checked once here so a bad PAYMENTS_ORIGINATOR_NAME fails startup instead of every outbound instruction.
+        this.originatorName = Pacs008.originatorName(originatorName);
     }
 
     public static MqClearingTransport connect(String address, String username, String password) {

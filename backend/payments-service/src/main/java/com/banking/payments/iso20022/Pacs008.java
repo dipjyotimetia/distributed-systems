@@ -14,9 +14,9 @@ import java.util.regex.Pattern;
  * pacs.008.001.08 FI-to-FI customer credit transfer for one outbound AUD instruction.
  *
  * <p>The clearing instruction only carries the payment id, amount and 12-character destination, so the
- * creditor name is "NOTPROVIDED" (the ISO convention for an absent mandatory value). The debtor name is the
- * configured originator, or the same convention when that name is blank. The
- * debtor agent is the configured originating BSB. The destination travels verbatim in
+ * debtor (the paying customer) and creditor names are "NOTPROVIDED" (the ISO convention for an absent
+ * mandatory value). The debtor agent is the configured originating BSB and, when one is configured, the
+ * sending institution's name in DbtrAgt/FinInstnId/Nm. The destination travels verbatim in
  * CdtrAcct/Id/Othr/Id, so the reader recovers it exactly; when it is all digits it is also split into a
  * BSB (CdtrAgt, clearing system AUBSB) and an account number, which is how NPP/BECS participants route.
  * Replies stay in the fixed-width format: this class only covers the outbound instruction.
@@ -34,7 +34,7 @@ public final class Pacs008 {
 
     /**
      * @param originatorBsb six digits identifying the sending institution (DbtrAgt)
-     * @param originatorName debtor name written to the message
+     * @param originatorName the sending institution's name (DbtrAgt/FinInstnId/Nm); blank leaves it out
      */
     public static byte[] build(ClearingRecord instruction, Instant createdAt, LocalDate settlementDate,
                                String originatorBsb, String originatorName) {
@@ -42,7 +42,7 @@ public final class Pacs008 {
             throw new IllegalArgumentException("Only instructions are sent as pacs.008");
         }
         if (!BSB.matcher(originatorBsb).matches()) throw new IllegalArgumentException("Originator BSB must be six digits");
-        String debtor = nameOrNotProvided(originatorName);
+        String institution = originatorName(originatorName);
         UUID id = instruction.paymentId();
         String e2e = PaymentRefs.endToEndId(id);
         String destination = instruction.identifier();
@@ -63,10 +63,10 @@ public final class Pacs008 {
         xml.close();
         xml.text("IntrBkSttlmAmt", amount, "Ccy", "AUD");
         xml.text("ChrgBr", "SLEV");
-        xml.open("Dbtr").text("Nm", debtor).close();
+        xml.open("Dbtr").text("Nm", NOT_PROVIDED).close();
         xml.open("DbtrAcct").open("Id").open("Othr").text("Id", NOT_PROVIDED).close().close().close();
-        agent(xml, "DbtrAgt", originatorBsb);
-        if (DIGITS12.matcher(destination).matches()) agent(xml, "CdtrAgt", destination.substring(0, 6));
+        agent(xml, "DbtrAgt", originatorBsb, institution);
+        if (DIGITS12.matcher(destination).matches()) agent(xml, "CdtrAgt", destination.substring(0, 6), null);
         else xml.open("CdtrAgt").open("FinInstnId").open("Othr").text("Id", destination).close().close().close();
         xml.open("Cdtr").text("Nm", NOT_PROVIDED).close();
         xml.open("CdtrAcct").open("Id").open("Othr").text("Id", destination).close().close().close();
@@ -75,21 +75,27 @@ public final class Pacs008 {
         return xml.finish();
     }
 
-    /** A blank originator is the ISO absent-name convention. A set name is the institution's legal name. */
-    private static String nameOrNotProvided(String name) {
-        if (name == null || name.isBlank()) return NOT_PROVIDED;
+    /**
+     * The sending institution's name, trimmed, or null when it is blank (the name is then left out).
+     * FinInstnId/Nm is Max140Text; a longer name or one with a control character is refused.
+     */
+    public static String originatorName(String name) {
+        if (name == null || name.isBlank()) return null;
         String trimmed = name.trim();
         if (trimmed.length() > 140 || trimmed.chars().anyMatch(Character::isISOControl)) {
-            throw new IllegalArgumentException("Originator name must be 1 to 140 characters");
+            throw new IllegalArgumentException("Originator name must be at most 140 characters with no control characters");
         }
         return trimmed;
     }
 
-    private static void agent(XmlOut xml, String name, String bsb) {
+    /** FinInstnId: ClrSysMmbId, then Nm (schema order BICFI, ClrSysMmbId, LEI, Nm, PstlAdr, Othr). */
+    private static void agent(XmlOut xml, String name, String bsb, String institutionName) {
         xml.open(name).open("FinInstnId").open("ClrSysMmbId")
                 .open("ClrSysId").text("Cd", "AUBSB").close()
                 .text("MmbId", bsb)
-                .close().close().close();
+                .close();
+        if (institutionName != null) xml.text("Nm", institutionName);
+        xml.close().close();
     }
 
     /** Reads one instruction back; rejects anything that is not exactly one AUD credit transfer. */
