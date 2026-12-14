@@ -122,11 +122,18 @@ export interface Payment {
      */
     instruction?: PaymentInstruction;
     /**
-     * REVIEW_REQUIRED can retain the hold. SETTLED requires durable account posting.
+     * SCHEDULED is held until requestedExecutionDate and is not sent to clearing. REVIEW_REQUIRED can retain the hold. SETTLED requires durable account posting.
+     *
      * @type {string}
      * @memberof Payment
      */
     status?: string;
+    /**
+     * The pain.001 ReqdExctnDt. Absent for payments accepted through the JSON API.
+     * @type {string}
+     * @memberof Payment
+     */
+    requestedExecutionDate?: string;
     /**
      *
      * @type {string}

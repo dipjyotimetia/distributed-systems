@@ -42,17 +42,17 @@ class Pain001ParserTest {
         var second = message.transactions().get(1);
         assertEquals(new Instruction(10, "DEST00000001", 10000), second.instruction());
         assertEquals("iso:MSG-2026-11-20-0001:INV-1002", message.idempotencyKey(second));
+        assertEquals(java.time.LocalDate.parse("2026-11-20"), first.requestedExecution());
+        assertEquals(java.time.LocalDate.parse("2026-11-20"), second.requestedExecution());
     }
 
     @Test
-    void futureDatedExecutionIsRejectedNotExecutedEarly() throws Exception {
-        var message = Pain001Parser.parse(sample().getBytes(StandardCharsets.UTF_8));
-        var requested = message.latestExecutionDate();
-        Pain001Parser.requireExecutable(message, requested);
-        Pain001Parser.requireExecutable(message, requested.plusDays(30));
-        var future = assertThrows(Iso20022Exception.class,
-                () -> Pain001Parser.requireExecutable(message, requested.minusDays(1)));
-        org.junit.jupiter.api.Assertions.assertTrue(future.getMessage().contains("Future-dated ReqdExctnDt"));
+    void futureDatedExecutionIsKeptOnThePayment() throws Exception {
+        var message = Pain001Parser.parse(sample().replace("<Dt>2026-11-20</Dt>", "<Dt>2099-06-01</Dt>")
+                .getBytes(StandardCharsets.UTF_8));
+        assertEquals(java.time.LocalDate.parse("2099-06-01"), message.latestExecutionDate());
+        assertEquals(java.time.LocalDate.parse("2099-06-01"), message.transactions().get(0).requestedExecution());
+        assertEquals(java.time.LocalDate.parse("2099-06-01"), message.transactions().get(1).requestedExecution());
     }
 
     @Test

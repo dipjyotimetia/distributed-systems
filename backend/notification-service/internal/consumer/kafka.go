@@ -353,7 +353,10 @@ func (c *Consumer) decodePayment(ctx context.Context, message *kgo.Record) (*Tra
 		return nil, fmt.Errorf("invalid payment event")
 	}
 	switch status {
-	case "PENDING", "SUBMITTED", "ACCEPTED", "REJECTED", "REVIEW_REQUIRED":
+	case "SCHEDULED", "PENDING", "SUBMITTED", "ACCEPTED", "REJECTED", "REVIEW_REQUIRED":
+		// Only a settled payment notifies the customer. A future-dated pain.001
+		// payment is published as SCHEDULED until its execution date releases it
+		// to PENDING, and is skipped like PENDING rather than quarantined.
 		return nil, nil
 	case "SETTLED":
 		return &TransactionEvent{
