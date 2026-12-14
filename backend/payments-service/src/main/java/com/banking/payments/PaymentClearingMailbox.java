@@ -38,14 +38,15 @@ public class PaymentClearingMailbox {
                                    @Value("${MQ_REPLY_QUEUE:DEV.QUEUE.PAYMENTS.REPLY}") String replyQueue,
                              @Value("${MQ_BACKOUT_QUEUE:DEV.QUEUE.PAYMENTS.BACKOUT}") String backoutQueue,
                              @Value("${PAYMENTS_CLEARING_MESSAGE_FORMAT:fixed}") String format,
-                             @Value("${PAYMENTS_ORIGINATOR_BSB:062000}") String originatorBsb)
+                             @Value("${PAYMENTS_ORIGINATOR_BSB:062000}") String originatorBsb,
+                             @Value("${PAYMENTS_ORIGINATOR_NAME:}") String originatorName)
             throws JMSException {
         this.db = db;
         this.transaction = transaction;
         this.lifecycle = lifecycle;
         this.tracing = tracing;
         this.transport = MqClearingTransport.connect(address, username, password,
-                MqClearingTransport.Format.parse(format), originatorBsb);
+                MqClearingTransport.Format.parse(format), originatorBsb, originatorName);
         this.requestQueue = requestQueue;
         this.replyQueue = replyQueue;
         this.backoutQueue = backoutQueue;

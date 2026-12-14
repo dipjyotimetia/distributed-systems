@@ -60,11 +60,14 @@ class MqClearingTransportFormatTest {
         });
         var bytes = mock(BytesMessage.class);
         when(context.createBytesMessage()).thenReturn(bytes);
-        var transport = new MqClearingTransport(factory, "app", "pw", MqClearingTransport.Format.PACS008, "062000");
+        var transport = new MqClearingTransport(factory, "app", "pw", MqClearingTransport.Format.PACS008, "062000", "Test Originator Bank");
 
         var instruction = new ClearingRecord(ClearingRecord.Kind.INSTRUCTION, ID, 2550, "033001654321");
         transport.send("REQ", instruction);
         assertTrue(sent.get().contains("pacs.008.001.08"));
+        String debtorAgent = sent.get().substring(sent.get().indexOf("<DbtrAgt>"), sent.get().indexOf("</DbtrAgt>"));
+        assertTrue(debtorAgent.contains("<Nm>Test Originator Bank</Nm>"), debtorAgent);
+        assertTrue(sent.get().substring(sent.get().indexOf("<Dbtr>"), sent.get().indexOf("</Dbtr>")).contains("<Nm>NOTPROVIDED</Nm>"));
         assertEquals(instruction, com.banking.payments.iso20022.Pacs008.parse(sent.get().getBytes(StandardCharsets.UTF_8)));
         verify(text).setStringProperty("messageFormat", "pacs.008.001.08");
         verify(text).setJMSCorrelationID(ID.toString());
@@ -82,7 +85,7 @@ class MqClearingTransportFormatTest {
         when(context.createConsumer(any(Queue.class))).thenReturn(consumer);
         var record = new ClearingRecord(ClearingRecord.Kind.INSTRUCTION, ID, 2550, "033001654321");
         var xml = new String(com.banking.payments.iso20022.Pacs008.build(record, java.time.Instant.now(),
-                java.time.LocalDate.of(2026, 11, 20), "062000", "Banking Demo"), StandardCharsets.UTF_8);
+                java.time.LocalDate.of(2026, 11, 20), "062000", "Test Originator Bank"), StandardCharsets.UTF_8);
         var transport = new MqClearingTransport(factory, "app", "pw");
 
         TextMessage pacs = mock(TextMessage.class);
@@ -139,6 +142,17 @@ class MqClearingTransportFormatTest {
             assertThrows(MqClearingTransport.InvalidRecord.class,
                     () -> transport.receive("REQ", "BACKOUT", 100, (actual, metadata) -> { }));
         }
+    }
+
+    @Test
+    void refusesAnInvalidOriginatorNameWhenTheTransportIsBuilt() {
+        assertThrows(IllegalArgumentException.class, () -> new MqClearingTransport(factory, "app", "pw",
+                MqClearingTransport.Format.PACS008, "062000", "Test\nOriginator Bank"));
+        assertThrows(IllegalArgumentException.class, () -> new MqClearingTransport(factory, "app", "pw",
+                MqClearingTransport.Format.PACS008, "062000", "N".repeat(141)));
+        // Checked whatever the format, so the worker fails at startup rather than when it switches to pacs.008.
+        assertThrows(IllegalArgumentException.class, () -> new MqClearingTransport(factory, "app", "pw",
+                MqClearingTransport.Format.FIXED_WIDTH, "062000", "Test\u0000Bank"));
     }
 
     @Test
