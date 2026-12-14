@@ -65,6 +65,10 @@ func (c contractAPI) ListBankingTransactions(w http.ResponseWriter, r *http.Requ
 	c.s.cds(domain.ScopeTransactionsRead, "transactions", c.s.listTransactions)(w, r)
 }
 
+func (c contractAPI) GetBankingTransaction(w http.ResponseWriter, r *http.Request, _, _ string, _ GetBankingTransactionParams) {
+	c.s.cds(domain.ScopeTransactionsRead, "transaction", c.s.getTransaction)(w, r)
+}
+
 var _ ServerInterface = contractAPI{}
 
 // invalidParameter answers a parameter the generated wrapper could not bind. The
