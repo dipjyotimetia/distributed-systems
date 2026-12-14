@@ -38,7 +38,7 @@ Cluster setup: [kubernetes/README.md](kubernetes/README.md).
 
 ## Services
 
-Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-systems/) and [reader’s lab](https://dipjyotimetia.github.io/distributed-systems/start-here.html). Interactive diagrams: [`docs/architecture/`](docs/architecture/). Design notes: [`architecture.md`](architecture.md).
+Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-systems/), [reader’s lab](https://dipjyotimetia.github.io/distributed-systems/start-here.html), and [Markdown library](https://dipjyotimetia.github.io/distributed-systems/reference/). Interactive diagrams: [`docs/architecture/`](docs/architecture/). Design notes: [`architecture.md`](architecture.md).
 
 | Service | Stack | Role |
 |---|---|---|

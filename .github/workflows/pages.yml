@@ -8,12 +8,26 @@ on:
       - 'docs/architecture/*.html'
       - '.github/workflows/pages.yml'
       - 'scripts/check-pages.py'
+      - 'scripts/render-pages-docs.py'
+      - 'scripts/test-render-pages-docs.py'
+      - 'scripts/pages-requirements.txt'
+      - '*.md'
+      - '**/*.md'
+      - '*.MD'
+      - '**/*.MD'
   pull_request:
     paths:
       - 'site/**'
       - 'docs/architecture/*.html'
       - '.github/workflows/pages.yml'
       - 'scripts/check-pages.py'
+      - 'scripts/render-pages-docs.py'
+      - 'scripts/test-render-pages-docs.py'
+      - 'scripts/pages-requirements.txt'
+      - '*.md'
+      - '**/*.md'
+      - '*.MD'
+      - '**/*.MD'
   workflow_dispatch:
 
 permissions:
@@ -36,6 +50,13 @@ jobs:
           mkdir -p _site/diagrams
           cp docs/architecture/*.html _site/diagrams/
           touch _site/.nojekyll
+
+      - name: Render the Markdown library
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pages"
+          "$RUNNER_TEMP/pages/bin/python" -m pip install --require-hashes -r scripts/pages-requirements.txt
+          "$RUNNER_TEMP/pages/bin/python" scripts/test-render-pages-docs.py
+          "$RUNNER_TEMP/pages/bin/python" scripts/render-pages-docs.py _site
 
       - name: Check site paths and fragments
         run: python3 scripts/check-pages.py _site
