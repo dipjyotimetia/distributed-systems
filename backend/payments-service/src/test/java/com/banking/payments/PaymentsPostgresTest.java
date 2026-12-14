@@ -32,6 +32,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -342,6 +343,11 @@ class PaymentsPostgresTest {
             var conflict = assertThrows(ResponseStatusException.class, () ->
                     store.initiate(71, key, new PaymentStore.Instruction(10, "DEST00000001", 25, "5812")));
             assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+            // An omitted category is stored as '' and reads back as none, so the response leaves it out.
+            UUID unset = newPayment(store);
+            assertEquals("", db.queryForObject(
+                    "SELECT merchant_category FROM payments.payment WHERE id = ?", String.class, unset));
+            assertNull(store.findOwned(71, unset).instruction().merchantCategory());
             PaymentChecks checks = mock(PaymentChecks.class);
             when(checks.approved(71, 10, 25, "DEST00000001", "5411")).thenReturn(false);
             var steps = new PaymentSteps(db, context.getBean(TransactionTemplate.class),

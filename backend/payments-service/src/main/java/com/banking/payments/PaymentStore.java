@@ -19,13 +19,14 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Profile("!clearing & !payment-worker & !reconciliation")
 @Repository
 public class PaymentStore {
+    /** {@code merchantCategory} is null when the payer gave none; the column stores that as ''. */
     public record Instruction(long accountId, String destination, long amountMinor, String merchantCategory) {
         public Instruction(long accountId, String destination, long amountMinor) {
-            this(accountId, destination, amountMinor, "");
+            this(accountId, destination, amountMinor, null);
         }
 
         public Instruction {
-            if (merchantCategory == null) merchantCategory = "";
+            if (merchantCategory != null && merchantCategory.isEmpty()) merchantCategory = null;
         }
     }
 
@@ -57,7 +58,7 @@ public class PaymentStore {
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)
                 ON CONFLICT (customer_id, idempotency_key) DO NOTHING
                 """, id, customer, key, instruction.accountId(), instruction.destination(), instruction.amountMinor(),
-                instruction.merchantCategory(), PaymentTracing.currentParent());
+                instruction.merchantCategory() == null ? "" : instruction.merchantCategory(), PaymentTracing.currentParent());
         if (inserted == 1) {
             lifecycle.append(id, "PENDING", "REQUEST_RECEIVED");
             db.update("""

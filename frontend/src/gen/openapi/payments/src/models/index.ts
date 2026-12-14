@@ -170,6 +170,12 @@ export interface PaymentInstruction {
      * @memberof PaymentInstruction
      */
     amountMinor: number;
+    /**
+     * ISO 18245 code sent to fraud screening. Omitted means PAYMENTS_FRAUD_MCC.
+     * @type {string}
+     * @memberof PaymentInstruction
+     */
+    merchantCategory?: string;
 }
 /**
  *
