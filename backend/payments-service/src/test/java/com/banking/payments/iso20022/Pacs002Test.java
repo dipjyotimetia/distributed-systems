@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +27,25 @@ class Pacs002Test {
             if (kind == ClearingRecord.Kind.REJECTED) assertTrue(text.contains("MS03"));
             assertEquals(reply, Pacs002.parse(xml));
         }
+    }
+
+    @Test
+    void givesEachStatusReportItsOwnMessageId() {
+        String accepted = new String(Pacs002.build(new ClearingRecord(ClearingRecord.Kind.ACCEPTED, ID, 2550, "C00000000001"), NOW),
+                StandardCharsets.UTF_8);
+        String settled = new String(Pacs002.build(new ClearingRecord(ClearingRecord.Kind.SETTLED, ID, 2550, "C00000000001"), NOW),
+                StandardCharsets.UTF_8);
+        String first = messageId(accepted);
+        String second = messageId(settled);
+        assertNotEquals(first, second);
+        assertNotEquals(PaymentRefs.endToEndId(ID), first);
+        assertTrue(first.length() <= 35, first);
+    }
+
+    private static String messageId(String xml) {
+        var matcher = java.util.regex.Pattern.compile("<MsgId>([^<]+)</MsgId>").matcher(xml);
+        assertTrue(matcher.find(), xml);
+        return matcher.group(1);
     }
 
     @Test

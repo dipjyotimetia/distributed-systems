@@ -27,8 +27,9 @@ public final class Pacs002 {
         UUID id = reply.paymentId();
         String e2e = PaymentRefs.endToEndId(id);
         var xml = new XmlOut(NAMESPACE, "Document").open("FIToFIPmtStsRpt");
+        // Each status report is its own message: an ACCEPTED and a SETTLED report for one payment need distinct MsgIds.
         xml.open("GrpHdr")
-                .text("MsgId", e2e)
+                .text("MsgId", UUID.randomUUID().toString().replace("-", ""))
                 .text("CreDtTm", DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(createdAt.atOffset(ZoneOffset.UTC).withNano(0)))
                 .close();
         xml.open("TxInfAndSts")

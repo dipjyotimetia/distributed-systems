@@ -77,6 +77,8 @@ record. `PAYMENTS_ORIGINATOR_BSB` (default `062000`) fills `DbtrAgt`.
 
 * Receivers (`MqClearingTransport.receive`, so the simulator and the worker) accept both formats by message type, so
   a rollout can be staged: upgrade receivers first, then switch the sender.
+* The clearing simulator reads the same variable (Compose passes `BANKING_PAYMENTS_CLEARING_MESSAGE_FORMAT` to both).
+  With `pacs008` it sends its replies as pacs.002; switch it only after the workers run a release that reads pacs.002.
 * Replies on that format are `pacs.002.001.10`: `ACCEPTED` is `ACSP`, `SETTLED` is `ACSC` and `REJECTED` is `RJCT`
   with reason `MS03` (the fixed-width reply carries no reason). The clearing reference is `AcctSvcrRef`. The
   settlement file stays the fixed-width or camt.053 evidence. Receivers still accept a fixed-width reply.
