@@ -253,10 +253,23 @@ public class TransactionService {
         }
         var rows = transactionRepository.spending(userId, accountId, start.atStartOfDay(), end.atStartOfDay())
                 .stream()
-                .map(row -> new SpendingReport.Row(row.getCategory(), row.getSourceCurrency(), row.getType(),
+                .map(row -> new SpendingReport.Row(row.getCategory(), statedCurrency(row, request), row.getType(),
                         row.getTotal(), row.getAmount()))
                 .toList();
         return SpendingReport.assemble(rows, limitService.limitCurrency(), start, end);
+    }
+
+    /**
+     * The currency a spending row's amount is in. Deposits, {@code /api/v1/movements} rows and older rows carry
+     * no source currency, so it is the currency of the account the amount left (or, for a deposit, entered).
+     * Labelling them with the limit currency would sum different currencies under one label.
+     */
+    private String statedCurrency(TransactionRepository.CategoryAggregate row, HttpServletRequest request) {
+        if (row.getSourceCurrency() != null && !row.getSourceCurrency().isBlank()) {
+            return row.getSourceCurrency();
+        }
+        Long account = row.getFromAccountId() != null ? row.getFromAccountId() : row.getToAccountId();
+        return account == null ? null : accountCurrencyClient.currencyOf(account, request);
     }
 
     private static LocalDate parseDay(String value) {

@@ -45,6 +45,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
     interface CategoryAggregate {
         Transaction.TransactionCategory getCategory();
         String getSourceCurrency();
+        /** With {@link #getToAccountId()}, the account whose currency a row without a source currency is in. */
+        Long getFromAccountId();
+        Long getToAccountId();
         Transaction.TransactionType getType();
         long getTotal();
         BigDecimal getAmount();
@@ -52,13 +55,14 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
 
     @Query("""
             SELECT t.category AS category, t.sourceCurrency AS sourceCurrency, t.type AS type,
+                   t.fromAccountId AS fromAccountId, t.toAccountId AS toAccountId,
                    COUNT(t) AS total, SUM(t.amount) AS amount
             FROM Transaction t
             WHERE t.userId = :userId
             AND t.status = com.banking.transactionsservice.entity.Transaction.TransactionStatus.COMPLETED
             AND t.createdAt >= :start AND t.createdAt < :end
             AND (:accountId IS NULL OR t.fromAccountId = :accountId OR t.toAccountId = :accountId)
-            GROUP BY t.category, t.sourceCurrency, t.type
+            GROUP BY t.category, t.sourceCurrency, t.type, t.fromAccountId, t.toAccountId
             """)
     List<CategoryAggregate> spending(@Param("userId") Long userId, @Param("accountId") Long accountId,
                                      @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);

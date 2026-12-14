@@ -205,6 +205,19 @@ class AccountControllerTest {
     }
 
     @Test
+    void createAccount_NicknameIsTrimmedBeforeValidationLikeRename() throws Exception {
+        when(accountService.createAccount(any(AccountCreateRequest.class), eq(testUserId))).thenReturn(testAccountResponse);
+
+        mockMvc.perform(post("/api/v1/accounts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"accountType\": \"SAVINGS\", \"nickname\": \"  Holiday fund \"}"))
+                .andExpect(status().isCreated());
+
+        verify(accountService).createAccount(argThat(request -> "Holiday fund".equals(request.getNickname())),
+                eq(testUserId));
+    }
+
+    @Test
     void createAccount_OpeningBalanceAboveCapRejectedForCustomer() throws Exception {
         mockMvc.perform(post("/api/v1/accounts")
                 .contentType(MediaType.APPLICATION_JSON)

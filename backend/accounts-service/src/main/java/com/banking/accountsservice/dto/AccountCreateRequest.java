@@ -34,8 +34,12 @@ public class AccountCreateRequest {
         return nickname;
     }
 
+    /**
+     * Trimmed before the constraints above run, so a create request accepts the same labels as
+     * {@code PATCH /api/v1/accounts/{id}/nickname}, which trims before it validates.
+     */
     public void setNickname(String nickname) {
-        this.nickname = nickname;
+        this.nickname = nickname == null ? null : nickname.trim();
     }
 
     public AccountCreateRequest() {}
