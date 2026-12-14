@@ -231,6 +231,10 @@ func (s *Store) Resolve(ctx context.Context, id int64, actor audit.Actor, summar
 		return cases.Case{}, err
 	}
 	switch {
+	case st.status == "WITHDRAWN":
+		// The customer closed the case; an operator cannot resolve or propose a
+		// resolution for it (a proposal could never be approved).
+		return cases.Case{}, cases.ErrConflict
 	case st.status == "RESOLVED":
 		if st.resolution != nil && *st.resolution == summary {
 			return read(ctx, tx, id)
@@ -291,7 +295,7 @@ func (s *Store) ApproveResolution(ctx context.Context, id int64, actor audit.Act
 	if err != nil {
 		return cases.Case{}, err
 	}
-	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" {
+	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" || st.status == "WITHDRAWN" {
 		return cases.Case{}, cases.ErrConflict
 	}
 	if err = approval.CheckApprover(*st.pendingBy, actor.ID); err != nil {
@@ -326,7 +330,7 @@ func (s *Store) RejectResolution(ctx context.Context, id int64, actor audit.Acto
 	if err != nil {
 		return cases.Case{}, err
 	}
-	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" {
+	if st.pendingBy == nil || st.pendingText == nil || st.status == "RESOLVED" || st.status == "WITHDRAWN" {
 		return cases.Case{}, cases.ErrConflict
 	}
 	action := "dispute.resolution.rejected"
