@@ -184,9 +184,10 @@ func (h *HTTP) Accounts(ctx context.Context, customerID int64, clientID string) 
 func (h *HTTP) Transactions(ctx context.Context, customerID int64, clientID string, q TxQuery) (TxPage, error) {
 	base := url.Values{
 		"accountId": {strconv.FormatInt(q.AccountID, 10)},
-		// Only settled movements are shared; the CDR has no FAILED status.
-		"status": {"COMPLETED"},
-		"size":   {strconv.Itoa(upstreamPageSize)},
+		// No status filter: pending and held movements are part of the CDR feed.
+		// Failed and cancelled rows are dropped when the response is mapped,
+		// because the CDR status enum is only PENDING and POSTED.
+		"size": {strconv.Itoa(upstreamPageSize)},
 	}
 	const local = "2006-01-02T15:04:05"
 	if q.Oldest != nil {
