@@ -1,0 +1,74 @@
+# CI only: read the image build cache that ci.yml build-and-push writes (scope image-<service>),
+# so a service the change leaves alone is not rebuilt from scratch. Without it every Java image
+# downloads its whole Gradle dependency set at once from one runner, and Maven Central rate-limits
+# the run until it times out. run.sh adds this file only when the GitHub Actions cache is available;
+# a cache miss just builds as before.
+services:
+  user-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-user-service
+  accounts-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-accounts-service
+  statement-worker:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-accounts-service
+  transactions-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-transactions-service
+  api-gateway:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-api-gateway
+  fraud-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-fraud-service
+  notification-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-notification-service
+  disputes-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-disputes-service
+  disputes-worker:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-disputes-service
+  kyc-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-kyc-service
+  kyc-worker:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-kyc-service
+  cards-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-cards-service
+  openbanking-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-openbanking-service
+  knowledge-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-knowledge-service
+  ai-service:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-ai-service
+  ai-worker:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-ai-service
+  frontend:
+    build:
+      cache_from:
+        - type=gha,version=2,scope=image-frontend
