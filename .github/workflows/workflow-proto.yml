@@ -128,7 +128,12 @@ jobs:
               continue
             fi
             git show "${BASE_SHA}:$path" > "$RUNNER_TEMP/base-$spec.yaml"
-            oasdiff breaking --fail-on ERR "$RUNNER_TEMP/base-$spec.yaml" "$path"
+            # A spec's accepted breaking changes, if any: one exact change per line.
+            accepted=()
+            if [ -f "contracts/openapi/breaking-exceptions/$spec.txt" ]; then
+              accepted=(--err-ignore "contracts/openapi/breaking-exceptions/$spec.txt")
+            fi
+            oasdiff breaking --fail-on ERR "${accepted[@]}" "$RUNNER_TEMP/base-$spec.yaml" "$path"
           done
       - name: Check Avro schemas are BACKWARD compatible with PR base
         if: github.event_name == 'pull_request'

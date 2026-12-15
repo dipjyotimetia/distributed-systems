@@ -457,10 +457,11 @@ paths:
       tags: [banking]
       summary: Get transaction detail
       description: |
-        One completed transaction that touches an account in the consent.
-        Requires scope bank:transactions:read. A transaction that is not
-        completed, does not touch the account, or is not owned by the customer
-        is 404, the same as an account outside the consent.
+        One transaction that touches an account in the consent and that the
+        transactions list shares: completed (POSTED), or pending or held
+        (PENDING). Requires scope bank:transactions:read. A failed or cancelled
+        transaction, one that does not touch the account, or one not owned by
+        the customer is 404, the same as an account outside the consent.
       operationId: getBankingTransaction
       security:
       - recipientToken: []
@@ -856,13 +857,14 @@ components:
           type: string
         isDetailAvailable:
           type: boolean
-          description: True. Each posted transaction has a detail resource.
+          description: True. Each shared transaction, posted or pending, has a detail resource.
         type:
           type: string
           enum: [TRANSFER_INCOMING, TRANSFER_OUTGOING, PAYMENT, OTHER]
         status:
           type: string
-          enum: [POSTED]
+          enum: [PENDING, POSTED]
+          description: POSTED for a completed movement, PENDING for a pending or held one. Failed and cancelled movements are not shared.
         description:
           type: string
         postingDateTime:

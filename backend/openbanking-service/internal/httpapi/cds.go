@@ -414,6 +414,24 @@ type cdsTransaction struct {
 	FxTargetCurrency  string `json:"fxTargetCurrency,omitempty"`
 }
 
+// errNotPosted marks a transaction that did not affect the account (failed or
+// cancelled). The CDR status enum is only PENDING and POSTED, so those rows
+// are left out of the banking feed rather than reported as posted.
+var errNotPosted = errors.New("transaction did not post")
+
+// cdsStatus maps the bank status onto the CDR BankingTransaction status.
+// An empty status is treated as posted so older rows without a status still appear.
+func cdsStatus(status string) (string, bool) {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "", "COMPLETED":
+		return "POSTED", true
+	case "PENDING", "HELD":
+		return "PENDING", true
+	default:
+		return "", false
+	}
+}
+
 // toCDSTransaction expresses a transaction from one account's point of view:
 // debits carry a negative amount, as in the CDR. The amount is parsed exactly
 // (the upstream Double may be written as 1.0E7) and written with two decimals.
@@ -424,6 +442,10 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 		return cdsTransaction{}, err
 	}
 	debit := strings.HasPrefix(text, "-")
+	status, posted := cdsStatus(t.Status)
+	if !posted {
+		return cdsTransaction{}, errNotPosted
+	}
 	kind, description := "OTHER", "Deposit"
 	switch strings.ToUpper(t.Type) {
 	case "TRANSFER":
@@ -452,7 +474,7 @@ func toCDSTransaction(accountID int64, t bank.Transaction) (cdsTransaction, erro
 	}
 	return cdsTransaction{
 		AccountID: strconv.FormatInt(accountID, 10), TransactionID: strconv.FormatInt(t.ID, 10),
-		IsDetailAvailable: true, Type: kind, Status: "POSTED", Description: description,
+		IsDetailAvailable: true, Type: kind, Status: status, Description: description,
 		PostingDateTime: format(t.Processed()), ValueDateTime: format(t.Created()), Amount: text,
 		Currency: currency, Reference: strings.TrimSpace(t.FxQuoteID),
 		FxRate: rate, FxSourceCurrency: strings.TrimSpace(t.FxSourceCurrency), FxTargetCurrency: strings.TrimSpace(t.FxTargetCurrency),
@@ -533,7 +555,7 @@ func (s *Server) getTransaction(r *http.Request, g grant) result {
 		return res
 	}
 	item, err := s.Bank.Transaction(r.Context(), g.consent.CustomerID, g.recipient.ClientID, transactionID)
-	if errors.Is(err, bank.ErrNotFound) || (err == nil && !postedOnAccount(accountID, item)) {
+	if errors.Is(err, bank.ErrNotFound) || (err == nil && !sharedOnAccount(accountID, item)) {
 		res := failure(http.StatusNotFound, errInvalidAccount, "Invalid Banking Account", "the transaction is not part of this consent arrangement")
 		res.accountID = &accountID
 		return res
@@ -561,8 +583,10 @@ func (s *Server) getTransaction(r *http.Request, g grant) result {
 	}
 }
 
-func postedOnAccount(accountID int64, t bank.Transaction) bool {
-	if !strings.EqualFold(strings.TrimSpace(t.Status), "COMPLETED") {
+// sharedOnAccount reports whether the transaction is one the banking feed lists for
+// the account: it touches the account and is completed, pending or held.
+func sharedOnAccount(accountID int64, t bank.Transaction) bool {
+	if _, shared := cdsStatus(t.Status); !shared {
 		return false
 	}
 	onFrom := t.FromAccountID != nil && *t.FromAccountID == accountID
@@ -608,6 +632,9 @@ func (s *Server) transactionsFor(r *http.Request, g grant, accountID int64) resu
 	items := make([]cdsTransaction, 0, len(txs.Items))
 	for _, t := range txs.Items {
 		item, err := toCDSTransaction(accountID, t)
+		if errors.Is(err, errNotPosted) {
+			continue
+		}
 		if err != nil {
 			log.Println("openbanking: transaction mapping:", err)
 			return failure(http.StatusServiceUnavailable, errUnavailable, "Resource Unavailable", "transaction data is temporarily unavailable")

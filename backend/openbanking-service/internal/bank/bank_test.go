@@ -101,11 +101,14 @@ func TestTransactionDTODecoding(t *testing.T) {
 	}
 	q := (*calls)[0].query
 	for k, v := range map[string]string{
-		"accountId": "1", "status": "COMPLETED", "page": "0", "size": "100", "startDate": "2026-03-01T00:00:00", "endDate": "2026-05-31T23:00:00",
+		"accountId": "1", "page": "0", "size": "100", "startDate": "2026-03-01T00:00:00", "endDate": "2026-05-31T23:00:00",
 	} {
 		if q.Get(k) != v {
 			t.Errorf("query %s = %q, want %q", k, q.Get(k), v)
 		}
+	}
+	if q.Has("status") {
+		t.Errorf("status filter %q hides pending movements", q.Get("status"))
 	}
 }
 

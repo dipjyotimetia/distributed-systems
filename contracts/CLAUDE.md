@@ -2,6 +2,8 @@
 
 Generated code is checked in. `.github/workflows/workflow-proto.yml` (job `verify`) regenerates it and diffs, and on PRs also runs `buf breaking` and `oasdiff breaking`. After any contract change, regenerate and commit the output in the same PR.
 
+A breaking OpenAPI change that is intended (for example a new value in a response enum) is accepted only by a line in `contracts/openapi/breaking-exceptions/<spec>.txt` that holds the change's operation, path and exact oasdiff message, with a reason comment. Each line accepts that one change; anything else still fails. Remove the lines once the change is on main.
+
 | Changed | Regenerate with | Output |
 |---|---|---|
 | `proto/kyc`, `proto/cards` (frontend use) | `bash scripts/frontend-proto.sh` | `frontend/src/gen/{kyc,cards}` |
