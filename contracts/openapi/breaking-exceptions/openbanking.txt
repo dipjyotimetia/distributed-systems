@@ -4,6 +4,8 @@
 # change and nothing else. Give each line a reason comment, and remove the lines once
 # the change is on main (the base then has it, so oasdiff no longer reports it).
 
-# CDS lists pending transactions: BankingTransaction.status gains PENDING beside POSTED.
-GET /cds-au/v1/banking/accounts/{accountId}/transactions added the new `PENDING` enum value to the `data/transactions/items/status` response property for the response status `200`
-GET /cds-au/v1/banking/accounts/{accountId}/transactions/{transactionId} added the new `PENDING` enum value to the `data/status` response property for the response status `200`
+# CDS balances cluster: consent scopes gain bank:accounts.balances:read (requires basic).
+GET /api/v1/openbanking/consents added the new `bank:accounts.balances:read` enum value to the `consents/items/scopes/items` response property for the response status `200`
+POST /api/v1/openbanking/consents added the new `bank:accounts.balances:read` enum value to the `scopes/items` response property for the response status `201`
+PATCH /api/v1/openbanking/consents/{id} added the new `bank:accounts.balances:read` enum value to the `scopes/items` response property for the response status `200`
+POST /api/v1/openbanking/consents/{id}/revoke added the new `bank:accounts.balances:read` enum value to the `scopes/items` response property for the response status `200`

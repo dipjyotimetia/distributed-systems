@@ -13,6 +13,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Verifies the read-only tokens minted by openbanking-service for a consenting
@@ -33,10 +34,11 @@ public class OpenBankingInternalTokens {
     static final long CLOCK_SKEW_SECONDS = 30;
     public static final String GRPC = "GRPC";
 
-    // Exactly the reads openbanking-service performs: the account list, and the
-    // gRPC GetAccount ownership check that transactions-service makes with the
-    // forwarded token.
+    // Exactly the reads openbanking-service performs: the account list, the exact
+    // balance of one owned account, and the gRPC GetAccount ownership check that
+    // transactions-service makes with the forwarded token.
     private static final String ACCOUNTS = "/api/v1/accounts";
+    private static final Pattern BALANCES = Pattern.compile("/api/v2/accounts/[1-9][0-9]*/balances");
     private static final String GET_ACCOUNT = "/ledger.v1.AccountLedger/GetAccount";
 
     @Value("${OPENBANKING_INTERNAL_SECRET:}")
@@ -62,7 +64,7 @@ public class OpenBankingInternalTokens {
 
     static boolean allowed(String method, String path) {
         if ("GET".equals(method)) {
-            return ACCOUNTS.equals(path);
+            return ACCOUNTS.equals(path) || BALANCES.matcher(path).matches();
         }
         return GRPC.equals(method) && GET_ACCOUNT.equals(path);
     }

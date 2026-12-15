@@ -64,9 +64,12 @@ class OpenBankingInternalTokensTest {
         assertFalse(authenticated("PUT", "/api/v1/accounts/42", token));
         assertFalse(authenticated("DELETE", "/api/v1/accounts/42", token));
         assertFalse(authenticated("GET", "/api/v1/accounts/42/balance", token));
+        assertTrue(authenticated("GET", "/api/v2/accounts/42/balances", token));
+        assertFalse(authenticated("GET", "/api/v2/accounts/0/balances", token));
+        assertFalse(authenticated("GET", "/api/v2/accounts/42/balances/extra", token));
         assertFalse(authenticated("GET", "/api/v1/accounts/summary", token));
         assertFalse(authenticated("GET", "/api/v1/accounts/42/statement-jobs", token));
-        assertFalse(authenticated("GET", "/api/v2/accounts/42/balances", token));
+        assertFalse(authenticated("GET", "/api/v2/accounts/42/statement-jobs", token));
     }
 
     @Test

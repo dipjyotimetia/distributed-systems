@@ -170,8 +170,10 @@ func (m *memRepo) entries() []domain.AccessEntry {
 type fakeBank struct {
 	accounts    map[int64][]bank.Account
 	txs         map[int64][]bank.Transaction // by account id, newest first
+	balances    map[int64]bank.Balance
 	calls       []string
 	err         error
+	balanceErr  error
 	lastQuery   bank.TxQuery
 	hadDeadline bool
 }
@@ -207,6 +209,21 @@ func (f *fakeBank) Transaction(_ context.Context, _ int64, actor string, id int6
 		}
 	}
 	return bank.Transaction{}, bank.ErrNotFound
+}
+
+func (f *fakeBank) Balance(_ context.Context, _ int64, actor string, accountID int64) (bank.Balance, error) {
+	f.calls = append(f.calls, "balance:"+actor)
+	if f.balanceErr != nil {
+		return bank.Balance{}, f.balanceErr
+	}
+	if f.err != nil {
+		return bank.Balance{}, f.err
+	}
+	balance, ok := f.balances[accountID]
+	if !ok {
+		return bank.Balance{}, bank.ErrUpstream
+	}
+	return balance, nil
 }
 
 type fixture struct {
@@ -753,8 +770,8 @@ func TestAccountsEnvelopeAndPagination(t *testing.T) {
 	if _, leaks := first["userId"]; leaks {
 		t.Error("userId leaked")
 	}
-	if _, leaks := first["balance"]; leaks {
-		t.Error("balance shared without a balances scope")
+	if _, leaks := first["balance"]; leaks || first["currentBalance"] != nil {
+		t.Error("balance shared on the basic account list")
 	}
 	if secondAccount := accounts[1].(map[string]any); secondAccount["displayName"] != "Savings 2222" || secondAccount["displayName"] == first["displayName"] {
 		t.Errorf("savings display name %v", secondAccount["displayName"])
@@ -1061,6 +1078,53 @@ func TestLargePageSizeAndPageBounds(t *testing.T) {
 		if len(f.bank.calls) != before {
 			t.Errorf("%s reached the bank", path)
 		}
+	}
+}
+
+func TestBalancesRequireTheirOwnScope(t *testing.T) {
+	f := newFixture(t)
+	asOf := time.Date(2026, 6, 1, 3, 4, 5, 0, time.UTC)
+	f.bank.balances = map[int64]bank.Balance{
+		1: {Currency: "AUD", Posted: "100.00", Held: "20.00", Available: "80.00", AsOf: asOf},
+		2: {Currency: "AUD", Posted: "5.00", Held: "0.00", Available: "5.00", AsOf: asOf},
+	}
+	basic := f.accessToken(f.consent([]string{domain.ScopeAccountsBasicRead}, []int64{1, 2}, 3600))
+	if rr := f.cds("/cds-au/v1/banking/accounts/balances", basic); rr.Code != http.StatusForbidden || errCode(t, rr) != errInsufficient {
+		t.Fatalf("without scope: %d %s", rr.Code, rr.Body)
+	}
+	for _, call := range f.bank.calls {
+		if strings.HasPrefix(call, "balance") {
+			t.Fatal("balance read without the scope")
+		}
+	}
+	token := f.accessToken(f.consent([]string{domain.ScopeAccountsBasicRead, domain.ScopeAccountsBalancesRead}, []int64{1, 2}, 3600))
+	body := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/balances?page-size=1", token, "x-v", "1"))
+	balances := body["data"].(map[string]any)["balances"].([]any)
+	if len(balances) != 1 {
+		t.Fatalf("%v", balances)
+	}
+	got := balances[0].(map[string]any)
+	if got["accountId"] != "1" || got["currentBalance"] != "100.00" || got["availableBalance"] != "80.00" || got["heldAmount"] != "20.00" || got["currency"] != "AUD" || got["asOf"] != "2026-06-01T03:04:05Z" {
+		t.Fatalf("%v", got)
+	}
+	if body["meta"].(map[string]any)["totalRecords"].(float64) != 2 {
+		t.Fatalf("meta %v", body["meta"])
+	}
+	one := decodeEnvelope(t, f.cds("/cds-au/v1/banking/accounts/2/balance", token))
+	data := one["data"].(map[string]any)
+	if data["accountId"] != "2" || data["availableBalance"] != "5.00" || data["currentBalance"] != "5.00" {
+		t.Fatalf("%v", data)
+	}
+	if rr := f.cds("/cds-au/v1/banking/accounts/3/balance", token); rr.Code != http.StatusNotFound {
+		t.Fatalf("account outside the consent: %d %s", rr.Code, rr.Body)
+	}
+	f.bank.balanceErr = bank.ErrUpstream
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/balance", token); rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("upstream: %d %s", rr.Code, rr.Body)
+	}
+	f.bank.balanceErr = bank.ErrNotFound
+	if rr := f.cds("/cds-au/v1/banking/accounts/1/balance", token); rr.Code != http.StatusNotFound || errCode(t, rr) != errInvalidAccount {
+		t.Fatalf("account gone at the bank: %d %s", rr.Code, rr.Body)
 	}
 }
 

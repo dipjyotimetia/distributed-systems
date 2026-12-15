@@ -163,6 +163,31 @@ func TestLargePagesAreFilledFromSeveralUpstreamPages(t *testing.T) {
 	}
 }
 
+func TestBalanceReadsExactLedgerAmounts(t *testing.T) {
+	h, calls := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v2/accounts/7/balances" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"currency":"AUD","postedBalance":"100.00","heldAmount":"20.00","availableBalance":"80.00","asOf":"2026-11-21T02:00:00Z"}`))
+	})
+	got, err := h.Balance(context.Background(), 42, "rcp_x", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Currency != "AUD" || got.Posted != "100.00" || got.Held != "20.00" || got.Available != "80.00" || !got.AsOf.Equal(time.Date(2026, 11, 21, 2, 0, 0, 0, time.UTC)) {
+		t.Fatalf("%+v", got)
+	}
+	if (*calls)[0].path != "/api/v2/accounts/7/balances" || (*calls)[0].claim["userId"].(float64) != 42 {
+		t.Errorf("call %+v", (*calls)[0])
+	}
+	h, _ = upstream(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"currency":"AUD","postedBalance":"1.0E2","heldAmount":"0.00","availableBalance":"100.00","asOf":"2026-11-21T02:00:00Z"}`))
+	})
+	if _, err := h.Balance(context.Background(), 42, "rcp_x", 7); !errors.Is(err, ErrUpstream) {
+		t.Fatalf("exponent amount: %v", err)
+	}
+}
+
 func TestUpstreamFailures(t *testing.T) {
 	for name, handler := range map[string]http.HandlerFunc{
 		"404":      func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(404) },
@@ -182,6 +207,9 @@ func TestUpstreamFailures(t *testing.T) {
 		}
 		if _, err := h.Transaction(context.Background(), 1, "x", 1); !errors.Is(err, want) {
 			t.Errorf("%s transaction: %v", name, err)
+		}
+		if _, err := h.Balance(context.Background(), 1, "x", 1); !errors.Is(err, want) {
+			t.Errorf("%s balance: %v", name, err)
 		}
 	}
 	h := &HTTP{AccountsURL: "http://127.0.0.1:1", Secret: secret}

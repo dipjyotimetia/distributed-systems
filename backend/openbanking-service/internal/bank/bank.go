@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dipjyotimetia/distributed-systems/backend/openbanking-service/internal/auth"
@@ -124,6 +125,18 @@ type Reader interface {
 	Transactions(ctx context.Context, customerID int64, recipientClientID string, q TxQuery) (TxPage, error)
 	// Transaction reads one transaction the customer owns.
 	Transaction(ctx context.Context, customerID int64, recipientClientID string, id int64) (Transaction, error)
+	// Balance reads the ledger balance of one account the customer owns.
+	Balance(ctx context.Context, customerID int64, recipientClientID string, accountID int64) (Balance, error)
+}
+
+// Balance is the exact ledger position of an account: posted funds, the amount
+// still reserved, and what remains available.
+type Balance struct {
+	Currency  string
+	Posted    string
+	Held      string
+	Available string
+	AsOf      time.Time
 }
 
 // HTTP implements Reader. Each call mints a fresh one-minute internal JWT for the
@@ -217,6 +230,54 @@ func (h *HTTP) Transaction(ctx context.Context, customerID int64, clientID strin
 		return Transaction{}, fmt.Errorf("%w: transaction %d", ErrNotFound, id)
 	}
 	return item, nil
+}
+
+func (h *HTTP) Balance(ctx context.Context, customerID int64, clientID string, accountID int64) (Balance, error) {
+	var raw struct {
+		Currency         string `json:"currency"`
+		PostedBalance    string `json:"postedBalance"`
+		HeldAmount       string `json:"heldAmount"`
+		AvailableBalance string `json:"availableBalance"`
+		AsOf             string `json:"asOf"`
+	}
+	path := h.AccountsURL + "/api/v2/accounts/" + strconv.FormatInt(accountID, 10) + "/balances"
+	if err := h.get(ctx, path, nil, customerID, clientID, &raw); err != nil {
+		return Balance{}, err
+	}
+	posted, err := canonicalDecimal(raw.PostedBalance)
+	if err != nil {
+		return Balance{}, err
+	}
+	held, err := canonicalDecimal(raw.HeldAmount)
+	if err != nil {
+		return Balance{}, err
+	}
+	available, err := canonicalDecimal(raw.AvailableBalance)
+	if err != nil {
+		return Balance{}, err
+	}
+	asOf, err := time.Parse(time.RFC3339Nano, raw.AsOf)
+	if err != nil {
+		return Balance{}, fmt.Errorf("%w: balance time %q", ErrUpstream, raw.AsOf)
+	}
+	if strings.TrimSpace(raw.Currency) == "" {
+		return Balance{}, fmt.Errorf("%w: balance has no currency", ErrUpstream)
+	}
+	return Balance{Currency: raw.Currency, Posted: posted, Held: held, Available: available, AsOf: asOf.UTC()}, nil
+}
+
+// canonicalDecimal keeps the scale of a plain decimal and rejects anything else.
+func canonicalDecimal(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	value, ok := new(big.Rat).SetString(raw)
+	if !ok || strings.ContainsAny(raw, "eE+/") {
+		return "", fmt.Errorf("%w: invalid amount %q", ErrUpstream, raw)
+	}
+	scale := 2
+	if dot := strings.IndexByte(raw, '.'); dot >= 0 {
+		scale = len(raw) - dot - 1
+	}
+	return value.FloatString(scale), nil
 }
 
 func cloneValues(v url.Values) url.Values {
