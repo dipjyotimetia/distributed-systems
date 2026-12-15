@@ -18,6 +18,10 @@ if [[ -z "${MICROSVC_SCENARIO:-}" ]]; then
   export MICROSVC_SHARED_PROJECT="${MICROSVC_SHARED_PROJECT:-temporal-$(openssl rand -hex 8)}"
   export MICROSVC_KEEP_IMAGES=1
   suite_compose=(docker compose -p "$MICROSVC_SHARED_PROJECT" -f docker-compose.yml -f "$suite/stack/compose.yml")
+  if [[ -n "${ACTIONS_RESULTS_URL:-}" && -n "${ACTIONS_RUNTIME_TOKEN:-}" ]]; then
+    # Reuse the CI image build cache (see the file's header).
+    suite_compose+=(-f "$suite/stack/ci-cache.compose.yml")
+  fi
   build_services=(frontend notification-service)
   if [[ -z "${TEMPORAL_TEST_UI_PORT:-}" ]]; then
     build_services+=(ai-service provider-fixtures statement-worker kyc-service kyc-worker cards-service)
@@ -81,6 +85,9 @@ fi
 export MICROSVC_REPORT="$report"
 
 compose=(docker compose -p "$project" -f docker-compose.yml -f "$suite/stack/compose.yml")
+if [[ -n "${ACTIONS_RESULTS_URL:-}" && -n "${ACTIONS_RUNTIME_TOKEN:-}" ]]; then
+  compose+=(-f "$suite/stack/ci-cache.compose.yml")
+fi
 if [[ "$MICROSVC_SCENARIO" == disputes ]]; then
   compose+=(-f "$suite/stack/disputes.compose.yml")
 fi
