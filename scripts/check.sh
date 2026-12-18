@@ -61,9 +61,10 @@ if git diff "$base" -- 'kubernetes/base/deployments/*.yaml' | grep -qE '^[-+][[:
   fail "policy: image tags in kubernetes/base/deployments are CI-owned"
 fi
 
-# Java services need a serviceVersion bump when their code changes.
+# Java services need a serviceVersion bump when their shipped code changes
+# (src/main; a test-only change ships nothing new).
 for svc in accounts-service transactions-service api-gateway payments-service; do
-  if has "^backend/$svc/src/"; then
+  if has "^backend/$svc/src/main/"; then
     if git diff "$base" -- "backend/$svc/gradle.properties" | grep -qE '^\+serviceVersion='; then
       pass "policy: $svc serviceVersion bumped"
     else
