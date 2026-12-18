@@ -87,6 +87,7 @@ for svc in fraud-service kyc-service cards-service disputes-service notification
   dir="backend/$svc"
   unformatted="$(cd "$dir" && find . -name '*.go' -not -path '*/gen/*' -not -path '*/generated/*' -not -name '*_gen.go' -not -name '*.gen.go' -print0 | xargs -0 -r gofmt -l)"
   if [[ -n "$unformatted" ]]; then fail "$svc: gofmt needed: $unformatted"; else pass "$svc: gofmt"; fi
+  (cd "$dir" && go mod download >/dev/null 2>&1)  # keep download noise out of the log
   run "$svc: go vet" bash -c "cd '$dir' && go vet ./..."
   run "$svc: go test" bash -c "cd '$dir' && go test ./..."
 done
