@@ -15,6 +15,21 @@ env:
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
+  # scripts/check.sh policy checks (CI-owned versions, serviceVersion bumps,
+  # hand-edited generated code). The test half of check.sh is covered by the
+  # per-service jobs below; agents run the whole script before they finish.
+  policy-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        fetch-depth: 0
+    - name: Repo policy checks
+      env:
+        CHECK_POLICY_ONLY: "1"
+        CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
+      run: bash scripts/check.sh
+
   test-backend:
     runs-on: ubuntu-latest
     
@@ -668,6 +683,7 @@ jobs:
   # only if all of them pass, and automatically covers services added later.
   ci-gate:
     needs:
+      - policy-check
       - test-backend
       - test-frontend
       - test-go-services
@@ -686,6 +702,7 @@ jobs:
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
         run: |
           echo "One or more required jobs failed or were cancelled:"
+          echo "  policy-check=${{ needs.policy-check.result }}"
           echo "  test-backend=${{ needs.test-backend.result }}"
           echo "  test-frontend=${{ needs.test-frontend.result }}"
           echo "  test-go-services=${{ needs.test-go-services.result }}"

@@ -1,0 +1,23 @@
+# Files that decide what passes, and the riskiest paths. Changes here need the
+# owner's review once the main ruleset requires code-owner review.
+
+# Agent harness and checks
+/.claude/                 @dipjyotimetia
+/CLAUDE.md                @dipjyotimetia
+/AGENTS.md                @dipjyotimetia
+/REVIEW.md                @dipjyotimetia
+/scripts/check.sh         @dipjyotimetia
+/.github/                 @dipjyotimetia
+
+# Contracts and money movement
+/contracts/                                                            @dipjyotimetia
+/backend/transactions-service/src/main/                                @dipjyotimetia
+/backend/accounts-service/src/main/java/com/banking/accountsservice/grpc/    @dipjyotimetia
+/backend/accounts-service/src/main/java/com/banking/accountsservice/ledger/  @dipjyotimetia
+/backend/cards-service/internal/ledger/                                @dipjyotimetia
+/backend/payments-service/src/main/                                    @dipjyotimetia
+
+# Release and deploy
+/VERSION                  @dipjyotimetia
+/kubernetes/              @dipjyotimetia
+/database/                @dipjyotimetia
