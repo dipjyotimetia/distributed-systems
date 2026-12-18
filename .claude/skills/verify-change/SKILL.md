@@ -5,7 +5,9 @@ description: Work out and run the scoped checks for the files changed on this br
 
 # Verify a change
 
-Run only what the diff touches. Never run the full monorepo suite for a one-service change.
+Run only what the diff touches; the full monorepo suite takes far longer than one service's and adds nothing for a one-service change.
+
+Start with `bash scripts/check.sh`: it runs the policy checks and unit tests below for the diff. The table also lists the slower checks it leaves to CI; run those when the infrastructure is available.
 
 ## 1. Find what changed
 ```bash
