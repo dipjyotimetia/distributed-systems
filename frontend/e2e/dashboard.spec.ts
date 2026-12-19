@@ -83,12 +83,17 @@ test.describe('Dashboard Page', () => {
 
   test('should display dashboard heading', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { name: 'Dashboard' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: /^Good (morning|afternoon|evening)/,
+      }),
     ).toBeVisible();
   });
 
   test('should display user accounts', async ({ page }) => {
-    await expect(page.getByText('Your Accounts')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Your accounts' }),
+    ).toBeVisible();
     await expect(page.getByText('CHECKING', { exact: true })).toBeVisible();
     await expect(page.getByText('SAVINGS', { exact: true })).toBeVisible();
     await expect(page.getByText('$1,000.00', { exact: true })).toBeVisible();
@@ -101,7 +106,9 @@ test.describe('Dashboard Page', () => {
   });
 
   test('should display recent transactions', async ({ page }) => {
-    await expect(page.getByText('Recent Transactions')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Recent activity' }),
+    ).toBeVisible();
     await expect(page.getByText('Initial deposit')).toBeVisible();
     await expect(page.getByText('ATM withdrawal')).toBeVisible();
     await expect(page.getByText('DEPOSIT', { exact: true })).toBeVisible();
@@ -114,12 +121,12 @@ test.describe('Dashboard Page', () => {
   });
 
   test('should navigate to transactions page', async ({ page }) => {
-    await page.getByRole('link', { name: 'View all transactions' }).click();
+    await page.getByRole('link', { name: 'See all activity' }).click();
     await expect(page).toHaveURL('/transactions');
   });
 
   test('should display total balance', async ({ page }) => {
-    await expect(page.getByText('Total Balance')).toBeVisible();
+    await expect(page.getByText('Available to spend')).toBeVisible();
     await expect(page.getByText('$6,000.00')).toBeVisible();
   });
 
@@ -139,7 +146,9 @@ test.describe('Dashboard Page', () => {
   });
 
   test('should display user greeting', async ({ page }) => {
-    await expect(page.getByText('Welcome back, testuser!')).toBeVisible();
+    await expect(
+      page.getByText(/Good (morning|afternoon|evening), testuser/),
+    ).toBeVisible();
   });
 
   test('should handle loading state', async ({ page }) => {
@@ -194,14 +203,21 @@ test.describe('Dashboard Page', () => {
     await page.setViewportSize({ width: 375, height: 667 });
 
     await expect(
-      page.getByRole('heading', { name: 'Dashboard' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: /^Good (morning|afternoon|evening)/,
+      }),
     ).toBeVisible();
-    await expect(page.getByText('Your Accounts')).toBeVisible();
-    await expect(page.getByText('Recent Transactions')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Your accounts' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Recent activity' }),
+    ).toBeVisible();
   });
 
   test('should logout user', async ({ page }) => {
-    await page.getByRole('button', { name: 'Logout' }).click();
+    await page.getByRole('button', { name: 'Log out' }).click();
     await expect(page).toHaveURL('/login');
   });
 });

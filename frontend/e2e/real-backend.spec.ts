@@ -41,7 +41,7 @@ test('uses an HttpOnly session for protected navigation and clears it on logout'
 
   await page.reload();
   await expect(
-    page.getByRole('heading', { name: username, exact: true }),
+    page.getByRole('heading', { level: 1, name: new RegExp(`, ${username}$`) }),
   ).toBeVisible();
   await page
     .getByRole('link', { name: 'Accounts', exact: true })
@@ -49,7 +49,7 @@ test('uses an HttpOnly session for protected navigation and clears it on logout'
     .click();
   await expect(page).toHaveURL(/\/accounts$/);
 
-  await page.getByRole('button', { name: 'Logout' }).click();
+  await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(
     (await context.cookies()).some(cookie => cookie.name === cookieName),

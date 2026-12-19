@@ -82,7 +82,7 @@ test.describe('Authentication Flow', () => {
 
     // Step 7: Verify user is logged in
     await expect(
-      page.getByText(new RegExp(`Welcome back, newtestuser!`)),
+      page.getByText(/Good (morning|afternoon|evening), newtestuser/),
     ).toBeVisible();
   });
 
@@ -171,10 +171,12 @@ test.describe('Authentication Flow', () => {
 
     // Navigate to dashboard
     await page.goto('/dashboard');
-    await expect(page.getByText('Welcome back, testuser!')).toBeVisible();
+    await expect(
+      page.getByText(/Good (morning|afternoon|evening), testuser/),
+    ).toBeVisible();
 
     // Logout
-    await page.getByRole('button', { name: 'Logout' }).click();
+    await page.getByRole('button', { name: 'Log out' }).click();
 
     // Should redirect to login
     await expect(page).toHaveURL('/login');
@@ -321,7 +323,9 @@ test.describe('Authentication Flow', () => {
 
     // Navigate to dashboard
     await page.goto('/dashboard');
-    await expect(page.getByText('Welcome back, testuser!')).toBeVisible();
+    await expect(
+      page.getByText(/Good (morning|afternoon|evening), testuser/),
+    ).toBeVisible();
 
     // Change API to return 401 (simulating session timeout)
     await page.route('**/api/v1/accounts', async route => {
