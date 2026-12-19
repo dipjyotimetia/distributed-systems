@@ -4,16 +4,88 @@ import StatementJobs from '@/components/accounts/StatementJobs';
 import PeriodStatements from '@/components/accounts/PeriodStatements';
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import {
+  ArrowDownToLine,
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowUpFromLine,
+  Check,
+  Copy,
+  ListOrdered,
+} from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
+import ActivityList from '@/components/activity/ActivityList';
+import { AccountIcon } from '@/components/accounts/AccountRow';
 import Button from '@/components/ui/Button';
-import Money from '@/components/ui/Money';
-import PageHeader from '@/components/ui/PageHeader';
 import StatusPill from '@/components/ui/StatusPill';
-import Link from 'next/link';
+import { Alert, LoadingPanel, Skeleton } from '@/components/ui/Feedback';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { TransactionsAPI, Transaction } from '@/lib/api/transactions';
-import { formatAccountType, formatMoney } from '@/lib/format';
+import { rowsFrom } from '@/lib/activity';
+import {
+  accountName,
+  availableFunds,
+  formatDate,
+  formatMoney,
+  productName,
+} from '@/lib/format';
+
+function CopyNumber({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value.replace(/\s/g, ''));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <button
+      type='button'
+      onClick={copy}
+      className='inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-canvas/80 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7b56a]'
+    >
+      {copied ? (
+        <Check className='h-3.5 w-3.5' aria-hidden='true' />
+      ) : (
+        <Copy className='h-3.5 w-3.5' aria-hidden='true' />
+      )}
+      {copied ? 'Copied' : 'Copy account number'}
+    </button>
+  );
+}
+
+function ActionLink({
+  href,
+  label,
+  icon: Icon,
+  disabled,
+}: {
+  href: string;
+  label: string;
+  icon: typeof ArrowLeftRight;
+  disabled: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-disabled={disabled}
+      tabIndex={disabled ? -1 : undefined}
+      className={`flex flex-col items-center gap-2 rounded-2xl px-2 py-3 text-center text-sm font-medium text-ink hover:bg-[#f6f1e6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass ${
+        disabled ? 'pointer-events-none opacity-40' : ''
+      }`}
+    >
+      <span className='flex h-11 w-11 items-center justify-center rounded-full bg-ink text-[#d7b56a]'>
+        <Icon className='h-5 w-5' strokeWidth={1.9} aria-hidden='true' />
+      </span>
+      {label}
+    </Link>
+  );
+}
 
 const AccountDetailsPage: React.FC = () => {
   const params = useParams();
@@ -22,6 +94,9 @@ const AccountDetailsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [transactionsLoading, setTransactionsLoading] = useState(true);
+  const [transactionsError, setTransactionsError] = useState<string | null>(
+    null,
+  );
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<
     'freeze' | 'unfreeze' | 'close' | null
@@ -51,16 +126,22 @@ const AccountDetailsPage: React.FC = () => {
     const fetchAccountTransactions = async () => {
       try {
         setTransactionsLoading(true);
+        setTransactionsError(null);
         const response = await TransactionsAPI.getAccountTransactions(
           parseInt(accountId, 10),
           0,
           20,
         );
-        if (response.success && response.data) {
-          setTransactions(Array.isArray(response.data) ? response.data : []);
+        if (response.success) {
+          // Filtered by account, transactions-service answers with a page, not an array.
+          setTransactions(rowsFrom(response.data).rows);
+        } else {
+          setTransactionsError(
+            response.message || 'Recent activity could not be loaded.',
+          );
         }
       } catch {
-        setTransactions([]);
+        setTransactionsError('Recent activity could not be loaded.');
       } finally {
         setTransactionsLoading(false);
       }
@@ -71,16 +152,6 @@ const AccountDetailsPage: React.FC = () => {
       fetchAccountTransactions();
     }
   }, [accountId]);
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
 
   const runStatusChange = async (action: 'freeze' | 'unfreeze' | 'close') => {
     if (!account) return;
@@ -106,9 +177,15 @@ const AccountDetailsPage: React.FC = () => {
     return (
       <ProtectedRoute requireAuth={true}>
         <AuthenticatedLayout>
-          <div className='flex items-center justify-center py-24' role='status'>
-            <div className='h-12 w-12 animate-spin rounded-full border-b-2 border-ink'></div>
-            <p className='ml-4 text-ink/70'>Loading account details...</p>
+          <div
+            className='mx-auto max-w-5xl space-y-6'
+            role='status'
+            aria-live='polite'
+          >
+            <span className='sr-only'>Loading account details...</span>
+            <Skeleton className='h-4 w-32' />
+            <Skeleton className='h-56 w-full rounded-3xl' />
+            <Skeleton className='h-64 w-full rounded-3xl' />
           </div>
         </AuthenticatedLayout>
       </ProtectedRoute>
@@ -141,234 +218,324 @@ const AccountDetailsPage: React.FC = () => {
 
   const canMove = account.status === 'ACTIVE';
   const canClose = account.balance === 0 && account.status !== 'CLOSED';
-  const recent = transactions.slice(0, 5);
+  const available = availableFunds(account);
+  const held =
+    typeof account.heldAmount === 'number'
+      ? account.heldAmount
+      : account.balance - available;
+  const name = accountName(account);
 
   return (
     <ProtectedRoute requireAuth={true}>
       <AuthenticatedLayout>
-        <div className='mx-auto max-w-6xl'>
-          <PageHeader
-            eyebrow='Accounts'
-            title='Account details'
-            description={`${formatAccountType(account.accountType)} account ${account.accountNumber}`}
-            actions={
-              <Link
-                href='/accounts'
-                className='inline-flex items-center justify-center rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-[#f6f1e6]'
-              >
-                Back to Accounts
-              </Link>
-            }
-          />
+        <div className='mx-auto max-w-5xl'>
+          <Link
+            href='/accounts'
+            className='mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink/70 hover:text-ink'
+          >
+            <ArrowLeft className='h-4 w-4' aria-hidden='true' />
+            Back to Accounts
+          </Link>
 
-          <div className='mb-6 rounded-3xl border border-line bg-surface p-6'>
-            <div className='grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4'>
-              <div>
-                <p className='text-sm font-medium text-ink/70'>
-                  Account number
-                </p>
-                <p className='font-mono text-lg font-semibold text-ink'>
-                  {account.accountNumber}
-                </p>
-              </div>
-              <div>
-                <p className='text-sm font-medium text-ink/70'>
-                  Current balance
-                </p>
-                <Money
-                  amount={account.balance}
-                  currency={account.currency}
-                  className='text-4xl font-semibold'
-                />
-              </div>
-              <div>
-                <p className='text-sm font-medium text-ink/70'>Account type</p>
-                <p className='text-lg font-semibold text-ink'>
-                  {formatAccountType(account.accountType)}
-                </p>
-              </div>
-              <div>
-                <p className='text-sm font-medium text-ink/70'>Status</p>
-                <div className='mt-1'>
+          <section
+            aria-labelledby='account-heading'
+            className='overflow-hidden rounded-3xl bg-ink text-canvas'
+          >
+            <div className='p-6 sm:p-8'>
+              <div className='flex flex-wrap items-start justify-between gap-4'>
+                <div className='flex items-center gap-3'>
+                  <AccountIcon
+                    accountType={account.accountType}
+                    className='bg-white/10 text-[#d7b56a]'
+                  />
+                  <div>
+                    <h1
+                      id='account-heading'
+                      className='text-xl font-semibold tracking-tight'
+                    >
+                      {name}
+                    </h1>
+                    <p className='text-sm text-canvas/65'>
+                      {name !== productName(account.accountType)
+                        ? `${productName(account.accountType)} · `
+                        : ''}
+                      {account.currency}
+                    </p>
+                  </div>
+                </div>
+                {account.status !== 'ACTIVE' && (
                   <StatusPill status={account.status} />
+                )}
+              </div>
+
+              <div className='mt-6 grid gap-6 sm:grid-cols-[1.3fr_1fr] sm:items-end'>
+                <div>
+                  <p className='text-xs font-medium uppercase tracking-[0.16em] text-[#d7b56a]'>
+                    Available
+                  </p>
+                  <p className='money mt-1 text-4xl font-semibold tracking-tight sm:text-5xl'>
+                    {formatMoney(available, account.currency)}
+                  </p>
+                  <p className='mt-2 text-sm text-canvas/70'>
+                    Current balance{' '}
+                    <span className='money'>
+                      {formatMoney(account.balance, account.currency)}
+                    </span>
+                    {held > 0 && (
+                      <>
+                        {' · '}On hold{' '}
+                        <span className='money'>
+                          {formatMoney(held, account.currency)}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                </div>
+                <div className='rounded-2xl bg-white/5 p-4'>
+                  <p className='text-xs uppercase tracking-[0.14em] text-canvas/65'>
+                    Account number
+                  </p>
+                  <p className='money mt-1 font-mono text-lg'>
+                    {account.accountNumber}
+                  </p>
+                  <CopyNumber value={account.accountNumber} />
                 </div>
               </div>
             </div>
-            <div className='mt-4 flex flex-col gap-1 border-t border-line pt-4 text-sm text-ink/70 sm:flex-row sm:justify-between'>
-              <span>Opened {formatDate(account.createdAt)}</span>
-              <span>Updated {formatDate(account.updatedAt)}</span>
-            </div>
-          </div>
-
-          <div className='mb-6 rounded-3xl border border-line bg-surface p-6'>
-            <h2 className='text-lg font-medium text-ink'>Account status</h2>
-            <p className='mt-1 text-sm text-ink/70'>
-              {canMove
-                ? 'Deposits, withdrawals, and transfers are available while this account is active.'
-                : `Money movement is unavailable while this account is ${account.status.toLowerCase()}.`}
-            </p>
-            {actionError && (
-              <p
-                role='alert'
-                className='mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800'
-              >
-                {actionError}
+            {account.status === 'FROZEN' && (
+              <p className='border-t border-white/10 bg-sky-900/40 px-6 py-3 text-sm text-canvas sm:px-8'>
+                This account is frozen. Payments, transfers and withdrawals are
+                paused until you unfreeze it.
               </p>
             )}
-            <div className='mt-4 flex flex-wrap gap-3'>
-              {account.status === 'ACTIVE' && (
-                <Button
-                  variant='outline'
-                  isLoading={pendingAction === 'freeze'}
-                  onClick={() => runStatusChange('freeze')}
+          </section>
+
+          <nav
+            aria-label='Account actions'
+            className='mt-4 grid grid-cols-4 gap-1 rounded-3xl border border-line bg-surface p-2'
+          >
+            <ActionLink
+              href={`/accounts/${account.id}/transfer`}
+              label='Transfer money'
+              icon={ArrowLeftRight}
+              disabled={!canMove}
+            />
+            <ActionLink
+              href={`/accounts/${account.id}/deposit`}
+              label='Make deposit'
+              icon={ArrowDownToLine}
+              disabled={!canMove}
+            />
+            <ActionLink
+              href={`/accounts/${account.id}/withdraw`}
+              label='Withdraw funds'
+              icon={ArrowUpFromLine}
+              disabled={!canMove}
+            />
+            <ActionLink
+              href={`/transactions?accountId=${account.id}`}
+              label='All activity'
+              icon={ListOrdered}
+              disabled={false}
+            />
+          </nav>
+
+          <div className='mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]'>
+            <section
+              aria-labelledby='recent-heading'
+              className='rounded-3xl border border-line bg-surface p-5'
+            >
+              <div className='mb-2 flex items-center justify-between'>
+                <h2
+                  id='recent-heading'
+                  className='text-base font-semibold text-ink'
                 >
-                  Freeze account
-                </Button>
-              )}
-              {account.status === 'FROZEN' && (
-                <Button
-                  variant='outline'
-                  isLoading={pendingAction === 'unfreeze'}
-                  onClick={() => runStatusChange('unfreeze')}
+                  Recent transactions
+                </h2>
+                <Link
+                  href={`/transactions?accountId=${account.id}`}
+                  className='text-sm font-medium text-brass hover:text-ink'
                 >
-                  Unfreeze account
-                </Button>
-              )}
-              {canClose && !confirmClose && (
-                <Button variant='outline' onClick={() => setConfirmClose(true)}>
-                  Close account
-                </Button>
-              )}
-              {canClose && confirmClose && (
-                <Button
-                  variant='primary'
-                  isLoading={pendingAction === 'close'}
-                  onClick={() => runStatusChange('close')}
-                >
-                  Confirm close
-                </Button>
-              )}
-            </div>
-            {canClose && account.balance === 0 && (
-              <p className='mt-3 text-sm text-ink/60'>
-                Closing is available because the balance is{' '}
-                {formatMoney(0, account.currency)}.
-              </p>
-            )}
-          </div>
-
-          <PeriodStatements key={`period-${account.id}`} accountId={account.id} />
-          <StatementJobs key={account.id} accountId={account.id} />
-
-          <div className='mb-6 rounded-3xl border border-line bg-surface p-6'>
-            <h2 className='mb-4 text-lg font-medium text-ink'>Move money</h2>
-            <div className='grid grid-cols-1 gap-4 md:grid-cols-3'>
-              <Link
-                href={`/accounts/${account.id}/deposit`}
-                aria-disabled={!canMove}
-                tabIndex={canMove ? undefined : -1}
-                className={`inline-flex items-center justify-center rounded-full border border-line bg-surface px-4 py-2 text-base font-medium text-ink hover:bg-[#f6f1e6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass ${canMove ? '' : 'pointer-events-none opacity-50'}`}
-              >
-                Make deposit
-              </Link>
-              <Link
-                href={`/accounts/${account.id}/withdraw`}
-                aria-disabled={!canMove}
-                tabIndex={canMove ? undefined : -1}
-                className={`inline-flex items-center justify-center rounded-full border border-line bg-surface px-4 py-2 text-base font-medium text-ink hover:bg-[#f6f1e6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass ${canMove ? '' : 'pointer-events-none opacity-50'}`}
-              >
-                Withdraw funds
-              </Link>
-              <Link
-                href={`/accounts/${account.id}/transfer`}
-                aria-disabled={!canMove}
-                tabIndex={canMove ? undefined : -1}
-                className={`inline-flex items-center justify-center rounded-full border border-line bg-surface px-4 py-2 text-base font-medium text-ink hover:bg-[#f6f1e6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass ${canMove ? '' : 'pointer-events-none opacity-50'}`}
-              >
-                Transfer money
-              </Link>
-            </div>
-          </div>
-
-          <div className='rounded-3xl border border-line bg-surface'>
-            <div className='flex items-center justify-between border-b border-line px-6 py-4'>
-              <h2 className='text-lg font-medium text-ink'>
-                Recent transactions
-              </h2>
-              <Link
-                href={`/transactions?accountId=${account.id}`}
-                className='text-sm font-medium text-brass hover:text-ink'
-              >
-                View all
-              </Link>
-            </div>
-
-            {transactionsLoading ? (
-              <div className='px-6 py-12 text-center' role='status'>
-                <div className='mx-auto h-8 w-8 animate-spin rounded-full border-b-2 border-ink'></div>
-                <p className='mt-4 text-ink/70'>Loading transactions...</p>
+                  View all
+                </Link>
               </div>
-            ) : transactions.length === 0 ? (
-              <div className='px-6 py-12 text-center'>
-                <h3 className='text-lg font-medium text-ink'>
-                  No transactions yet
-                </h3>
-                <p className='mt-2 text-ink/70'>
-                  This account has no transaction history.
-                </p>
-                {canMove && (
-                  <Link
-                    href={`/accounts/${account.id}/deposit`}
-                    className='mt-4 inline-flex rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas'
-                  >
-                    Make a deposit
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <ul className='divide-y divide-line'>
-                {recent.map(transaction => (
-                  <li key={transaction.id} className='px-6 py-4'>
-                    <div className='flex items-center justify-between gap-4'>
-                      <div>
-                        <div className='flex flex-wrap items-center gap-2'>
-                          <p className='text-sm font-medium text-ink'>
-                            {transaction.description}
-                          </p>
-                          <StatusPill status={transaction.status} />
-                        </div>
-                        <p className='mt-1 text-sm text-ink/60'>
-                          {formatAccountType(transaction.type)} ·{' '}
-                          {formatDate(transaction.createdAt)}
-                        </p>
-                      </div>
-                      <Money
-                        amount={transaction.amount}
-                        currency={account.currency}
-                        signed={
-                          transaction.type === 'DEPOSIT'
-                            ? 'credit'
-                            : transaction.type === 'WITHDRAWAL'
-                              ? 'debit'
-                              : undefined
-                        }
-                        className='text-lg font-semibold'
-                      />
-                    </div>
-                  </li>
-                ))}
-                {transactions.length > 5 && (
-                  <li className='bg-[#f6f1e6] px-6 py-4 text-center'>
+
+              {transactionsLoading ? (
+                <LoadingPanel label='Loading transactions...' rows={4} />
+              ) : transactionsError ? (
+                <Alert>{transactionsError}</Alert>
+              ) : transactions.length === 0 ? (
+                <div className='py-10 text-center'>
+                  <h3 className='text-base font-medium text-ink'>
+                    No transactions yet
+                  </h3>
+                  <p className='mt-1 text-sm text-ink/70'>
+                    This account has no transaction history.
+                  </p>
+                  {canMove && (
+                    <Link
+                      href={`/accounts/${account.id}/deposit`}
+                      className='mt-4 inline-flex rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas'
+                    >
+                      Make a deposit
+                    </Link>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <ActivityList
+                    transactions={transactions.slice(0, 8)}
+                    accountId={account.id}
+                    fallbackCurrency={account.currency}
+                  />
+                  {transactions.length > 8 && (
                     <Link
                       href={`/transactions?accountId=${account.id}`}
-                      className='text-sm font-medium text-brass hover:text-ink'
+                      className='mt-3 block rounded-2xl bg-[#f6f1e6] px-4 py-3 text-center text-sm font-medium text-brass hover:text-ink'
                     >
-                      View {transactions.length - 5} more transactions
+                      View {transactions.length - 8} more transactions
                     </Link>
-                  </li>
+                  )}
+                </>
+              )}
+            </section>
+
+            <div className='space-y-6'>
+              <section
+                aria-labelledby='details-heading'
+                className='rounded-3xl border border-line bg-surface p-5'
+              >
+                <h2
+                  id='details-heading'
+                  className='text-base font-semibold text-ink'
+                >
+                  Account details
+                </h2>
+                <dl className='mt-3 divide-y divide-line text-sm'>
+                  <div className='flex justify-between gap-4 py-2.5'>
+                    <dt className='text-ink/65'>Account type</dt>
+                    <dd className='font-medium text-ink'>
+                      {productName(account.accountType)}
+                    </dd>
+                  </div>
+                  <div className='flex justify-between gap-4 py-2.5'>
+                    <dt className='text-ink/65'>Currency</dt>
+                    <dd className='font-medium text-ink'>{account.currency}</dd>
+                  </div>
+                  <div className='flex justify-between gap-4 py-2.5'>
+                    <dt className='text-ink/65'>Status</dt>
+                    <dd>
+                      <StatusPill status={account.status} />
+                    </dd>
+                  </div>
+                  <div className='flex justify-between gap-4 py-2.5'>
+                    <dt className='text-ink/65'>Opened</dt>
+                    <dd className='font-medium text-ink'>
+                      {formatDate(account.createdAt)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section
+                aria-labelledby='manage-heading'
+                className='rounded-3xl border border-line bg-surface p-5'
+              >
+                <h2
+                  id='manage-heading'
+                  className='text-base font-semibold text-ink'
+                >
+                  Manage account
+                </h2>
+                <p className='mt-1 text-sm text-ink/70'>
+                  {canMove
+                    ? 'Freeze the account if you think someone else is using it. You can unfreeze it at any time.'
+                    : `Money movement is unavailable while this account is ${account.status.toLowerCase()}.`}
+                </p>
+                {actionError && <Alert className='mt-4'>{actionError}</Alert>}
+                <div className='mt-4 flex flex-wrap gap-3'>
+                  {account.status === 'ACTIVE' && (
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      isLoading={pendingAction === 'freeze'}
+                      onClick={() => runStatusChange('freeze')}
+                    >
+                      Freeze account
+                    </Button>
+                  )}
+                  {account.status === 'FROZEN' && (
+                    <Button
+                      variant='primary'
+                      size='sm'
+                      isLoading={pendingAction === 'unfreeze'}
+                      onClick={() => runStatusChange('unfreeze')}
+                    >
+                      Unfreeze account
+                    </Button>
+                  )}
+                  {canClose && !confirmClose && (
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      onClick={() => setConfirmClose(true)}
+                    >
+                      Close account
+                    </Button>
+                  )}
+                </div>
+                {canClose && confirmClose && (
+                  <div
+                    className='mt-4 rounded-2xl border border-red-200 bg-red-50 p-4'
+                    role='alertdialog'
+                    aria-labelledby='close-heading'
+                  >
+                    <p
+                      id='close-heading'
+                      className='text-sm font-medium text-red-900'
+                    >
+                      Close {name}?
+                    </p>
+                    <p className='mt-1 text-sm text-red-800'>
+                      Closing is permanent. You won&apos;t be able to use this
+                      account number again.
+                    </p>
+                    <div className='mt-3 flex gap-3'>
+                      <Button
+                        variant='primary'
+                        size='sm'
+                        className='bg-red-700 hover:bg-red-800'
+                        isLoading={pendingAction === 'close'}
+                        onClick={() => runStatusChange('close')}
+                      >
+                        Confirm close
+                      </Button>
+                      <Button
+                        variant='outline'
+                        size='sm'
+                        onClick={() => setConfirmClose(false)}
+                      >
+                        Keep account
+                      </Button>
+                    </div>
+                  </div>
                 )}
-              </ul>
-            )}
+                {canClose && !confirmClose && (
+                  <p className='mt-3 text-sm text-ink/65'>
+                    Closing is available because the balance is{' '}
+                    {formatMoney(0, account.currency)}.
+                  </p>
+                )}
+              </section>
+            </div>
+          </div>
+
+          <div className='mt-6 space-y-6'>
+            <PeriodStatements
+              key={`period-${account.id}`}
+              accountId={account.id}
+            />
+            <StatementJobs key={account.id} accountId={account.id} />
           </div>
         </div>
       </AuthenticatedLayout>

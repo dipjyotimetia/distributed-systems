@@ -1,5 +1,11 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/context';
 import Header from '@/components/layout/Header';
@@ -17,8 +23,16 @@ jest.mock('@/lib/auth/context', () => ({
 
 // Mock Next.js Link component
 jest.mock('next/link', () => {
-  return function MockLink({ children, href, ...props }: React.ComponentProps<'a'>) {
-    return <a href={href} {...props}>{children}</a>;
+  return function MockLink({
+    children,
+    href,
+    ...props
+  }: React.ComponentProps<'a'>) {
+    return (
+      <a href={href} {...props}>
+        {children}
+      </a>
+    );
   };
 });
 
@@ -56,12 +70,13 @@ describe('Header', () => {
 
     render(<Header />);
 
+    const primary = within(screen.getByRole('navigation', { name: 'Primary' }));
     expect(screen.getByText('Apex Banking')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Accounts' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Transactions' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Profile' })).toBeInTheDocument();
-    expect(screen.getByText('Logout')).toBeInTheDocument();
+    expect(primary.getByRole('link', { name: 'Home' })).toBeInTheDocument();
+    expect(primary.getByRole('link', { name: 'Accounts' })).toBeInTheDocument();
+    expect(primary.getByRole('link', { name: 'Activity' })).toBeInTheDocument();
+    expect(primary.getByRole('link', { name: 'Profile' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
   });
 
   it('displays user welcome message', () => {
@@ -84,7 +99,7 @@ describe('Header', () => {
 
     render(<Header />);
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i });
+    const logoutButton = screen.getByRole('button', { name: /log out/i });
     fireEvent.click(logoutButton);
 
     expect(mockLogout).toHaveBeenCalled();
@@ -111,10 +126,11 @@ describe('Header', () => {
 
     render(<Header />);
 
-    const dashboardLink = screen.getByRole('link', { name: 'Dashboard' });
-    const accountsLink = screen.getByRole('link', { name: 'Accounts' });
-    const transactionsLink = screen.getByRole('link', { name: 'Transactions' });
-    const profileLink = screen.getByRole('link', { name: 'Profile' });
+    const primary = within(screen.getByRole('navigation', { name: 'Primary' }));
+    const dashboardLink = primary.getByRole('link', { name: 'Home' });
+    const accountsLink = primary.getByRole('link', { name: 'Accounts' });
+    const transactionsLink = primary.getByRole('link', { name: 'Activity' });
+    const profileLink = primary.getByRole('link', { name: 'Profile' });
 
     expect(dashboardLink).toHaveAttribute('href', '/dashboard');
     expect(accountsLink).toHaveAttribute('href', '/accounts');
@@ -130,8 +146,21 @@ describe('Header', () => {
 
     render(<Header />);
 
-    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-controls', 'app-nav');
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute(
+      'aria-controls',
+      'app-nav',
+    );
+    const quick = within(
+      screen.getByRole('navigation', { name: 'Quick links' }),
+    );
+    expect(quick.getByRole('link', { name: 'Home' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(quick.getByRole('link', { name: 'Pay' })).toHaveAttribute(
+      'href',
+      '/payments',
+    );
   });
 
   it('renders logo icon', () => {
@@ -142,7 +171,7 @@ describe('Header', () => {
 
     render(<Header />);
 
-    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getAllByText('A').length).toBeGreaterThan(0);
   });
 
   it('handles user with different username formats', () => {
@@ -176,7 +205,7 @@ describe('Header', () => {
 
     render(<Header />);
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i });
+    const logoutButton = screen.getByRole('button', { name: /log out/i });
     fireEvent.click(logoutButton);
 
     // Verify both functions were called
@@ -193,8 +222,15 @@ describe('Header', () => {
     render(<Header />);
 
     expect(screen.queryByText('Operations')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'KYC review' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'KYC review' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('navigation', { name: 'Primary' })).getByRole(
+        'link',
+        { name: 'Home' },
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the operations links to admins', () => {
@@ -206,9 +242,8 @@ describe('Header', () => {
     render(<Header />);
 
     expect(screen.getByText('Operations')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Held transfers' })).toHaveAttribute(
-      'href',
-      '/operations/held-transfers',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Held transfers' }),
+    ).toHaveAttribute('href', '/operations/held-transfers');
   });
 });

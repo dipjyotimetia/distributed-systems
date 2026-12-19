@@ -7,10 +7,14 @@ export interface Transaction {
   toAccountId?: number;
   type: 'DEPOSIT' | 'WITHDRAWAL' | 'TRANSFER';
   amount: number;
+  currency?: string | null;
   description: string;
   status: 'PENDING' | 'HELD' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
   createdAt: string;
   processedAt?: string;
+  category?: string | null;
+  merchantCategoryCode?: string | null;
+  counterpartyName?: string | null;
 }
 
 export interface TransactionSummary {
@@ -50,7 +54,7 @@ export class TransactionsAPI {
   static async getTransactionsPaginated(
     page: number = 0,
     size: number = 10,
-    sort: string = 'createdAt,desc'
+    sort: string = 'createdAt,desc',
   ): Promise<ApiResponse<PaginatedResponse<Transaction>>> {
     const params = new URLSearchParams({
       page: page.toString(),
@@ -58,7 +62,9 @@ export class TransactionsAPI {
       sort,
     });
 
-    return await apiClient.get<PaginatedResponse<Transaction>>(`/api/v1/transactions?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction>>(
+      `/api/v1/transactions?${params}`,
+    );
   }
 
   // Get filtered transactions
@@ -66,7 +72,7 @@ export class TransactionsAPI {
     filters: TransactionFilters,
     page: number = 0,
     size: number = 10,
-    sort: string = 'createdAt,desc'
+    sort: string = 'createdAt,desc',
   ): Promise<ApiResponse<PaginatedResponse<Transaction>>> {
     const params = new URLSearchParams({
       page: page.toString(),
@@ -75,21 +81,30 @@ export class TransactionsAPI {
     });
 
     // Add filters to params
-    if (filters.accountId) params.append('accountId', filters.accountId.toString());
+    if (filters.accountId)
+      params.append('accountId', filters.accountId.toString());
     if (filters.type) params.append('type', filters.type);
     if (filters.status) params.append('status', filters.status);
     if (filters.startDate) params.append('startDate', filters.startDate);
     if (filters.endDate) params.append('endDate', filters.endDate);
-    if (filters.minAmount) params.append('minAmount', filters.minAmount.toString());
-    if (filters.maxAmount) params.append('maxAmount', filters.maxAmount.toString());
+    if (filters.minAmount)
+      params.append('minAmount', filters.minAmount.toString());
+    if (filters.maxAmount)
+      params.append('maxAmount', filters.maxAmount.toString());
     if (filters.description) params.append('description', filters.description);
 
-    return await apiClient.get<PaginatedResponse<Transaction>>(`/api/v1/transactions?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction>>(
+      `/api/v1/transactions?${params}`,
+    );
   }
 
   // Get transaction by ID
-  static async getTransaction(transactionId: number): Promise<ApiResponse<Transaction>> {
-    return await apiClient.get<Transaction>(`/api/v1/transactions/${transactionId}`);
+  static async getTransaction(
+    transactionId: number,
+  ): Promise<ApiResponse<Transaction>> {
+    return await apiClient.get<Transaction>(
+      `/api/v1/transactions/${transactionId}`,
+    );
   }
 
   // Get transactions for a specific account
@@ -97,35 +112,53 @@ export class TransactionsAPI {
     accountId: number,
     page: number = 0,
     size: number = 10,
-    sort: string = 'createdAt,desc'
-  ): Promise<ApiResponse<Transaction[]>> {
+    sort: string = 'createdAt,desc',
+  ): Promise<ApiResponse<PaginatedResponse<Transaction> | Transaction[]>> {
+    // Filtered by account, transactions-service answers with a page; read it with rowsFrom.
     const params = new URLSearchParams({
       accountId: accountId.toString(),
+      page: page.toString(),
+      size: size.toString(),
+      sort,
     });
 
-    return await apiClient.get<Transaction[]>(`/api/v1/transactions?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction> | Transaction[]>(
+      `/api/v1/transactions?${params}`,
+    );
   }
 
   // Cancel transaction (if pending)
-  static async cancelTransaction(transactionId: number): Promise<ApiResponse<Transaction>> {
-    return await apiClient.patch<Transaction>(`/api/v1/transactions/${transactionId}/cancel`);
+  static async cancelTransaction(
+    transactionId: number,
+  ): Promise<ApiResponse<Transaction>> {
+    return await apiClient.patch<Transaction>(
+      `/api/v1/transactions/${transactionId}/cancel`,
+    );
   }
 
   // Get transaction summary/statistics
-  static async getTransactionSummary(): Promise<ApiResponse<TransactionSummary>> {
-    return await apiClient.get<TransactionSummary>('/api/v1/transactions/summary');
+  static async getTransactionSummary(): Promise<
+    ApiResponse<TransactionSummary>
+  > {
+    return await apiClient.get<TransactionSummary>(
+      '/api/v1/transactions/summary',
+    );
   }
 
   // Get transaction summary for a specific account
-  static async getAccountTransactionSummary(accountId: number): Promise<ApiResponse<TransactionSummary>> {
-    return await apiClient.get<TransactionSummary>(`/api/v1/accounts/${accountId}/transactions/summary`);
+  static async getAccountTransactionSummary(
+    accountId: number,
+  ): Promise<ApiResponse<TransactionSummary>> {
+    return await apiClient.get<TransactionSummary>(
+      `/api/v1/accounts/${accountId}/transactions/summary`,
+    );
   }
 
   // Get transactions by type
   static async getTransactionsByType(
     type: Transaction['type'],
     page: number = 0,
-    size: number = 10
+    size: number = 10,
   ): Promise<ApiResponse<PaginatedResponse<Transaction>>> {
     const params = new URLSearchParams({
       type,
@@ -134,14 +167,16 @@ export class TransactionsAPI {
       sort: 'createdAt,desc',
     });
 
-    return await apiClient.get<PaginatedResponse<Transaction>>(`/api/v1/transactions?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction>>(
+      `/api/v1/transactions?${params}`,
+    );
   }
 
   // Get transactions by status
   static async getTransactionsByStatus(
     status: Transaction['status'],
     page: number = 0,
-    size: number = 10
+    size: number = 10,
   ): Promise<ApiResponse<PaginatedResponse<Transaction>>> {
     const params = new URLSearchParams({
       status,
@@ -150,24 +185,32 @@ export class TransactionsAPI {
       sort: 'createdAt,desc',
     });
 
-    return await apiClient.get<PaginatedResponse<Transaction>>(`/api/v1/transactions?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction>>(
+      `/api/v1/transactions?${params}`,
+    );
   }
 
   // Get pending transactions
   static async getPendingTransactions(): Promise<ApiResponse<Transaction[]>> {
-    return await apiClient.get<Transaction[]>('/api/v1/transactions?status=PENDING');
+    return await apiClient.get<Transaction[]>(
+      '/api/v1/transactions?status=PENDING',
+    );
   }
 
   // Get recent transactions
-  static async getRecentTransactions(limit: number = 10): Promise<ApiResponse<Transaction[]>> {
-    return await apiClient.get<Transaction[]>(`/api/v1/transactions/recent?limit=${limit}`);
+  static async getRecentTransactions(
+    limit: number = 10,
+  ): Promise<ApiResponse<Transaction[]>> {
+    return await apiClient.get<Transaction[]>(
+      `/api/v1/transactions/recent?limit=${limit}`,
+    );
   }
 
   // Search transactions
   static async searchTransactions(
     query: string,
     page: number = 0,
-    size: number = 10
+    size: number = 10,
   ): Promise<ApiResponse<PaginatedResponse<Transaction>>> {
     const params = new URLSearchParams({
       q: query,
@@ -175,7 +218,9 @@ export class TransactionsAPI {
       size: size.toString(),
     });
 
-    return await apiClient.get<PaginatedResponse<Transaction>>(`/api/v1/transactions/search?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction>>(
+      `/api/v1/transactions/search?${params}`,
+    );
   }
 
   // Get transactions by date range
@@ -183,7 +228,7 @@ export class TransactionsAPI {
     startDate: string,
     endDate: string,
     page: number = 0,
-    size: number = 10
+    size: number = 10,
   ): Promise<ApiResponse<PaginatedResponse<Transaction>>> {
     const params = new URLSearchParams({
       startDate,
@@ -193,35 +238,41 @@ export class TransactionsAPI {
       sort: 'createdAt,desc',
     });
 
-    return await apiClient.get<PaginatedResponse<Transaction>>(`/api/v1/transactions?${params}`);
+    return await apiClient.get<PaginatedResponse<Transaction>>(
+      `/api/v1/transactions?${params}`,
+    );
   }
 
   // Get monthly transaction report
   static async getMonthlyTransactionReport(
     year: number,
-    month: number
+    month: number,
   ): Promise<ApiResponse<TransactionSummary>> {
-    return await apiClient.get<TransactionSummary>(`/api/v1/transactions/reports/monthly?year=${year}&month=${month}`);
+    return await apiClient.get<TransactionSummary>(
+      `/api/v1/transactions/reports/monthly?year=${year}&month=${month}`,
+    );
   }
 
   // Export transactions
   static async exportTransactions(
     format: 'CSV' | 'PDF' | 'EXCEL',
-    filters?: TransactionFilters
+    filters?: TransactionFilters,
   ): Promise<ApiResponse<{ downloadUrl: string }>> {
     const params = new URLSearchParams({
       format,
     });
 
     if (filters) {
-      if (filters.accountId) params.append('accountId', filters.accountId.toString());
+      if (filters.accountId)
+        params.append('accountId', filters.accountId.toString());
       if (filters.type) params.append('type', filters.type);
       if (filters.status) params.append('status', filters.status);
       if (filters.startDate) params.append('startDate', filters.startDate);
       if (filters.endDate) params.append('endDate', filters.endDate);
     }
 
-    return await apiClient.get<{ downloadUrl: string }>(`/api/v1/transactions/export?${params}`);
+    return await apiClient.get<{ downloadUrl: string }>(
+      `/api/v1/transactions/export?${params}`,
+    );
   }
 }
-

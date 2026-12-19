@@ -2,15 +2,35 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { ArrowDown, ArrowLeft } from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
-import Input from '@/components/ui/Input';
-import Link from 'next/link';
+import { Alert, Skeleton } from '@/components/ui/Feedback';
+import { AccountIcon } from '@/components/accounts/AccountRow';
 import { useMovement } from '@/lib/api/movements';
 import MovementStatus from '@/components/accounts/MovementStatus';
 import FxTransferPanel from '@/components/accounts/FxTransferPanel';
+import {
+  AmountInput,
+  fieldClass,
+  MovementSteps,
+  ReviewDetails,
+  SecurityNote,
+} from '@/components/accounts/MovementFlow';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
+import { isValidAmount } from '@/lib/api/fx-transfer';
+import {
+  accountName,
+  availableFunds,
+  formatMoney,
+  maskAccount,
+} from '@/lib/format';
+
+function accountLabel(account: Account) {
+  return `${accountName(account)} ${maskAccount(account.accountNumber)}`;
+}
 
 const TransferPage: React.FC = () => {
   const params = useParams();
@@ -22,6 +42,7 @@ const TransferPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [availableAccounts, setAvailableAccounts] = useState<Account[]>([]);
   const [fxSettled, setFxSettled] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
 
   const fromAccountId = params.id as string;
   const movement = useMovement('TRANSFER', fromAccountId);
@@ -46,7 +67,10 @@ const TransferPage: React.FC = () => {
         }
 
         if (listRes.success && listRes.data) {
-          const destinations = listRes.data.filter((a) => a.id !== id);
+          // Only open accounts can receive money; the source account is not a destination.
+          const destinations = listRes.data.filter(
+            a => a.id !== id && a.status !== 'CLOSED',
+          );
           setAvailableAccounts(destinations);
         }
       } catch {
@@ -62,20 +86,28 @@ const TransferPage: React.FC = () => {
   }, [fromAccountId]);
 
   const movementLocked = fromAccount != null && fromAccount.status !== 'ACTIVE';
-  const toAccount = availableAccounts.find((account) => String(account.id) === toAccountId);
+  const toAccount = availableAccounts.find(
+    account => String(account.id) === toAccountId,
+  );
   // Accounts in different currencies settle at a quoted rate instead of through the same-currency movement.
-  const crossCurrency = fromAccount != null && toAccount != null && fromAccount.currency !== toAccount.currency;
-  const inputsLocked = Boolean(submitted) || fxSettled;
+  const crossCurrency =
+    fromAccount != null &&
+    toAccount != null &&
+    fromAccount.currency !== toAccount.currency;
+  const inputsLocked = fxSettled;
+  const available = fromAccount ? availableFunds(fromAccount) : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (movementLocked) {
-      setError(`This account is ${fromAccount?.status.toLowerCase()} and cannot move money.`);
+      setError(
+        `This account is ${fromAccount?.status.toLowerCase()} and cannot move money.`,
+      );
       return;
     }
-    
-    if (!/^(0|[1-9][0-9]*)([.][0-9]+)?$/.test(amount) || !/[1-9]/.test(amount)) {
+    if (!fromAccount) return;
+    if (!isValidAmount(amount, fromAccount.currency)) {
       setError('Please enter a valid amount');
       return;
     }
@@ -83,248 +115,315 @@ const TransferPage: React.FC = () => {
       setError('Choose a different destination account.');
       return;
     }
-    if (!fromAccount) return;
+    if (Number(amount) > available) {
+      setError(
+        `That's more than the ${formatMoney(available, fromAccount.currency)} available in this account.`,
+      );
+      return;
+    }
     if (crossCurrency) {
-      setError('These accounts hold different currencies. Get a quote below and confirm it.');
+      setError(
+        'These accounts hold different currencies. Get a quote below and confirm it.',
+      );
       return;
     }
     setError(null);
+    setReviewing(true);
+  };
+
+  const confirm = () => {
+    if (!fromAccount) return;
     movement.submit({
-      type: 'TRANSFER', fromAccountId: Number(fromAccountId), toAccountId: Number(toAccountId),
+      type: 'TRANSFER',
+      fromAccountId: Number(fromAccountId),
+      toAccountId: Number(toAccountId),
       money: { currency: fromAccount.currency, amount },
       description: description.trim() || undefined,
     });
-  };
-
-  const formatCurrency = (amount: number, currency: string) => {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency,
-    }).format(amount);
   };
 
   if (isLoading) {
     return (
       <ProtectedRoute requireAuth={true}>
         <AuthenticatedLayout>
-          <div className="min-h-screen flex items-center justify-center">
-            <div className="text-center" role="status" aria-live="polite">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-ink mx-auto" aria-hidden="true"></div>
-              <p className="mt-4 text-ink/70">Loading account details...</p>
-            </div>
+          <div
+            className='mx-auto max-w-xl space-y-4'
+            role='status'
+            aria-live='polite'
+          >
+            <span className='sr-only'>Loading account details...</span>
+            <Skeleton className='h-8 w-48' />
+            <Skeleton className='h-80 w-full rounded-3xl' />
           </div>
         </AuthenticatedLayout>
       </ProtectedRoute>
     );
   }
 
-  if (error && !fromAccount) {
+  if (!fromAccount) {
     return (
       <ProtectedRoute requireAuth={true}>
         <AuthenticatedLayout>
-          <div className="min-h-screen flex items-center justify-center">
-            <div className="text-center">
-              <div className="w-24 h-24 mx-auto mb-4 text-gray-400">
-                <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h3 className="text-lg font-medium text-ink mb-2">Account not found</h3>
-              <p className="text-ink/70 mb-4">
-                The account you&apos;re looking for doesn&apos;t exist or you don&apos;t have permission to view it.
-              </p>
-              <Link href="/accounts">
-                <Button variant="primary">
-                  Back to Accounts
-                </Button>
-              </Link>
-            </div>
+          <div className='mx-auto max-w-lg py-16 text-center'>
+            <h1 className='text-lg font-medium text-ink'>Account not found</h1>
+            <p className='mt-2 text-ink/70'>
+              The account you&apos;re looking for doesn&apos;t exist or you
+              don&apos;t have permission to view it.
+            </p>
+            <Link
+              href='/accounts'
+              className='mt-6 inline-flex rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas'
+            >
+              Back to Accounts
+            </Link>
           </div>
         </AuthenticatedLayout>
       </ProtectedRoute>
     );
   }
+
+  const submittedTo = submitted
+    ? availableAccounts.find(
+        account => account.id === submitted.intent.toAccountId,
+      )
+    : undefined;
+  const step =
+    submitted || fxSettled ? 'done' : reviewing ? 'review' : 'details';
 
   return (
     <ProtectedRoute requireAuth={true}>
       <AuthenticatedLayout>
-        <div className="mx-auto max-w-2xl">
-          <div className="px-4 py-6 sm:px-0">
-            {/* Header */}
-            <div className="mb-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h1 className="text-3xl font-bold text-ink">Transfer Money</h1>
-                  <p className="mt-1 text-sm text-ink/70">
-                    Transfer funds from your {fromAccount?.accountType?.toLowerCase()} account
-                  </p>
-                </div>
-                <Link href={`/accounts/${fromAccountId}`}>
-                  <Button variant="outline">
-                    Back to Account
-                  </Button>
-                </Link>
-              </div>
-            </div>
+        <div className='mx-auto max-w-xl'>
+          <Link
+            href={`/accounts/${fromAccountId}`}
+            className='mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-ink/70 hover:text-ink'
+          >
+            <ArrowLeft className='h-4 w-4' aria-hidden='true' />
+            Back to account
+          </Link>
+          <h1 className='mb-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl'>
+            Transfer money
+          </h1>
+          <p className='mb-6 text-sm text-ink/70'>
+            Move money between your own Apex accounts.
+          </p>
 
-            {/* From Account Summary */}
-            {fromAccount && (
-              <div className="rounded-3xl border border-line bg-surface p-6 mb-6">
-                <h3 className="text-lg font-medium text-ink mb-4">From Account</h3>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm font-medium text-ink/70">Account Number</p>
-                    <p className="text-lg font-semibold text-ink">{fromAccount.accountNumber}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-ink/70">Available Balance</p>
-                    <p className="text-xl font-bold text-green-600">
-                      {formatCurrency(fromAccount.balance, fromAccount.currency)}
+          <MovementSteps current={step} />
+
+          {submitted ? (
+            <MovementStatus
+              movement={movement}
+              doneHref={`/accounts/${fromAccountId}`}
+              details={[
+                ['From', accountLabel(fromAccount)],
+                [
+                  'To',
+                  submittedTo
+                    ? accountLabel(submittedTo)
+                    : `Account ${submitted.intent.toAccountId}`,
+                ],
+              ]}
+            />
+          ) : step === 'review' && toAccount ? (
+            <section
+              aria-labelledby='review-heading'
+              className='rounded-3xl border border-line bg-surface p-6'
+            >
+              <MovementStatus movement={movement} />
+              <h2
+                id='review-heading'
+                className='text-lg font-semibold text-ink'
+              >
+                Check your transfer
+              </h2>
+              <p className='money mt-4 text-center text-4xl font-semibold tracking-tight text-ink'>
+                {formatMoney(Number(amount), fromAccount.currency)}
+              </p>
+              <div className='mt-4'>
+                <ReviewDetails
+                  rows={[
+                    ['From', accountLabel(fromAccount)],
+                    ['To', accountLabel(toAccount)],
+                    ['Description', description.trim() || 'None'],
+                    ['When', 'Now'],
+                    [
+                      'Available after',
+                      <span key='after' className='money'>
+                        {formatMoney(
+                          available - Number(amount),
+                          fromAccount.currency,
+                        )}
+                      </span>,
+                    ],
+                  ]}
+                />
+              </div>
+              <div className='mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end'>
+                <Button
+                  variant='outline'
+                  type='button'
+                  onClick={() => setReviewing(false)}
+                >
+                  Edit
+                </Button>
+                <Button
+                  type='button'
+                  onClick={confirm}
+                  disabled={!movement.ready}
+                >
+                  Confirm transfer
+                </Button>
+              </div>
+            </section>
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              className='space-y-5 rounded-3xl border border-line bg-surface p-6'
+            >
+              <MovementStatus movement={movement} />
+              {movementLocked && (
+                <Alert tone='info'>
+                  This account is {fromAccount.status.toLowerCase()} and cannot
+                  send a transfer.
+                </Alert>
+              )}
+              {error && <Alert>{error}</Alert>}
+
+              <div>
+                <p className='mb-1.5 text-sm font-medium text-ink'>From</p>
+                <div className='flex items-center gap-3 rounded-2xl bg-[#f6f1e6] px-4 py-3'>
+                  <AccountIcon
+                    accountType={fromAccount.accountType}
+                    className='bg-surface'
+                  />
+                  <div className='min-w-0 flex-1'>
+                    <p className='truncate text-sm font-semibold text-ink'>
+                      {accountLabel(fromAccount)}
+                    </p>
+                    <p className='text-xs text-ink/65'>
+                      {formatMoney(available, fromAccount.currency)} available
                     </p>
                   </div>
                 </div>
               </div>
-            )}
 
-            <MovementStatus movement={movement} />
-
-            {/* Transfer Form */}
-            <div className="rounded-3xl border border-line bg-surface">
-              <div className="px-6 py-4 border-b border-gray-200">
-                <h3 className="text-lg font-medium text-ink">Transfer Details</h3>
+              <div className='flex justify-center' aria-hidden='true'>
+                <span className='flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-ink/65'>
+                  <ArrowDown className='h-4 w-4' />
+                </span>
               </div>
-              <form onSubmit={handleSubmit} className="p-6 space-y-6">
-                {movementLocked && (
-                  <p role="alert" className="rounded-2xl border border-line bg-[#f6f1e6] px-4 py-3 text-sm text-ink">
-                    This account is {fromAccount?.status.toLowerCase()} and cannot send a transfer.
-                  </p>
-                )}
-                {error && (
-                  <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-red-400" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                        </svg>
-                      </div>
-                      <div className="ml-3">
-                        <p className="text-sm text-red-800">{error}</p>
-                      </div>
-                    </div>
-                  </div>
-                )}
 
-                <div>
-                  <label htmlFor="toAccount" className="block text-sm font-medium text-gray-700 mb-2">
-                    To Account
-                  </label>
-                  <select
-                    id="toAccount"
-                    value={submitted ? String(submitted.intent.toAccountId) : toAccountId}
-                    disabled={inputsLocked}
-                    onChange={(e) => setToAccountId(e.target.value)}
-                    required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="">Select destination account</option>
-                    {availableAccounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.accountNumber} - {account.accountType} ({formatCurrency(account.balance, account.currency)})
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Select the account you want to transfer money to
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-2">
-                    Amount ({fromAccount?.currency || 'USD'})
-                  </label>
-                  <Input
-                    id="amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    max={fromAccount?.balance || undefined}
-                    value={submitted?.intent.money.amount ?? amount}
-                    disabled={inputsLocked}
-                    onChange={(e) => setAmount(e.target.value)}
-                    placeholder="0.00"
-                    required
-                    className="w-full"
-                  />
-                  <p className="mt-1 text-sm text-gray-500">
-                    Maximum transfer: {fromAccount ? formatCurrency(fromAccount.balance, fromAccount.currency) : 'N/A'}
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-2">
-                    Description
-                  </label>
-                  <Input
-                    id="description"
-                    type="text"
-                    value={submitted ? submitted.intent.description ?? '' : description}
-                    disabled={inputsLocked}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="e.g., Transfer to savings, Bill payment"
-                    required
-                    className="w-full"
-                  />
-                  <p className="mt-1 text-sm text-gray-500">
-                    Brief description of the transfer
-                  </p>
-                </div>
-
-                {crossCurrency && fromAccount && toAccount ? (
-                  <div className="space-y-4 pt-4">
-                    <FxTransferPanel
-                      key={`${fromAccount.id}:${toAccount.id}:${amount}`}
-                      from={fromAccount}
-                      to={toAccount}
-                      amount={amount}
-                      description={description}
-                      disabled={movementLocked}
-                      onSettled={() => setFxSettled(true)}
-                    />
-                    <div className="flex justify-end">
-                      <Link href={`/accounts/${fromAccountId}`}>
-                        <Button variant="outline" type="button">
-                          {fxSettled ? 'Back to Account' : 'Cancel'}
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex justify-end space-x-3 pt-4">
-                    <Link href={`/accounts/${fromAccountId}`}>
-                      <Button variant="outline" type="button">
-                        Cancel
-                      </Button>
-                    </Link>
-                    <Button
-                      variant="primary"
-                      type="submit"
-                      disabled={!movement.ready || Boolean(submitted) || movementLocked}
-                      className="min-w-[120px]"
+              <div>
+                <label
+                  htmlFor='toAccount'
+                  className='mb-1.5 block text-sm font-medium text-ink'
+                >
+                  To account
+                </label>
+                <select
+                  id='toAccount'
+                  value={toAccountId}
+                  disabled={inputsLocked}
+                  onChange={e => setToAccountId(e.target.value)}
+                  required
+                  className={fieldClass}
+                >
+                  <option value=''>Choose an account</option>
+                  {availableAccounts.map(account => (
+                    <option key={account.id} value={account.id}>
+                      {accountLabel(account)} ·{' '}
+                      {formatMoney(account.balance, account.currency)}
+                    </option>
+                  ))}
+                </select>
+                {availableAccounts.length === 0 && (
+                  <p className='mt-1.5 text-sm text-ink/65'>
+                    You need a second open account to transfer between.{' '}
+                    <Link
+                      href='/accounts/new'
+                      className='font-medium text-brass underline'
                     >
-                      {submitted && !submitted.outcome ? (
-                        <>
-                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                          Processing...
-                        </>
-                      ) : (
-                        'Process Transfer'
-                      )}
-                    </Button>
-                  </div>
+                      Open an account
+                    </Link>
+                  </p>
                 )}
-              </form>
-            </div>
-          </div>
+              </div>
+
+              <AmountInput
+                id='amount'
+                currency={fromAccount.currency}
+                min='0.01'
+                value={amount}
+                disabled={inputsLocked}
+                onChange={e => setAmount(e.target.value)}
+                placeholder='0.00'
+                required
+                helperText={`Up to ${formatMoney(available, fromAccount.currency)} available`}
+              />
+
+              <div>
+                <label
+                  htmlFor='description'
+                  className='mb-1.5 block text-sm font-medium text-ink'
+                >
+                  Description{' '}
+                  <span className='font-normal text-ink/65'>(optional)</span>
+                </label>
+                <input
+                  id='description'
+                  type='text'
+                  maxLength={140}
+                  value={description}
+                  disabled={inputsLocked}
+                  onChange={e => setDescription(e.target.value)}
+                  placeholder='e.g. Savings top-up'
+                  className={fieldClass}
+                />
+              </div>
+
+              {crossCurrency && toAccount ? (
+                <div className='space-y-4 pt-2'>
+                  <FxTransferPanel
+                    key={`${fromAccount.id}:${toAccount.id}:${amount}`}
+                    from={fromAccount}
+                    to={toAccount}
+                    amount={amount}
+                    description={description}
+                    disabled={movementLocked}
+                    onSettled={() => setFxSettled(true)}
+                  />
+                  <div className='flex justify-end'>
+                    <Link
+                      href={`/accounts/${fromAccountId}`}
+                      className='inline-flex items-center justify-center rounded-full border border-line px-4 py-2 text-base font-medium text-ink hover:bg-[#f6f1e6]'
+                    >
+                      {fxSettled ? 'Back to account' : 'Cancel'}
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className='flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end'>
+                  <Link
+                    href={`/accounts/${fromAccountId}`}
+                    className='inline-flex items-center justify-center rounded-full border border-line px-4 py-2 text-base font-medium text-ink hover:bg-[#f6f1e6]'
+                  >
+                    Cancel
+                  </Link>
+                  <Button
+                    type='submit'
+                    disabled={movementLocked || availableAccounts.length === 0}
+                  >
+                    Review transfer
+                  </Button>
+                </div>
+              )}
+              <SecurityNote>
+                You&apos;ll see a summary before anything moves. Each transfer
+                is sent once, even if you reload the page.
+              </SecurityNote>
+            </form>
+          )}
         </div>
       </AuthenticatedLayout>
     </ProtectedRoute>

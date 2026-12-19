@@ -3,11 +3,11 @@ import React from 'react';
 type StatusTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
 
 const tones: Record<StatusTone, string> = {
-  success: 'bg-emerald-50 text-emerald-800',
-  warning: 'bg-amber-50 text-amber-900',
-  danger: 'bg-red-50 text-red-800',
-  neutral: 'bg-stone-100 text-stone-700',
-  info: 'bg-[#f6f1e6] text-ink',
+  success: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+  warning: 'bg-amber-50 text-amber-900 ring-amber-600/20',
+  danger: 'bg-red-50 text-red-800 ring-red-600/20',
+  neutral: 'bg-stone-100 text-stone-700 ring-stone-500/20',
+  info: 'bg-sky-50 text-sky-900 ring-sky-600/20',
 };
 
 const known: Record<string, StatusTone> = {
@@ -15,12 +15,12 @@ const known: Record<string, StatusTone> = {
   COMPLETED: 'success',
   APPROVED: 'success',
   PENDING: 'warning',
-  HELD: 'warning',
+  HELD: 'info',
   INACTIVE: 'neutral',
   CANCELLED: 'neutral',
   FAILED: 'danger',
-  FROZEN: 'danger',
-  CLOSED: 'danger',
+  FROZEN: 'info',
+  CLOSED: 'neutral',
   DECLINED: 'danger',
   EXECUTED: 'success',
   REFUSED: 'danger',
@@ -31,6 +31,12 @@ const known: Record<string, StatusTone> = {
   EXHAUSTED: 'neutral',
 };
 
+// Plain-language labels where the raw status would read as jargon to a customer.
+const labels: Record<string, string> = {
+  HELD: 'Under review',
+  FAILED: 'Unsuccessful',
+};
+
 interface StatusPillProps {
   status: string;
   label?: string;
@@ -39,10 +45,14 @@ interface StatusPillProps {
 const StatusPill: React.FC<StatusPillProps> = ({ status, label }) => {
   const tone = known[status] ?? 'neutral';
   const text =
-    label ?? status.charAt(0) + status.slice(1).toLowerCase().replaceAll('_', ' ');
+    label ??
+    labels[status] ??
+    status.charAt(0) + status.slice(1).toLowerCase().replaceAll('_', ' ');
 
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${tones[tone]}`}>
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tones[tone]}`}
+    >
       {text}
     </span>
   );

@@ -5,7 +5,7 @@ import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 // Mock the Header component
 jest.mock('@/components/layout/Header', () => {
   return function MockHeader() {
-    return <div data-testid="mock-header">Header</div>;
+    return <div data-testid='mock-header'>Header</div>;
   };
 });
 
@@ -14,7 +14,7 @@ describe('AuthenticatedLayout', () => {
     render(
       <AuthenticatedLayout>
         <div>Test Content</div>
-      </AuthenticatedLayout>
+      </AuthenticatedLayout>,
     );
 
     expect(screen.getByTestId('mock-header')).toBeInTheDocument();
@@ -27,7 +27,7 @@ describe('AuthenticatedLayout', () => {
         <div>First Child</div>
         <div>Second Child</div>
         <span>Third Child</span>
-      </AuthenticatedLayout>
+      </AuthenticatedLayout>,
     );
 
     expect(screen.getByText('First Child')).toBeInTheDocument();
@@ -39,31 +39,36 @@ describe('AuthenticatedLayout', () => {
     const { container } = render(
       <AuthenticatedLayout>
         <div>Test Content</div>
-      </AuthenticatedLayout>
+      </AuthenticatedLayout>,
     );
 
     const layoutDiv = container.firstChild as HTMLElement;
     expect(layoutDiv).toHaveClass('min-h-screen', 'bg-canvas', 'text-ink');
 
     const mainElement = layoutDiv.querySelector('main');
-    expect(mainElement).toHaveClass('pt-20', 'lg:pt-8');
+    expect(mainElement).toHaveClass('pt-20', 'lg:pt-10');
   });
 
   it('renders complex nested content', () => {
     render(
       <AuthenticatedLayout>
-        <div className="container">
+        <div className='container'>
           <h1>Page Title</h1>
-          <p>Page content with <strong>bold text</strong> and <em>italic text</em>.</p>
+          <p>
+            Page content with <strong>bold text</strong> and{' '}
+            <em>italic text</em>.
+          </p>
           <button>Click me</button>
         </div>
-      </AuthenticatedLayout>
+      </AuthenticatedLayout>,
     );
 
     expect(screen.getByText('Page Title')).toBeInTheDocument();
     expect(screen.getByText(/page content with/i)).toBeInTheDocument();
     expect(screen.getByText('bold text')).toBeInTheDocument();
     expect(screen.getByText('italic text')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Click me' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Click me' }),
+    ).toBeInTheDocument();
   });
-}); 
+});

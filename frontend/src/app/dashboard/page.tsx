@@ -2,25 +2,109 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import {
+  ArrowLeftRight,
+  CreditCard,
+  Plus,
+  PlusCircle,
+  Send,
+  Wallet,
+} from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
+import ActivityList from '@/components/activity/ActivityList';
+import AccountRow from '@/components/accounts/AccountRow';
+import {
+  Alert,
+  EmptyState,
+  LoadingPanel,
+  Skeleton,
+} from '@/components/ui/Feedback';
 import { useAuth } from '@/lib/auth/context';
-import Button from '@/components/ui/Button';
-import Money from '@/components/ui/Money';
-import StatusPill from '@/components/ui/StatusPill';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { TransactionsAPI, Transaction } from '@/lib/api/transactions';
-import { formatAccountType, formatMoney, maskAccount, totalsByCurrency } from '@/lib/format';
+import {
+  availableFunds,
+  DEFAULT_CURRENCY,
+  formatMoney,
+  greeting,
+  LOCALE,
+} from '@/lib/format';
+
+/** The account money usually moves from: an active everyday account, AUD first. */
+function everydayAccount(accounts: Account[]) {
+  const active = accounts.filter(account => account.status === 'ACTIVE');
+  return (
+    active.find(
+      account =>
+        account.accountType === 'CHECKING' &&
+        account.currency === DEFAULT_CURRENCY,
+    ) ??
+    active.find(account => account.accountType === 'CHECKING') ??
+    active[0]
+  );
+}
+
+/** Available funds and balance per currency, AUD first. */
+function positions(accounts: Account[]) {
+  const totals = new Map<string, { available: number; balance: number }>();
+  for (const account of accounts) {
+    if (account.status === 'CLOSED') continue;
+    const currency = account.currency || DEFAULT_CURRENCY;
+    const current = totals.get(currency) ?? { available: 0, balance: 0 };
+    current.available += availableFunds(account);
+    current.balance += account.balance;
+    totals.set(currency, current);
+  }
+  return [...totals.entries()].sort(([a], [b]) =>
+    a === b
+      ? 0
+      : a === DEFAULT_CURRENCY
+        ? -1
+        : b === DEFAULT_CURRENCY
+          ? 1
+          : a.localeCompare(b),
+  );
+}
+
+function QuickAction({
+  href,
+  label,
+  icon: Icon,
+  disabled = false,
+}: {
+  href: string;
+  label: string;
+  icon: typeof Send;
+  disabled?: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-disabled={disabled}
+      tabIndex={disabled ? -1 : undefined}
+      className={`flex flex-col items-center gap-2 rounded-2xl px-2 py-3 text-center text-xs font-medium text-canvas transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d7b56a] sm:text-sm ${
+        disabled ? 'pointer-events-none opacity-40' : ''
+      }`}
+    >
+      <span className='flex h-11 w-11 items-center justify-center rounded-full bg-[#d7b56a] text-ink'>
+        <Icon className='h-5 w-5' strokeWidth={1.9} aria-hidden='true' />
+      </span>
+      {label}
+    </Link>
+  );
+}
 
 const DashboardPage: React.FC = () => {
   const { user } = useAuth();
-  const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [transactionsError, setTransactionsError] = useState<string | null>(null);
+  const [transactionsError, setTransactionsError] = useState<string | null>(
+    null,
+  );
+  const [now] = useState(() => new Date());
 
   useEffect(() => {
     let active = true;
@@ -43,10 +127,15 @@ const DashboardPage: React.FC = () => {
         setError(accountsResponse.message || 'Failed to load accounts');
       }
 
-      if (transactionsResponse.success && Array.isArray(transactionsResponse.data)) {
+      if (
+        transactionsResponse.success &&
+        Array.isArray(transactionsResponse.data)
+      ) {
         setTransactions(transactionsResponse.data);
       } else if (!transactionsResponse.success) {
-        setTransactionsError(transactionsResponse.message || 'Failed to load recent transactions');
+        setTransactionsError(
+          transactionsResponse.message || 'Failed to load recent transactions',
+        );
       }
 
       setIsLoading(false);
@@ -58,180 +147,225 @@ const DashboardPage: React.FC = () => {
     };
   }, []);
 
-  const checkingAccount = useMemo(
-    () => accounts.find((account) => account.accountType === 'CHECKING'),
-    [accounts]
+  const everyday = useMemo(() => everydayAccount(accounts), [accounts]);
+  const totals = useMemo(() => positions(accounts), [accounts]);
+  const currencyOf = useMemo(
+    () => new Map(accounts.map(account => [account.id, account.currency])),
+    [accounts],
   );
-
-  const displayName = user?.username;
-  // Balances in different currencies cannot be added together, so show one total per currency.
-  const balanceTotals = useMemo(() => totalsByCurrency(accounts), [accounts]);
-
-  const transferHref = checkingAccount ? `/accounts/${checkingAccount.id}/transfer` : '/accounts';
+  const transferHref = everyday
+    ? `/accounts/${everyday.id}/transfer`
+    : '/accounts';
+  const depositHref = everyday
+    ? `/accounts/${everyday.id}/deposit`
+    : '/accounts';
+  const today = now.toLocaleDateString(LOCALE, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
 
   return (
     <ProtectedRoute requireAuth={true}>
       <AuthenticatedLayout>
-        <div className="mx-auto max-w-6xl">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h1 className="text-3xl font-semibold tracking-tight text-ink">Dashboard</h1>
-              {displayName && (
-                <h2 className="mt-2 text-xl font-medium text-ink">{displayName}</h2>
-              )}
-              {user && (
-                <p className="mt-2 text-sm text-ink/70">Welcome back, {user.username}!</p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button variant="outline" onClick={() => router.push('/accounts')}>
-                Create Account
-              </Button>
-              <Button variant="primary" onClick={() => router.push('/transactions')}>
-                New Transaction
-              </Button>
-            </div>
+        <div className='mx-auto max-w-6xl'>
+          <div className='flex flex-col gap-1'>
+            <p className='text-sm text-ink/65'>{today}</p>
+            <h1 className='text-2xl font-semibold tracking-tight text-ink sm:text-3xl'>
+              {greeting(now)}
+              {user ? `, ${user.username}` : ''}
+            </h1>
           </div>
 
-          {isLoading && (
-            <p className="mt-10 text-sm text-ink/70" role="status">Loading...</p>
-          )}
-
           {error && (
-            <p role="alert" className="mt-8 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <Alert className='mt-6' title="We couldn't load your accounts">
               {error}
-            </p>
+            </Alert>
           )}
 
-          {!isLoading && !error && (
-            <>
-              <section className="mt-8 overflow-hidden rounded-3xl bg-ink text-canvas">
-                <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.4fr_0.8fr] lg:items-end">
-                  <div>
-                    <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#d7b56a]">Total Balance</p>
-                    {balanceTotals.length === 0 ? (
-                      <p className="money mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-                        {formatMoney(0, 'USD')}
-                      </p>
-                    ) : (
-                      <ul className="mt-3 space-y-1">
-                        {balanceTotals.map(([currency, total]) => (
-                          <li
-                            key={currency}
-                            className="money text-4xl font-semibold tracking-tight sm:text-5xl"
-                          >
-                            {formatMoney(total, currency)}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <p className="mt-3 text-sm text-canvas/70">
-                      Available across your Apex accounts.
-                    </p>
-                  </div>
-                  <dl className="grid grid-cols-2 gap-4 rounded-2xl bg-white/5 p-4">
-                    <div>
-                      <dt className="text-xs uppercase tracking-[0.14em] text-canvas/60">Total Accounts</dt>
-                      <dd className="money mt-2 text-2xl font-semibold">{accounts.length}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs uppercase tracking-[0.14em] text-canvas/60">Ready to move</dt>
-                      <dd className="mt-2 text-sm text-canvas/80">
-                        {checkingAccount ? 'Checking is available' : 'Open an account to transfer'}
-                      </dd>
-                    </div>
-                  </dl>
+          <section
+            aria-labelledby='position-heading'
+            className='mt-6 overflow-hidden rounded-3xl bg-ink text-canvas'
+          >
+            <div className='p-6 sm:p-8'>
+              <h2
+                id='position-heading'
+                className='text-xs font-medium uppercase tracking-[0.18em] text-[#d7b56a]'
+              >
+                Available to spend
+              </h2>
+              {isLoading ? (
+                <div className='mt-3 space-y-2' role='status'>
+                  <span className='sr-only'>Loading balances</span>
+                  <Skeleton className='h-11 w-64 bg-white/10' />
+                  <Skeleton className='h-4 w-48 bg-white/10' />
                 </div>
-              </section>
+              ) : (
+                <ul className='mt-3 space-y-3'>
+                  {(totals.length
+                    ? totals
+                    : [
+                        [
+                          DEFAULT_CURRENCY,
+                          { available: 0, balance: 0 },
+                        ] as const,
+                      ]
+                  ).map(([currency, total]) => (
+                    <li key={currency}>
+                      <p className='money text-4xl font-semibold tracking-tight sm:text-5xl'>
+                        {formatMoney(total.available, currency)}
+                      </p>
+                      {total.balance !== total.available && (
+                        <p className='mt-1 text-sm text-canvas/70'>
+                          Balance{' '}
+                          <span className='money'>
+                            {formatMoney(total.balance, currency)}
+                          </span>
+                          {' · '}On hold{' '}
+                          <span className='money'>
+                            {formatMoney(
+                              total.balance - total.available,
+                              currency,
+                            )}
+                          </span>
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className='mt-3 text-sm text-canvas/60'>
+                Across{' '}
+                {accounts.filter(account => account.status !== 'CLOSED')
+                  .length || 'your'}{' '}
+                Apex
+                {accounts.length === 1 ? ' account' : ' accounts'}
+              </p>
+            </div>
+            <nav
+              aria-label='Quick actions'
+              className='grid grid-cols-4 gap-1 border-t border-white/10 bg-white/[0.03] px-3 py-3 sm:px-6'
+            >
+              <QuickAction
+                href={transferHref}
+                label='Transfer'
+                icon={ArrowLeftRight}
+                disabled={!isLoading && !everyday}
+              />
+              <QuickAction href='/payments' label='Pay someone' icon={Send} />
+              <QuickAction
+                href={depositHref}
+                label='Deposit'
+                icon={PlusCircle}
+                disabled={!isLoading && !everyday}
+              />
+              <QuickAction href='/cards' label='Cards' icon={CreditCard} />
+            </nav>
+          </section>
 
-              <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
-                <section>
-                  <div className="mb-4 flex items-center justify-between">
-                    <h2 className="text-lg font-semibold text-ink">Your Accounts</h2>
-                    <Link href="/accounts" className="text-sm font-medium text-brass hover:text-ink">
-                      View all accounts
+          <div className='mt-8 grid gap-6 lg:grid-cols-[1fr_1fr]'>
+            <section
+              aria-labelledby='accounts-heading'
+              className='rounded-3xl border border-line bg-surface p-4 sm:p-5'
+            >
+              <div className='mb-2 flex items-center justify-between px-3'>
+                <h2
+                  id='accounts-heading'
+                  className='text-base font-semibold text-ink'
+                >
+                  Your accounts
+                </h2>
+                <Link
+                  href='/accounts'
+                  className='text-sm font-medium text-brass hover:text-ink'
+                >
+                  View all
+                </Link>
+              </div>
+
+              {isLoading ? (
+                <div className='px-3 py-2'>
+                  <LoadingPanel label='Loading accounts' rows={3} />
+                </div>
+              ) : accounts.length === 0 && !error ? (
+                <EmptyState
+                  title='Open your first account'
+                  icon={<Wallet className='h-5 w-5' aria-hidden='true' />}
+                  action={
+                    <Link
+                      href='/accounts/new'
+                      className='inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas hover:bg-[#24362f]'
+                    >
+                      <Plus className='h-4 w-4' aria-hidden='true' />
+                      Open an account
                     </Link>
-                  </div>
-
-                  {accounts.length === 0 ? (
-                    <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-12 text-center">
-                      <h3 className="text-lg font-medium text-ink">No accounts found</h3>
-                      <p className="mt-2 text-sm text-ink/70">Create your first account to get started</p>
-                      <Link href="/accounts" className="mt-5 inline-block">
-                        <Button>Create Account</Button>
-                      </Link>
-                    </div>
-                  ) : (
-                    <ul className="grid gap-4">
-                      {accounts.map((account) => (
-                        <li key={account.id}>
-                          <Link
-                            href={`/accounts/${account.id}`}
-                            className="block rounded-3xl border border-line bg-surface p-5 transition-colors hover:border-brass focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass"
-                          >
-                            <div className="flex items-start justify-between gap-4">
-                              <div>
-                                <p className="text-xs font-medium uppercase tracking-[0.16em] text-brass">
-                                  {account.accountType}
-                                </p>
-                                <p className="mt-2 text-sm text-ink/70">{formatAccountType(account.accountType)} account</p>
-                                <p className="money mt-1 font-mono text-sm text-ink">{maskAccount(account.accountNumber)}</p>
-                              </div>
-                              <div className="text-right">
-                                <Money amount={account.balance} currency={account.currency || 'USD'} className="text-xl font-semibold" />
-                                <div className="mt-2">
-                                  <StatusPill status={account.status || 'ACTIVE'} />
-                                </div>
-                              </div>
-                            </div>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-
-                <section className="rounded-3xl border border-line bg-surface p-5">
-                  <div className="flex items-center justify-between gap-3">
-                    <h2 className="text-lg font-semibold text-ink">Recent Transactions</h2>
-                    <Link href="/transactions" className="text-sm font-medium text-brass hover:text-ink">
-                      View all transactions
-                    </Link>
-                  </div>
-
-                  {transactionsError && (
-                    <p role="alert" className="mt-4 text-sm text-red-700">{transactionsError}</p>
-                  )}
-
-                  {!transactionsError && transactions.length === 0 && (
-                    <p className="mt-6 text-sm text-ink/70">No recent transactions</p>
-                  )}
-
-                  <ul className="mt-4 divide-y divide-line">
-                    {transactions.map((transaction) => (
-                      <li key={transaction.id} className="flex items-center justify-between gap-4 py-3">
-                        <div>
-                          <p className="text-sm font-medium text-ink">{transaction.description}</p>
-                          <p className="mt-1 text-xs uppercase tracking-[0.12em] text-ink/50">{transaction.type}</p>
-                        </div>
-                        <Money
-                          amount={transaction.amount}
-                          signed={transaction.type === 'DEPOSIT' ? 'credit' : 'debit'}
-                          className="text-sm font-semibold"
-                        />
+                  }
+                >
+                  An everyday account takes a minute to open and comes with a
+                  debit card.
+                </EmptyState>
+              ) : (
+                <>
+                  <ul>
+                    {accounts.map(account => (
+                      <li key={account.id}>
+                        <AccountRow account={account} />
                       </li>
                     ))}
                   </ul>
-
-                  <Link href={transferHref} className="mt-5 inline-flex">
-                    <Button variant="secondary" disabled={!checkingAccount && accounts.length > 0}>
-                      Start a Transfer
-                    </Button>
+                  <Link
+                    href='/accounts/new'
+                    className='mt-2 flex items-center gap-2 rounded-2xl px-3 py-2.5 text-sm font-medium text-brass hover:bg-[#f6f1e6] hover:text-ink'
+                  >
+                    <Plus className='h-4 w-4' aria-hidden='true' />
+                    Open another account
                   </Link>
-                </section>
+                </>
+              )}
+            </section>
+
+            <section
+              aria-labelledby='activity-heading'
+              className='rounded-3xl border border-line bg-surface p-5'
+            >
+              <div className='mb-2 flex items-center justify-between'>
+                <h2
+                  id='activity-heading'
+                  className='text-base font-semibold text-ink'
+                >
+                  Recent activity
+                </h2>
+                <Link
+                  href='/transactions'
+                  className='text-sm font-medium text-brass hover:text-ink'
+                >
+                  See all activity
+                </Link>
               </div>
-            </>
-          )}
+
+              {isLoading ? (
+                <LoadingPanel label='Loading recent activity' rows={4} />
+              ) : transactionsError ? (
+                <Alert>{transactionsError}</Alert>
+              ) : transactions.length === 0 ? (
+                <p className='py-8 text-center text-sm text-ink/65'>
+                  Nothing here yet. Your deposits, payments and transfers will
+                  show up here.
+                </p>
+              ) : (
+                <ActivityList
+                  transactions={transactions}
+                  currencyFor={transaction =>
+                    currencyOf.get(
+                      transaction.fromAccountId ??
+                        transaction.toAccountId ??
+                        -1,
+                    )
+                  }
+                />
+              )}
+            </section>
+          </div>
         </div>
       </AuthenticatedLayout>
     </ProtectedRoute>

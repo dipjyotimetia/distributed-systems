@@ -172,11 +172,18 @@ const summary = {
 };
 
 function json(route: Route, body: unknown, status = 200) {
-  return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  return route.fulfill({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
 }
 
 /** Signs the browser in as `user` and answers every banking call with the sample data. */
-export async function mockBankingApi(page_: Page, options: { signedIn?: boolean } = {}) {
+export async function mockBankingApi(
+  page_: Page,
+  options: { signedIn?: boolean } = {},
+) {
   const signedIn = options.signedIn ?? true;
   await page_.clock.setFixedTime(NOW);
   await page_.route('**/api/**', async route => {
@@ -184,21 +191,45 @@ export async function mockBankingApi(page_: Page, options: { signedIn?: boolean 
     const path = url.pathname;
     const method = route.request().method();
 
-    if (path === '/api/otel' || path.startsWith('/api/otel/')) return route.fulfill({ status: 204 });
+    if (path === '/api/otel' || path.startsWith('/api/otel/'))
+      return route.fulfill({ status: 204 });
     if (path === '/api/v1/users/profile') {
       return signedIn
         ? json(route, { success: true, data: user })
         : json(route, { success: false, message: 'Unauthorized' }, 401);
     }
-    if (path === '/api/v1/users/refresh') return json(route, { message: 'Unauthorized' }, 401);
-    if (path === '/api/v1/accounts' && method === 'GET') return json(route, accounts);
+    if (path === '/api/v1/users/refresh')
+      return json(route, { message: 'Unauthorized' }, 401);
+    if (path === '/api/v1/accounts' && method === 'GET')
+      return json(route, accounts);
     const accountMatch = path.match(/^\/api\/v1\/accounts\/(\d+)$/);
     if (accountMatch && method === 'GET') {
-      const account = accounts.find(item => item.id === Number(accountMatch[1]));
-      return account ? json(route, account) : json(route, { message: 'Not found' }, 404);
+      const account = accounts.find(
+        item => item.id === Number(accountMatch[1]),
+      );
+      return account
+        ? json(route, account)
+        : json(route, { message: 'Not found' }, 404);
     }
-    if (/^\/api\/v1\/accounts\/\d+\/transactions\/summary$/.test(path)) return json(route, summary);
-    if (/^\/api\/v1\/accounts\/\d+\/statement/.test(path)) return json(route, []);
+    if (/^\/api\/v1\/accounts\/\d+\/transactions\/summary$/.test(path))
+      return json(route, summary);
+    if (/^\/api\/v1\/accounts\/\d+\/statement-jobs$/.test(path)) {
+      return json(route, { items: [], hasMore: false });
+    }
+    const balancesMatch = path.match(/^\/api\/v2\/accounts\/(\d+)\/balances$/);
+    if (balancesMatch) {
+      const account = accounts.find(
+        item => item.id === Number(balancesMatch[1]),
+      );
+      if (!account) return json(route, { message: 'Not found' }, 404);
+      return json(route, {
+        currency: account.currency,
+        postedBalance: account.balance.toFixed(2),
+        heldAmount: account.heldAmount.toFixed(2),
+        availableBalance: account.availableBalance.toFixed(2),
+        asOf: NOW.toISOString(),
+      });
+    }
     if (path === '/api/v1/transactions/recent') {
       const limit = Number(url.searchParams.get('limit') ?? 10);
       return json(route, transactions.slice(0, limit));
@@ -216,7 +247,9 @@ export async function mockBankingApi(page_: Page, options: { signedIn?: boolean 
       return json(route, url.searchParams.size > 0 ? page(rows) : rows);
     }
     if (path === '/api/v1/cards' && method === 'GET') {
-      return json(route, { cards: [{ token: 'tok_4821', accountId: 101, lastFour: '4821' }] });
+      return json(route, {
+        cards: [{ token: 'tok_4821', accountId: 101, lastFour: '4821' }],
+      });
     }
     if (path === '/api/v1/notifications') return json(route, []);
     if (path === '/api/v1/payments' && method === 'GET') return json(route, []);

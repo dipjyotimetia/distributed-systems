@@ -3,11 +3,16 @@ import { ApiResponse, PaginatedResponse } from './client';
 
 const accountsApi = new AccountsApi(new Configuration({ basePath: '' }));
 
-async function call<T>(request: () => Promise<unknown>): Promise<ApiResponse<T>> {
+async function call<T>(
+  request: () => Promise<unknown>,
+): Promise<ApiResponse<T>> {
   try {
     return { success: true, data: (await request()) as T };
   } catch (error) {
-    return { success: false, message: error instanceof Error ? error.message : 'Request failed' };
+    return {
+      success: false,
+      message: error instanceof Error ? error.message : 'Request failed',
+    };
   }
 }
 
@@ -17,8 +22,13 @@ export interface Account {
   accountNumber: string;
   accountType: 'CHECKING' | 'SAVINGS' | 'CREDIT' | 'INVESTMENT';
   balance: number;
+  /** Money set aside for pending card authorisations and held transfers. */
+  heldAmount?: number;
+  /** Balance minus held amounts: what the customer can spend now. */
+  availableBalance?: number;
   currency: string;
   status: 'ACTIVE' | 'INACTIVE' | 'FROZEN' | 'CLOSED';
+  nickname?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -53,7 +63,7 @@ export class AccountsAPI {
   static async getAccountsPaginated(
     page: number = 0,
     size: number = 10,
-    sort: string = 'createdAt,desc'
+    sort: string = 'createdAt,desc',
   ): Promise<ApiResponse<PaginatedResponse<Account>>> {
     return call(() => accountsApi.listAccounts({ page, size, sort }));
   }
@@ -64,16 +74,25 @@ export class AccountsAPI {
   }
 
   // Create new account
-  static async createAccount(accountData: CreateAccountRequest): Promise<ApiResponse<Account>> {
-    return call(() => accountsApi.createAccount({ accountCreateRequest: accountData }));
+  static async createAccount(
+    accountData: CreateAccountRequest,
+  ): Promise<ApiResponse<Account>> {
+    return call(() =>
+      accountsApi.createAccount({ accountCreateRequest: accountData }),
+    );
   }
 
   // Update account
   static async updateAccount(
     accountId: number,
-    accountData: UpdateAccountRequest
+    accountData: UpdateAccountRequest,
   ): Promise<ApiResponse<Account>> {
-    return call(() => accountsApi.updateAccount({ accountId, accountUpdateRequest: accountData }));
+    return call(() =>
+      accountsApi.updateAccount({
+        accountId,
+        accountUpdateRequest: accountData,
+      }),
+    );
   }
 
   // Delete account
@@ -87,16 +106,23 @@ export class AccountsAPI {
   }
 
   // Get account balance
-  static async getAccountBalance(accountId: number): Promise<ApiResponse<{ balance: number; currency: string }>> {
+  static async getAccountBalance(
+    accountId: number,
+  ): Promise<ApiResponse<{ balance: number; currency: string }>> {
     return call(() => accountsApi.getAccountBalance({ accountId }));
   }
 
   // Update account status
   static async updateAccountStatus(
     accountId: number,
-    status: 'ACTIVE' | 'FROZEN' | 'CLOSED'
+    status: 'ACTIVE' | 'FROZEN' | 'CLOSED',
   ): Promise<ApiResponse<Account>> {
-    return call(() => accountsApi.updateAccountStatus({ accountId, statusUpdateRequest: { status } }));
+    return call(() =>
+      accountsApi.updateAccountStatus({
+        accountId,
+        statusUpdateRequest: { status },
+      }),
+    );
   }
 
   // Freeze account
@@ -105,7 +131,9 @@ export class AccountsAPI {
   }
 
   // Unfreeze account
-  static async unfreezeAccount(accountId: number): Promise<ApiResponse<Account>> {
+  static async unfreezeAccount(
+    accountId: number,
+  ): Promise<ApiResponse<Account>> {
     return await this.updateAccountStatus(accountId, 'ACTIVE');
   }
 
@@ -116,14 +144,14 @@ export class AccountsAPI {
 
   // Get accounts by type
   static async getAccountsByType(
-    accountType: Account['accountType']
+    accountType: Account['accountType'],
   ): Promise<ApiResponse<Account[]>> {
     return call(() => accountsApi.listAccounts({ type: accountType }));
   }
 
   // Get accounts by status
   static async getAccountsByStatus(
-    status: Account['status']
+    status: Account['status'],
   ): Promise<ApiResponse<Account[]>> {
     return call(() => accountsApi.listAccounts({ status }));
   }
@@ -132,9 +160,8 @@ export class AccountsAPI {
   static async searchAccounts(
     query: string,
     page: number = 0,
-    size: number = 10
+    size: number = 10,
   ): Promise<ApiResponse<PaginatedResponse<Account>>> {
     return call(() => accountsApi.searchAccounts({ q: query, page, size }));
   }
 }
-
