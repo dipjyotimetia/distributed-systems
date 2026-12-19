@@ -1,5 +1,5 @@
-import { TransactionsAPI } from '../transactions'
-import { apiClient } from '../client'
+import { TransactionsAPI } from '../transactions';
+import { apiClient } from '../client';
 
 // Mock the API client
 jest.mock('../client', () => ({
@@ -10,60 +10,86 @@ jest.mock('../client', () => ({
     delete: jest.fn(),
     patch: jest.fn(),
   },
-}))
+}));
 
-const mockApiClient = apiClient as jest.Mocked<typeof apiClient>
+const mockApiClient = apiClient as jest.Mocked<typeof apiClient>;
 
 describe('TransactionsAPI', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
-  })
+    jest.clearAllMocks();
+  });
 
   describe('getTransactions', () => {
     it('should fetch all transactions for the current user', async () => {
       const mockResponse = {
         success: true,
         data: [
-          { id: 1, userId: 1, fromAccountId: null, toAccountId: 1, type: 'DEPOSIT' as const, amount: 1000, description: 'Initial deposit', status: 'COMPLETED' as const, createdAt: '2024-01-01T00:00:00Z' },
-          { id: 2, userId: 1, fromAccountId: 1, toAccountId: null, type: 'WITHDRAWAL' as const, amount: 100, description: 'ATM withdrawal', status: 'COMPLETED' as const, createdAt: '2024-01-02T00:00:00Z' },
+          {
+            id: 1,
+            userId: 1,
+            fromAccountId: null,
+            toAccountId: 1,
+            type: 'DEPOSIT' as const,
+            amount: 1000,
+            description: 'Initial deposit',
+            status: 'COMPLETED' as const,
+            createdAt: '2024-01-01T00:00:00Z',
+          },
+          {
+            id: 2,
+            userId: 1,
+            fromAccountId: 1,
+            toAccountId: null,
+            type: 'WITHDRAWAL' as const,
+            amount: 100,
+            description: 'ATM withdrawal',
+            status: 'COMPLETED' as const,
+            createdAt: '2024-01-02T00:00:00Z',
+          },
         ],
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransactions()
+      const result = await TransactionsAPI.getTransactions();
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions');
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getTransactionsPaginated', () => {
     it('should fetch paginated transactions with default parameters', async () => {
       const mockResponse = {
         success: true,
         data: {
-          content: [{ id: 1, accountId: 1, type: 'DEPOSIT' as const, amount: 1000 }],
+          content: [
+            { id: 1, accountId: 1, type: 'DEPOSIT' as const, amount: 1000 },
+          ],
           totalElements: 1,
           totalPages: 1,
         },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransactionsPaginated()
+      const result = await TransactionsAPI.getTransactionsPaginated();
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?page=0&size=10&sort=createdAt%2Cdesc')
-      expect(result).toEqual(mockResponse)
-    })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?page=0&size=10&sort=createdAt%2Cdesc',
+      );
+      expect(result).toEqual(mockResponse);
+    });
 
     it('should fetch paginated transactions with custom parameters', async () => {
-      const mockResponse = { success: true, data: { content: [] } }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      const mockResponse = { success: true, data: { content: [] } };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      await TransactionsAPI.getTransactionsPaginated(2, 5, 'amount,asc')
+      await TransactionsAPI.getTransactionsPaginated(2, 5, 'amount,asc');
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?page=2&size=5&sort=amount%2Casc')
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?page=2&size=5&sort=amount%2Casc',
+      );
+    });
+  });
 
   describe('getFilteredTransactions', () => {
     it('should fetch filtered transactions', async () => {
@@ -76,74 +102,90 @@ describe('TransactionsAPI', () => {
         minAmount: 100,
         maxAmount: 1000,
         description: 'deposit',
-      }
-      const mockResponse = { success: true, data: { content: [] } }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      const mockResponse = { success: true, data: { content: [] } };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getFilteredTransactions(filters)
+      const result = await TransactionsAPI.getFilteredTransactions(filters);
 
       expect(mockApiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/transactions?page=0&size=10&sort=createdAt%2Cdesc')
-      )
-      expect(result).toEqual(mockResponse)
-    })
+        expect.stringContaining(
+          '/api/v1/transactions?page=0&size=10&sort=createdAt%2Cdesc',
+        ),
+      );
+      expect(result).toEqual(mockResponse);
+    });
 
     it('should handle empty filters', async () => {
-      const mockResponse = { success: true, data: { content: [] } }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      const mockResponse = { success: true, data: { content: [] } };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      await TransactionsAPI.getFilteredTransactions({})
+      await TransactionsAPI.getFilteredTransactions({});
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?page=0&size=10&sort=createdAt%2Cdesc')
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?page=0&size=10&sort=createdAt%2Cdesc',
+      );
+    });
+  });
 
   describe('getTransaction', () => {
     it('should fetch a specific transaction by ID', async () => {
       const mockResponse = {
         success: true,
-        data: { id: 1, accountId: 1, type: 'DEPOSIT' as const, amount: 1000, description: 'Test deposit' },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+        data: {
+          id: 1,
+          accountId: 1,
+          type: 'DEPOSIT' as const,
+          amount: 1000,
+          description: 'Test deposit',
+        },
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransaction(1)
+      const result = await TransactionsAPI.getTransaction(1);
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/1')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/1');
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getAccountTransactions', () => {
     it('should fetch transactions for a specific account', async () => {
       const mockResponse = {
         success: true,
         data: {
-          content: [{ id: 1, accountId: 1, type: 'DEPOSIT' as const, amount: 1000 }],
+          content: [
+            { id: 1, accountId: 1, type: 'DEPOSIT' as const, amount: 1000 },
+          ],
         },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getAccountTransactions(1)
+      const result = await TransactionsAPI.getAccountTransactions(1);
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?accountId=1')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?accountId=1&page=0&size=10&sort=createdAt%2Cdesc',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('cancelTransaction', () => {
     it('should cancel a pending transaction', async () => {
       const mockResponse = {
         success: true,
         data: { id: 1, accountId: 1, status: 'CANCELLED' as const },
-      }
-      mockApiClient.patch.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.patch.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.cancelTransaction(1)
+      const result = await TransactionsAPI.cancelTransaction(1);
 
-      expect(mockApiClient.patch).toHaveBeenCalledWith('/api/v1/transactions/1/cancel')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.patch).toHaveBeenCalledWith(
+        '/api/v1/transactions/1/cancel',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getTransactionSummary', () => {
     it('should fetch transaction summary', async () => {
@@ -158,15 +200,17 @@ describe('TransactionsAPI', () => {
           completedTransactions: 9,
           failedTransactions: 0,
         },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransactionSummary()
+      const result = await TransactionsAPI.getTransactionSummary();
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/summary')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions/summary',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getAccountTransactionSummary', () => {
     it('should fetch transaction summary for a specific account', async () => {
@@ -177,114 +221,133 @@ describe('TransactionsAPI', () => {
           totalDeposits: 3,
           totalWithdrawals: 2,
         },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getAccountTransactionSummary(1)
+      const result = await TransactionsAPI.getAccountTransactionSummary(1);
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/accounts/1/transactions/summary')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/accounts/1/transactions/summary',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getTransactionsByType', () => {
     it('should fetch transactions by type', async () => {
       const mockResponse = {
         success: true,
         data: { content: [{ id: 1, type: 'DEPOSIT' as const }] },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransactionsByType('DEPOSIT')
+      const result = await TransactionsAPI.getTransactionsByType('DEPOSIT');
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?type=DEPOSIT&page=0&size=10&sort=createdAt%2Cdesc')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?type=DEPOSIT&page=0&size=10&sort=createdAt%2Cdesc',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getTransactionsByStatus', () => {
     it('should fetch transactions by status', async () => {
       const mockResponse = {
         success: true,
         data: { content: [{ id: 1, status: 'COMPLETED' as const }] },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransactionsByStatus('COMPLETED')
+      const result = await TransactionsAPI.getTransactionsByStatus('COMPLETED');
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?status=COMPLETED&page=0&size=10&sort=createdAt%2Cdesc')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?status=COMPLETED&page=0&size=10&sort=createdAt%2Cdesc',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getPendingTransactions', () => {
     it('should fetch pending transactions', async () => {
       const mockResponse = {
         success: true,
         data: [{ id: 1, status: 'PENDING' as const }],
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getPendingTransactions()
+      const result = await TransactionsAPI.getPendingTransactions();
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?status=PENDING')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?status=PENDING',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getRecentTransactions', () => {
     it('should fetch recent transactions with default limit', async () => {
       const mockResponse = {
         success: true,
         data: [{ id: 1, accountId: 1, type: 'DEPOSIT' as const }],
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getRecentTransactions()
+      const result = await TransactionsAPI.getRecentTransactions();
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/recent?limit=10')
-      expect(result).toEqual(mockResponse)
-    })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions/recent?limit=10',
+      );
+      expect(result).toEqual(mockResponse);
+    });
 
     it('should fetch recent transactions with custom limit', async () => {
-      const mockResponse = { success: true, data: [] }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      const mockResponse = { success: true, data: [] };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      await TransactionsAPI.getRecentTransactions(5)
+      await TransactionsAPI.getRecentTransactions(5);
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/recent?limit=5')
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions/recent?limit=5',
+      );
+    });
+  });
 
   describe('searchTransactions', () => {
     it('should search transactions', async () => {
       const mockResponse = {
         success: true,
         data: { content: [{ id: 1, description: 'deposit' }] },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.searchTransactions('deposit')
+      const result = await TransactionsAPI.searchTransactions('deposit');
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/search?q=deposit&page=0&size=10')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions/search?q=deposit&page=0&size=10',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getTransactionsByDateRange', () => {
     it('should fetch transactions by date range', async () => {
       const mockResponse = {
         success: true,
         data: { content: [{ id: 1, createdAt: '2023-01-15' }] },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getTransactionsByDateRange('2023-01-01', '2023-01-31')
+      const result = await TransactionsAPI.getTransactionsByDateRange(
+        '2023-01-01',
+        '2023-01-31',
+      );
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions?startDate=2023-01-01&endDate=2023-01-31&page=0&size=10&sort=createdAt%2Cdesc')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions?startDate=2023-01-01&endDate=2023-01-31&page=0&size=10&sort=createdAt%2Cdesc',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('getMonthlyTransactionReport', () => {
     it('should fetch monthly transaction report', async () => {
@@ -295,29 +358,33 @@ describe('TransactionsAPI', () => {
           totalDeposits: 8,
           totalWithdrawals: 7,
         },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.getMonthlyTransactionReport(2023, 1)
+      const result = await TransactionsAPI.getMonthlyTransactionReport(2023, 1);
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/reports/monthly?year=2023&month=1')
-      expect(result).toEqual(mockResponse)
-    })
-  })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions/reports/monthly?year=2023&month=1',
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
 
   describe('exportTransactions', () => {
     it('should export transactions in CSV format', async () => {
       const mockResponse = {
         success: true,
         data: { downloadUrl: 'https://example.com/export.csv' },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.exportTransactions('CSV')
+      const result = await TransactionsAPI.exportTransactions('CSV');
 
-      expect(mockApiClient.get).toHaveBeenCalledWith('/api/v1/transactions/export?format=CSV')
-      expect(result).toEqual(mockResponse)
-    })
+      expect(mockApiClient.get).toHaveBeenCalledWith(
+        '/api/v1/transactions/export?format=CSV',
+      );
+      expect(result).toEqual(mockResponse);
+    });
 
     it('should export transactions with filters', async () => {
       const filters = {
@@ -325,19 +392,19 @@ describe('TransactionsAPI', () => {
         type: 'DEPOSIT' as const,
         startDate: '2023-01-01',
         endDate: '2023-12-31',
-      }
+      };
       const mockResponse = {
         success: true,
         data: { downloadUrl: 'https://example.com/export.pdf' },
-      }
-      mockApiClient.get.mockResolvedValue(mockResponse)
+      };
+      mockApiClient.get.mockResolvedValue(mockResponse);
 
-      const result = await TransactionsAPI.exportTransactions('PDF', filters)
+      const result = await TransactionsAPI.exportTransactions('PDF', filters);
 
       expect(mockApiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('/api/v1/transactions/export?format=PDF')
-      )
-      expect(result).toEqual(mockResponse)
-    })
-  })
-})
+        expect.stringContaining('/api/v1/transactions/export?format=PDF'),
+      );
+      expect(result).toEqual(mockResponse);
+    });
+  });
+});

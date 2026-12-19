@@ -1,19 +1,24 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { Plus, Wallet } from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
-import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
-import Money from '@/components/ui/Money';
-import StatusPill from '@/components/ui/StatusPill';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import AccountRow from '@/components/accounts/AccountRow';
+import { Alert, EmptyState, LoadingPanel } from '@/components/ui/Feedback';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
-import { formatAccountType, formatMoney, totalsByCurrency } from '@/lib/format';
+import { availableFunds, formatMoney, totalsByCurrency } from '@/lib/format';
+
+// Accounts are listed in the order customers think of them: spending, saving, credit, investing.
+const sections: Array<{ title: string; types: Account['accountType'][] }> = [
+  { title: 'Everyday and savings', types: ['CHECKING', 'SAVINGS'] },
+  { title: 'Credit cards', types: ['CREDIT'] },
+  { title: 'Investments', types: ['INVESTMENT'] },
+];
 
 const AccountsPage: React.FC = () => {
-  const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +27,7 @@ const AccountsPage: React.FC = () => {
     const fetchAccounts = async () => {
       try {
         const response = await AccountsAPI.getAccounts();
-        
+
         if (response.success && response.data) {
           setAccounts(response.data);
         } else {
@@ -39,116 +44,140 @@ const AccountsPage: React.FC = () => {
     fetchAccounts();
   }, []);
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
-
-  const balanceTotals = totalsByCurrency(accounts);
+  const open = accounts.filter(account => account.status !== 'CLOSED');
+  const closed = accounts.filter(account => account.status === 'CLOSED');
+  const balanceTotals = totalsByCurrency(open);
+  const availableTotals = totalsByCurrency(
+    open.map(account => ({
+      balance: availableFunds(account),
+      currency: account.currency,
+    })),
+  );
 
   return (
     <ProtectedRoute requireAuth={true}>
       <AuthenticatedLayout>
-        <div className="mx-auto max-w-6xl">
+        <div className='mx-auto max-w-4xl'>
           <PageHeader
-            eyebrow="Accounts"
-            title="Your Accounts"
-            description="Manage your banking accounts and view balances"
+            title='Accounts'
+            description='Balances update as soon as a payment or transfer posts.'
             actions={
-              <Button variant="primary" onClick={() => router.push('/accounts/new')}>
-                Create New Account
-              </Button>
+              <Link
+                href='/accounts/new'
+                className='inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas hover:bg-[#24362f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2'
+              >
+                <Plus className='h-4 w-4' aria-hidden='true' />
+                Open an account
+              </Link>
             }
           />
 
           {isLoading && (
-            <div className="flex items-center justify-center py-12" role="status" aria-live="polite">
-              <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-ink" aria-hidden="true"></div>
-              <span className="ml-4 text-ink/70">Loading accounts...</span>
+            <div className='rounded-3xl border border-line bg-surface p-5'>
+              <LoadingPanel label='Loading accounts' rows={3} />
             </div>
           )}
 
           {error && (
-            <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4" role="alert">
-              <h3 className="text-sm font-medium text-red-800">Error</h3>
-              <p className="mt-2 text-sm text-red-700">{error}</p>
-            </div>
+            <Alert title="We couldn't load your accounts">{error}</Alert>
           )}
 
           {!isLoading && !error && accounts.length === 0 && (
-            <div className="rounded-3xl border border-dashed border-line bg-surface px-6 py-16 text-center">
-              <h3 className="mb-2 text-lg font-medium text-ink">No accounts found</h3>
-              <p className="mb-4 text-ink/70">Create your first account to get started</p>
-              <Button variant="primary" onClick={() => router.push('/accounts/new')}>
-                Create Account
-              </Button>
-            </div>
+            <EmptyState
+              title='No accounts found'
+              icon={<Wallet className='h-5 w-5' aria-hidden='true' />}
+              action={
+                <Link
+                  href='/accounts/new'
+                  className='inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-sm font-medium text-canvas hover:bg-[#24362f]'
+                >
+                  <Plus className='h-4 w-4' aria-hidden='true' />
+                  Create Account
+                </Link>
+              }
+            >
+              Create your first account to get started
+            </EmptyState>
           )}
 
           {!isLoading && !error && accounts.length > 0 && (
-            <ul className="grid gap-4">
-              {accounts.map((account) => (
-                <li key={account.id}>
-                  <Link
-                    href={`/accounts/${account.id}`}
-                    className="block rounded-3xl border border-line bg-surface p-5 transition-colors hover:border-brass focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass"
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-medium text-ink">
-                          {formatAccountType(account.accountType)} Account
-                        </p>
-                        <p className="mt-1 font-mono text-sm text-ink/60">
-                          Account #: {account.accountNumber}
-                        </p>
-                        <p className="mt-3 text-xs text-ink/50">
-                          Created: {formatDate(account.createdAt)} · Updated: {formatDate(account.updatedAt)}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <Money amount={account.balance} currency={account.currency || 'USD'} className="text-xl font-semibold" />
-                        <div className="mt-2">
-                          <StatusPill status={account.status || 'ACTIVE'} />
-                        </div>
-                      </div>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {!isLoading && !error && accounts.length > 0 && (
-            <div className="mt-6 rounded-3xl border border-line bg-surface p-6">
-              <h3 className="mb-4 text-lg font-medium text-ink">Account Summary</h3>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div className="rounded-2xl bg-[#f6f1e6] p-4">
-                  <p className="text-sm font-medium text-brass">Total Accounts</p>
-                  <p className="money mt-1 text-2xl font-semibold text-ink">{accounts.length}</p>
+            <>
+              <section
+                aria-label='Account summary'
+                className='mb-6 grid gap-4 rounded-3xl bg-ink p-6 text-canvas sm:grid-cols-2'
+              >
+                <div>
+                  <p className='text-xs font-medium uppercase tracking-[0.16em] text-[#d7b56a]'>
+                    Total balance
+                  </p>
+                  {balanceTotals.map(([currency, total]) => (
+                    <p
+                      key={currency}
+                      className='money mt-1 text-3xl font-semibold tracking-tight'
+                    >
+                      {formatMoney(total, currency)}
+                    </p>
+                  ))}
                 </div>
-                <div className="rounded-2xl bg-emerald-50 p-4">
-                  <p className="text-sm font-medium text-emerald-800">Total Balance</p>
-                  {balanceTotals.length === 0 ? (
-                    <p className="money mt-1 text-2xl font-semibold text-ink">{formatMoney(0, 'USD')}</p>
-                  ) : (
-                    balanceTotals.map(([currency, total]) => (
-                      <p key={currency} className="money mt-1 text-2xl font-semibold text-ink">
-                        {formatMoney(total, currency)}
-                      </p>
-                    ))
-                  )}
-                </div>
-                <div className="rounded-2xl bg-surface p-4 ring-1 ring-line">
-                  <p className="text-sm font-medium text-ink/70">Active Accounts</p>
-                  <p className="money mt-1 text-2xl font-semibold text-ink">
-                    {accounts.filter(account => account.status === 'ACTIVE').length}
+                <div>
+                  <p className='text-xs font-medium uppercase tracking-[0.16em] text-[#d7b56a]'>
+                    Available now
+                  </p>
+                  {availableTotals.map(([currency, total]) => (
+                    <p
+                      key={currency}
+                      className='money mt-1 text-3xl font-semibold tracking-tight'
+                    >
+                      {formatMoney(total, currency)}
+                    </p>
+                  ))}
+                  <p className='mt-2 text-sm text-canvas/60'>
+                    {open.length} open{' '}
+                    {open.length === 1 ? 'account' : 'accounts'}
                   </p>
                 </div>
-              </div>
-            </div>
+              </section>
+
+              {sections.map(section => {
+                const items = open.filter(account =>
+                  section.types.includes(account.accountType),
+                );
+                if (items.length === 0) return null;
+                return (
+                  <section
+                    key={section.title}
+                    aria-label={section.title}
+                    className='mb-6'
+                  >
+                    <h2 className='mb-2 px-1 text-xs font-semibold uppercase tracking-[0.14em] text-ink/65'>
+                      {section.title}
+                    </h2>
+                    <ul className='rounded-3xl border border-line bg-surface p-2'>
+                      {items.map(account => (
+                        <li key={account.id}>
+                          <AccountRow account={account} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+
+              {closed.length > 0 && (
+                <section aria-label='Closed accounts' className='mb-6'>
+                  <h2 className='mb-2 px-1 text-xs font-semibold uppercase tracking-[0.14em] text-ink/65'>
+                    Closed accounts
+                  </h2>
+                  <ul className='rounded-3xl border border-line bg-surface p-2 opacity-80'>
+                    {closed.map(account => (
+                      <li key={account.id}>
+                        <AccountRow account={account} />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
           )}
         </div>
       </AuthenticatedLayout>

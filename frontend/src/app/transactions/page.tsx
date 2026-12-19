@@ -1,46 +1,28 @@
 'use client';
 
 import Link from 'next/link';
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowLeftRight, ListOrdered, Search, X } from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
+import ActivityList from '@/components/activity/ActivityList';
 import Button from '@/components/ui/Button';
-import Money from '@/components/ui/Money';
 import PageHeader from '@/components/ui/PageHeader';
-import StatusPill from '@/components/ui/StatusPill';
-import { PaginatedResponse } from '@/lib/api/client';
+import { Alert, EmptyState, LoadingPanel } from '@/components/ui/Feedback';
+import { AccountsAPI, Account } from '@/lib/api/accounts';
 import {
   TransactionsAPI,
   Transaction,
   TransactionFilters,
   TransactionSummary,
 } from '@/lib/api/transactions';
-import { formatAccountType } from '@/lib/format';
+import { rowsFrom } from '@/lib/activity';
+import { accountName, maskAccount } from '@/lib/format';
 
 const pageSize = 20;
 const selectClass =
-  'block w-full rounded-xl border border-line bg-surface px-3 py-2 text-ink focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass';
-
-function accountReferences(transaction: Transaction) {
-  const parts: string[] = [];
-  if (transaction.fromAccountId)
-    parts.push(`From account ${transaction.fromAccountId}`);
-  if (transaction.toAccountId)
-    parts.push(`To account ${transaction.toAccountId}`);
-  return parts.join(' · ');
-}
-
-function rowsFrom(
-  data: PaginatedResponse<Transaction> | Transaction[] | undefined,
-) {
-  if (!data) return { rows: [] as Transaction[], totalPages: 1 };
-  if (Array.isArray(data)) return { rows: data, totalPages: 1 };
-  return {
-    rows: data.content ?? [],
-    totalPages: Math.max(data.totalPages || 1, 1),
-  };
-}
+  'block w-full rounded-xl border border-line bg-surface px-3 py-2 text-base text-ink sm:text-sm focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass';
 
 const TransactionsPage: React.FC = () => {
   return (
@@ -66,11 +48,14 @@ const TransactionsView: React.FC = () => {
       : undefined;
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [summary, setSummary] = useState<TransactionSummary | null>(null);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(0);
   const [filterType, setFilterType] = useState('ALL');
   const [filterStatus, setFilterStatus] = useState('ALL');
+  const [searchText, setSearchText] = useState('');
+  const [search, setSearch] = useState('');
   const [trackedAccountId, setTrackedAccountId] = useState(accountId);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +71,21 @@ const TransactionsView: React.FC = () => {
     setIsLoading(true);
   }
 
+  // Account names turn "account 101" into "Everyday account •••• 5678". The list still works
+  // without them, so a failure here only falls back to the numbers.
+  useEffect(() => {
+    let active = true;
+    void AccountsAPI.getAccounts()
+      .then(response => {
+        if (active && response?.success && Array.isArray(response.data))
+          setAccounts(response.data);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
     const filters: TransactionFilters = {};
@@ -93,6 +93,7 @@ const TransactionsView: React.FC = () => {
     if (filterType !== 'ALL') filters.type = filterType as Transaction['type'];
     if (filterStatus !== 'ALL')
       filters.status = filterStatus as Transaction['status'];
+    if (search) filters.description = search;
 
     void Promise.all([
       TransactionsAPI.getFilteredTransactions(filters, page, pageSize),
@@ -128,17 +129,37 @@ const TransactionsView: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [accountId, filterStatus, filterType, page]);
+  }, [accountId, filterStatus, filterType, page, search]);
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  const byId = useMemo(
+    () => new Map(accounts.map(account => [account.id, account])),
+    [accounts],
+  );
+  const ownAccountIds = useMemo(
+    () => new Set(accounts.map(account => account.id)),
+    [accounts],
+  );
+  const scopedAccount = accountId ? byId.get(accountId) : undefined;
+
+  const label = (id: number) => {
+    const account = byId.get(id);
+    return account
+      ? `${accountName(account)} ${maskAccount(account.accountNumber)}`
+      : `account ${id}`;
   };
+
+  const references = (transaction: Transaction) => {
+    const parts: string[] = [];
+    if (transaction.fromAccountId)
+      parts.push(`From ${label(transaction.fromAccountId)}`);
+    if (transaction.toAccountId)
+      parts.push(`To ${label(transaction.toAccountId)}`);
+    return parts.join(' · ');
+  };
+
+  const currencyFor = (transaction: Transaction) =>
+    byId.get(transaction.fromAccountId ?? transaction.toAccountId ?? -1)
+      ?.currency;
 
   const cancel = async (transactionId: number) => {
     setCancellingId(transactionId);
@@ -164,30 +185,82 @@ const TransactionsView: React.FC = () => {
     });
   };
 
+  const resetPage = () => {
+    setPage(0);
+    setIsLoading(true);
+  };
+
   const filtersActive =
-    filterType !== 'ALL' || filterStatus !== 'ALL' || accountId !== undefined;
+    filterType !== 'ALL' ||
+    filterStatus !== 'ALL' ||
+    accountId !== undefined ||
+    search !== '';
+
+  const clearFilters = () => {
+    setFilterType('ALL');
+    setFilterStatus('ALL');
+    setSearch('');
+    setSearchText('');
+    resetPage();
+    if (accountId) router.push('/transactions');
+  };
 
   return (
     <ProtectedRoute requireAuth={true}>
       <AuthenticatedLayout>
-        <div className='mx-auto max-w-6xl'>
+        <div className='mx-auto max-w-4xl'>
           <PageHeader
-            eyebrow='Ledger'
-            title='Your transactions'
-            description='Review activity, filter the ledger, and cancel a payment that is still pending.'
+            title='Activity'
+            description='Everything that has moved in and out of your accounts, newest first.'
             actions={
               <Button onClick={() => router.push('/accounts')}>
+                <ArrowLeftRight className='mr-2 h-4 w-4' aria-hidden='true' />
                 Move money
               </Button>
             }
           />
 
-          <div className='mb-6 rounded-3xl border border-line bg-surface p-4'>
-            <div className='flex flex-wrap gap-4'>
+          <section
+            aria-label='Filters'
+            className='mb-4 rounded-3xl border border-line bg-surface p-4'
+          >
+            <form
+              role='search'
+              className='relative'
+              onSubmit={event => {
+                event.preventDefault();
+                setSearch(searchText.trim());
+                resetPage();
+              }}
+            >
+              <label htmlFor='activity-search' className='sr-only'>
+                Search activity
+              </label>
+              <Search
+                className='pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65'
+                aria-hidden='true'
+              />
+              <input
+                id='activity-search'
+                type='search'
+                value={searchText}
+                onChange={event => {
+                  setSearchText(event.target.value);
+                  // Emptying the box shows everything again without another Enter.
+                  if (event.target.value === '' && search !== '') {
+                    setSearch('');
+                    resetPage();
+                  }
+                }}
+                placeholder='Search by description'
+                className='block w-full rounded-full border border-line bg-canvas/60 py-2.5 pl-9 pr-4 text-base text-ink sm:text-sm placeholder:text-ink/45 focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass'
+              />
+            </form>
+            <div className='mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end'>
               <div>
                 <label
                   htmlFor='transaction-type'
-                  className='mb-1 block text-sm font-medium text-ink'
+                  className='mb-1 block text-xs font-medium text-ink/70'
                 >
                   Transaction type
                 </label>
@@ -196,8 +269,7 @@ const TransactionsView: React.FC = () => {
                   value={filterType}
                   onChange={event => {
                     setFilterType(event.target.value);
-                    setPage(0);
-                    setIsLoading(true);
+                    resetPage();
                   }}
                   className={selectClass}
                 >
@@ -210,7 +282,7 @@ const TransactionsView: React.FC = () => {
               <div>
                 <label
                   htmlFor='transaction-status'
-                  className='mb-1 block text-sm font-medium text-ink'
+                  className='mb-1 block text-xs font-medium text-ink/70'
                 >
                   Status
                 </label>
@@ -219,23 +291,36 @@ const TransactionsView: React.FC = () => {
                   value={filterStatus}
                   onChange={event => {
                     setFilterStatus(event.target.value);
-                    setPage(0);
-                    setIsLoading(true);
+                    resetPage();
                   }}
                   className={selectClass}
                 >
                   <option value='ALL'>All statuses</option>
                   <option value='COMPLETED'>Completed</option>
                   <option value='PENDING'>Pending</option>
-                  <option value='HELD'>Held for review</option>
-                  <option value='FAILED'>Failed</option>
+                  <option value='HELD'>Under review</option>
+                  <option value='FAILED'>Unsuccessful</option>
                   <option value='CANCELLED'>Cancelled</option>
                 </select>
               </div>
+              {filtersActive && (
+                <button
+                  type='button'
+                  onClick={clearFilters}
+                  className='col-span-2 inline-flex items-center justify-center gap-1 rounded-full px-3 py-2 text-sm font-medium text-brass hover:bg-[#f6f1e6] hover:text-ink sm:col-span-1'
+                >
+                  <X className='h-4 w-4' aria-hidden='true' />
+                  Clear filters
+                </button>
+              )}
             </div>
             {accountId && (
-              <p className='mt-4 text-sm text-ink/70'>
-                Showing account {accountId}.{' '}
+              <p className='mt-3 text-sm text-ink/70'>
+                Showing{' '}
+                {scopedAccount
+                  ? `${accountName(scopedAccount)} ${maskAccount(scopedAccount.accountNumber)}`
+                  : `account ${accountId}`}
+                .{' '}
                 <Link
                   href='/transactions'
                   className='font-medium text-brass hover:text-ink'
@@ -244,127 +329,142 @@ const TransactionsView: React.FC = () => {
                 </Link>
               </p>
             )}
-          </div>
+          </section>
 
-          {isLoading && (
-            <div
-              className='flex items-center justify-center py-12'
-              role='status'
+          {summary && !isLoading && !error && (
+            <ul
+              aria-label='Summary'
+              className='mb-4 flex flex-wrap gap-2 text-xs'
             >
-              <div className='h-12 w-12 animate-spin rounded-full border-b-2 border-ink'></div>
-              <span className='ml-4 text-ink/70'>Loading transactions...</span>
-            </div>
-          )}
-
-          {error && (
-            <div
-              className='mb-6 rounded-2xl border border-red-200 bg-red-50 p-4'
-              role='alert'
-            >
-              <h2 className='text-sm font-medium text-red-800'>Error</h2>
-              <p className='mt-2 text-sm text-red-700'>{error}</p>
-            </div>
-          )}
-
-          {!isLoading && !error && transactions.length === 0 && (
-            <div className='rounded-3xl border border-dashed border-line bg-surface px-6 py-16 text-center'>
-              <h2 className='text-lg font-medium text-ink'>
-                No transactions found
-              </h2>
-              <p className='mt-2 text-ink/70'>
-                {filtersActive
-                  ? 'No transactions match your current filters.'
-                  : 'Move money from an account to get started.'}
-              </p>
-              <Button className='mt-4' onClick={() => router.push('/accounts')}>
-                Move money
-              </Button>
-            </div>
-          )}
-
-          <Link
-            className='mb-4 mt-6 inline-block text-sm font-medium text-brass underline'
-            href='/disputes'
-          >
-            View transfer disputes
-          </Link>
-
-          {!isLoading && !error && transactions.length > 0 && (
-            <ul className='overflow-hidden rounded-3xl border border-line bg-surface'>
-              {transactions.map(transaction => (
-                <li
-                  key={transaction.id}
-                  className='border-b border-line px-4 py-4 last:border-b-0 sm:px-6'
-                >
-                  <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-                    <div>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <p className='text-sm font-medium text-ink'>
-                          {transaction.description}
-                        </p>
-                        <StatusPill status={transaction.status} />
-                      </div>
-                      <p className='mt-1 text-sm text-ink/60'>
-                        {formatAccountType(transaction.type)}
-                        {accountReferences(transaction)
-                          ? ` · ${accountReferences(transaction)}`
-                          : ''}
-                        {' · '}
-                        {formatDate(transaction.createdAt)}
-                      </p>
-                      {cancelError?.id === transaction.id && (
-                        <p role='alert' className='mt-2 text-sm text-red-700'>
-                          {cancelError.message}
-                        </p>
-                      )}
-                    </div>
-                    <div className='text-left sm:text-right'>
-                      <Money
-                        amount={transaction.amount}
-                        signed={
-                          transaction.type === 'DEPOSIT'
-                            ? 'credit'
-                            : transaction.type === 'WITHDRAWAL'
-                              ? 'debit'
-                              : undefined
-                        }
-                        className='text-lg font-semibold'
-                      />
-                      {transaction.status === 'PENDING' && (
-                        <div className='mt-2'>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            isLoading={cancellingId === transaction.id}
-                            onClick={() => cancel(transaction.id)}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      )}
-                      {transaction.type === 'TRANSFER' &&
-                        transaction.status === 'COMPLETED' && (
-                          <Link
-                            className='mt-2 block text-sm font-medium text-brass underline'
-                            href={`/disputes?transferId=${transaction.id}`}
-                          >
-                            Dispute transfer
-                          </Link>
-                        )}
-                    </div>
-                  </div>
+              <li className='rounded-full bg-surface px-3 py-1.5 ring-1 ring-line'>
+                <span className='font-semibold text-ink'>
+                  {summary.totalTransactions}
+                </span>{' '}
+                <span className='text-ink/70'>
+                  {summary.totalTransactions === 1
+                    ? 'transaction'
+                    : 'transactions'}
+                </span>
+              </li>
+              <li className='rounded-full bg-surface px-3 py-1.5 ring-1 ring-line'>
+                <span className='font-semibold text-ink'>
+                  {summary.totalDeposits}
+                </span>{' '}
+                <span className='text-ink/70'>
+                  {summary.totalDeposits === 1 ? 'deposit' : 'deposits'}
+                </span>
+              </li>
+              <li className='rounded-full bg-surface px-3 py-1.5 ring-1 ring-line'>
+                <span className='font-semibold text-ink'>
+                  {summary.totalWithdrawals}
+                </span>{' '}
+                <span className='text-ink/70'>
+                  {summary.totalWithdrawals === 1
+                    ? 'withdrawal'
+                    : 'withdrawals'}
+                </span>
+              </li>
+              {summary.pendingTransactions > 0 && (
+                <li className='rounded-full bg-amber-50 px-3 py-1.5 text-amber-900 ring-1 ring-amber-600/20'>
+                  <span className='font-semibold'>
+                    {summary.pendingTransactions}
+                  </span>{' '}
+                  pending
                 </li>
-              ))}
+              )}
+              {summary.failedTransactions > 0 && (
+                <li className='rounded-full bg-red-50 px-3 py-1.5 text-red-800 ring-1 ring-red-600/20'>
+                  <span className='font-semibold'>
+                    {summary.failedTransactions}
+                  </span>{' '}
+                  unsuccessful
+                </li>
+              )}
             </ul>
           )}
 
+          {error && (
+            <Alert title="We couldn't load your activity">{error}</Alert>
+          )}
+
+          <section
+            aria-label='Transactions'
+            className='rounded-3xl border border-line bg-surface p-5'
+          >
+            {isLoading ? (
+              <LoadingPanel label='Loading transactions...' rows={6} />
+            ) : !error && transactions.length === 0 ? (
+              <EmptyState
+                title='No transactions found'
+                icon={<ListOrdered className='h-5 w-5' aria-hidden='true' />}
+                action={
+                  filtersActive ? (
+                    <Button variant='outline' onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <Button onClick={() => router.push('/accounts')}>
+                      Move money
+                    </Button>
+                  )
+                }
+              >
+                {filtersActive
+                  ? 'No transactions match your current filters.'
+                  : 'Move money from an account to get started.'}
+              </EmptyState>
+            ) : (
+              <ActivityList
+                transactions={transactions}
+                accountId={accountId}
+                ownAccountIds={ownAccountIds}
+                currencyFor={currencyFor}
+                renderDetails={transaction => (
+                  <>
+                    {references(transaction) && (
+                      <p className='mt-1 text-xs text-ink/65'>
+                        {references(transaction)}
+                      </p>
+                    )}
+                    {cancelError?.id === transaction.id && (
+                      <p role='alert' className='mt-2 text-sm text-red-700'>
+                        {cancelError.message}
+                      </p>
+                    )}
+                  </>
+                )}
+                renderActions={transaction =>
+                  transaction.status === 'PENDING' ? (
+                    <Button
+                      size='sm'
+                      variant='outline'
+                      isLoading={cancellingId === transaction.id}
+                      onClick={() => cancel(transaction.id)}
+                    >
+                      Cancel
+                    </Button>
+                  ) : transaction.type === 'TRANSFER' &&
+                    transaction.status === 'COMPLETED' ? (
+                    <Link
+                      className='text-sm font-medium text-brass underline hover:text-ink'
+                      href={`/disputes?transferId=${transaction.id}`}
+                    >
+                      Dispute transfer
+                    </Link>
+                  ) : null
+                }
+              />
+            )}
+          </section>
+
           {!isLoading && !error && totalPages > 1 && (
             <nav
-              className='mt-4 flex items-center gap-3'
+              className='mt-4 flex items-center justify-between gap-3'
               aria-label='Transaction pages'
             >
               <Button
                 variant='outline'
+                size='sm'
                 disabled={page === 0}
                 onClick={() => {
                   setIsLoading(true);
@@ -378,6 +478,7 @@ const TransactionsView: React.FC = () => {
               </span>
               <Button
                 variant='outline'
+                size='sm'
                 disabled={page + 1 >= totalPages}
                 onClick={() => {
                   setIsLoading(true);
@@ -389,45 +490,15 @@ const TransactionsView: React.FC = () => {
             </nav>
           )}
 
-          {summary && (
-            <div className='mt-6 rounded-3xl border border-line bg-surface p-6'>
-              <h2 className='mb-4 text-lg font-medium text-ink'>
-                {accountId
-                  ? `Summary for account ${accountId}`
-                  : 'Transaction summary'}
-              </h2>
-              <div className='grid grid-cols-1 gap-4 md:grid-cols-4'>
-                <div className='rounded-2xl bg-[#f6f1e6] p-4'>
-                  <p className='text-sm font-medium text-brass'>
-                    Total transactions
-                  </p>
-                  <p className='money mt-1 text-2xl font-semibold text-ink'>
-                    {summary.totalTransactions}
-                  </p>
-                </div>
-                <div className='rounded-2xl bg-emerald-50 p-4'>
-                  <p className='text-sm font-medium text-emerald-800'>
-                    Deposits
-                  </p>
-                  <p className='money mt-1 text-2xl font-semibold text-ink'>
-                    {summary.totalDeposits}
-                  </p>
-                </div>
-                <div className='rounded-2xl bg-surface p-4 ring-1 ring-line'>
-                  <p className='text-sm font-medium text-ink/70'>Withdrawals</p>
-                  <p className='money mt-1 text-2xl font-semibold text-ink'>
-                    {summary.totalWithdrawals}
-                  </p>
-                </div>
-                <div className='rounded-2xl bg-[#efe8d8] p-4'>
-                  <p className='text-sm font-medium text-ink'>Pending</p>
-                  <p className='money mt-1 text-2xl font-semibold text-ink'>
-                    {summary.pendingTransactions}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
+          <p className='mt-6 text-sm text-ink/70'>
+            Don&apos;t recognise a transfer?{' '}
+            <Link
+              className='font-medium text-brass underline hover:text-ink'
+              href='/disputes'
+            >
+              View transfer disputes
+            </Link>
+          </p>
         </div>
       </AuthenticatedLayout>
     </ProtectedRoute>

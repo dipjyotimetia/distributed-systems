@@ -77,13 +77,13 @@ async function renderPage() {
 
 async function fill(destination: string, amount: string) {
   await act(async () => {
-    fireEvent.change(screen.getByLabelText('To Account'), {
+    fireEvent.change(screen.getByLabelText('To account'), {
       target: { value: destination },
     });
     fireEvent.change(screen.getByLabelText(/^Amount/), {
       target: { value: amount },
     });
-    fireEvent.change(screen.getByLabelText('Description'), {
+    fireEvent.change(screen.getByLabelText(/^Description/), {
       target: { value: 'rent' },
     });
   });
@@ -103,7 +103,16 @@ it('keeps the same-currency form on the typed movement', async () => {
 
   expect(screen.queryByTestId('fx-transfer-panel')).toBeNull();
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Process Transfer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  });
+  // Nothing moves until the customer confirms the summary.
+  expect(submit).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('heading', { name: 'Check your transfer' }),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Everyday account •••• D-63')).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm transfer' }));
   });
   expect(submit).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -134,7 +143,7 @@ it('asks for a quote instead of submitting when the accounts hold different curr
   await fill('62', '100.00');
 
   expect(screen.getByTestId('fx-transfer-panel')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Process Transfer' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review transfer' })).toBeNull();
 
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Get quote' }));
@@ -157,7 +166,7 @@ it('asks for a quote instead of submitting when the accounts hold different curr
   );
   expect(submit).not.toHaveBeenCalled();
   // The inputs lock once the transfer is accepted.
-  expect(screen.getByLabelText('To Account')).toBeDisabled();
+  expect(screen.getByLabelText('To account')).toBeDisabled();
 });
 
 it('drops a quote when the amount changes', async () => {
@@ -188,4 +197,17 @@ it('drops a quote when the amount changes', async () => {
   });
   expect(screen.queryByRole('button', { name: 'Confirm and send' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Get quote' })).toBeEnabled();
+});
+
+it('refuses a transfer larger than the available balance', async () => {
+  await renderPage();
+  await fill('63', '6000.00');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Review transfer' }));
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'more than the $5,000.00 available',
+  );
+  expect(screen.queryByRole('button', { name: 'Confirm transfer' })).toBeNull();
+  expect(submit).not.toHaveBeenCalled();
 });

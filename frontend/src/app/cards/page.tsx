@@ -6,10 +6,14 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
-import { formatAccountType, maskAccount } from '@/lib/format';
+import { accountName, maskAccount } from '@/lib/format';
 import { apiFetch } from '@/lib/api/fetch';
 
-type IssuedCard = { token: string; accountId: string | number; lastFour: string };
+type IssuedCard = {
+  token: string;
+  accountId: string | number;
+  lastFour: string;
+};
 
 /** One authorization attempt: the request it sends and the idempotency key minted for it. */
 type AuthorizeAttempt = { request: string; key: string };
@@ -20,11 +24,17 @@ const attemptStorageKey = (token: string) => `banking.card-authorize.${token}`;
  * (same card, amount and merchant) after a failure that gave no answer reuses the saved key,
  * so the card is not charged twice; any other request is a new attempt with a fresh key.
  */
-function attemptFor(token: string, request: string, current: AuthorizeAttempt | null): AuthorizeAttempt {
+function attemptFor(
+  token: string,
+  request: string,
+  current: AuthorizeAttempt | null,
+): AuthorizeAttempt {
   if (current?.request === request) return current;
   let saved: AuthorizeAttempt | null = null;
   try {
-    saved = JSON.parse(sessionStorage.getItem(attemptStorageKey(token)) ?? 'null');
+    saved = JSON.parse(
+      sessionStorage.getItem(attemptStorageKey(token)) ?? 'null',
+    );
   } catch {
     saved = null;
   }
@@ -53,7 +63,9 @@ function Form() {
   const [accountsError, setAccountsError] = useState('');
   const [accountsLoading, setAccountsLoading] = useState(true);
   const [cards, setCards] = useState<IssuedCard[]>([]);
-  const [listState, setListState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [listState, setListState] = useState<'loading' | 'ready' | 'error'>(
+    'loading',
+  );
   const [token, setToken] = useState('');
   const [lastFour, setLastFour] = useState('');
   const [revealed, setRevealed] = useState(false);
@@ -140,7 +152,10 @@ function Form() {
           accountId,
           lastFour: body.lastFour,
         };
-        setCards(current => [card, ...current.filter(item => item.token !== card.token)]);
+        setCards(current => [
+          card,
+          ...current.filter(item => item.token !== card.token),
+        ]);
         setListState('ready');
         selectCard(card);
       }
@@ -178,20 +193,41 @@ function Form() {
       const response = await apiFetch('/api/v1/cards/authorize', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...JSON.parse(request), idempotencyKey: current.key }),
+        body: JSON.stringify({
+          ...JSON.parse(request),
+          idempotencyKey: current.key,
+        }),
       });
       const body = await response.json().catch(() => ({}));
-      if (response.ok || (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429)) {
+      if (
+        response.ok ||
+        (response.status >= 400 &&
+          response.status < 500 &&
+          response.status !== 408 &&
+          response.status !== 429)
+      ) {
         settle();
       }
       if (!response.ok) setError(body.message || 'Authorization failed');
       else
         setResult(`${body.approved ? 'Approved' : 'Declined'}: ${body.reason}`);
     } catch {
-      setError('Authorization failed. Authorizing again retries the same request safely.');
+      setError(
+        'Authorization failed. Authorizing again retries the same request safely.',
+      );
     } finally {
       setAuthorizing(false);
     }
+  }
+
+  // Name the linked account when it is one of the customer's, else fall back to its number.
+  function cardAccountLabel(card: IssuedCard) {
+    const account = accounts.find(
+      item => String(item.id) === String(card.accountId),
+    );
+    return account
+      ? `Linked to ${accountName(account)} ${maskAccount(account.accountNumber)}`
+      : `Account ${String(card.accountId)}`;
   }
 
   const fieldClass =
@@ -202,8 +238,8 @@ function Form() {
       <div>
         <PageHeader
           eyebrow='Cards'
-          title='Virtual card'
-          description='Issue a card against an account, then authorize a purchase.'
+          title='Cards'
+          description='Get a virtual debit card for any account and use it straight away for online purchases.'
         />
         <div className='relative overflow-hidden rounded-3xl bg-ink p-6 text-canvas shadow-sm sm:p-8'>
           <div className='absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brass/30' />
@@ -215,8 +251,8 @@ function Form() {
           </p>
           <div className='mt-8 flex items-end justify-between text-sm'>
             <div>
-              <p className='text-canvas/50'>Cardholder</p>
-              <p className='mt-1'>Virtual</p>
+              <p className='text-canvas/65'>Cardholder</p>
+              <p className='mt-1'>Virtual debit</p>
             </div>
             <p className='text-canvas/70'>
               {lastFour ? `last four ${lastFour}` : 'Not issued'}
@@ -237,9 +273,18 @@ function Form() {
             </button>
           </div>
         )}
-        <section className='mt-6 rounded-3xl border border-line bg-surface p-5' aria-labelledby='issued-cards'>
-          <h2 id='issued-cards' className='text-lg font-semibold text-ink'>Issued cards</h2>
-          {listState === 'loading' && <p role='status' className='mt-3 text-sm text-ink/70'>Loading cards…</p>}
+        <section
+          className='mt-6 rounded-3xl border border-line bg-surface p-5'
+          aria-labelledby='issued-cards'
+        >
+          <h2 id='issued-cards' className='text-lg font-semibold text-ink'>
+            Issued cards
+          </h2>
+          {listState === 'loading' && (
+            <p role='status' className='mt-3 text-sm text-ink/70'>
+              Loading cards…
+            </p>
+          )}
           {listState === 'ready' && cards.length === 0 && (
             <p className='mt-3 text-sm text-ink/70'>No virtual cards yet.</p>
           )}
@@ -254,7 +299,9 @@ function Form() {
                     onClick={() => selectCard(card)}
                   >
                     Card ending {card.lastFour}
-                    <span className='mt-1 block text-ink/60'>Account {String(card.accountId)}</span>
+                    <span className='mt-1 block text-ink/65'>
+                      {cardAccountLabel(card)}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -276,7 +323,11 @@ function Form() {
           onSubmit={issue}
           className='space-y-3 rounded-3xl border border-line bg-surface p-5'
         >
-          <h2 className='text-lg font-semibold text-ink'>Issue</h2>
+          <h2 className='text-lg font-semibold text-ink'>Get a virtual card</h2>
+          <p className='text-sm text-ink/70'>
+            Your virtual card draws from the account you choose. You can use it
+            as soon as it&apos;s issued.
+          </p>
           {accountsLoading && (
             <p role='status' className='text-sm text-ink/70'>
               Loading accounts...
@@ -306,7 +357,7 @@ function Form() {
             >
               {accounts.map(account => (
                 <option key={account.id} value={account.id}>
-                  {formatAccountType(account.accountType)} ·{' '}
+                  {accountName(account)} ·{' '}
                   {maskAccount(account.accountNumber || String(account.id))}
                 </option>
               ))}
@@ -324,7 +375,11 @@ function Form() {
           onSubmit={authorize}
           className='space-y-3 rounded-3xl border border-line bg-surface p-5'
         >
-          <h2 className='text-lg font-semibold text-ink'>Authorize</h2>
+          <h2 className='text-lg font-semibold text-ink'>Test a purchase</h2>
+          <p className='text-sm text-ink/70'>
+            Send a card authorisation for the selected card, as a merchant would
+            at checkout.
+          </p>
           <label
             className='block text-sm font-medium text-ink'
             htmlFor='card-amount'
@@ -351,7 +406,11 @@ function Form() {
               required
             />
           </label>
-          <Button type='submit' isLoading={authorizing} disabled={!token || authorizing}>
+          <Button
+            type='submit'
+            isLoading={authorizing}
+            disabled={!token || authorizing}
+          >
             Authorize
           </Button>
           {result && <p className='text-sm text-ink'>{result}</p>}

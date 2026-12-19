@@ -1,10 +1,10 @@
-import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import LoginForm from '../auth/LoginForm'
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import LoginForm from '../auth/LoginForm';
 
 // Mock the auth context
-const mockLogin = jest.fn()
+const mockLogin = jest.fn();
 const mockUseAuth = {
   login: mockLogin,
   user: null,
@@ -13,244 +13,296 @@ const mockUseAuth = {
   register: jest.fn(),
   logout: jest.fn(),
   refreshToken: jest.fn(),
-}
+};
 
 jest.mock('../../lib/auth/context', () => ({
   useAuth: () => mockUseAuth,
-}))
+}));
 
 // Mock next/navigation
-const mockPush = jest.fn()
+const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({
     push: mockPush,
   }),
-}))
+}));
 
 // Mock next/link
 jest.mock('next/link', () => {
-  return function MockLink({ children, href }: { children: React.ReactNode; href: string }) {
-    return <a href={href}>{children}</a>
-  }
-})
+  return function MockLink({
+    children,
+    href,
+  }: {
+    children: React.ReactNode;
+    href: string;
+  }) {
+    return <a href={href}>{children}</a>;
+  };
+});
 
 describe('LoginForm Component', () => {
   beforeEach(() => {
-    jest.clearAllMocks()
-  })
+    jest.clearAllMocks();
+  });
 
   it('renders login form elements', () => {
-    render(<LoginForm />)
-    
-    expect(screen.getByText('Apex Banking')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Enter your username or email')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getByText('create a new account')).toBeInTheDocument()
-  })
+    render(<LoginForm />);
+
+    expect(screen.getByText('Apex Banking')).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText('Enter your username or email'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText('Enter your password'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByText('create a new account')).toBeInTheDocument();
+  });
 
   it('starts with empty credentials and shows no demo account', () => {
-    render(<LoginForm />)
+    render(<LoginForm />);
 
-    expect(screen.getByPlaceholderText('Enter your username or email')).toHaveValue('')
-    expect(screen.getByPlaceholderText('Enter your password')).toHaveValue('')
-    expect(screen.queryByText(/Demo customer/i)).not.toBeInTheDocument()
-  })
+    expect(
+      screen.getByPlaceholderText('Enter your username or email'),
+    ).toHaveValue('');
+    expect(screen.getByPlaceholderText('Enter your password')).toHaveValue('');
+    expect(screen.queryByText(/Demo customer/i)).not.toBeInTheDocument();
+  });
 
   it('displays validation errors for empty fields', async () => {
-    const user = userEvent.setup()
-    render(<LoginForm />)
+    const user = userEvent.setup();
+    render(<LoginForm />);
 
-    await user.clear(screen.getByPlaceholderText('Enter your username or email'))
-    await user.clear(screen.getByPlaceholderText('Enter your password'))
-    
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    await user.click(submitButton)
-    
+    await user.clear(
+      screen.getByPlaceholderText('Enter your username or email'),
+    );
+    await user.clear(screen.getByPlaceholderText('Enter your password'));
+
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(screen.getByText('Username or email is required')).toBeInTheDocument()
-      expect(screen.getByText('Password is required')).toBeInTheDocument()
-    })
-  })
+      expect(
+        screen.getByText('Username or email is required'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Password is required')).toBeInTheDocument();
+    });
+  });
 
   it('displays validation error for short password', async () => {
-    const user = userEvent.setup()
-    render(<LoginForm />)
-    
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    await user.clear(passwordInput)
-    await user.type(passwordInput, '123')
-    
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    await user.click(submitButton)
-    
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    await user.clear(passwordInput);
+    await user.type(passwordInput, '123');
+
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(screen.getByText('Password must be at least 8 characters')).toBeInTheDocument()
-    })
-  })
+      expect(
+        screen.getByText('Password must be at least 8 characters'),
+      ).toBeInTheDocument();
+    });
+  });
 
   it('submits form with valid credentials', async () => {
-    const user = userEvent.setup()
-    mockLogin.mockResolvedValue({ success: true })
-    
-    render(<LoginForm />)
-    
-    const usernameInput = screen.getByPlaceholderText('Enter your username or email')
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    
-    await user.clear(usernameInput)
-    await user.clear(passwordInput)
-    await user.type(usernameInput, 'testuser')
-    await user.type(passwordInput, 'password123')
-    await user.click(submitButton)
-    
+    const user = userEvent.setup();
+    mockLogin.mockResolvedValue({ success: true });
+
+    render(<LoginForm />);
+
+    const usernameInput = screen.getByPlaceholderText(
+      'Enter your username or email',
+    );
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+
+    await user.clear(usernameInput);
+    await user.clear(passwordInput);
+    await user.type(usernameInput, 'testuser');
+    await user.type(passwordInput, 'password123');
+    await user.click(submitButton);
+
     await waitFor(() => {
       expect(mockLogin).toHaveBeenCalledWith({
         usernameOrEmail: 'testuser',
         password: 'password123',
-      })
-    })
-  })
+      });
+    });
+  });
 
   it('redirects to dashboard on successful login', async () => {
-    const user = userEvent.setup()
-    mockLogin.mockResolvedValue({ success: true })
-    
-    render(<LoginForm />)
-    
-    const usernameInput = screen.getByPlaceholderText('Enter your username or email')
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    
-    await user.clear(usernameInput)
-    await user.clear(passwordInput)
-    await user.type(usernameInput, 'testuser')
-    await user.type(passwordInput, 'password123')
-    await user.click(submitButton)
-    
+    const user = userEvent.setup();
+    mockLogin.mockResolvedValue({ success: true });
+
+    render(<LoginForm />);
+
+    const usernameInput = screen.getByPlaceholderText(
+      'Enter your username or email',
+    );
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+
+    await user.clear(usernameInput);
+    await user.clear(passwordInput);
+    await user.type(usernameInput, 'testuser');
+    await user.type(passwordInput, 'password123');
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith('/dashboard')
-    })
-  })
+      expect(mockPush).toHaveBeenCalledWith('/dashboard');
+    });
+  });
 
   it('displays error message on failed login', async () => {
-    const user = userEvent.setup()
-    mockLogin.mockResolvedValue({ 
-      success: false, 
-      message: 'Invalid credentials' 
-    })
-    
-    render(<LoginForm />)
-    
-    const usernameInput = screen.getByPlaceholderText('Enter your username or email')
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    
-    await user.clear(usernameInput)
-    await user.clear(passwordInput)
-    await user.type(usernameInput, 'testuser')
-    await user.type(passwordInput, 'wrongpassword')
-    await user.click(submitButton)
-    
+    const user = userEvent.setup();
+    mockLogin.mockResolvedValue({
+      success: false,
+      message: 'Invalid credentials',
+    });
+
+    render(<LoginForm />);
+
+    const usernameInput = screen.getByPlaceholderText(
+      'Enter your username or email',
+    );
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+
+    await user.clear(usernameInput);
+    await user.clear(passwordInput);
+    await user.type(usernameInput, 'testuser');
+    await user.type(passwordInput, 'wrongpassword');
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(screen.getByText('Invalid credentials')).toBeInTheDocument()
-    })
-  })
+      expect(screen.getByText('Invalid credentials')).toBeInTheDocument();
+    });
+  });
 
   it('displays generic error message on exception', async () => {
-    const user = userEvent.setup()
-    mockLogin.mockRejectedValue(new Error('Network error'))
-    
-    render(<LoginForm />)
-    
-    const usernameInput = screen.getByPlaceholderText('Enter your username or email')
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    
-    await user.clear(usernameInput)
-    await user.clear(passwordInput)
-    await user.type(usernameInput, 'testuser')
-    await user.type(passwordInput, 'password123')
-    await user.click(submitButton)
-    
+    const user = userEvent.setup();
+    mockLogin.mockRejectedValue(new Error('Network error'));
+
+    render(<LoginForm />);
+
+    const usernameInput = screen.getByPlaceholderText(
+      'Enter your username or email',
+    );
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+
+    await user.clear(usernameInput);
+    await user.clear(passwordInput);
+    await user.type(usernameInput, 'testuser');
+    await user.type(passwordInput, 'password123');
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(screen.getByText('An unexpected error occurred. Please try again.')).toBeInTheDocument()
-    })
-  })
+      expect(
+        screen.getByText('An unexpected error occurred. Please try again.'),
+      ).toBeInTheDocument();
+    });
+  });
 
   it('shows loading state during submission', async () => {
-    const user = userEvent.setup()
-    mockLogin.mockImplementation(() => new Promise(resolve => setTimeout(resolve, 100)))
-    
-    render(<LoginForm />)
-    
-    const usernameInput = screen.getByPlaceholderText('Enter your username or email')
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    
-    await user.clear(usernameInput)
-    await user.clear(passwordInput)
-    await user.type(usernameInput, 'testuser')
-    await user.type(passwordInput, 'password123')
-    await user.click(submitButton)
-    
-    expect(screen.getByText('Signing in...')).toBeInTheDocument()
-    expect(submitButton).toBeDisabled()
-  })
+    const user = userEvent.setup();
+    mockLogin.mockImplementation(
+      () => new Promise(resolve => setTimeout(resolve, 100)),
+    );
 
-  it('has remember me checkbox', () => {
-    render(<LoginForm />)
-    
-    const checkbox = screen.getByRole('checkbox', { name: 'Remember me' })
-    expect(checkbox).toBeInTheDocument()
-  })
+    render(<LoginForm />);
 
-  it('has forgot password link', () => {
-    render(<LoginForm />)
-    
-    const forgotPasswordLink = screen.getByText('Forgot your password?')
-    expect(forgotPasswordLink).toBeInTheDocument()
-  })
+    const usernameInput = screen.getByPlaceholderText(
+      'Enter your username or email',
+    );
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+
+    await user.clear(usernameInput);
+    await user.clear(passwordInput);
+    await user.type(usernameInput, 'testuser');
+    await user.type(passwordInput, 'password123');
+    await user.click(submitButton);
+
+    expect(screen.getByText('Signing in...')).toBeInTheDocument();
+    expect(submitButton).toBeDisabled();
+  });
+
+  it('shows no controls that do nothing', () => {
+    render(<LoginForm />);
+
+    // "Remember me" and "Forgot your password?" had no behaviour behind them.
+    expect(
+      screen.queryByRole('checkbox', { name: 'Remember me' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Forgot your password?')).not.toBeInTheDocument();
+  });
+
+  it('reminds customers that Apex never asks for their password', () => {
+    render(<LoginForm />);
+
+    expect(
+      screen.getByText(/never ask for your password or a security code/),
+    ).toBeInTheDocument();
+  });
 
   it('has link to registration page', () => {
-    render(<LoginForm />)
-    
-    const registerLink = screen.getByText('create a new account')
-    expect(registerLink).toBeInTheDocument()
-    expect(registerLink.closest('a')).toHaveAttribute('href', '/register')
-  })
+    render(<LoginForm />);
+
+    const registerLink = screen.getByText('create a new account');
+    expect(registerLink).toBeInTheDocument();
+    expect(registerLink.closest('a')).toHaveAttribute('href', '/register');
+  });
 
   it('clears error message when form is resubmitted', async () => {
-    const user = userEvent.setup()
+    const user = userEvent.setup();
     mockLogin
       .mockResolvedValueOnce({ success: false, message: 'Invalid credentials' })
-      .mockResolvedValueOnce({ success: true })
-    
-    render(<LoginForm />)
-    
-    const usernameInput = screen.getByPlaceholderText('Enter your username or email')
-    const passwordInput = screen.getByPlaceholderText('Enter your password')
-    const submitButton = screen.getByRole('button', { name: 'Sign in' })
-    
+      .mockResolvedValueOnce({ success: true });
+
+    render(<LoginForm />);
+
+    const usernameInput = screen.getByPlaceholderText(
+      'Enter your username or email',
+    );
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+
     // First submission with error
-    await user.clear(usernameInput)
-    await user.clear(passwordInput)
-    await user.type(usernameInput, 'testuser')
-    await user.type(passwordInput, 'wrongpassword')
-    await user.click(submitButton)
-    
+    await user.clear(usernameInput);
+    await user.clear(passwordInput);
+    await user.type(usernameInput, 'testuser');
+    await user.type(passwordInput, 'wrongpassword');
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(screen.getByText('Invalid credentials')).toBeInTheDocument()
-    })
-    
+      expect(screen.getByText('Invalid credentials')).toBeInTheDocument();
+    });
+
     // Second submission should clear error
-    await user.clear(passwordInput)
-    await user.type(passwordInput, 'correctpassword')
-    await user.click(submitButton)
-    
+    await user.clear(passwordInput);
+    await user.type(passwordInput, 'correctpassword');
+    await user.click(submitButton);
+
     await waitFor(() => {
-      expect(screen.queryByText('Invalid credentials')).not.toBeInTheDocument()
-    })
-  })
-})
+      expect(screen.queryByText('Invalid credentials')).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('LoginForm password visibility', () => {
+  it('lets the customer check what they typed', async () => {
+    const user = userEvent.setup();
+    render(<LoginForm />);
+    const password = screen.getByPlaceholderText('Enter your password');
+    expect(password).toHaveAttribute('type', 'password');
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(password).toHaveAttribute('type', 'text');
+    expect(
+      screen.getByRole('button', { name: 'Hide password' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+});

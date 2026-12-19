@@ -12,6 +12,7 @@ import Input from '@/components/ui/Input';
 import PageHeader from '@/components/ui/PageHeader';
 import { AccountsAPI } from '@/lib/api/accounts';
 import { createAccountSchema } from '@/lib/utils/validation';
+import { productName } from '@/lib/format';
 
 const accountTypes = ['CHECKING', 'SAVINGS', 'CREDIT', 'INVESTMENT'] as const;
 
@@ -26,7 +27,7 @@ const CreateAccountPage: React.FC = () => {
     resolver: zodResolver(createAccountSchema),
     defaultValues: {
       accountType: 'CHECKING',
-      currency: 'USD',
+      currency: 'AUD',
     },
   });
 
@@ -59,7 +60,7 @@ const CreateAccountPage: React.FC = () => {
           <PageHeader
             eyebrow='Accounts'
             title='Open an account'
-            description='Choose a type, an opening balance, and a currency. Use AUD if you plan to send outbound payments.'
+            description='Most customers start with an everyday account in Australian dollars. It opens straight away.'
           />
 
           <form
@@ -90,7 +91,7 @@ const CreateAccountPage: React.FC = () => {
               >
                 {accountTypes.map(type => (
                   <option key={type} value={type}>
-                    {type.charAt(0) + type.slice(1).toLowerCase()}
+                    {productName(type)}
                   </option>
                 ))}
               </select>
@@ -121,7 +122,7 @@ const CreateAccountPage: React.FC = () => {
               label='Currency'
               maxLength={3}
               autoCapitalize='characters'
-              helperText='Three-letter code. USD is the default. AUD is used for outbound payments.'
+              helperText='Three-letter code, AUD by default. Outbound payments are sent from AUD accounts.'
               error={errors.currency?.message}
               {...register('currency', {
                 setValueAs: (value: string) => (value ?? '').toUpperCase(),

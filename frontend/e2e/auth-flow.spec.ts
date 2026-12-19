@@ -4,40 +4,49 @@ test.describe('Authentication Flow', () => {
   test('should complete full registration to login flow', async ({ page }) => {
     // Step 1: Navigate to registration page
     await page.goto('/register');
-    
+
     // Step 2: Fill registration form
     await page.getByPlaceholder('Choose a username').fill('newtestuser');
-    await page.getByPlaceholder('Enter your email address').fill('newtest@example.com');
+    await page
+      .getByPlaceholder('Enter your email address')
+      .fill('newtest@example.com');
     await page.getByPlaceholder('Create a password').fill('Password123');
     await page.getByPlaceholder('Confirm your password').fill('Password123');
-    
+
     // Mock successful registration
-    await page.route('**/api/v1/users/register', async (route) => {
+    await page.route('**/api/v1/users/register', async route => {
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          message: 'Registration successful. Please check your email to verify your account.',
+          message:
+            'Registration successful. Please check your email to verify your account.',
         }),
       });
     });
-    
+
     // Step 3: Submit registration
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
-    await page.getByRole('button', { name: 'Create account' }).click({ noWaitAfter: true });
+    await page
+      .getByRole('button', { name: 'Create account' })
+      .click({ noWaitAfter: true });
     await expect(page.getByText('Account created successfully!')).toBeVisible();
-    
+
     // Step 4: Navigate to login page
-    await page.getByRole('link', { name: 'sign in to your existing account' }).click();
+    await page
+      .getByRole('link', { name: 'sign in to your existing account' })
+      .click();
     await expect(page).toHaveURL('/login');
-    
+
     // Step 5: Login with the same credentials
-    await page.getByPlaceholder('Enter your username or email').fill('newtestuser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('newtestuser');
     await page.getByPlaceholder('Enter your password').fill('Password123');
-    
+
     // Mock successful login
-    await page.route('**/api/v1/users/login', async (route) => {
+    await page.route('**/api/v1/users/login', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -49,9 +58,9 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Mock profile endpoint
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -66,26 +75,30 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Step 6: Submit login
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/dashboard');
-    
+
     // Step 7: Verify user is logged in
-    await expect(page.getByText(new RegExp(`Welcome back, newtestuser!`))).toBeVisible();
+    await expect(
+      page.getByText(/Good (morning|afternoon|evening), newtestuser/),
+    ).toBeVisible();
   });
 
   test('should protect routes when not authenticated', async ({ page }) => {
     // Try to access protected route without authentication
     await page.goto('/dashboard');
-    
+
     // Should redirect to login
     await expect(page).toHaveURL('/login');
   });
 
-  test('should redirect authenticated users away from login/register', async ({ page }) => {
+  test('should redirect authenticated users away from login/register', async ({
+    page,
+  }) => {
     // Mock authentication
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -100,16 +113,16 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Set up authentication state
     await page.addInitScript(() => {
       window.localStorage.setItem('auth_token', 'fake-jwt-token');
     });
-    
+
     // Try to access login page when authenticated
     await page.goto('/login');
     await expect(page).toHaveURL('/dashboard');
-    
+
     // Try to access register page when authenticated
     await page.goto('/register');
     await expect(page).toHaveURL('/dashboard');
@@ -117,7 +130,7 @@ test.describe('Authentication Flow', () => {
 
   test('should handle logout flow', async ({ page }) => {
     // Mock authentication
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -132,41 +145,43 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Mock accounts data
-    await page.route('**/api/v1/accounts', async (route) => {
+    await page.route('**/api/v1/accounts', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([]),
       });
     });
-    
+
     // Mock transactions data
-    await page.route('**/api/v1/transactions/recent*', async (route) => {
+    await page.route('**/api/v1/transactions/recent*', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([]),
       });
     });
-    
+
     // Set up authentication state
     await page.addInitScript(() => {
       window.localStorage.setItem('auth_token', 'fake-jwt-token');
     });
-    
+
     // Navigate to dashboard
     await page.goto('/dashboard');
-    await expect(page.getByText('Welcome back, testuser!')).toBeVisible();
-    
+    await expect(
+      page.getByText(/Good (morning|afternoon|evening), testuser/),
+    ).toBeVisible();
+
     // Logout
-    await page.getByRole('button', { name: 'Logout' }).click();
-    
+    await page.getByRole('button', { name: 'Log out' }).click();
+
     // Should redirect to login
     await expect(page).toHaveURL('/login');
 
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -179,7 +194,7 @@ test.describe('Authentication Flow', () => {
 
   test('should handle token expiration', async ({ page }) => {
     // Mock authentication with expired token
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -189,24 +204,24 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Set up authentication state with expired token
     await page.addInitScript(() => {
       window.localStorage.setItem('auth_token', 'expired-jwt-token');
     });
-    
+
     // Try to access protected route
     await page.goto('/dashboard');
-    
+
     // Should redirect to login due to token expiration
     await expect(page).toHaveURL('/login');
   });
 
   test('should handle invalid credentials', async ({ page }) => {
     await page.goto('/login');
-    
+
     // Mock failed login
-    await page.route('**/api/v1/users/login', async (route) => {
+    await page.route('**/api/v1/users/login', async route => {
       await route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -216,24 +231,28 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Fill login form with invalid credentials
-    await page.getByPlaceholder('Enter your username or email').fill('wronguser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('wronguser');
     await page.getByPlaceholder('Enter your password').fill('wrongpassword');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
+
     // Should display error message
     await expect(page.getByText('Invalid username or password')).toBeVisible();
-    
+
     // Should remain on login page
     await expect(page).toHaveURL('/login');
   });
 
-  test('should handle registration with existing username', async ({ page }) => {
+  test('should handle registration with existing username', async ({
+    page,
+  }) => {
     await page.goto('/register');
-    
+
     // Mock registration failure
-    await page.route('**/api/v1/users/register', async (route) => {
+    await page.route('**/api/v1/users/register', async route => {
       await route.fulfill({
         status: 409,
         contentType: 'application/json',
@@ -243,25 +262,27 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Fill registration form
     await page.getByPlaceholder('Choose a username').fill('existinguser');
-    await page.getByPlaceholder('Enter your email address').fill('existing@example.com');
+    await page
+      .getByPlaceholder('Enter your email address')
+      .fill('existing@example.com');
     await page.getByPlaceholder('Create a password').fill('Password123');
     await page.getByPlaceholder('Confirm your password').fill('Password123');
     await page.getByRole('checkbox', { name: /I agree to the/ }).check();
     await page.getByRole('button', { name: 'Create account' }).click();
-    
+
     // Should display error message
     await expect(page.getByText('Username already exists')).toBeVisible();
-    
+
     // Should remain on register page
     await expect(page).toHaveURL('/register');
   });
 
   test('should handle session timeout during activity', async ({ page }) => {
     // Mock initial authentication
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -276,36 +297,38 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Mock accounts data initially
-    await page.route('**/api/v1/accounts', async (route) => {
+    await page.route('**/api/v1/accounts', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([]),
       });
     });
-    
+
     // Mock transactions data
-    await page.route('**/api/v1/transactions/recent*', async (route) => {
+    await page.route('**/api/v1/transactions/recent*', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([]),
       });
     });
-    
+
     // Set up authentication state
     await page.addInitScript(() => {
       window.localStorage.setItem('auth_token', 'fake-jwt-token');
     });
-    
+
     // Navigate to dashboard
     await page.goto('/dashboard');
-    await expect(page.getByText('Welcome back, testuser!')).toBeVisible();
-    
+    await expect(
+      page.getByText(/Good (morning|afternoon|evening), testuser/),
+    ).toBeVisible();
+
     // Change API to return 401 (simulating session timeout)
-    await page.route('**/api/v1/accounts', async (route) => {
+    await page.route('**/api/v1/accounts', async route => {
       await route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -315,10 +338,10 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Navigate to accounts page (should trigger session timeout)
     await page.getByRole('link', { name: 'View all accounts' }).click();
-    
+
     // Should redirect to login
     await expect(page).toHaveURL('/login');
   });
@@ -326,16 +349,18 @@ test.describe('Authentication Flow', () => {
   test('should preserve intended destination after login', async ({ page }) => {
     // Try to access protected route without authentication
     await page.goto('/accounts');
-    
+
     // Should redirect to login
     await expect(page).toHaveURL('/login');
-    
+
     // Login successfully
-    await page.getByPlaceholder('Enter your username or email').fill('testuser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('testuser');
     await page.getByPlaceholder('Enter your password').fill('Password123');
-    
+
     // Mock successful login
-    await page.route('**/api/v1/users/login', async (route) => {
+    await page.route('**/api/v1/users/login', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -347,9 +372,9 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Mock profile endpoint
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -364,18 +389,18 @@ test.describe('Authentication Flow', () => {
         }),
       });
     });
-    
+
     // Mock accounts data
-    await page.route('**/api/v1/accounts', async (route) => {
+    await page.route('**/api/v1/accounts', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([]),
       });
     });
-    
+
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
+
     await expect(page).toHaveURL('/dashboard');
   });
 });
