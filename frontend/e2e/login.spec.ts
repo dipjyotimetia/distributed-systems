@@ -6,8 +6,12 @@ test.describe('Login Page', () => {
   });
 
   test('should display login form', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Sign in to your account' })).toBeVisible();
-    await expect(page.getByPlaceholder('Enter your username or email')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Sign in to your account' }),
+    ).toBeVisible();
+    await expect(
+      page.getByPlaceholder('Enter your username or email'),
+    ).toBeVisible();
     await expect(page.getByPlaceholder('Enter your password')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   });
@@ -16,17 +20,21 @@ test.describe('Login Page', () => {
     await page.getByPlaceholder('Enter your username or email').fill('');
     await page.getByPlaceholder('Enter your password').fill('');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
+
     await expect(page.getByText('Username or email is required')).toBeVisible();
     await expect(page.getByText('Password is required')).toBeVisible();
   });
 
   test('should show validation error for short password', async ({ page }) => {
-    await page.getByPlaceholder('Enter your username or email').fill('testuser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('testuser');
     await page.getByPlaceholder('Enter your password').fill('123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
-    await expect(page.getByText('Password must be at least 8 characters')).toBeVisible();
+
+    await expect(
+      page.getByText('Password must be at least 8 characters'),
+    ).toBeVisible();
   });
 
   test('should navigate to register page', async ({ page }) => {
@@ -36,7 +44,7 @@ test.describe('Login Page', () => {
 
   test('should show loading state during login', async ({ page }) => {
     // Mock a slow API response
-    await page.route('**/api/v1/users/login', async (route) => {
+    await page.route('**/api/v1/users/login', async route => {
       await page.waitForTimeout(2000);
       await route.fulfill({
         status: 200,
@@ -50,16 +58,20 @@ test.describe('Login Page', () => {
       });
     });
 
-    await page.getByPlaceholder('Enter your username or email').fill('testuser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('testuser');
     await page.getByPlaceholder('Enter your password').fill('Password123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
+
     await expect(page.getByText('Signing in...')).toBeVisible();
   });
 
-  test('should display error message for invalid credentials', async ({ page }) => {
+  test('should display error message for invalid credentials', async ({
+    page,
+  }) => {
     // Mock failed login response
-    await page.route('**/api/v1/users/login', async (route) => {
+    await page.route('**/api/v1/users/login', async route => {
       await route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -70,16 +82,18 @@ test.describe('Login Page', () => {
       });
     });
 
-    await page.getByPlaceholder('Enter your username or email').fill('testuser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('testuser');
     await page.getByPlaceholder('Enter your password').fill('wrongpassword');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
+
     await expect(page.getByText('Invalid credentials')).toBeVisible();
   });
 
   test('should redirect to dashboard on successful login', async ({ page }) => {
     // Mock successful login response
-    await page.route('**/api/v1/users/login', async (route) => {
+    await page.route('**/api/v1/users/login', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -92,7 +106,7 @@ test.describe('Login Page', () => {
       });
     });
 
-    await page.route('**/api/v1/users/profile', async (route) => {
+    await page.route('**/api/v1/users/profile', async route => {
       await route.fulfill({
         status: 401,
         contentType: 'application/json',
@@ -100,10 +114,12 @@ test.describe('Login Page', () => {
       });
     });
 
-    await page.getByPlaceholder('Enter your username or email').fill('testuser');
+    await page
+      .getByPlaceholder('Enter your username or email')
+      .fill('testuser');
     await page.getByPlaceholder('Enter your password').fill('Password123');
     await page.getByRole('button', { name: 'Sign in' }).click();
-    
+
     await expect(page).toHaveURL('/dashboard');
   });
 
@@ -111,20 +127,26 @@ test.describe('Login Page', () => {
     const checkbox = page.getByRole('checkbox', { name: 'Remember me' });
     await expect(checkbox).toBeVisible();
     await expect(checkbox).not.toBeChecked();
-    
+
     await checkbox.click();
     await expect(checkbox).toBeChecked();
   });
 
   test('should have forgot password link', async ({ page }) => {
-    await expect(page.getByRole('link', { name: 'Forgot your password?' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Forgot your password?' }),
+    ).toBeVisible();
   });
 
   test('should be responsive on mobile', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    
-    await expect(page.getByRole('heading', { name: 'Sign in to your account' })).toBeVisible();
-    await expect(page.getByPlaceholder('Enter your username or email')).toBeVisible();
+
+    await expect(
+      page.getByRole('heading', { name: 'Sign in to your account' }),
+    ).toBeVisible();
+    await expect(
+      page.getByPlaceholder('Enter your username or email'),
+    ).toBeVisible();
     await expect(page.getByPlaceholder('Enter your password')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   });

@@ -26,6 +26,7 @@ export type Direction = 'in' | 'out' | 'between';
 export function directionOf(
   transaction: Transaction,
   accountId?: number,
+  ownAccountIds?: ReadonlySet<number>,
 ): Direction {
   if (accountId !== undefined) {
     if (
@@ -41,6 +42,16 @@ export function directionOf(
   }
   if (transaction.type === 'DEPOSIT') return 'in';
   if (transaction.type === 'WITHDRAWAL') return 'out';
+  if (ownAccountIds && transaction.type === 'TRANSFER') {
+    const fromOwn =
+      transaction.fromAccountId !== undefined &&
+      ownAccountIds.has(transaction.fromAccountId);
+    const toOwn =
+      transaction.toAccountId !== undefined &&
+      ownAccountIds.has(transaction.toAccountId);
+    if (fromOwn && !toOwn) return 'out';
+    if (toOwn && !fromOwn) return 'in';
+  }
   return 'between';
 }
 

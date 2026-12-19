@@ -153,6 +153,13 @@ const DashboardPage: React.FC = () => {
     () => new Map(accounts.map(account => [account.id, account.currency])),
     [accounts],
   );
+  const ownAccountIds = useMemo(
+    () => new Set(accounts.map(account => account.id)),
+    [accounts],
+  );
+  const openCount = accounts.filter(
+    account => account.status !== 'CLOSED',
+  ).length;
   const transferHref = everyday
     ? `/accounts/${everyday.id}/transfer`
     : '/accounts';
@@ -235,11 +242,9 @@ const DashboardPage: React.FC = () => {
                 </ul>
               )}
               <p className='mt-3 text-sm text-canvas/60'>
-                Across{' '}
-                {accounts.filter(account => account.status !== 'CLOSED')
-                  .length || 'your'}{' '}
-                Apex
-                {accounts.length === 1 ? ' account' : ' accounts'}
+                {openCount > 0
+                  ? `Across ${openCount} Apex ${openCount === 1 ? 'account' : 'accounts'}`
+                  : 'Across your Apex accounts'}
               </p>
             </div>
             <nav
@@ -355,6 +360,7 @@ const DashboardPage: React.FC = () => {
               ) : (
                 <ActivityList
                   transactions={transactions}
+                  ownAccountIds={ownAccountIds}
                   currencyFor={transaction =>
                     currencyOf.get(
                       transaction.fromAccountId ??

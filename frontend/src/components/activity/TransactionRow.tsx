@@ -56,6 +56,7 @@ interface TransactionRowProps {
   transaction: Transaction;
   /** Read the direction from this account's side (account detail pages). */
   accountId?: number;
+  ownAccountIds?: ReadonlySet<number>;
   /** Currency to show when the transaction itself carries none. */
   fallbackCurrency?: string;
   /** Extra controls under the amount, such as Cancel or Dispute. */
@@ -71,11 +72,12 @@ interface TransactionRowProps {
 const TransactionRow: React.FC<TransactionRowProps> = ({
   transaction,
   accountId,
+  ownAccountIds,
   fallbackCurrency,
   actions,
   children,
 }) => {
-  const direction = directionOf(transaction, accountId);
+  const direction = directionOf(transaction, accountId, ownAccountIds);
   const Icon =
     (transaction.category && categoryIcons[transaction.category]) ||
     directionIcons[direction];

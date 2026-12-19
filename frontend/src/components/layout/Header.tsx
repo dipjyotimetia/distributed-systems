@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -135,6 +135,15 @@ const Header: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -200,7 +209,7 @@ const Header: React.FC = () => {
 
       <aside
         id='app-nav'
-        className={`${open ? 'translate-x-0' : '-translate-x-full'} fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-ink text-canvas transition-transform lg:translate-x-0`}
+        className={`${open ? 'translate-x-0' : '-translate-x-full max-lg:invisible'} fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-ink text-canvas transition-transform lg:translate-x-0`}
       >
         <div className='px-6 pb-5 pt-6'>
           <Link

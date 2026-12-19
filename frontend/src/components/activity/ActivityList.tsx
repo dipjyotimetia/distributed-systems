@@ -9,6 +9,8 @@ interface ActivityListProps {
   transactions: readonly Transaction[];
   accountId?: number;
   fallbackCurrency?: string;
+  /** The customer's own account ids, so a transfer to or from someone else is signed. */
+  ownAccountIds?: ReadonlySet<number>;
   /** Currency for a transaction that carries none, e.g. the currency of its account. */
   currencyFor?: (transaction: Transaction) => string | undefined;
   renderActions?: (transaction: Transaction) => React.ReactNode;
@@ -21,6 +23,7 @@ const ActivityList: React.FC<ActivityListProps> = ({
   accountId,
   fallbackCurrency,
   currencyFor,
+  ownAccountIds,
   renderActions,
   renderDetails,
 }) => {
@@ -28,7 +31,7 @@ const ActivityList: React.FC<ActivityListProps> = ({
   return (
     <div>
       {groups.map(group => (
-        <section key={group.key} aria-labelledby={`day-${group.key}`}>
+        <div key={group.key} role='group' aria-labelledby={`day-${group.key}`}>
           <h3
             id={`day-${group.key}`}
             className='border-b border-line pb-2 pt-4 text-xs font-semibold uppercase tracking-[0.12em] text-ink/65 first:pt-0'
@@ -41,6 +44,7 @@ const ActivityList: React.FC<ActivityListProps> = ({
                 <TransactionRow
                   transaction={transaction}
                   accountId={accountId}
+                  ownAccountIds={ownAccountIds}
                   fallbackCurrency={
                     currencyFor?.(transaction) ?? fallbackCurrency
                   }
@@ -51,7 +55,7 @@ const ActivityList: React.FC<ActivityListProps> = ({
               </li>
             ))}
           </ul>
-        </section>
+        </div>
       ))}
     </div>
   );

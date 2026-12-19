@@ -33,6 +33,8 @@ interface MovementStatusProps {
   details?: Array<[label: string, value: React.ReactNode]>;
   /** Where "Done" takes the customer, usually back to the account. */
   doneHref?: string;
+  /** Clears the finished movement and resets the page's form, for "Make another". */
+  onStartNew?: () => void;
 }
 
 /**
@@ -44,6 +46,7 @@ export default function MovementStatus({
   movement,
   details = [],
   doneHref,
+  onStartNew,
 }: MovementStatusProps) {
   const submission = movement.submission;
   const outcome = submission?.outcome;
@@ -131,7 +134,7 @@ export default function MovementStatus({
               aria-hidden='true'
             >
               <Icon
-                className={`h-7 w-7 ${status ? '' : 'animate-spin'}`}
+                className={`h-7 w-7 ${status || movement.failure ? '' : 'animate-spin'}`}
                 strokeWidth={1.8}
               />
             </span>
@@ -158,6 +161,8 @@ export default function MovementStatus({
               {doneHref && (
                 <Link
                   href={doneHref}
+                  // Leaving clears the finished receipt so the next visit starts a fresh form.
+                  onClick={movement.startNew}
                   className='inline-flex items-center justify-center rounded-full bg-ink px-5 py-2 text-sm font-medium text-canvas hover:bg-[#24362f]'
                 >
                   Done
@@ -167,10 +172,20 @@ export default function MovementStatus({
                 type='button'
                 variant='outline'
                 size='sm'
-                onClick={movement.startNew}
+                onClick={onStartNew ?? movement.startNew}
               >
                 Make another {noun.toLowerCase()}
               </Button>
+            </div>
+          )}
+          {status === 'PENDING' && doneHref && (
+            <div className='mt-5 flex justify-center'>
+              <Link
+                href={doneHref}
+                className='inline-flex items-center justify-center rounded-full border border-line px-5 py-2 text-sm font-medium text-ink hover:bg-[#f6f1e6]'
+              >
+                Back to account
+              </Link>
             </div>
           )}
         </div>

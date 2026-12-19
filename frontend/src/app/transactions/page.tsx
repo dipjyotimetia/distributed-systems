@@ -22,7 +22,7 @@ import { accountName, maskAccount } from '@/lib/format';
 
 const pageSize = 20;
 const selectClass =
-  'block w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass';
+  'block w-full rounded-xl border border-line bg-surface px-3 py-2 text-base text-ink sm:text-sm focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass';
 
 const TransactionsPage: React.FC = () => {
   return (
@@ -135,6 +135,10 @@ const TransactionsView: React.FC = () => {
     () => new Map(accounts.map(account => [account.id, account])),
     [accounts],
   );
+  const ownAccountIds = useMemo(
+    () => new Set(accounts.map(account => account.id)),
+    [accounts],
+  );
   const scopedAccount = accountId ? byId.get(accountId) : undefined;
 
   const label = (id: number) => {
@@ -240,9 +244,16 @@ const TransactionsView: React.FC = () => {
                 id='activity-search'
                 type='search'
                 value={searchText}
-                onChange={event => setSearchText(event.target.value)}
+                onChange={event => {
+                  setSearchText(event.target.value);
+                  // Emptying the box shows everything again without another Enter.
+                  if (event.target.value === '' && search !== '') {
+                    setSearch('');
+                    resetPage();
+                  }
+                }}
                 placeholder='Search by description'
-                className='block w-full rounded-full border border-line bg-canvas/60 py-2.5 pl-9 pr-4 text-sm text-ink placeholder:text-ink/45 focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass'
+                className='block w-full rounded-full border border-line bg-canvas/60 py-2.5 pl-9 pr-4 text-base text-ink sm:text-sm placeholder:text-ink/45 focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass'
               />
             </form>
             <div className='mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end'>
@@ -329,19 +340,29 @@ const TransactionsView: React.FC = () => {
                 <span className='font-semibold text-ink'>
                   {summary.totalTransactions}
                 </span>{' '}
-                <span className='text-ink/70'>transactions</span>
+                <span className='text-ink/70'>
+                  {summary.totalTransactions === 1
+                    ? 'transaction'
+                    : 'transactions'}
+                </span>
               </li>
               <li className='rounded-full bg-surface px-3 py-1.5 ring-1 ring-line'>
                 <span className='font-semibold text-ink'>
                   {summary.totalDeposits}
                 </span>{' '}
-                <span className='text-ink/70'>deposits</span>
+                <span className='text-ink/70'>
+                  {summary.totalDeposits === 1 ? 'deposit' : 'deposits'}
+                </span>
               </li>
               <li className='rounded-full bg-surface px-3 py-1.5 ring-1 ring-line'>
                 <span className='font-semibold text-ink'>
                   {summary.totalWithdrawals}
                 </span>{' '}
-                <span className='text-ink/70'>withdrawals</span>
+                <span className='text-ink/70'>
+                  {summary.totalWithdrawals === 1
+                    ? 'withdrawal'
+                    : 'withdrawals'}
+                </span>
               </li>
               {summary.pendingTransactions > 0 && (
                 <li className='rounded-full bg-amber-50 px-3 py-1.5 text-amber-900 ring-1 ring-amber-600/20'>
@@ -396,6 +417,7 @@ const TransactionsView: React.FC = () => {
               <ActivityList
                 transactions={transactions}
                 accountId={accountId}
+                ownAccountIds={ownAccountIds}
                 currencyFor={currencyFor}
                 renderDetails={transaction => (
                   <>

@@ -7,12 +7,10 @@ import type { Page, Route } from '@playwright/test';
  */
 export const NOW = new Date('2026-12-19T09:30:00+11:00');
 
-const daysAgo = (days: number, hour = 10, minute = 0) => {
-  const date = new Date(NOW);
-  date.setDate(date.getDate() - days);
-  date.setHours(hour, minute, 0, 0);
-  return date.toISOString();
-};
+// Built in Sydney time (UTC+11 in December) whatever the runner's timezone is, so a row
+// stamped "today at 8:12" stays under the "Today" heading in the browser's Sydney clock.
+const daysAgo = (days: number, hour = 10, minute = 0) =>
+  new Date(Date.UTC(2026, 11, 19 - days, hour - 11, minute)).toISOString();
 
 export const user = {
   id: 7,
