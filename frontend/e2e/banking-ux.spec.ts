@@ -128,9 +128,12 @@ test.describe('banking screens', () => {
     await page.goto('/accounts/101/withdraw');
     await page.getByLabel(/^Amount/).fill('5000');
     await page.getByRole('button', { name: 'Review withdrawal' }).click();
-    await expect(page.getByRole('alert')).toContainText(
-      'more than the $4,701.37 available',
-    );
+    // Next's route announcer is also an alert, so pick ours by its text.
+    await expect(
+      page
+        .getByRole('alert')
+        .filter({ hasText: 'more than the $4,701.37 available' }),
+    ).toBeVisible();
     await capture(page, testInfo, '07-withdraw-limit');
   });
 
