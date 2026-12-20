@@ -5,7 +5,7 @@ RUN go mod download
 COPY . ./
 RUN CGO_ENABLED=0 go build -trimpath -o /kyc-service ./cmd/kyc
 
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 RUN apk add --no-cache ca-certificates
 COPY --from=build /kyc-service /usr/local/bin/kyc-service
 USER 65532:65532
