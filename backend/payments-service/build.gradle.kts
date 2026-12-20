@@ -13,7 +13,7 @@ version = findProperty("serviceVersion") as String
 
 dependencyManagement {
     imports {
-        mavenBom("io.opentelemetry:opentelemetry-bom:1.68.0")
+        mavenBom("io.opentelemetry:opentelemetry-bom:1.69.0")
     }
 }
 
@@ -39,7 +39,7 @@ dependencies {
     implementation("org.apache.avro:avro:1.12.2")
     implementation("io.temporal:temporal-sdk:1.42.0")
     implementation("io.temporal:temporal-opentracing:1.42.0")
-    implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.68.0")
+    implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.69.0")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
     implementation("io.grpc:grpc-netty-shaded:1.86.0")
     implementation("io.grpc:grpc-protobuf:1.86.0")

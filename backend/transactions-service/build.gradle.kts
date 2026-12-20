@@ -14,7 +14,7 @@ version = findProperty("serviceVersion") as String
 
 dependencyManagement {
     imports {
-        mavenBom("io.opentelemetry:opentelemetry-bom:1.68.0")
+        mavenBom("io.opentelemetry:opentelemetry-bom:1.69.0")
         mavenBom("io.grpc:grpc-bom:1.86.0")
     }
     dependencies {
@@ -44,9 +44,9 @@ dependencies {
     implementation("io.jsonwebtoken:jjwt-api:0.13.0")
     runtimeOnly("io.jsonwebtoken:jjwt-impl:0.13.0")
     runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
-    implementation("io.opentelemetry:opentelemetry-api:1.68.0")
+    implementation("io.opentelemetry:opentelemetry-api:1.69.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.34.0")
-    implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.68.0")
+    implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.69.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-jdbc:2.34.0-alpha")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("org.springframework.boot:spring-boot-starter-grpc-client")

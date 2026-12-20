@@ -14,7 +14,7 @@ version = findProperty("serviceVersion") as String
 
 dependencyManagement {
     imports {
-        mavenBom("io.opentelemetry:opentelemetry-bom:1.68.0")
+        mavenBom("io.opentelemetry:opentelemetry-bom:1.69.0")
         mavenBom("io.grpc:grpc-bom:1.86.0")
         mavenBom("software.amazon.awssdk:bom:2.60.3")
     }
@@ -26,7 +26,7 @@ dependencyManagement {
 dependencies {
     implementation("io.temporal:temporal-sdk:1.42.0")
     implementation("io.temporal:temporal-opentracing:1.42.0")
-    implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.68.0")
+    implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.69.0")
     testImplementation("io.temporal:temporal-testing:1.42.0")
     implementation("com.google.protobuf:protobuf-java:4.37.0")
     implementation("io.grpc:grpc-netty:1.86.0")
@@ -47,9 +47,9 @@ dependencies {
     implementation("io.jsonwebtoken:jjwt-api:0.13.0")
     runtimeOnly("io.jsonwebtoken:jjwt-impl:0.13.0")
     runtimeOnly("io.jsonwebtoken:jjwt-jackson:0.13.0")
-    implementation("io.opentelemetry:opentelemetry-api:1.68.0")
+    implementation("io.opentelemetry:opentelemetry-api:1.69.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-spring-boot-starter:2.34.0")
-    implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.68.0")
+    implementation("io.opentelemetry:opentelemetry-exporter-otlp:1.69.0")
     implementation("io.opentelemetry.instrumentation:opentelemetry-jdbc:2.34.0-alpha")
     implementation("io.opentelemetry.instrumentation:opentelemetry-grpc-1.6:2.34.0-alpha")
     implementation("io.micrometer:micrometer-registry-prometheus")
