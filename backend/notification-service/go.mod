@@ -9,7 +9,7 @@ require (
 	github.com/twmb/avro v1.11.0
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/sr v1.9.0
-	go.mongodb.org/mongo-driver/v2 v2.10.2
+	go.mongodb.org/mongo-driver/v2 v2.11.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0
