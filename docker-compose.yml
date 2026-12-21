@@ -53,7 +53,7 @@ services:
       - banking-network
 
   mongodb:
-    image: mongo:9.0.8
+    image: mongo:9.0.9
     volumes:
       - mongodb_data:/data/db
     networks: [banking-network]
@@ -507,7 +507,7 @@ services:
 
   # Redis for rate limiting
   redis:
-    image: redis:8.12.1-alpine
+    image: redis:8.12.2-alpine
     container_name: banking-redis
     ports:
       - "127.0.0.1:6379:6379"
@@ -1024,7 +1024,7 @@ services:
   # kubernetes/observability/otel-collector.yaml, then forwards traces to Jaeger, logs to
   # Loki, and SDK metrics plus span-derived RED / service-graph metrics to Prometheus (:8889).
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     container_name: banking-otel-collector
     command: ["--config=/etc/otelcol/config.yaml"]
     # memory_limiter in config/otel-collector.yaml works as a percentage of this limit.
@@ -1059,7 +1059,7 @@ services:
   # services, plus infrastructure) and pushes it to Loki. Containers labelled
   # banking.logs=otlp are skipped because their logs already arrive over OTLP.
   alloy:
-    image: grafana/alloy:v1.22.1
+    image: grafana/alloy:v1.23.0
     container_name: banking-alloy
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     volumes:
@@ -1082,7 +1082,7 @@ services:
       - banking-network
 
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     container_name: banking-prometheus
     ports:
       - "9090:9090"
