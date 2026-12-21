@@ -51,7 +51,7 @@ dependencies {
     testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("org.bouncycastle:bctls-jdk18on:1.87")
     implementation("software.amazon.awssdk:s3:2.60.3")
-    implementation("org.apache.sshd:sshd-sftp:2.20.1")
+    implementation("org.apache.sshd:sshd-sftp:2.21.0")
     // Optional in MINA SSHD, but required for its hybrid post-quantum KEX (ML-KEM, sntrup761).
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("io.micrometer:micrometer-registry-prometheus")
