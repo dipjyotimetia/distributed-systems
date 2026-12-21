@@ -9,7 +9,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /fraud-service ./cmd/server
 
 # ---- runtime ----
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 
 RUN addgroup -g 10001 -S fraud && adduser -u 10001 -S fraud -G fraud
 

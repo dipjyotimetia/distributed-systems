@@ -5,7 +5,7 @@ RUN go mod download
 COPY . ./
 RUN CGO_ENABLED=0 go build -trimpath -o /disputes-service ./cmd/disputes
 
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 RUN apk add --no-cache ca-certificates
 COPY --from=build /disputes-service /usr/local/bin/disputes-service
 USER 65532:65532
