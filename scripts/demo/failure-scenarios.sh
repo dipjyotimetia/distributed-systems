@@ -34,7 +34,7 @@ case "${1:-}" in
     echo "docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.payments.yml up -d"
     echo "Reconciliation mismatches stay visible as payments_reconciliation_discrepancies"
     echo "and on /operations/payments for an allowlisted operator."
-    echo "Set PAYMENTS_ENABLED=true on the simulation client only after OUTBOUND_PAYMENTS_ENABLED=true."
+    echo "For payment traffic, set JOURNEY_WEIGHTS=outbound-payments=5 on the simulation client after OUTBOUND_PAYMENTS_ENABLED=true."
     ;;
   *)
     echo "Usage: $0 fraud-closed|kafka-pause|kafka-resume|temporal|payments" >&2

@@ -64,7 +64,11 @@ curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
 python3 - "$base" "$jar" <<'PY'
 import json, sys, time, urllib.request
 base, jar = sys.argv[1:]
-cookie = open(jar).read().splitlines()[-1].split("\t")[-1]
+cookie = next(
+    fields[6]
+    for fields in (line.split("\t") for line in open(jar).read().splitlines())
+    if len(fields) == 7 and fields[5] == "auth_token"
+)
 for _ in range(30):
     request = urllib.request.Request(base + "/api/v1/kyc", headers={"Cookie": "auth_token=" + cookie})
     status = json.load(urllib.request.urlopen(request)).get("status")
@@ -87,7 +91,7 @@ curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
 echo "Ask the fixture AI assistant"
 curl -fsS -c "$jar" -b "$jar" -H 'content-type: application/json' \
   -d '{"message":"What can you see?","locale":"en-US"}' \
-  "${base}/api/ai/chat" >/dev/null
+  "${base}/api/v1/ai/chat" >/dev/null
 
 echo
 echo "Open the trace in Jaeger: http://localhost:16686"

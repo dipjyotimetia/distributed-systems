@@ -7,25 +7,26 @@ metadata:
     app: banking-sim
     component: config
 data:
-  # Application configuration
-  NODE_ENV: "production"
   LOG_LEVEL: "info"
-  LOG_FORMAT: "json"
 
-  # Target application settings
+  # Where to send requests. simulation-client/README.md describes every setting.
   TARGET_BASE_URL: "http://banking-frontend:80"
-  NOTIFICATION_SERVICE_URL: "http://banking-notification:80"
+  API_GATEWAY_URL: "http://banking-gateway:80"
+  OPENBANKING_URL: "http://banking-openbanking:8097"
+  AI_SERVICE_URL: "http://banking-ai:8080"
   REQUEST_TIMEOUT: "15000"
+  MAX_RETRIES: "5"
 
-  # Simulation settings - burst mode produces spiky, realistic traffic
-  CONCURRENT_USERS: "5"
+  # These journeys need Temporal and its workers, which only overlays/full runs.
+  JOURNEYS_DISABLED: "statements,kyc,cards,disputes,assistant,agent-payment,held-transfer,kyc-review,dispute-review"
+
+  # Customers
+  TOTAL_USERS: "1000"
   EXISTING_USER_PERCENTAGE: "80"
   SESSION_DURATION_MS: "300000"
   MIN_ACTION_DELAY: "1500"
   MAX_ACTION_DELAY: "6000"
   NEW_USER_DELAY: "3000"
-  MAX_RETRIES: "3"
-  RETRY_DELAY: "1000"
 
   # Organic traffic model (Ornstein–Uhlenbeck random walk + spikes)
   BURST_ENABLED: "true"
@@ -39,40 +40,13 @@ data:
   TRAFFIC_SPIKE_CHANCE: "0.07"    # per-update probability of a spike
   TRAFFIC_SPIKE_MAG: "8"          # max extra users on a spike
 
-  # Per session, chance of running one injected "unhappy path". One of five is the
-  # null-description deposit (the Replay Lab 400 fixture), so failing deposits land
-  # on ~ERROR_INJECTION_PROBABILITY/5 of sessions. Raised from 0.05 so the deposit
-  # errors are dense enough to find and pull in the Replay Lab demo.
+  # Chance per step that a customer makes a mistake the bank must refuse
   ERROR_INJECTION_PROBABILITY: "0.3"
 
-  # User pool configuration
-  TOTAL_USERS: "1000"
-
-  # Transaction simulation settings
-  DEPOSIT_PROBABILITY: "0.4"
-  WITHDRAWAL_PROBABILITY: "0.15"
-  TRANSFER_PROBABILITY: "0.05"
-  MIN_DEPOSIT: "10.00"
-  MAX_DEPOSIT: "1000.00"
-  MIN_WITHDRAWAL: "5.00"
-  MAX_WITHDRAWAL: "500.00"
-  MIN_TRANSFER: "10.00"
-  MAX_TRANSFER: "250.00"
-
-  # Feature toggles — disable endpoints that lack backend support
-  AI_CHAT_ENABLED: "true"
-  EXPORT_STATEMENT_ENABLED: "true"
-
-  # OpenTelemetry configuration (simulation-client uses OTLP HTTP exporter)
+  # OpenTelemetry traces over OTLP HTTP
   OTEL_SERVICE_NAME: "simulation-client"
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability:4318"
-  OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
-  OTEL_TRACES_EXPORTER: "otlp"
-  OTEL_METRICS_EXPORTER: "otlp"
-  OTEL_LOGS_EXPORTER: "otlp"
-  OTEL_TRACES_SAMPLER: "always_on"
-  OTEL_PROPAGATORS: "tracecontext"
   OTEL_RESOURCE_ATTRIBUTES: "service.namespace=banking-app,deployment.environment=decoy"
 
-  # Metrics reporting
+  # How often traffic totals are logged
   METRICS_INTERVAL: "30000"

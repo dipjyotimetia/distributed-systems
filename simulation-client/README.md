@@ -1,280 +1,125 @@
-# Banking Simulation Client
+# Simulation client
 
-A Node.js application that continuously simulates realistic user interactions with the banking application. This client generates concurrent user sessions performing typical banking operations like login, account management, and transactions.
+Acts as the bank's customers, partners and staff. It creates realistic traffic, checks that every
+journey works on a running stack, and records and replays what happened over HTTP and Kafka.
 
-## Features
+It is separate from the offline WireMock replay in `tests/replay/`, which tests one service at a time.
 
-- **Continuous User Simulation**: Generates realistic user traffic patterns
-- **Pre-existing User Pool**: 80% of traffic uses seeded simulation users, 20% creates new users
-- **Realistic Workflows**: Mimics real user behavior with appropriate delays and actions
-- **Configurable Load**: Adjustable concurrent users, session duration, and transaction patterns
-- **Organic burst traffic**: Mean-reverting concurrency with random spikes (`TRAFFIC_*` env vars)
-- **OpenTelemetry Integration**: Full observability with distributed tracing (OTLP HTTP)
-- **Workflow mix**: A small share of sessions file a dispute, queue a statement job, hit AI chat via the frontend BFF (`/api/v1/ai/chat`), and, when `PAYMENTS_ENABLED=true`, submit an outbound payment
-- **Kubernetes Ready**: Deployed as `banking-sim` with resource constraints
-- **Graceful Shutdown**: Proper signal handling and session cleanup
+| Command | What it does |
+|---|---|
+| `run [-for 10m]` | Continuous traffic until stopped. This is the default, and what Kubernetes runs. |
+| `check [journey...]` | Runs each journey once and exits 1 if one fails. |
+| `record -out FILE [-for 2m] [journey...]` | Runs the journeys, or traffic, and writes the requests, replies and Kafka records. |
+| `replay http FILE` | Sends the recorded requests again as new customers and compares the replies. |
+| `replay kafka FILE -brokers HOST:PORT` | Publishes the recorded Kafka records again. |
+| `list` | Shows the journeys. |
 
-This client generates **live** traffic against a running stack. Offline WireMock replay fixtures live under `tests/replay/` and are unrelated — they do not record from or depend on simulation-client.
+`<command> -h` shows every flag.
 
-## Architecture
+## Quick start
 
-```
-Simulation Client
-├── Configuration Management (environment-based)
-├── API Client (HTTP with retry logic)
-├── User Pool Manager (pre-existing vs new users)
-├── Workflow Engine (realistic user behavior)
-├── Session Manager (concurrent session handling)
-├── Metrics Reporter (OpenTelemetry integration)
-└── Health Monitoring (target application checks)
-```
-
-## User Behavior Patterns
-
-### Existing Users (80% of traffic)
-1. Login with pre-existing credentials
-2. Get user profile
-3. Check account balances
-4. View recent transactions
-5. Perform 0-3 random transactions (deposits, withdrawals, transfers)
-6. Check balances again
-7. Natural session end
-
-### New Users (20% of traffic)
-1. Register new account
-2. Login with new credentials
-3. Get user profile
-4. Check accounts (initially empty)
-5. Make initial deposit if accounts exist
-6. Check updated balance
-7. Natural session end
-
-## Quick Start
-
-### Local Development
+With the Compose stack up:
 
 ```bash
-# Install dependencies
-npm install
-
-# Create environment file
-make env-example
-cp .env.example .env
-
-# Edit .env with your target URL
-TARGET_BASE_URL=http://localhost:3000
-
-# Run in development mode
-npm run dev
-
-# Or run in production mode
-npm start
+docker compose --profile simulation up -d simulation-client          # continuous traffic
+docker compose --profile simulation run --rm simulation-client check # check everything once
 ```
 
-### Docker
+Or from a shell with Go, without Kafka, because Compose does not publish the broker:
 
 ```bash
-# Build Docker image
-make docker-build
-
-# Run container locally
-make docker-run
+cd simulation-client
+cp .env.example .env && set -a && . ./.env && set +a
+make check
 ```
 
-### Kubernetes Deployment
+### Staff journeys
+
+Journeys that need bank staff (held transfers, KYC and dispute reviews, data-sharing registration,
+ledger operations) are skipped until there are staff. Two are needed, because some decisions need a
+second person:
 
 ```bash
-# Deploy entire banking app (including simulation client)
-kubectl apply -k ../kubernetes/base/
-
-# Or deploy with local overlay for development
-kubectl apply -k ../kubernetes/overlays/local/
-
-# Check status
-make k8s-status
-
-# View logs
-make k8s-logs
-
-# Scale deployment
-make k8s-scale REPLICAS=3
+cd simulation-client && make operators   # prints the two ids, 1 and 2 on a new database
+cd ..
+export DISPUTES_OPERATOR_IDS=1,2 KYC_OPERATOR_IDS=1,2 OPENBANKING_ADMIN_IDS=1,2
+export SIM_OPERATOR_USERNAME=harper.clark.001 SIM_SECOND_OPERATOR_USERNAME=ava.thompson.002
+docker compose --profile simulation up -d
 ```
 
-## Configuration
+`check` prints why each skipped journey was skipped, and `-strict` makes a skip a failure.
 
-The simulation client is configured via environment variables:
+## Journeys
 
-### Application Settings
-- `NODE_ENV`: Environment (development/production)
-- `LOG_LEVEL`: Logging level (debug/info/warn/error)
-- `TARGET_BASE_URL`: Banking application URL
+The journeys cover every operation in `contracts/` (OpenAPI, gRPC, Kafka), either by calling it or by
+making the bank call it. `internal/journey/contract_test.go` fails when a contract gains something
+that no journey covers.
 
-### Simulation Settings
-- `CONCURRENT_USERS`: Number of concurrent user sessions when burst mode is off (default: 10)
-- `EXISTING_USER_PERCENTAGE`: Percentage using pre-existing users (default: 80)
-- `SESSION_DURATION_MS`: Configured session duration hint (default: 300000ms/5min)
-- `MIN_ACTION_DELAY`/`MAX_ACTION_DELAY`: Delays between user actions
-- `NEW_USER_DELAY`: Delay between starting new sessions
+Three journeys run only when named, because the default stack does not have what they need or because
+they leave something behind:
 
-### Organic traffic (burst) Settings
-When `BURST_ENABLED=true` (default), concurrency follows a mean-reverting random walk with occasional spikes — not a fixed square-wave pulse:
-- `BURST_BASE_USERS` / `BURST_PEAK_USERS`: concurrency floor and ceiling
-- `TRAFFIC_MEAN_USERS`: level the walk reverts toward
-- `TRAFFIC_REVERSION` / `TRAFFIC_VOLATILITY`: reversion strength and step size
-- `TRAFFIC_UPDATE_MS` / `TRAFFIC_UPDATE_JITTER`: how often concurrency updates
-- `TRAFFIC_SPIKE_CHANCE` / `TRAFFIC_SPIKE_MAG`: per-update spike probability and magnitude
+- `outbound-payments` needs the payments overlay. For traffic, set `JOURNEY_WEIGHTS=outbound-payments=5`.
+- `poison-event` publishes a record nobody can read, and checks that the notifications behind it still arrive.
+- `end-of-day` closes the ledger's business day.
 
-### Feature toggles
-- `AI_CHAT_ENABLED`, `EXPORT_STATEMENT_ENABLED`, `DISPUTES_ENABLED`, `STATEMENT_JOBS_ENABLED` (default true)
-- `PAYMENTS_ENABLED` (default false — payments overlay only)
+Some customers in continuous traffic make mistakes that the bank must refuse, such as overdrawing.
+A refusal is a success for the simulator; accepting the mistake is a failure.
 
-### Transaction Settings
-- `DEPOSIT_PROBABILITY`: Probability of making deposits (default: 0.3)
-- `WITHDRAWAL_PROBABILITY`: Probability of withdrawals (default: 0.2)
-- `TRANSFER_PROBABILITY`: Probability of transfers (default: 0.1)
-- Amount ranges for each transaction type
-
-### User Pool Settings
-- `TOTAL_USERS`: Number of pre-seeded named users (default: 1000)
-- `SIM_USER_PASSWORD`: Password for pre-seeded users
-
-## Database Setup
-
-The existing-user workflow uses the configured user pool. The Kubernetes
-base includes a seed Job and mounts configuration for the simulation.
-For a manually managed development environment, provision a matching pool
-before exercising that workflow. See the [database guide](../database/README.md)
-for initialization and seed locations.
-
-## Monitoring & Observability
-
-### OpenTelemetry Integration
-- **Distributed Tracing**: Full request tracing through the banking application
-- **Custom Metrics**: Session counts, success rates, transaction volumes
-- **Structured Logging**: JSON logs with correlation IDs
-
-### Key Metrics
-- Active sessions
-- Session success/failure rates
-- Transaction completion rates
-- Average session duration
-- Sessions per minute
-
-### Viewing Metrics
+## Record and replay
 
 ```bash
-# View live metrics from logs
-make metrics
-
-# Check health status
-make health
-
-# Detailed deployment status
-make k8s-describe
+go run ./cmd/simulation-client record -out busy.recording.jsonl -for 2m
+go run ./cmd/simulation-client replay http busy.recording.jsonl -events
+go run ./cmd/simulation-client replay kafka busy.recording.jsonl -brokers localhost:9092 -suffix .replay
 ```
 
-## Resource Usage
+A recording is JSON Lines, with one request or Kafka record on each line. Git ignores
+`*.recording.jsonl`. Passwords and tokens are stored as the name of their setting, never the value.
+The replies are not redacted, so treat a recording of a shared stack as customer data.
 
-The simulation client is designed for minimal resource consumption:
+**HTTP.** A recording uses new customers only, because seeded ones carry limits and payees from
+earlier runs. The replay registers its own new customers and puts each new id, token and idempotency key where the
+old one was. Different customers run in parallel, and a request waits for the ones whose values it
+uses. It compares each reply's status and shape with the recording, not values such as ids and
+balances. `-events` also waits for the same kinds of Kafka events. `-speed 1` keeps the recorded
+pace, and `-copies 10` replays as ten times the customers.
 
-- **Memory**: 64-128MB per pod
-- **CPU**: 50-200m per pod
-- **Startup time**: <10 seconds
-- **Graceful shutdown**: <60 seconds
+**Kafka.** The replay keeps keys, headers and order, and translates schema ids to the target's registry.
 
-## Scaling
+- `-brokers` is required, so a replay cannot go to a live cluster by accident. `-dry-run` shows what it would send.
+- `-suffix .replay` writes to new topics beside the live ones.
+- Without a suffix the bank's consumers receive the records as duplicates, which they must ignore.
+  `-wait-groups notification-service` waits until they have read them.
+- `record -kafka-only -for 5m` records what is on the topics without sending any requests.
 
-### Horizontal Pod Autoscaler
-Automatic scaling based on:
-- CPU utilization (target: 70%)
-- Memory utilization (target: 80%)
-- Min replicas: 1, Max replicas: 5
+## Settings
 
-### Manual Scaling
-```bash
-# Scale to specific replica count
-make k8s-scale REPLICAS=3
+| Variable | Default | |
+|---|---|---|
+| `TARGET_BASE_URL` | `http://localhost:3000` | Frontend. Most journeys go through it, as a browser would. |
+| `API_GATEWAY_URL`, `OPENBANKING_URL`, `AI_SERVICE_URL`, `NOTIFICATION_SERVICE_URL`, `KYC_AUDIT_URL` | none | Services with operations the frontend does not offer. Without one, its steps are skipped. |
+| `MTLS_CA`, `MTLS_CERT`, `MTLS_KEY` | none | Client certificate for `KYC_AUDIT_URL`. |
+| `KAFKA_BROKERS`, `SCHEMA_REGISTRY_URL` | none | Turns on event checks and Kafka recording. |
+| `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD` | none | For a broker that needs sign-in. |
+| `SIM_USER_PASSWORD` | `SimUser123!` | Password of the seeded and the new customers. |
+| `SIM_OPERATOR_USERNAME`, `SIM_OPERATOR_PASSWORD`, `SIM_SECOND_OPERATOR_USERNAME`, `SIM_SECOND_OPERATOR_PASSWORD` | none | Staff. |
+| `OPS_WEBHOOK_TOKEN`, `DISPUTES_INTERNAL_TOKEN` | none | For incident alerts and dispute research. |
+| `REQUEST_TIMEOUT`, `MAX_RETRIES` | `15000`, `5` | Milliseconds; retries of transient failures. |
+| `JOURNEYS_DISABLED` | none | Comma-separated journeys to leave out. |
+| `JOURNEY_WEIGHTS` | see `list` | Share of the traffic, such as `money=40,kyc=0`. |
+| `TOTAL_USERS`, `EXISTING_USER_PERCENTAGE` | `1000`, `80` | Seeded customers, and how often one returns instead of someone new joining. |
+| `MIN_ACTION_DELAY`, `MAX_ACTION_DELAY`, `SESSION_DURATION_MS`, `NEW_USER_DELAY` | `1000`, `5000`, `300000`, `2000` | Milliseconds. |
+| `BURST_ENABLED` | `true` | A random walk with spikes. `false` keeps `CONCURRENT_USERS` (10) active. |
+| `BURST_BASE_USERS`, `TRAFFIC_MEAN_USERS`, `BURST_PEAK_USERS` | `2`, `5`, `14` | Lowest, usual and highest number of active customers. |
+| `TRAFFIC_REVERSION`, `TRAFFIC_VOLATILITY`, `TRAFFIC_UPDATE_MS`, `TRAFFIC_UPDATE_JITTER`, `TRAFFIC_SPIKE_CHANCE`, `TRAFFIC_SPIKE_MAG` | `0.25`, `2.2`, `5000`, `0.5`, `0.07`, `8` | Shape of the walk. |
+| `ERROR_INJECTION_ENABLED`, `ERROR_INJECTION_PROBABILITY` | `true`, `0.05` | Customer mistakes. |
+| `ERROR_SPIKE_ENABLED`, `ERROR_SPIKE_PROBABILITY`, `ERROR_SPIKE_MINUTES`, `ERROR_SPIKE_DURATION` | `true`, `0.6`, `10,40`, `2` | More mistakes at these minutes of each hour, for this many minutes. |
+| `HTTP_ADDR` | `:3001` | `/healthz` and Prometheus `/metrics` while `run` is active. |
+| `METRICS_INTERVAL`, `LOG_LEVEL` | `30000`, `info` | How often totals are logged, and the log level. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Turns on traces over OTLP HTTP. |
 
-# Or use kubectl directly
-kubectl scale deployment banking-sim --replicas=5 -n banking-app
-```
+## Kubernetes
 
-## Development
-
-### Project Structure
-```
-src/
-├── client/         # HTTP client and API communication
-├── config/         # Configuration management
-├── models/         # Data models (User, etc.)
-├── utils/          # Utilities (logging, tracing)
-├── workflows/      # User behavior workflows
-└── index.js        # Application entry point
-```
-
-### Adding New Workflows
-1. Extend `UserWorkflow` class with new methods
-2. Update `SimulationManager` to call new workflows
-3. Add configuration options for new behavior patterns
-4. Update tests and documentation
-
-### Testing
-```bash
-# Run tests
-npm test
-
-# Run linting
-npm run lint
-
-# Test Docker build
-make docker-build
-```
-
-## Troubleshooting
-
-### Common Issues
-
-**Connection Refused**
-- Check `TARGET_BASE_URL` configuration
-- Verify banking application is running
-- Check network connectivity in Kubernetes
-
-**No Simulation Users**
-- Check that the configured user pool exists in PostgreSQL
-
-**High Memory Usage**
-- Reduce `CONCURRENT_USERS`
-- Increase `SESSION_DURATION_MS` to reduce churn
-- Check for memory leaks in logs
-
-**Authentication Failures**
-- Verify `SIM_USER_PASSWORD` matches database
-- Check simulation user creation in database logs
-
-### Logs Analysis
-```bash
-# View all logs
-make k8s-logs
-
-# Filter for errors
-kubectl logs -l app=banking-sim -n banking-app | grep ERROR
-
-# Filter for specific user sessions
-kubectl logs -l app=banking-sim -n banking-app | grep "session_"
-```
-
-## Production Considerations
-
-- **Load Testing**: Start with low `CONCURRENT_USERS` and gradually increase
-- **Database Impact**: Monitor database connections and query performance
-- **Network Traffic**: Consider bandwidth usage for high-frequency simulations
-- **Rate Limiting**: Respect API rate limits in the target application
-- **Resource Monitoring**: Watch CPU/memory usage patterns over time
-
-## Contributing
-
-1. Follow existing code patterns and naming conventions
-2. Add appropriate logging for new features
-3. Update configuration options in ConfigMap
-4. Test locally before deploying to Kubernetes
-5. Update documentation for new features
+`kubernetes/base` runs it as `banking-sim`. The base has no Temporal, so its ConfigMap disables the
+journeys that need workers, and `overlays/full` turns them on again. Kafka checks and staff are off
+there until the settings above are added.

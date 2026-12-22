@@ -1,52 +1,22 @@
-# Multi-stage build for optimal image size
-FROM node:26.15.0-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 
-WORKDIR /app
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 
-# Copy package files
-COPY package*.json ./
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -o /simulation-client ./cmd/simulation-client
 
-# Install dependencies
-RUN npm ci --omit=dev && npm cache clean --force
+FROM alpine:3.25.1
 
-# Production stage
-FROM node:26.15.0-alpine AS production
+RUN addgroup -g 1001 -S simulation && adduser -S -u 1001 -G simulation simulation
 
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S simulation -u 1001
+COPY --from=builder /simulation-client /simulation-client
 
-# Set working directory
-WORKDIR /app
-
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
-
-# Copy dependencies from builder stage
-COPY --from=builder /app/node_modules ./node_modules
-
-# Copy application source
-COPY src/ ./src/
-COPY package*.json ./
-
-# Change ownership to simulation user
-RUN chown -R simulation:nodejs /app
-
-# Switch to non-root user
 USER simulation
+# /healthz and /metrics, while "run" is active.
+EXPOSE 3001
 
-# Set environment variables
-ENV NODE_ENV=production
-ENV LOG_LEVEL=info
-ENV LOG_FORMAT=json
-
-# No HTTP server is started; K8s probes check that the node process is alive.
-# Keep a process-level HEALTHCHECK for local docker run only.
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD node -e "process.exit(0)"
-
-# Use dumb-init for proper signal handling
-ENTRYPOINT ["dumb-init", "--"]
-
-# Start the application
-CMD ["node", "src/index.js"]
+ENTRYPOINT ["/simulation-client"]
+CMD ["run"]

@@ -4,8 +4,8 @@ A TypeScript k6 suite that drives the banking stack through the gateway (`:8080`
 asserts both latency and money correctness. It runs from the pinned `grafana/k6` Docker
 image, so nothing needs installing.
 
-`simulation-client/` only generates traffic: it asserts nothing, retries failures away and
-sends no `Idempotency-Key` on money movements. This suite does the opposite: every request is
+`simulation-client/` checks that each journey works and generates realistic traffic, but it
+retries rate limits and transient failures and has no latency thresholds. This suite does: every request is
 measured, nothing is retried inside the measured path, every movement carries a uuid
 `Idempotency-Key`, and a failed invariant fails the run.
 

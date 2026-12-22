@@ -27,4 +27,3 @@ patches:
 - path: notification-service-fixture-env.yaml
 - path: user-service-fixture-env.yaml
 - path: ai-service-fixture-env.yaml
-- path: simulation-client-export-off.yaml

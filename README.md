@@ -57,7 +57,7 @@ Guided tour: [architecture site](https://dipjyotimetia.github.io/distributed-sys
 | `knowledge-service` | Python | Document vault + retrieval (RAG/MCP) |
 | `payments-service` | Java (overlay) | Outbound payments |
 | `frontend` | Next.js 16 | UI and server proxy |
-| `simulation-client` | Node.js | Load generation (Kubernetes) |
+| `simulation-client` | Go | Simulates customers, partners and operators; records and replays HTTP and Kafka |
 
 **Data / messaging:** PostgreSQL (schema per service), MongoDB (notifications), Redpanda + Schema Registry (Avro by default; see [`contracts/avro/`](contracts/avro/README.md)).
 

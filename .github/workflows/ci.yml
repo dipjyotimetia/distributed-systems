@@ -269,6 +269,14 @@ jobs:
           backend/kyc-service/go.sum
           backend/cards-service/go.sum
           backend/openbanking-service/go.sum
+          simulation-client/go.sum
+
+    # Also fails when a contract gains an operation or topic the simulator does not cover.
+    - name: Test simulation-client
+      working-directory: simulation-client
+      run: |
+        go vet ./...
+        go test -race ./...
 
     - name: Test fraud-service
       run: |
