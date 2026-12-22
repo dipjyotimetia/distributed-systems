@@ -195,7 +195,7 @@ func serve(addr string, stats *telemetry.Stats) (func(), error) {
 func check(ctx context.Context, cfg config.Config, args []string, out io.Writer) error {
 	flags := flag.NewFlagSet("check", flag.ContinueOnError)
 	parallel := flags.Int("parallel", 4, "journeys to run at the same time")
-	strict := flags.Bool("strict", false, "also fail when a journey is skipped")
+	strict := flags.Bool("strict", false, "also fail when a journey, or a part of one, did not run")
 	names, err := parse(flags, args)
 	if err != nil {
 		return err
@@ -237,9 +237,12 @@ func runOnce(ctx context.Context, env *journey.Env, journeys []journey.Journey, 
 }
 
 func verdict(env *journey.Env, results []journey.Result, all, strict bool, out io.Writer) error {
-	counts := map[string]int{}
+	counts, partial := map[string]int{}, 0
 	for _, result := range results {
 		counts[result.Outcome]++
+		if len(result.Notes) > 0 {
+			partial++
+		}
 	}
 	succeeded := env.Stats.Succeeded()
 	var missing []string
@@ -253,7 +256,7 @@ func verdict(env *journey.Env, results []journey.Result, all, strict bool, out i
 	if len(missing) > 0 && all {
 		fmt.Fprintf(out, "never succeeded: %s\n", strings.Join(missing, ", "))
 	}
-	if counts[journey.Failed] > 0 || strict && counts[journey.Skipped] > 0 {
+	if counts[journey.Failed] > 0 || strict && counts[journey.Skipped]+partial > 0 {
 		return errFailed
 	}
 	return nil

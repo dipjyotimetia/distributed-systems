@@ -26,18 +26,21 @@ type fakeKYCFrontend struct {
 	cases     map[string]*kycCase
 	cards     map[int64][]cardRecord
 	auths     map[string]cardAuthorization
-	reference map[string]string
+	// proposed holds the operator who made the first approval of a high-risk case.
+	proposed      map[string]int64
+	workerStopped bool
 }
 
 func newFakeKYCFrontend() *fakeKYCFrontend {
 	return &fakeKYCFrontend{
-		users:     map[string]int64{"op": 1, "customer": 2, "rejected": 3},
-		operators: map[int64]bool{1: true},
+		users:     map[string]int64{"op": 1, "customer": 2, "rejected": 3, "op2": 4, "queued": 5},
+		operators: map[int64]bool{1: true, 4: true},
 		owners:    map[int64]int64{7: 2, 8: 3},
 		latest:    map[int64]*kycCase{},
 		cases:     map[string]*kycCase{},
 		cards:     map[int64][]cardRecord{},
 		auths:     map[string]cardAuthorization{},
+		proposed:  map[string]int64{},
 	}
 }
 
@@ -72,6 +75,9 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/kyc":
 		status := kycStatus{Status: "NONE"}
 		if item := f.latest[user]; item != nil {
+			if item.DocumentReference == kycDocument && !f.workerStopped {
+				item.Status = "APPROVED"
+			}
 			status = kycStatus{Status: item.Status, Latest: item}
 		}
 		fakeReply(w, http.StatusOK, status)
@@ -96,7 +102,7 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			queue := kycQueue{Cases: []kycCase{}}
 			for _, item := range f.cases {
-				if item.Status == "PENDING" && item.DocumentReference == "REVIEW" {
+				if item.Status == "PENDING" && item.DocumentReference != kycDocument {
 					queue.Cases = append(queue.Cases, *item)
 				}
 			}
@@ -107,6 +113,20 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if item == nil || item.Status != "PENDING" {
 			fakeError(w, http.StatusConflict, messageNotPending)
 			return
+		}
+		if item.DocumentReference == kycFourEyesReference && body["approve"] == true {
+			switch f.proposed[item.ID] {
+			case 0:
+				f.proposed[item.ID] = user
+				// Only operators see the proposal; the customer's own view stays PENDING.
+				view := *item
+				view.Status = "PENDING_APPROVAL"
+				fakeReply(w, http.StatusOK, view)
+				return
+			case user:
+				fakeError(w, http.StatusForbidden, messageSameOperator)
+				return
+			}
 		}
 		item.Status = map[bool]string{true: "APPROVED", false: "REJECTED"}[body["approve"] == true]
 		fakeReply(w, http.StatusOK, item)
@@ -162,7 +182,8 @@ func (f *fakeKYCFrontend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestKYCCardsActivitiesFollowTheFrontendContract(t *testing.T) {
-	server := httptest.NewServer(newFakeKYCFrontend())
+	frontend := newFakeKYCFrontend()
+	server := httptest.NewServer(frontend)
 	defer server.Close()
 	previous := kycPendingHold
 	kycPendingHold = 1
@@ -200,6 +221,45 @@ func TestKYCCardsActivitiesFollowTheFrontendContract(t *testing.T) {
 	must("rejected", a.AwaitKYCStatus(ctx, rejected, "REJECTED", 5))
 	must("card after rejection", a.AssertCardRequiresKYC(ctx, rejected, 8, "REJECTED"))
 	must("decide conflict", a.AssertDecideConflict(ctx, operator, []kycCase{approved, refused}))
+
+	control := func(stopped bool) {
+		frontend.mu.Lock()
+		defer frontend.mu.Unlock()
+		frontend.workerStopped = stopped
+	}
+	queued, second := Input{User: "queued"}, Input{User: "op2"}
+	control(true)
+	waiting, err := a.ApplyKYC(ctx, queued, 5, kycDocument)
+	must("apply during the outage", err)
+	must("waiting", a.AssertKYCWaiting(ctx, queued, operator, waiting))
+	control(false)
+	must("approved after the outage", a.AwaitKYCStatus(ctx, queued, "APPROVED", 5))
+	if err := a.AssertKYCWaiting(ctx, queued, operator, waiting); err == nil {
+		t.Fatal("a case decided while the worker should be stopped must be reported")
+	}
+
+	highRisk, err := a.ApplyKYC(ctx, rejected, 3, kycFourEyesReference)
+	must("apply high risk", err)
+	must("first operator", a.AssertKYCNeedsSecondOperator(ctx, rejected, operator, highRisk))
+	_, err = a.DecideKYC(ctx, second, highRisk, true)
+	must("second operator", err)
+	must("approved by two operators", a.AwaitKYCStatus(ctx, rejected, "APPROVED", 5))
+}
+
+func TestKYCHighRiskApprovalByOneOperatorIsReported(t *testing.T) {
+	server := httptest.NewServer(newFakeKYCFrontend())
+	defer server.Close()
+	ctx := context.Background()
+	a := &Activities{Frontend: server.URL, Password: "synthetic"}
+	item, err := a.ApplyKYC(ctx, Input{User: "customer"}, 2, "REVIEW")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// REVIEW is not a high-risk reference, so the first operator's approval is final.
+	err = a.AssertKYCNeedsSecondOperator(ctx, Input{User: "customer"}, Input{User: "op"}, item)
+	if err == nil || !strings.Contains(err.Error(), "KYC_FOUR_EYES_REFERENCES") {
+		t.Fatalf("a single-operator approval must be reported, got %v", err)
+	}
 }
 
 func TestKYCCardsActivitiesRejectWrongBehaviour(t *testing.T) {

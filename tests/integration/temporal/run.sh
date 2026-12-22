@@ -207,6 +207,9 @@ else
   if [[ "$MICROSVC_SCENARIO" == statement-jobs ]]; then
     export MICROSVC_STATEMENT_WORKER_CONTAINER="$("${compose[@]}" ps -q statement-worker)"
   fi
+  if [[ "$MICROSVC_SCENARIO" == kyc-cards ]]; then
+    export MICROSVC_KYC_WORKER_CONTAINER="$("${compose[@]}" ps -q kyc-worker)"
+  fi
 fi
 export MICROSVC_FRONTEND="http://$("${compose[@]}" port frontend 3000)"
 if [[ "$MICROSVC_SCENARIO" == disputes ]]; then

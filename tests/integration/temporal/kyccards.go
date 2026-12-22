@@ -25,6 +25,10 @@ const (
 	// cards-service keeps on an approved authorization.
 	cardsApprovalReason = "OK"
 	kycReviewLimit      = 45 * time.Second
+	// kycDocument has the shape of an identity document number, so the screener approves it alone.
+	kycDocument = "AU1234567"
+	// kycFourEyesReference is in KYC_FOUR_EYES_REFERENCES (stack/kyc.compose.yml).
+	kycFourEyesReference = "PEP-REVIEW"
 )
 
 // kycPendingHold is how many seconds a REVIEW case must be seen waiting.
@@ -42,6 +46,7 @@ const (
 	messageKeyReused    = "idempotency key was reused"
 	messageInvalidInput = "amount, merchant, and idempotency key are required"
 	messageSignIn       = "sign in to continue"
+	messageSameOperator = "a different operator must approve this decision"
 )
 
 type kycCase struct {
@@ -83,24 +88,34 @@ type cardAuthorization struct {
 // KYCCardsJourney covers the KYC Review workflow through the frontend KYC and
 // cards routes: card issuing is gated on KYC, a human decision completes a
 // REVIEW case, the screener decides REJECT references, and card authorizations
-// are idempotent. The operator must be the first registered user: the scenario's
-// Compose overlay sets KYC_OPERATOR_IDS to ID 1 in a database without seeded users.
+// are idempotent. It then stops the KYC worker while an application arrives, and
+// takes a high-risk case through two operators. The operators must be the first two
+// registered users: the scenario's Compose overlay sets KYC_OPERATOR_IDS to IDs 1 and
+// 2 in a database without seeded users.
 func KYCCardsJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, error) {
 	var a *Activities
 	writes := workflow.WithActivityOptions(ctx, mutationOptions())
 	reads := workflow.WithActivityOptions(ctx, evidenceOptions())
 	polls := workflow.WithActivityOptions(ctx, pollOptions(kycReviewLimit))
 	operator := Input{User: input.User + "op"}
+	secondOperator := Input{User: input.User + "op2"}
 	rejected := Input{User: input.User + "b"}
-	var userID, rejectedID, accountID, otherAccountID int64
-	// The operator registers first so that it receives the ID in KYC_OPERATOR_IDS.
+	queued := Input{User: input.User + "c"}
+	var userID, rejectedID, queuedID, accountID, otherAccountID int64
+	// The operators register first so that they receive the IDs in KYC_OPERATOR_IDS.
 	if err := workflow.ExecuteActivity(writes, a.Register, operator).Get(ctx, nil); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.Register, secondOperator).Get(ctx, nil); err != nil {
 		return nil, err
 	}
 	if err := workflow.ExecuteActivity(writes, a.Register, input).Get(ctx, &userID); err != nil {
 		return nil, err
 	}
 	if err := workflow.ExecuteActivity(writes, a.Register, rejected).Get(ctx, &rejectedID); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.Register, queued).Get(ctx, &queuedID); err != nil {
 		return nil, err
 	}
 	if err := workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, pollOptions(90*time.Second)), a.AwaitKYCServices, input, 90).Get(ctx, nil); err != nil {
@@ -175,10 +190,51 @@ func KYCCardsJourney(ctx workflow.Context, input Input) ([]BoundaryEvidence, err
 	if err := workflow.ExecuteActivity(writes, a.AssertDecideConflict, operator, []kycCase{approved, refused}).Get(ctx, nil); err != nil {
 		return nil, err
 	}
+
+	// An application that arrives while the worker is down waits, and is decided without an operator afterwards.
+	if err := workflow.ExecuteActivity(writes, a.ControlKYCWorker, "stop").Get(ctx, nil); err != nil {
+		return nil, err
+	}
+	var waiting kycCase
+	if err := workflow.ExecuteActivity(writes, a.ApplyKYC, queued, queuedID, kycDocument).Get(ctx, &waiting); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.AssertKYCWaiting, queued, operator, waiting).Get(ctx, nil); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.ControlKYCWorker, "start").Get(ctx, nil); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(polls, a.AwaitKYCStatus, queued, "APPROVED", int(kycReviewLimit.Seconds())).Get(ctx, nil); err != nil {
+		return nil, err
+	}
+
+	// The rejected customer applies again with a reference that needs two operators.
+	var highRisk kycCase
+	if err := workflow.ExecuteActivity(writes, a.ApplyKYC, rejected, rejectedID, kycFourEyesReference).Get(ctx, &highRisk); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.AssertKYCNeedsSecondOperator, rejected, operator, highRisk).Get(ctx, nil); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(writes, a.DecideKYC, secondOperator, highRisk, true).Get(ctx, nil); err != nil {
+		return nil, err
+	}
+	if err := workflow.ExecuteActivity(polls, a.AwaitKYCStatus, rejected, "APPROVED", int(kycReviewLimit.Seconds())).Get(ctx, nil); err != nil {
+		return nil, err
+	}
 	return []BoundaryEvidence{{
 		Boundary: "KYC review",
 		Expected: "a REVIEW case stays pending until an operator approves it, a REJECT reference ends REJECTED, and a decided case cannot be decided again",
 		Observed: "operator and customer roles were enforced; the pending case reached APPROVED after Decide; the REJECT case reached REJECTED; Decide on both returned FailedPrecondition",
+	}, {
+		Boundary: "KYC worker outage",
+		Expected: "an application made while the worker is stopped stays pending, then is approved without an operator",
+		Observed: "the case stayed PENDING and out of the operator queue while the worker was stopped, and reached APPROVED after it started",
+	}, {
+		Boundary: "KYC second operator",
+		Expected: "one operator cannot approve a high-risk case alone",
+		Observed: "the first approval left the customer PENDING, the same operator was refused, and the second operator's approval reached APPROVED",
 	}, {
 		Boundary: "Cards",
 		Expected: "no card before KYC approval, an owned account, one approved USD 10 authorization and one fraud decline over the amount limit",
@@ -348,19 +404,8 @@ func (a *Activities) AssertKYCPending(ctx context.Context, input, operator Input
 	if err != nil {
 		return err
 	}
-	for range kycPendingHold {
-		status, err := a.kycStatus(ctx, token)
-		if err != nil {
-			return err
-		}
-		if status.Status != "PENDING" || status.Latest == nil || status.Latest.ID != item.ID {
-			return fmt.Errorf("REVIEW case left PENDING without an operator decision")
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Second):
-		}
+	if err := a.holdKYCPending(ctx, token, item, "until an operator decides"); err != nil {
+		return err
 	}
 	queue, err := a.kycQueue(ctx, opToken)
 	if err != nil {
@@ -392,6 +437,94 @@ func (a *Activities) AssertKYCPending(ctx context.Context, input, operator Input
 		return err
 	}
 	return a.AssertCardRequiresKYC(ctx, input, accountID, "PENDING")
+}
+
+// ControlKYCWorker stops, starts or restarts the KYC worker container.
+func (a *Activities) ControlKYCWorker(ctx context.Context, action string) error {
+	return controlContainer(ctx, "KYC worker", a.KYCWorkerContainer, action)
+}
+
+// holdKYCPending checks for kycPendingHold seconds that the customer sees the case as PENDING.
+func (a *Activities) holdKYCPending(ctx context.Context, token string, item kycCase, reason string) error {
+	for range kycPendingHold {
+		status, err := a.kycStatus(ctx, token)
+		if err != nil {
+			return err
+		}
+		if status.Status != "PENDING" || status.Latest == nil || status.Latest.ID != item.ID {
+			return fmt.Errorf("KYC status is %s, expected PENDING %s", status.Status, reason)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return nil
+}
+
+// AssertKYCWaiting checks that a case the screener can decide alone waits for the stopped
+// worker, and is not offered to an operator meanwhile.
+func (a *Activities) AssertKYCWaiting(ctx context.Context, input, operator Input, item kycCase) error {
+	token, err := a.login(ctx, input)
+	if err != nil {
+		return err
+	}
+	if err := a.holdKYCPending(ctx, token, item, "while the worker is stopped"); err != nil {
+		return err
+	}
+	opToken, err := a.login(ctx, operator)
+	if err != nil {
+		return err
+	}
+	res, err := a.kycQueue(ctx, opToken)
+	if err != nil {
+		return err
+	}
+	var queue kycQueue
+	if err := acceptedCall("GET /api/v1/operations/kyc", res, &queue); err != nil {
+		return err
+	}
+	for _, waiting := range queue.Cases {
+		if waiting.ID == item.ID {
+			return fmt.Errorf("a case for the screener must not be in the operator queue")
+		}
+	}
+	return nil
+}
+
+// AssertKYCNeedsSecondOperator records the first operator's approval of a high-risk case and
+// checks that it decides nothing yet: the same operator cannot confirm it and the customer
+// still sees PENDING.
+func (a *Activities) AssertKYCNeedsSecondOperator(ctx context.Context, input, operator Input, item kycCase) error {
+	opToken, err := a.login(ctx, operator)
+	if err != nil {
+		return err
+	}
+	approve := map[string]any{"caseId": item.ID, "approve": true}
+	res, err := request(ctx, http.MethodPost, a.Frontend, "/api/v1/operations/kyc", opToken, approve)
+	if err != nil {
+		return err
+	}
+	var proposed kycCase
+	if err := acceptedCall("POST /api/v1/operations/kyc for a high-risk case", res, &proposed); err != nil {
+		return err
+	}
+	if proposed.ID != item.ID || proposed.Status != "PENDING_APPROVAL" {
+		return fmt.Errorf("the first approval moved the case to %s, expected PENDING_APPROVAL (KYC_FOUR_EYES_REFERENCES must name %s)", proposed.Status, item.DocumentReference)
+	}
+	res, err = request(ctx, http.MethodPost, a.Frontend, "/api/v1/operations/kyc", opToken, approve)
+	if err != nil {
+		return err
+	}
+	if err := rejectedCall("POST /api/v1/operations/kyc by the same operator", res, http.StatusForbidden, messageSameOperator); err != nil {
+		return err
+	}
+	token, err := a.login(ctx, input)
+	if err != nil {
+		return err
+	}
+	return a.holdKYCPending(ctx, token, item, "until a second operator approves")
 }
 
 // DecideKYC records an operator decision on a case.

@@ -202,7 +202,24 @@ func scheduledPayments(t *T) {
 	t.Equal("scheduled payment", plan.Get("status"), "ACTIVE")
 	t.Check(len(t.Do(c.Session, "transactions.listScheduledPayments", Call{}).List("")) > 0, "the scheduled payment is not listed")
 	t.Do(c.Session, "transactions.cancelScheduledPayment", Call{Path: M{"scheduledPaymentId": plan.Ref("id")}})
+
+	if !t.env.Traffic { // a returning customer may have other plans in the list
+		t.PayToday(c, bill.Ref("id"))
+	}
 	t.Do(c.Session, "transactions.deletePayee", Call{Path: M{"payeeId": bill.Ref("id")}})
+}
+
+// PayToday schedules a payment dated today and waits for the bank to make it without the customer.
+func (t *T) PayToday(c *Customer, payee client.Var) {
+	before := t.Balance(c, c.Everyday)
+	due := t.Do(c.Session, "transactions.createScheduledPayment", Call{Headers: M{"Idempotency-Key": client.UUID()}, Body: M{"fromAccountId": c.Everyday,
+		"payeeId": payee, "amount": "15.00", "frequency": "ONCE", "startDate": client.Date(0)}})
+	// Nothing else is active, and the newest of the rest is first.
+	made := t.Poll(c.Session, "transactions.listScheduledPayments", Call{}, "0.lastRun.outcome")
+	t.Equal("first scheduled payment", made.Get("0.id"), due.Get("id"))
+	t.Equal("payment due today", made.Get("0.lastRun.outcome"), "PAID")
+	t.Equal("one-off payment after it was made", made.Get("0.status"), "FINISHED")
+	t.Equal("balance after the payment due today (cents)", t.Balance(c, c.Everyday), before-1500)
 }
 
 func statements(t *T) {
@@ -227,7 +244,19 @@ func creditCard(t *T) {
 	c := t.Customer()
 	card := t.Do(c.Session, "accounts.applyForCreditCard", Call{Body: M{"requestedLimit": 3000, "monthlyIncome": 8000, "monthlyExpenses": 2500}})
 	id := card.Ref("account.id")
-	t.Do(c.Session, "accounts.getCreditCard", Call{Path: M{"accountId": id}})
+	path := M{"accountId": id}
+	owing := func() int64 {
+		return t.Cents(t.Do(c.Session, "accounts.getCreditCard", Call{Path: path}).Get("owing"))
+	}
+	t.Equal("owing on a new card (cents)", owing(), 0)
+	t.Verify(c)
+	plastic := t.Do(c.Session, "cards.v1.Cards/IssueCard", Call{Body: M{"accountId": id}}).Ref("token")
+	bought := t.Do(c.Session, "cards.v1.Cards/Authorize", Call{Body: M{"cardToken": plastic, "idempotencyKey": client.UUID(), "amount": "42.50", "merchant": "Metro Grocer"}})
+	t.Equal("purchase on credit", bought.Get("approved"), true)
+	t.Equal("owing after the purchase (cents)", owing(), 4250)
+	t.Do(c.Session, "transactions.transfer", Call{Headers: M{"Idempotency-Key": client.UUID()},
+		Body: M{"fromAccountId": c.Everyday, "toAccountId": id, "amount": "42.50", "description": "Card repayment"}})
+	t.Equal("owing after the repayment (cents)", owing(), 0)
 }
 
 func notifications(t *T) {

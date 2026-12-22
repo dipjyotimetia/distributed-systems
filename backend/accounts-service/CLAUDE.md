@@ -3,6 +3,7 @@
 - Owns accounts, the **ledger gRPC server** (`grpc/`, port `LEDGER_GRPC_PORT` 9092), the general ledger (EOD, reconciliation in `ledger/`), and statement exports (`statements/`).
 - Build/test from the repo root: `./gradlew :accounts-service:test --tests '*ClassName'`. Bump `serviceVersion` in `gradle.properties` for any code change.
 - Postgres tests are skipped silently unless the env var is set: `MICROSVC_ACCOUNTS_POSTGRES_URL` (ledger and reservations), `STATEMENTS_TEST_DATABASE_URL` (statement jobs). The setup is in `.github/workflows/ci.yml`.
+- `StatementWorkflowTest` replays recorded histories (`src/test/resources/temporal`). If a workflow change fails it, use `Workflow.getVersion` rather than recording them again.
 - H2 unit tests don't run Flyway. They load selected migrations plus the hand-written `src/test/resources/*-h2.sql`. Keep those in sync when the schema changes.
 - Migrations: `src/main/resources/db/migration/V<N>__Description.sql`, schema `accounts_service`, JPA `ddl-auto: validate`. Never edit an applied migration; add the next `V<N>`.
 - `statements/generated/` is checked-in protobuf (DO NOT EDIT). Regenerate with `bash scripts/workflow-proto.sh`, which also regenerates disputes-service.

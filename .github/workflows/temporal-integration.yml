@@ -6,11 +6,18 @@ on:
       - '.github/actions/setup-buildkit-cache/**'
       - 'backend/**'
       - 'frontend/**'
+      - 'contracts/**'
+      - 'database/**'
+      - 'simulation-client/**'
       - 'docker-compose.yml'
       - 'docker-compose.*.yml'
+      # Compose creates the service schemas from these.
+      - 'kubernetes/base/database/**'
+      - 'kubernetes/overlays/full/bootstrap.sql'
       - 'kubernetes/testing/**'
       - 'kubernetes/observability/**'
       - 'tests/integration/**'
+      - 'scripts/certs/**'
       - 'scripts/ci/**'
       - 'scripts/replay/**'
       - 'tests/replay/**'
@@ -59,6 +66,19 @@ jobs:
           name: temporal-integration-report
           path: tests/integration/temporal/results/*.json
           if-no-files-found: ignore
+
+  simulated-journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # Build through Buildx so run-simulation.sh can read the image cache that ci.yml writes.
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: ./.github/actions/setup-buildkit-cache
+      - name: Run every simulated journey and check its workflows
+        env:
+          COMPOSE_BAKE: 'true'
+        run: make test-integration-simulation
 
   # ai-service and knowledge-service unit tests run in ci.yml (job test-python-services),
   # which ci-gate requires on every PR.

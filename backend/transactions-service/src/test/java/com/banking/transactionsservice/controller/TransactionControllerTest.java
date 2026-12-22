@@ -16,6 +16,8 @@ import io.opentelemetry.api.trace.Tracer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -25,9 +27,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -42,6 +48,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -412,5 +419,37 @@ class TransactionControllerTest {
             
             return mockMeter;
         }
+    }
+
+    static Stream<RuntimeException> databaseFailures() {
+        return Stream.of(new CannotCreateTransactionException("no connection"),
+                new DataAccessResourceFailureException("connection closed"), new QueryTimeoutException("too slow"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("databaseFailures")
+    void anUnavailableDatabaseIsNotReportedAsABadRequest(RuntimeException failure) throws Exception {
+        when(transactionService.deposit(any(DepositRequest.class), anyLong(), any(HttpServletRequest.class))).thenThrow(failure);
+        when(transactionService.withdraw(any(WithdrawRequest.class), anyLong(), any(HttpServletRequest.class))).thenThrow(failure);
+        when(transactionService.transfer(any(TransferRequest.class), anyLong(), any(HttpServletRequest.class))).thenThrow(failure);
+
+        for (var movement : java.util.Map.of("deposit", depositRequest, "withdraw", withdrawRequest,
+                "transfer", transferRequest).entrySet()) {
+            mockMvc.perform(post("/api/v1/transactions/" + movement.getKey())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(movement.getValue())))
+                    .andExpect(status().isInternalServerError());
+        }
+    }
+
+    @Test
+    void aConstraintViolationIsStillABadRequest() throws Exception {
+        when(transactionService.transfer(any(TransferRequest.class), anyLong(), any(HttpServletRequest.class)))
+                .thenThrow(new DataIntegrityViolationException("constraint"));
+
+        mockMvc.perform(post("/api/v1/transactions/transfer")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(transferRequest)))
+                .andExpect(status().isBadRequest());
     }
 }

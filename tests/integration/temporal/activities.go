@@ -23,7 +23,7 @@ type Activities struct {
 	Deliveries                                                            string
 	BrokerContainer, MongoContainer, ConsumerContainer, PostgresContainer string
 	FailedProvider                                                        string
-	StatementWorkerContainer                                              string
+	StatementWorkerContainer, KYCWorkerContainer                          string
 }
 
 var apiClient = &http.Client{Timeout: 7 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

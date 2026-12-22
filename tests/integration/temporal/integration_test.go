@@ -44,6 +44,7 @@ func TestWorkerProcess(t *testing.T) {
 		BrokerContainer: os.Getenv("MICROSVC_BROKER_CONTAINER"), MongoContainer: os.Getenv("MICROSVC_MONGO_CONTAINER"),
 		ConsumerContainer: os.Getenv("MICROSVC_CONSUMER_CONTAINER"), PostgresContainer: os.Getenv("MICROSVC_POSTGRES_CONTAINER"), FailedProvider: os.Getenv("MICROSVC_FAILED_PROVIDER"),
 		StatementWorkerContainer: os.Getenv("MICROSVC_STATEMENT_WORKER_CONTAINER"),
+		KYCWorkerContainer:       os.Getenv("MICROSVC_KYC_WORKER_CONTAINER"),
 	})
 	if err := w.Run(worker.InterruptCh()); err != nil {
 		t.Fatal(err)

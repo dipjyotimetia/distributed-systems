@@ -375,16 +375,20 @@ func (a *Activities) AssertForeignStatementJob(ctx context.Context, other Input,
 
 // ControlStatementWorker stops, starts or restarts the statement worker container.
 func (a *Activities) ControlStatementWorker(ctx context.Context, action string) error {
+	return controlContainer(ctx, "statement worker", a.StatementWorkerContainer, action)
+}
+
+func controlContainer(ctx context.Context, name, container, action string) error {
 	switch action {
 	case "stop", "start", "restart":
-		if a.StatementWorkerContainer == "" {
-			return fmt.Errorf("statement worker container is not configured")
+		if container == "" {
+			return fmt.Errorf("%s container is not configured", name)
 		}
-		if err := exec.CommandContext(ctx, "docker", action, a.StatementWorkerContainer).Run(); err != nil {
-			return fmt.Errorf("statement worker %s failed", action)
+		if err := exec.CommandContext(ctx, "docker", action, container).Run(); err != nil {
+			return fmt.Errorf("%s %s failed", name, action)
 		}
 		return nil
 	default:
-		return fmt.Errorf("unsupported statement worker operation")
+		return fmt.Errorf("unsupported %s operation", name)
 	}
 }

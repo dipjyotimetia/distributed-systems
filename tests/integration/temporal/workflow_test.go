@@ -231,7 +231,10 @@ func TestKYCCardsJourneyOrdering(t *testing.T) {
 	input := Input{User: "synthetic"}
 	operator := Input{User: "syntheticop"}
 	rejected := Input{User: "syntheticb"}
-	const userID, rejectedID, accountID, otherAccountID = int64(2), int64(3), int64(4), int64(5)
+	secondOperator, queued := Input{User: "syntheticop2"}, Input{User: "syntheticc"}
+	const userID, rejectedID, accountID, otherAccountID, queuedID = int64(2), int64(3), int64(4), int64(5), int64(6)
+	waiting := kycCase{ID: "case-waiting", CustomerID: "6", DocumentReference: kycDocument, Status: "PENDING"}
+	highRisk := kycCase{ID: "case-high-risk", CustomerID: "3", DocumentReference: kycFourEyesReference, Status: "PENDING"}
 	review := kycCase{ID: "case-review", CustomerID: "2", DocumentReference: "REVIEW", Status: "PENDING"}
 	approved := review
 	approved.Status = "APPROVED"
@@ -239,8 +242,10 @@ func TestKYCCardsJourneyOrdering(t *testing.T) {
 	card := cardRecord{Token: "card-token", AccountID: "4", LastFour: "1234"}
 	charge := cardAuthorization{ID: "auth-1", CardToken: card.Token, Approved: true, Reason: cardsApprovalReason, Amount: cardsAuthorization, Merchant: "COFFEE"}
 	s.step(s.a.Register, int64(1), operator)
+	s.step(s.a.Register, int64(7), secondOperator)
 	s.step(s.a.Register, userID, input)
 	s.step(s.a.Register, rejectedID, rejected)
+	s.step(s.a.Register, queuedID, queued)
 	s.step(s.a.AwaitKYCServices, nil, input, 90)
 	s.step(s.a.AssertKYCOperator, nil, operator, input)
 	s.step(s.a.CreateAccount, accountID, input, "CHECKING", cardsAccountBalance)
@@ -262,6 +267,15 @@ func TestKYCCardsJourneyOrdering(t *testing.T) {
 	s.step(s.a.AwaitKYCStatus, nil, rejected, "REJECTED", int(kycReviewLimit.Seconds()))
 	s.step(s.a.AssertCardRequiresKYC, nil, rejected, otherAccountID, "REJECTED")
 	s.step(s.a.AssertDecideConflict, nil, operator, []kycCase{approved, refused})
+	s.step(s.a.ControlKYCWorker, nil, "stop")
+	s.step(s.a.ApplyKYC, waiting, queued, queuedID, kycDocument)
+	s.step(s.a.AssertKYCWaiting, nil, queued, operator, waiting)
+	s.step(s.a.ControlKYCWorker, nil, "start")
+	s.step(s.a.AwaitKYCStatus, nil, queued, "APPROVED", int(kycReviewLimit.Seconds()))
+	s.step(s.a.ApplyKYC, highRisk, rejected, rejectedID, kycFourEyesReference)
+	s.step(s.a.AssertKYCNeedsSecondOperator, nil, rejected, operator, highRisk)
+	s.step(s.a.DecideKYC, highRisk, secondOperator, highRisk, true)
+	s.step(s.a.AwaitKYCStatus, nil, rejected, "APPROVED", int(kycReviewLimit.Seconds()))
 	s.passes(t, KYCCardsJourney, input)
 }
 
@@ -270,8 +284,10 @@ func TestKYCCardsJourneyStopsWhenOperatorIsMisconfigured(t *testing.T) {
 	input := Input{User: "synthetic"}
 	operator := Input{User: "syntheticop"}
 	s.step(s.a.Register, int64(1), operator)
+	s.step(s.a.Register, int64(4), Input{User: "syntheticop2"})
 	s.step(s.a.Register, int64(2), input)
 	s.step(s.a.Register, int64(3), Input{User: "syntheticb"})
+	s.step(s.a.Register, int64(5), Input{User: "syntheticc"})
 	s.step(s.a.AwaitKYCServices, nil, input, 90)
 	s.fail(s.a.AssertKYCOperator, nil, errors.New("operator is not in KYC_OPERATOR_IDS"), operator, input)
 	s.failsWith(t, KYCCardsJourney, input, "operator is not in KYC_OPERATOR_IDS")

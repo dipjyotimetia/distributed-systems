@@ -192,6 +192,7 @@ cd frontend && npm run lint && npm run format:check
 make replay-gate                  # SERVICE=api-gateway by default
 make replay-gate SERVICE=accounts-service
 make test-integration-temporal
+make test-integration-simulation  # every simulated journey on a full stack
 make test-integration-payments    # full payments stack
 make perf-smoke                   # needs stack + Docker k6 image
 make check-pqc
@@ -243,7 +244,7 @@ Also on PRs/pushes: workflow `pr-base-guard.yml` — base must be `main` unless 
 | Workflow | Trigger (summary) | Purpose |
 |---|---|---|
 | `pages.yml` | `site/**`, `docs/architecture/*.html`, workflow file | Build static site, link-check relative refs, deploy GitHub Pages on `main` |
-| `temporal-integration.yml` | backend/frontend/compose/integration paths, schedule, dispatch | Banking Temporal journeys + browser session |
+| `temporal-integration.yml` | backend/frontend/contracts/database/simulator/compose/integration paths, schedule, dispatch | Banking Temporal journeys + browser session; every simulated journey |
 | `hybrid-payments-acceptance.yml` | payments-related paths, schedule, dispatch | Payments acceptance |
 | `reliability.yml` | reliability/SLO/chaos paths, nightly chaos, dispatch | `make check-reliability`, promtool, k6 inspect; optional live suites |
 | `performance.yml` | weekly + dispatch | k6 smoke against Compose + perf overlay |

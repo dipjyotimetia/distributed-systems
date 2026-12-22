@@ -180,6 +180,12 @@ service message. The scenario checks these outcomes:
 - A second customer who applies with a `REJECT` reference ends REJECTED and
   cannot get a card. Deciding an already decided case returns
   FailedPrecondition.
+- An application with a document number arrives while the KYC worker is stopped.
+  It stays PENDING and out of the operator queue, and reaches APPROVED without an
+  operator once the worker is back.
+- A `PEP-REVIEW` reference needs two operators. After the first approval the
+  customer still sees PENDING and the same operator is refused; the second
+  operator's approval is final.
 
 After the workflow, the scenario loads `database/seeds/sample-customers.sql` and
 runs `sample-customers.py`, which signs in as each sample customer, reads their
@@ -187,12 +193,25 @@ accounts, cards, payees and data sharing back through the frontend and makes one
 transfer. `openbanking-service` runs in this scenario only for that check.
 
 Operators are identified by user ID. The scenario's
-`temporal/stack/kyc.compose.yml` sets `KYC_OPERATOR_IDS` to `1` (override it
-with `MICROSVC_KYC_OPERATOR_IDS`) and `SIM_USER_COUNT` to `0`, so the first
-registration in the fresh database is ID 1. The workflow registers the
-operator before any customer, and `AssertKYCOperator` fails with a message
+`temporal/stack/kyc.compose.yml` sets `KYC_OPERATOR_IDS` to `1,2` (override it
+with `MICROSVC_KYC_OPERATOR_IDS`) and `SIM_USER_COUNT` to `0`, so the first two
+registrations in the fresh database are IDs 1 and 2. The workflow registers both
+operators before any customer, and `AssertKYCOperator` fails with a message
 naming `KYC_OPERATOR_IDS` if the operator is not allowlisted. A scenario that
 registers users in another order must set the IDs itself.
+
+## Simulated journeys on the full stack
+
+`make test-integration-simulation` starts the default stack with every worker, gives two seeded
+customers the staff role, and runs the simulator's `check -strict`
+([simulation-client](../../simulation-client/README.md)). A journey that fails, or that
+leaves a part out, fails the run. It then lists the workflows in Temporal and fails if one of the
+AI workflows or the KYC review never completed, or if any workflow failed
+(`temporal/verify-simulation-workflows.py`). The AI provider is the fixture one, so no model is called.
+
+This is where the AI workflows, dispute withdrawal and second approval, scheduled payments, credit
+card repayment and data-sharing revocation run against real services. It is a separate job of the
+**Temporal integration** workflow.
 
 ## Outbound payment acceptance
 
@@ -229,6 +248,10 @@ pauses Redpanda during a separate payment, and uses disposable PostgreSQL
 triggers to reject acknowledgement writes after MQ or Kafka has accepted
 a message. Each case verifies one booked debit, one settled transition,
 and one customer notification after recovery.
+
+Both runners then give two payments contradictory clearing evidence, which puts them in review
+with their money still held. An operator confirms the settlement of one, which books the debit,
+and the rejection of the other, which releases the hold.
 
 For an isolated Kind run, use `make test-integration-payments-kind`. This runner uses checkout-built images and the same
 browser, settlement-file, MQ backout, and broker recovery assertions. The

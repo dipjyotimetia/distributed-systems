@@ -1,18 +1,21 @@
 services:
   user-service:
     environment:
-      # No seeded customers, so the first registration in this isolated
-      # database receives ID 1, the default KYC operator below.
+      # No seeded customers, so the first two registrations in this isolated
+      # database receive IDs 1 and 2, the default KYC operators below.
       SIM_USER_COUNT: "0"
   kyc-service:
     ports: !reset []
     environment:
-      # The kyc-cards journey registers its operator first. Override with
+      # The kyc-cards journey registers its two operators first. Override with
       # MICROSVC_KYC_OPERATOR_IDS if the database ever seeds users.
-      KYC_OPERATOR_IDS: ${MICROSVC_KYC_OPERATOR_IDS:-1}
+      KYC_OPERATOR_IDS: ${MICROSVC_KYC_OPERATOR_IDS:-1,2}
+      # Approving this reference needs both operators. The worker must agree, or it would decide alone.
+      KYC_FOUR_EYES_REFERENCES: PEP-REVIEW
       OTEL_SDK_DISABLED: "true"
   kyc-worker:
     environment:
+      KYC_FOUR_EYES_REFERENCES: PEP-REVIEW
       OTEL_SDK_DISABLED: "true"
   openbanking-service:
     ports: !reset []

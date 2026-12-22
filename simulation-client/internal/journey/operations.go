@@ -145,7 +145,11 @@ func heldTransfer(t *T) {
 	t.Do(operator, "transactions.listHeldTransfers", Call{Query: M{"limit": 50}})
 	path := M{"id": first}
 	t.Do(operator, "transactions.getHeldReviewContext", Call{Path: path, Want: []int{200, 403}})
-	review, err := operator.Poll(t, "transactions.getHeldAiReview", Call{Path: path}, 15*time.Second, "riskLevel")
+	patience := settle
+	if t.env.Traffic {
+		patience = 15 * time.Second // an operator does not wait for the assistant
+	}
+	review, err := operator.Poll(t, "transactions.getHeldAiReview", Call{Path: path}, patience, "riskLevel")
 	if err != nil || review.Status != http.StatusOK {
 		t.Note("the AI reviewer has not commented on transfer %s", first)
 	}

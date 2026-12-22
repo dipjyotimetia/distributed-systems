@@ -1,0 +1,59 @@
+# The default stack with every worker, two staff members and both four-eyes rules on, so that no
+# simulated journey has a reason to skip a part. Used by run-simulation.sh on top of compose.yml.
+services:
+  fraud-service:
+    environment:
+      # docker-compose.yml's own limits. compose.yml lowers them for the rejection scenarios.
+      FRAUD_MAX_AMOUNT: "20000"
+      FRAUD_MAX_WITHDRAWAL: "2000"
+  disputes-service:
+    environment:
+      DISPUTES_OPERATOR_IDS: "1,2"
+      DISPUTES_FOUR_EYES_THRESHOLD_MINOR: "50000"
+  kyc-service:
+    ports: !reset []
+    environment:
+      KYC_OPERATOR_IDS: "1,2"
+      KYC_FOUR_EYES_REFERENCES: MANUAL-REVIEW
+  kyc-worker:
+    environment:
+      KYC_FOUR_EYES_REFERENCES: MANUAL-REVIEW
+  cards-service:
+    ports: !reset []
+  openbanking-service:
+    ports: !reset []
+    environment:
+      OPENBANKING_ADMIN_IDS: "1,2"
+  redpanda:
+    ports: !reset []
+  ai-service:
+    ports: !reset []
+    environment:
+      AI_PROVIDER_MODE: fixture
+  ai-worker:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      OTEL_SDK_DISABLED: "true"
+      # Not part of this stack. Incident triage then reports the evidence as unavailable.
+      PROMETHEUS_URL: ""
+      JAEGER_QUERY_URL: ""
+      LOKI_URL: ""
+  simulation-client:
+    environment:
+      # The first two seeded customers; run-simulation.sh gives them the staff role.
+      SIM_OPERATOR_USERNAME: harper.clark.001
+      SIM_SECOND_OPERATOR_USERNAME: ava.thompson.002
+      KYC_AUDIT_URL: https://kyc-service:9093
+      MTLS_CA: /certs/ca.crt
+      MTLS_CERT: /certs/tls.crt
+      MTLS_KEY: /certs/tls.key
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
+    volumes:
+      # kyc-service accepts the frontend's identity on its audit port.
+      - type: volume
+        source: mtls_certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: frontend

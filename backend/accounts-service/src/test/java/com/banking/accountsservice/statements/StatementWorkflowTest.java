@@ -7,11 +7,14 @@ import com.banking.accountsservice.statements.temporal.StatementExportWorkflow;
 import io.temporal.client.WorkflowOptions;
 import io.temporal.failure.ApplicationFailure;
 import io.temporal.testing.TestWorkflowEnvironment;
+import io.temporal.testing.WorkflowReplayer;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StatementWorkflowTest {
@@ -75,6 +78,18 @@ class StatementWorkflowTest {
             assertEquals(5, attempts.get());
             assertEquals(1, terminal.get());
         }
+    }
+
+    /**
+     * Recorded with synthetic jobs: one generated at the first attempt, one recovered after five failures. Every
+     * finished export sleeps for days until it expires, so a deploy must be able to continue the running ones. If
+     * this fails, put the workflow change behind {@code Workflow.getVersion}; do not record the histories again.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"statement-expired", "statement-recovered"})
+    void replaysARecordedExport(String history) throws Exception {
+        WorkflowReplayer.replayWorkflowExecutionFromResource("temporal/" + history + ".json",
+                StatementExportWorkflow.Implementation.class);
     }
 
     private static void run(TestWorkflowEnvironment env, StatementExportWorkflow.Activities activities) {
