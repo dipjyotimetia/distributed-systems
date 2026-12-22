@@ -114,7 +114,7 @@ docker compose up -d
 | http://localhost:18082 | Schema Registry subjects (`redpanda:8081` on the Compose network) |
 | Host 8086 / 8091 / 8092 | fraud / KYC / cards gRPC |
 
-Register a user, sign in, create an account. Demo scripts: `scripts/demo/walkthrough.sh`, `scripts/demo/failure-scenarios.sh`.
+Register a user, sign in, create an account. Or run `scripts/demo/sample-customers.sh` once for three customers with six months of history (local stacks only). Demo scripts: `scripts/demo/walkthrough.sh`, `scripts/demo/failure-scenarios.sh`.
 
 ### Variants
 

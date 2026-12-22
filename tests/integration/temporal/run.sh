@@ -24,7 +24,7 @@ if [[ -z "${MICROSVC_SCENARIO:-}" ]]; then
   fi
   build_services=(frontend notification-service)
   if [[ -z "${TEMPORAL_TEST_UI_PORT:-}" ]]; then
-    build_services+=(ai-service provider-fixtures statement-worker kyc-service kyc-worker cards-service)
+    build_services+=(ai-service provider-fixtures statement-worker kyc-service kyc-worker cards-service openbanking-service)
     if [[ "${MICROSVC_BROWSER:-0}" == 1 ]]; then
       suite_compose+=(-f "$suite/stack/disputes.compose.yml")
       build_services+=(disputes-worker)
@@ -117,7 +117,7 @@ cleanup() {
       "${compose[@]}" logs --tail 40 statement-worker disputes-temporal || true
     fi
     if [[ "$MICROSVC_SCENARIO" == kyc-cards ]]; then
-      "${compose[@]}" logs --tail 40 kyc-schema kyc-service kyc-worker cards-schema cards-service fraud-service disputes-temporal || true
+      "${compose[@]}" logs --tail 40 kyc-schema kyc-service kyc-worker cards-schema cards-service openbanking-service fraud-service disputes-temporal || true
     fi
   fi
   # Keep images across orchestrated scenarios; only drop volumes/containers.
@@ -193,7 +193,7 @@ else
   extra_services=()
   case "$MICROSVC_SCENARIO" in
     statement-jobs) extra_services=(statement-worker) ;;
-    kyc-cards) extra_services=(kyc-service kyc-worker cards-service) ;;
+    kyc-cards) extra_services=(kyc-service kyc-worker cards-service openbanking-service) ;;
   esac
   compose_up frontend notification-service ${extra_services[@]+"${extra_services[@]}"}
   export MICROSVC_GATEWAY="http://$("${compose[@]}" port api-gateway 8080)"
@@ -259,5 +259,11 @@ if [[ "$MICROSVC_SCENARIO" == identity && "${MICROSVC_BROWSER:-0}" == 1 ]]; then
   browser_verdict=failed
   (cd frontend && npm run test:e2e:real-backend)
   browser_verdict=passed
+fi
+if [[ "$MICROSVC_SCENARIO" == kyc-cards ]]; then
+  # This scenario has every schema the sample customers need, so it also checks that seed.
+  stage=sample-customers
+  "${compose[@]}" exec -T postgres psql -U postgres -d banking_app -v bsb= <database/seeds/sample-customers.sql
+  python3 tests/integration/sample-customers.py "$MICROSVC_FRONTEND"
 fi
 stage=complete

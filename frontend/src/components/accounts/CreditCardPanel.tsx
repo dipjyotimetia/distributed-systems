@@ -19,6 +19,9 @@ import {
   isCreditCard,
 } from '@/lib/format';
 
+/** How many purchases and repayments to list before the customer asks for more. */
+const FIRST = 10;
+
 function activityText(item: CreditCardActivity) {
   if (item.description) return item.description;
   if (item.source === 'REVERSAL')
@@ -68,6 +71,7 @@ const CreditCardPanel: React.FC<{ accountId: number }> = ({ accountId }) => {
   const [card, setCard] = useState<CreditCard>();
   const [payFrom, setPayFrom] = useState<Account>();
   const [error, setError] = useState('');
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -229,27 +233,38 @@ const CreditCardPanel: React.FC<{ accountId: number }> = ({ accountId }) => {
           </p>
         ) : (
           <ul className='mt-2 divide-y divide-line'>
-            {card.activity.map(item => (
-              <li
-                key={item.id}
-                className='flex items-center justify-between gap-4 py-3 text-sm'
-              >
-                <div className='min-w-0'>
-                  <p className='truncate font-medium text-ink'>
-                    {activityText(item)}
-                  </p>
-                  <p className='text-xs text-ink/65'>
-                    {formatDate(item.postedAt)}
-                  </p>
-                </div>
-                <Money
-                  amount={item.amount}
-                  signed={item.amount > 0 ? 'credit' : 'debit'}
-                  className='font-semibold'
-                />
-              </li>
-            ))}
+            {(showAll ? card.activity : card.activity.slice(0, FIRST)).map(
+              item => (
+                <li
+                  key={item.id}
+                  className='flex items-center justify-between gap-4 py-3 text-sm'
+                >
+                  <div className='min-w-0'>
+                    <p className='truncate font-medium text-ink'>
+                      {activityText(item)}
+                    </p>
+                    <p className='text-xs text-ink/65'>
+                      {formatDate(item.postedAt)}
+                    </p>
+                  </div>
+                  <Money
+                    amount={item.amount}
+                    signed={item.amount > 0 ? 'credit' : 'debit'}
+                    className='font-semibold'
+                  />
+                </li>
+              ),
+            )}
           </ul>
+        )}
+        {!showAll && card.activity.length > FIRST && (
+          <button
+            type='button'
+            onClick={() => setShowAll(true)}
+            className='mt-3 block w-full rounded-2xl bg-[#f6f1e6] px-4 py-3 text-center text-sm font-medium text-brass hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass'
+          >
+            Show {card.activity.length - FIRST} more
+          </button>
         )}
       </section>
     </div>

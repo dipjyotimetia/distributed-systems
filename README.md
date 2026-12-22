@@ -17,6 +17,7 @@ Register a user, sign in, and create an account. Demo scripts:
 | Script | What it covers |
 |---|---|
 | [`scripts/demo/walkthrough.sh`](scripts/demo/walkthrough.sh) | Transfer, dispute, statement, KYC, card, fixture AI chat |
+| [`scripts/demo/sample-customers.sh`](scripts/demo/sample-customers.sh) | Adds three customers with six months of history: `mia.nguyen`, `priya.sharma` and `jack.oconnor`, password `Kookaburra7`. Run it once, on a local stack only, because the password is public |
 | [`scripts/demo/failure-scenarios.sh`](scripts/demo/failure-scenarios.sh) | Kafka pause, fraud stop, Grafana outbox panel |
 | [`scripts/certs/dev-ca.sh`](scripts/certs/dev-ca.sh) + `certs-init` in `docker-compose.yml` | Dev CA and leaf certificates; mTLS for the ledger, KYC, cards and fraud gRPC servers is on by default (`MTLS_ENABLED=false` / `MTLS_SPRING_PROFILE=off` opt out) |
 | `docker-compose.analytics.yml` | Optional ClickHouse analytics fed from the Avro Kafka topics (`-f docker-compose.yml -f docker-compose.analytics.yml`; DDL in `config/clickhouse/init`) |

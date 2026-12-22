@@ -17,7 +17,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({ eyebrow, title, description, ac
         <h1 className="mt-1 text-3xl font-semibold tracking-tight text-ink">{title}</h1>
         {description && <p className="mt-2 max-w-2xl text-sm text-ink/70">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap gap-3">{actions}</div>}
     </div>
   );
 };

@@ -173,7 +173,8 @@ one-schema-per-service rule. Nothing in this repository applies `database/migrat
 user-service bootstraps its own table, and Compose/Kubernetes do not mount that folder), but a deployment may have
 applied it by hand with Flyway, and editing it would change its checksum and fail `flyway validate` there, so it is
 left untouched. Do not apply it to new environments; seed accounts through the accounts API or
-`database/seeds/accounts-demo-seed.sql` instead. Deleting the file is safe only where it was never applied by
+`database/seeds/accounts-demo-seed.sql` instead. For a local demo, `scripts/demo/sample-customers.sh` adds customers
+whose balances, postings and journals agree; it checks that before it commits. Deleting the file is safe only where it was never applied by
 Flyway, or together with `ignoreMigrationPatterns: "*:missing"` where it was. If it runs after V7, those accounts
 show up as drift and are fixed with the repair endpoint. `database/seeds/accounts-demo-seed.sql` includes the same
 conversion pattern (in one transaction, idempotent) for the accounts it loads.
