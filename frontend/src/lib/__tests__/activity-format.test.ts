@@ -10,6 +10,7 @@ import {
   formatDayHeading,
   formatMoney,
   maskAccount,
+  toDate,
   totalsByCurrency,
 } from '@/lib/format';
 
@@ -122,4 +123,13 @@ describe('activity', () => {
       ['Yesterday', [1]],
     ]);
   });
+});
+
+it('reads a zone-less service time as UTC, not as the browser zone', () => {
+  expect(toDate('2026-12-22T00:49:54.656305').toISOString()).toBe(
+    '2026-12-22T00:49:54.656Z',
+  );
+  expect(toDate('2026-12-22T00:49:54+11:00').toISOString()).toBe(
+    '2026-12-21T13:49:54.000Z',
+  );
 });

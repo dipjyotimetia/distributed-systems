@@ -17,6 +17,9 @@ Loaded when you work under `frontend/`. Root `CLAUDE.md` has the cross-repo pict
 - `src/lib/auth/session.ts`: HttpOnly cookies. The refresh cookie is path-scoped to `/api/v1/users/refresh`, and clearing must use the same path.
 - `src/proxy.ts`: Next 16 proxy (replaces middleware). It copies the session cookie into `Authorization: Bearer` for `/api/*`.
 
+- `src/lib/api/banking-request.ts`: JSON calls that throw a `BankingError` with the problem `code` and `field`. `refused` tells a definite no from an unknown outcome; keep the idempotency key on an unknown outcome.
+- `/payments` is the payee hub (BSB, PayID, BPAY). The clearing overlay's form is `/payments/clearing`, live only with `OUTBOUND_PAYMENTS_ENABLED=true`.
+
 ## Rules
 - The browser uses relative URLs only. Never add `NEXT_PUBLIC_API_URL` or call backends from client components.
 - `src/gen/` is generated. Don't hand-edit it.

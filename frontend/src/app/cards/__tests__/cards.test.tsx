@@ -52,7 +52,7 @@ it('authorizes with a fresh idempotency key per attempt and reuses it for a retr
   fireEvent.click(await screen.findByRole('button', { name: /Card ending 1111/ }));
   expect(screen.queryByLabelText(/Idempotency key/i)).not.toBeInTheDocument();
 
-  const authorize = () => fireEvent.click(screen.getByRole('button', { name: 'Authorize' }));
+  const authorize = () => fireEvent.click(screen.getByRole('button', { name: 'Authorise' }));
   const sentKey = (call: number) => JSON.parse(fetchMock.mock.calls[call][1].body).idempotencyKey;
   const approved = { ok: true, status: 200, json: async () => ({ approved: true, reason: 'ok' }) };
 
@@ -70,4 +70,24 @@ it('authorizes with a fresh idempotency key per attempt and reuses it for a retr
   authorize();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
   expect(sentKey(3)).toBe('11111111-1111-4111-8111-000000000002');
+});
+
+it('freezes and unfreezes the selected card', async () => {
+  const card = { token: 'card-1', accountId: '4', lastFour: '1111', status: 'CARD_STATUS_ACTIVE' };
+  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ cards: [card] }) });
+  render(<CardsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: /Card ending 1111/ }));
+
+  fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...card, status: 'CARD_STATUS_FROZEN' }) });
+  fireEvent.click(screen.getByRole('button', { name: 'Freeze card' }));
+  expect(await screen.findByText(/This card is frozen/)).toBeInTheDocument();
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/cards', expect.objectContaining({
+    method: 'PATCH',
+    body: JSON.stringify({ cardToken: 'card-1', status: 'CARD_STATUS_FROZEN' }),
+  }));
+
+  fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) });
+  fireEvent.click(screen.getByRole('button', { name: 'Unfreeze card' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('could not be unfrozen');
+  expect(screen.getByRole('button', { name: 'Unfreeze card' })).toBeInTheDocument();
 });

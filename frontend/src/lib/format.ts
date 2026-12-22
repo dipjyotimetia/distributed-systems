@@ -38,6 +38,12 @@ export function maskAccount(accountNumber: string) {
   return `•••• ${compact.slice(-4)}`;
 }
 
+/** "999-001" for 999001, the way Australian banks print a BSB. */
+export function formatBsb(bsb: string) {
+  const digits = bsb.replace(/\D/g, '');
+  return digits.length === 6 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : bsb;
+}
+
 export function formatAccountType(accountType: string) {
   return (
     accountType.charAt(0).toUpperCase() + accountType.slice(1).toLowerCase()
@@ -47,7 +53,7 @@ export function formatAccountType(accountType: string) {
 const productNames: Record<string, string> = {
   CHECKING: 'Everyday account',
   SAVINGS: 'Savings account',
-  CREDIT: 'Credit card',
+  CREDIT: 'Credit account',
   INVESTMENT: 'Investment account',
 };
 
@@ -97,8 +103,15 @@ export function availableFunds(account: {
     : account.balance;
 }
 
-function toDate(value: string | Date) {
-  return value instanceof Date ? value : new Date(value);
+/**
+ * Reads a time from the API. transactions-service sends UTC times with no zone ("2026-12-22T00:49:54"),
+ * which a browser would otherwise read as local time and show up to 11 hours out in Australia.
+ */
+export function toDate(value: string | Date) {
+  if (value instanceof Date) return value;
+  return new Date(
+    /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(value) ? `${value}Z` : value,
+  );
 }
 
 function isValid(date: Date) {

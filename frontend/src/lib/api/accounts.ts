@@ -1,5 +1,9 @@
 import { AccountsApi, Configuration } from '@/gen/openapi/accounts/src';
+import type { AccountProduct } from '@/gen/openapi/accounts/src';
 import { ApiResponse, PaginatedResponse } from './client';
+import { bankingRequest } from './banking-request';
+
+export type { AccountProduct };
 
 const accountsApi = new AccountsApi(new Configuration({ basePath: '' }));
 
@@ -19,6 +23,8 @@ async function call<T>(
 export interface Account {
   id: number;
   userId: number;
+  /** Six digits. Absent on responses from a service that predates BSBs. */
+  bsb?: string | null;
   accountNumber: string;
   accountType: 'CHECKING' | 'SAVINGS' | 'CREDIT' | 'INVESTMENT';
   balance: number;
@@ -71,6 +77,25 @@ export class AccountsAPI {
   // Get account by ID
   static async getAccount(accountId: number): Promise<ApiResponse<Account>> {
     return call(() => accountsApi.getAccount({ accountId }));
+  }
+
+  /** Interest rates and fees of the products on offer. Throws a BankingError. */
+  static getProducts(): Promise<AccountProduct[]> {
+    return bankingRequest('/api/v1/accounts/products', {
+      fallback: 'Rates and fees could not be loaded.',
+    });
+  }
+
+  /** Names an account, or clears its name with null. Throws a BankingError. */
+  static setNickname(
+    accountId: number,
+    nickname: string | null,
+  ): Promise<Account> {
+    return bankingRequest(`/api/v1/accounts/${accountId}/nickname`, {
+      method: 'PATCH',
+      body: { nickname },
+      fallback: 'The account could not be renamed.',
+    });
   }
 
   // Create new account

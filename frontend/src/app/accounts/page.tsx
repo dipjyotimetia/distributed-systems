@@ -14,7 +14,7 @@ import { availableFunds, formatMoney, totalsByCurrency } from '@/lib/format';
 // Accounts are listed in the order customers think of them: spending, saving, credit, investing.
 const sections: Array<{ title: string; types: Account['accountType'][] }> = [
   { title: 'Everyday and savings', types: ['CHECKING', 'SAVINGS'] },
-  { title: 'Credit cards', types: ['CREDIT'] },
+  { title: 'Credit accounts', types: ['CREDIT'] },
   { title: 'Investments', types: ['INVESTMENT'] },
 ];
 

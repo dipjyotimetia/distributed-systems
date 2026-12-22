@@ -5,6 +5,7 @@ import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
+import StatusPill from '@/components/ui/StatusPill';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { accountName, maskAccount } from '@/lib/format';
 import { apiFetch } from '@/lib/api/fetch';
@@ -13,7 +14,12 @@ type IssuedCard = {
   token: string;
   accountId: string | number;
   lastFour: string;
+  /** Lifecycle status from cards-service; missing means active. */
+  status?: string;
 };
+
+const FROZEN = 'CARD_STATUS_FROZEN';
+const ACTIVE = 'CARD_STATUS_ACTIVE';
 
 /** One authorization attempt: the request it sends and the idempotency key minted for it. */
 type AuthorizeAttempt = { request: string; key: string };
@@ -67,13 +73,15 @@ function Form() {
     'loading',
   );
   const [token, setToken] = useState('');
-  const [lastFour, setLastFour] = useState('');
-  const [revealed, setRevealed] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
   const [result, setResult] = useState('');
   const [error, setError] = useState('');
   const [issuing, setIssuing] = useState(false);
   const [authorizing, setAuthorizing] = useState(false);
   const attempt = useRef<AuthorizeAttempt | null>(null);
+  const selected = cards.find(card => card.token === token);
+  const lastFour = selected?.lastFour;
+  const frozen = selected?.status === FROZEN;
 
   useEffect(() => {
     let active = true;
@@ -125,9 +133,37 @@ function Form() {
 
   function selectCard(card: IssuedCard) {
     setToken(card.token);
-    setLastFour(card.lastFour);
-    setRevealed(false);
     setResult('');
+  }
+
+  async function toggleFreeze() {
+    if (!selected || changingStatus) return;
+    const status = frozen ? ACTIVE : FROZEN;
+    const problem = frozen
+      ? 'The card could not be unfrozen'
+      : 'The card could not be frozen';
+    setError('');
+    setResult('');
+    setChangingStatus(true);
+    try {
+      const response = await apiFetch('/api/v1/cards', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cardToken: selected.token, status }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) setError(body.message || problem);
+      else
+        setCards(current =>
+          current.map(card =>
+            card.token === selected.token ? { ...card, status } : card,
+          ),
+        );
+    } catch {
+      setError(problem);
+    } finally {
+      setChangingStatus(false);
+    }
   }
 
   async function issue(event: FormEvent<HTMLFormElement>) {
@@ -151,6 +187,7 @@ function Form() {
           token: body.token,
           accountId,
           lastFour: body.lastFour,
+          status: body.status,
         };
         setCards(current => [
           card,
@@ -208,12 +245,17 @@ function Form() {
       ) {
         settle();
       }
-      if (!response.ok) setError(body.message || 'Authorization failed');
+      if (!response.ok)
+        setError(
+          body.message === 'card is frozen'
+            ? 'This purchase was declined because the card is frozen.'
+            : body.message || 'Authorization failed',
+        );
       else
         setResult(`${body.approved ? 'Approved' : 'Declined'}: ${body.reason}`);
     } catch {
       setError(
-        'Authorization failed. Authorizing again retries the same request safely.',
+        'Authorization failed. Authorising again retries the same request safely.',
       );
     } finally {
       setAuthorizing(false);
@@ -251,26 +293,29 @@ function Form() {
           </p>
           <div className='mt-8 flex items-end justify-between text-sm'>
             <div>
-              <p className='text-canvas/65'>Cardholder</p>
+              <p className='text-canvas/65'>Card type</p>
               <p className='mt-1'>Virtual debit</p>
             </div>
             <p className='text-canvas/70'>
-              {lastFour ? `last four ${lastFour}` : 'Not issued'}
+              {!selected ? 'No card selected' : frozen ? 'Frozen' : 'Active'}
             </p>
           </div>
         </div>
-        {token && (
-          <div className='mt-4 rounded-2xl border border-line bg-surface p-4 text-sm'>
-            <p>
-              Token {revealed ? token : '••••••••'} · last four {lastFour}
+        {selected && (
+          <div className='mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 text-sm'>
+            <p className='flex-1 text-ink/80'>
+              {frozen
+                ? 'This card is frozen. New purchases are declined until you unfreeze it.'
+                : 'Misplaced your card? Freeze it now and unfreeze it any time.'}
             </p>
-            <button
-              type='button'
-              className='mt-2 text-sm font-medium text-brass hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass'
-              onClick={() => setRevealed(value => !value)}
+            <Button
+              size='sm'
+              variant={frozen ? 'primary' : 'outline'}
+              isLoading={changingStatus}
+              onClick={toggleFreeze}
             >
-              {revealed ? 'Hide token' : 'Reveal token'}
-            </button>
+              {frozen ? 'Unfreeze card' : 'Freeze card'}
+            </Button>
           </div>
         )}
         <section
@@ -298,7 +343,10 @@ function Form() {
                     aria-pressed={token === card.token}
                     onClick={() => selectCard(card)}
                   >
-                    Card ending {card.lastFour}
+                    <span className='flex items-center justify-between gap-2'>
+                      Card ending {card.lastFour}
+                      {card.status === FROZEN && <StatusPill status='FROZEN' />}
+                    </span>
                     <span className='mt-1 block text-ink/65'>
                       {cardAccountLabel(card)}
                     </span>
@@ -377,8 +425,7 @@ function Form() {
         >
           <h2 className='text-lg font-semibold text-ink'>Test a purchase</h2>
           <p className='text-sm text-ink/70'>
-            Send a card authorisation for the selected card, as a merchant would
-            at checkout.
+            Send a purchase on the selected card, as a shop would at checkout.
           </p>
           <label
             className='block text-sm font-medium text-ink'
@@ -411,7 +458,7 @@ function Form() {
             isLoading={authorizing}
             disabled={!token || authorizing}
           >
-            Authorize
+            Authorise
           </Button>
           {result && <p className='text-sm text-ink'>{result}</p>}
         </form>

@@ -13,12 +13,15 @@ import {
   Check,
   Copy,
   ListOrdered,
+  Pencil,
+  Send,
 } from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import ActivityList from '@/components/activity/ActivityList';
 import { AccountIcon } from '@/components/accounts/AccountRow';
 import Button from '@/components/ui/Button';
+import Input from '@/components/ui/Input';
 import StatusPill from '@/components/ui/StatusPill';
 import { Alert, LoadingPanel, Skeleton } from '@/components/ui/Feedback';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
@@ -27,12 +30,13 @@ import { rowsFrom } from '@/lib/activity';
 import {
   accountName,
   availableFunds,
+  formatBsb,
   formatDate,
   formatMoney,
   productName,
 } from '@/lib/format';
 
-function CopyNumber({ value }: { value: string }) {
+function CopyNumber({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -54,8 +58,79 @@ function CopyNumber({ value }: { value: string }) {
       ) : (
         <Copy className='h-3.5 w-3.5' aria-hidden='true' />
       )}
-      {copied ? 'Copied' : 'Copy account number'}
+      {copied ? 'Copied' : label}
     </button>
+  );
+}
+
+/** Lets the customer name the account, or go back to its product name by leaving it blank. */
+function RenameAccount({
+  account,
+  onRenamed,
+}: {
+  account: Account;
+  onRenamed: (account: Account) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      onRenamed(await AccountsAPI.setNickname(account.id, name.trim() || null));
+      setEditing(false);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type='button'
+        onClick={() => {
+          setName(account.nickname ?? '');
+          setError('');
+          setEditing(true);
+        }}
+        className='inline-flex items-center gap-1 text-sm font-medium text-brass hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brass'
+      >
+        <Pencil className='h-3.5 w-3.5' aria-hidden='true' />
+        Rename
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={save} className='mt-3 w-full space-y-3'>
+      <Input
+        label='Account name'
+        value={name}
+        maxLength={40}
+        onChange={event => setName(event.target.value)}
+        placeholder={productName(account.accountType)}
+        helperText='Only you see this name.'
+        error={error || undefined}
+      />
+      <div className='flex gap-3'>
+        <Button type='submit' size='sm' isLoading={saving}>
+          Save name
+        </Button>
+        <Button
+          type='button'
+          size='sm'
+          variant='outline'
+          onClick={() => setEditing(false)}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -246,7 +321,7 @@ const AccountDetailsPage: React.FC = () => {
                 <div className='flex items-center gap-3'>
                   <AccountIcon
                     accountType={account.accountType}
-                    className='bg-white/10 text-[#d7b56a]'
+                    className='bg-white/10! text-[#d7b56a]!'
                   />
                   <div>
                     <h1
@@ -291,14 +366,30 @@ const AccountDetailsPage: React.FC = () => {
                     )}
                   </p>
                 </div>
-                <div className='rounded-2xl bg-white/5 p-4'>
-                  <p className='text-xs uppercase tracking-[0.14em] text-canvas/65'>
-                    Account number
-                  </p>
-                  <p className='money mt-1 font-mono text-lg'>
-                    {account.accountNumber}
-                  </p>
-                  <CopyNumber value={account.accountNumber} />
+                <div className='flex flex-wrap gap-x-8 gap-y-3 rounded-2xl bg-white/5 p-4'>
+                  {account.bsb && (
+                    <div>
+                      <p className='text-xs uppercase tracking-[0.14em] text-canvas/65'>
+                        BSB
+                      </p>
+                      <p className='money mt-1 font-mono text-lg'>
+                        {formatBsb(account.bsb)}
+                      </p>
+                      <CopyNumber value={account.bsb} label='Copy BSB' />
+                    </div>
+                  )}
+                  <div>
+                    <p className='text-xs uppercase tracking-[0.14em] text-canvas/65'>
+                      Account number
+                    </p>
+                    <p className='money mt-1 font-mono text-lg'>
+                      {account.accountNumber}
+                    </p>
+                    <CopyNumber
+                      value={account.accountNumber}
+                      label='Copy account number'
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -312,13 +403,19 @@ const AccountDetailsPage: React.FC = () => {
 
           <nav
             aria-label='Account actions'
-            className='mt-4 grid grid-cols-4 gap-1 rounded-3xl border border-line bg-surface p-2'
+            className='mt-4 grid grid-cols-3 gap-1 rounded-3xl border border-line bg-surface p-2 sm:grid-cols-5'
           >
             <ActionLink
               href={`/accounts/${account.id}/transfer`}
               label='Transfer money'
               icon={ArrowLeftRight}
               disabled={!canMove}
+            />
+            <ActionLink
+              href={`/payments?from=${account.id}`}
+              label='Pay someone'
+              icon={Send}
+              disabled={!canMove || account.currency !== 'AUD'}
             />
             <ActionLink
               href={`/accounts/${account.id}/deposit`}
@@ -405,12 +502,17 @@ const AccountDetailsPage: React.FC = () => {
                 aria-labelledby='details-heading'
                 className='rounded-3xl border border-line bg-surface p-5'
               >
-                <h2
-                  id='details-heading'
-                  className='text-base font-semibold text-ink'
-                >
-                  Account details
-                </h2>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h2
+                    id='details-heading'
+                    className='text-base font-semibold text-ink'
+                  >
+                    Account details
+                  </h2>
+                  {account.status !== 'CLOSED' && (
+                    <RenameAccount account={account} onRenamed={setAccount} />
+                  )}
+                </div>
                 <dl className='mt-3 divide-y divide-line text-sm'>
                   <div className='flex justify-between gap-4 py-2.5'>
                     <dt className='text-ink/65'>Account type</dt>

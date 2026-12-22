@@ -14,15 +14,65 @@ import { AccountsAPI, Account } from '@/lib/api/accounts';
 import {
   TransactionsAPI,
   Transaction,
+  TransactionCategory,
   TransactionFilters,
   TransactionSummary,
 } from '@/lib/api/transactions';
-import { rowsFrom } from '@/lib/activity';
+import { categoryLabels, rowsFrom, transactionTitle } from '@/lib/activity';
 import { accountName, maskAccount } from '@/lib/format';
 
 const pageSize = 20;
 const selectClass =
   'block w-full rounded-xl border border-line bg-surface px-3 py-2 text-base text-ink sm:text-sm focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass';
+
+/** Files a payment under another category, which moves it on the spending page. */
+function CategoryPicker({
+  transaction,
+  onChanged,
+}: {
+  transaction: Transaction;
+  onChanged: (transaction: Transaction) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function change(category: TransactionCategory) {
+    setSaving(true);
+    setError('');
+    try {
+      onChanged(await TransactionsAPI.setCategory(transaction.id, category));
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className='text-right'>
+      <select
+        aria-label={`Category for ${transactionTitle(transaction)}`}
+        value={transaction.category ?? 'OTHER'}
+        disabled={saving}
+        onChange={event => change(event.target.value as TransactionCategory)}
+        className='rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass'
+      >
+        {Object.entries(categoryLabels)
+          .filter(([code]) => code !== 'INCOME')
+          .map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+      </select>
+      {error && (
+        <p role='alert' className='mt-1 text-xs text-red-700'>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const TransactionsPage: React.FC = () => {
   return (
@@ -433,26 +483,45 @@ const TransactionsView: React.FC = () => {
                     )}
                   </>
                 )}
-                renderActions={transaction =>
-                  transaction.status === 'PENDING' ? (
-                    <Button
-                      size='sm'
-                      variant='outline'
-                      isLoading={cancellingId === transaction.id}
-                      onClick={() => cancel(transaction.id)}
-                    >
-                      Cancel
-                    </Button>
-                  ) : transaction.type === 'TRANSFER' &&
-                    transaction.status === 'COMPLETED' ? (
-                    <Link
-                      className='text-sm font-medium text-brass underline hover:text-ink'
-                      href={`/disputes?transferId=${transaction.id}`}
-                    >
-                      Dispute transfer
-                    </Link>
-                  ) : null
-                }
+                renderActions={transaction => {
+                  const action =
+                    transaction.status === 'PENDING' ? (
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        isLoading={cancellingId === transaction.id}
+                        onClick={() => cancel(transaction.id)}
+                      >
+                        Cancel
+                      </Button>
+                    ) : transaction.type === 'TRANSFER' &&
+                      transaction.status === 'COMPLETED' ? (
+                      <Link
+                        className='text-sm font-medium text-brass underline hover:text-ink'
+                        href={`/disputes?transferId=${transaction.id}`}
+                      >
+                        Dispute transfer
+                      </Link>
+                    ) : null;
+                  return (
+                    <>
+                      {transaction.type === 'WITHDRAWAL' &&
+                        transaction.status === 'COMPLETED' && (
+                          <CategoryPicker
+                            transaction={transaction}
+                            onChanged={updated =>
+                              setTransactions(current =>
+                                current.map(item =>
+                                  item.id === updated.id ? updated : item,
+                                ),
+                              )
+                            }
+                          />
+                        )}
+                      {action}
+                    </>
+                  );
+                }}
               />
             )}
           </section>

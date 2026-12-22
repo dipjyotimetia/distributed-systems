@@ -23,7 +23,7 @@ jest.mock(
       children,
 );
 jest.mock('@/lib/api/accounts', () => ({
-  AccountsAPI: { createAccount: jest.fn() },
+  AccountsAPI: { createAccount: jest.fn(), getProducts: jest.fn() },
 }));
 
 const createAccount = jest.mocked(AccountsAPI.createAccount);
@@ -31,6 +31,18 @@ const push = jest.fn();
 
 beforeEach(() => {
   createAccount.mockReset();
+  jest.mocked(AccountsAPI.getProducts).mockResolvedValue([
+    {
+      code: 'SAVINGS',
+      name: 'Savings',
+      summary: 'Earns interest every day.',
+      annualInterestRate: '0.0250',
+      monthlyFee: '0',
+      interestPosting: 'MONTH_END',
+      feePosting: 'NONE',
+      accrualBasis: 'NONE',
+    },
+  ] as Awaited<ReturnType<typeof AccountsAPI.getProducts>>);
   push.mockReset();
   (useRouter as jest.Mock).mockReturnValue({
     push,
@@ -107,4 +119,13 @@ it('shows the service error when creation fails', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Account service unavailable',
   );
+});
+
+it('shows the rate and fee of the chosen product', async () => {
+  render(<CreateAccountPage />);
+  fireEvent.change(screen.getByLabelText('Account type'), {
+    target: { value: 'SAVINGS' },
+  });
+  expect(await screen.findByText('2.50% a year')).toBeInTheDocument();
+  expect(screen.getByText('Earns interest every day.')).toBeInTheDocument();
 });

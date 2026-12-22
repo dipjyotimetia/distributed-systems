@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Button from '@/components/ui/Button';
+import { formatDateTime, formatMoney } from '@/lib/format';
 import { Configuration, ExactAccountsApi, type ExactBalances, type StatementJob } from '@/gen/openapi/accounts/src';
 
 const client = new ExactAccountsApi(new Configuration({ basePath: '' }));
@@ -63,16 +64,16 @@ export default function PeriodStatements({ accountId }: { accountId: number }) {
 
   return (
     <section className="space-y-3 rounded-3xl border border-line bg-surface p-5">
-      <h2 className="text-lg font-semibold">Posted activity</h2>
+      <h2 className="text-lg font-semibold">Statement for a period</h2>
       {balances && (
         <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
-          <div><dt>Posted</dt><dd>{balances.currency} {balances.postedBalance}</dd></div>
-          <div><dt>Held</dt><dd>{balances.currency} {balances.heldAmount}</dd></div>
-          <div><dt>Available</dt><dd>{balances.currency} {balances.availableBalance}</dd></div>
+          <div><dt>Posted</dt><dd>{formatMoney(Number(balances.postedBalance), balances.currency)}</dd></div>
+          <div><dt>Held</dt><dd>{formatMoney(Number(balances.heldAmount), balances.currency)}</dd></div>
+          <div><dt>Available</dt><dd>{formatMoney(Number(balances.availableBalance), balances.currency)}</dd></div>
         </dl>
       )}
       {balances?.postingCoverageStart && <p className="text-sm">
-        Posting coverage begins {new Date(balances.postingCoverageStart).toLocaleString()}.
+        You can choose any period from {formatDateTime(balances.postingCoverageStart)}.
       </p>}
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
         <label className="block text-sm">Start (local time)

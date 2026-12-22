@@ -29,8 +29,8 @@ const RegisterForm: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      const { confirmPassword, seedAccountData, ...registrationData } = data;
-      const response = await registerUser({ ...registrationData, seedAccountData });
+      const { confirmPassword, ...registrationData } = data;
+      const response = await registerUser(registrationData);
       
       if (response.success) {
         showSuccess(
@@ -118,18 +118,6 @@ const RegisterForm: React.FC = () => {
                 error={errors.confirmPassword?.message}
                 placeholder="Confirm your password"
               />
-
-              <div className="flex items-center">
-                <input
-                  id="seed-account-data"
-                  type="checkbox"
-                  {...register('seedAccountData')}
-                  className="h-4 w-4 rounded border-line text-ink focus:ring-brass"
-                />
-                <label htmlFor="seed-account-data" className="ml-2 block text-sm text-ink">
-                  Create sample accounts and transactions
-                </label>
-              </div>
             </div>
 
             <div className="flex items-center">
@@ -142,13 +130,13 @@ const RegisterForm: React.FC = () => {
               />
               <label htmlFor="agree-terms" className="ml-2 block text-sm text-ink">
                 I agree to the{' '}
-                <a href="#" className="text-brass hover:text-ink">
+                <Link href="/legal#terms" className="text-brass hover:text-ink">
                   Terms of Service
-                </a>{' '}
+                </Link>{' '}
                 and{' '}
-                <a href="#" className="text-brass hover:text-ink">
+                <Link href="/legal#privacy" className="text-brass hover:text-ink">
                   Privacy Policy
-                </a>
+                </Link>
               </label>
             </div>
 

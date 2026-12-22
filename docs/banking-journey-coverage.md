@@ -118,7 +118,7 @@ and `BANKING_PAYMENTS_COMPLIANCE_TOKEN`.
 docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.payments.yml up -d
 ```
 
-Use an AUD source account and open `/payments`. The worker publishes
+Use an AUD source account and open `/payments/clearing`. The worker publishes
 lifecycle events to `payment-events.v1`. The focused component checks cover PostgreSQL holds, Temporal worker
 replacement, Kafka acknowledgement replay, S3-compatible upload retries,
 and reconciliation. The full browser-to-clearing run and recovery checks

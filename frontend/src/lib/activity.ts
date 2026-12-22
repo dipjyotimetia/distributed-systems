@@ -1,6 +1,6 @@
 import type { PaginatedResponse } from '@/lib/api/client';
 import type { Transaction } from '@/lib/api/transactions';
-import { formatDayHeading } from '@/lib/format';
+import { formatDayHeading, toDate } from '@/lib/format';
 
 /**
  * transactions-service answers an unfiltered list with an array and a filtered one (for example
@@ -71,7 +71,7 @@ export function transactionTitle(transaction: Transaction) {
   );
 }
 
-const categoryLabels: Record<string, string> = {
+export const categoryLabels: Record<string, string> = {
   INCOME: 'Income',
   TRANSFER: 'Transfer',
   CASH: 'Cash',
@@ -111,7 +111,7 @@ export function groupByDay(
 ): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const transaction of transactions) {
-    const date = new Date(transaction.createdAt);
+    const date = toDate(transaction.createdAt);
     const key = Number.isNaN(date.getTime())
       ? 'unknown'
       : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
