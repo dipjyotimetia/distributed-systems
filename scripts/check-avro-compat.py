@@ -7,7 +7,7 @@ nothing to compare against and passes.
 
 Usage: check-avro-compat.py <base-git-ref>
 Run with the pinned Avro library, e.g.:
-  uv run --no-project --with avro==1.12.1 python scripts/check-avro-compat.py origin/main
+  uv run --no-project --with avro==1.12.2 python scripts/check-avro-compat.py origin/main
 """
 from __future__ import annotations
 

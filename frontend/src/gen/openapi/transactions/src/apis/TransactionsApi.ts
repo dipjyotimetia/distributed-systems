@@ -12,93 +12,206 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  CategorySpending,
-  CreateTransactionRequest,
-  DepositRequest,
-  Problem,
-  Rejection,
-  TransactionCategoryUpdate,
-  TransactionListOrPage,
-  TransactionResponse,
-  TransactionSummary,
-  TransferRequest,
-  WithdrawRequest,
+    CategorySpending,
+    CreateTransactionRequest,
+    DepositRequest,
+    Problem,
+    Rejection,
+    TransactionCategoryUpdate,
+    TransactionListOrPage,
+    TransactionResponse,
+    TransactionSummary,
+    TransferRequest,
+    WithdrawRequest,
 } from '../models/index';
 
 export interface CancelTransactionRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface CreateTransactionOperationRequest {
+    /**
+     *
+     */
     createTransactionRequest: CreateTransactionRequest;
 }
 
 export interface DepositOperationRequest {
+    /**
+     *
+     */
     depositRequest: DepositRequest;
 }
 
 export interface GetTransactionRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface ListTransactionsRequest {
+    /**
+     *
+     */
     accountId?: number;
+    /**
+     *
+     */
     type?: string;
+    /**
+     *
+     */
     status?: string;
+    /**
+     *
+     */
     startDate?: string;
+    /**
+     *
+     */
     endDate?: string;
+    /**
+     *
+     */
     minAmount?: number;
+    /**
+     *
+     */
     maxAmount?: number;
+    /**
+     *
+     */
     description?: string;
+    /**
+     * Spending category assigned to the transaction.
+     */
     category?: ListTransactionsCategoryEnum;
+    /**
+     *
+     */
     page?: number;
+    /**
+     *
+     */
     size?: number;
+    /**
+     *
+     */
     sort?: string;
 }
 
 export interface RecategorizeTransactionRequest {
+    /**
+     *
+     */
     id: number;
+    /**
+     *
+     */
     transactionCategoryUpdate: TransactionCategoryUpdate;
 }
 
 export interface RecentTransactionsRequest {
+    /**
+     *
+     */
     limit?: number;
 }
 
 export interface SearchTransactionsRequest {
+    /**
+     *
+     */
     q?: string;
+    /**
+     *
+     */
     accountId?: number;
+    /**
+     *
+     */
     type?: string;
+    /**
+     *
+     */
     status?: string;
+    /**
+     *
+     */
     startDate?: string;
+    /**
+     *
+     */
     endDate?: string;
+    /**
+     *
+     */
     minAmount?: number;
+    /**
+     *
+     */
     maxAmount?: number;
+    /**
+     *
+     */
     description?: string;
+    /**
+     * Spending category assigned to the transaction.
+     */
     category?: SearchTransactionsCategoryEnum;
+    /**
+     *
+     */
     page?: number;
+    /**
+     *
+     */
     size?: number;
+    /**
+     *
+     */
     sort?: string;
 }
 
 export interface SpendingByCategoryRequest {
+    /**
+     * Inclusive start date (UTC). Must be sent together with end.
+     */
     start?: string;
+    /**
+     * Exclusive end date (UTC). The window is at most 366 days.
+     */
     end?: string;
+    /**
+     *
+     */
     accountId?: number;
 }
 
 export interface SummarizeTransactionsRequest {
+    /**
+     *
+     */
     accountId?: number;
 }
 
 export interface TransferOperationRequest {
+    /**
+     *
+     */
     transferRequest: TransferRequest;
 }
 
 export interface WithdrawOperationRequest {
+    /**
+     *
+     */
     withdrawRequest: WithdrawRequest;
 }
 
@@ -108,9 +221,9 @@ export interface WithdrawOperationRequest {
 export class TransactionsApi extends runtime.BaseAPI {
 
     /**
-     * Cancel an owned pending transaction
+     * Creates request options for cancelTransaction without sending the request
      */
-    async cancelTransactionRaw(requestParameters: CancelTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async cancelTransactionRequestOpts(requestParameters: CancelTransactionRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -132,14 +245,22 @@ export class TransactionsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/{id}/cancel`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PATCH',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Cancel an owned pending transaction
+     */
+    async cancelTransactionRaw(requestParameters: CancelTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.cancelTransactionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -153,9 +274,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Dispatch a generic transaction by type
+     * Creates request options for createTransaction without sending the request
      */
-    async createTransactionRaw(requestParameters: CreateTransactionOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async createTransactionRequestOpts(requestParameters: CreateTransactionOperationRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['createTransactionRequest'] == null) {
             throw new runtime.RequiredError(
                 'createTransactionRequest',
@@ -180,13 +301,21 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/create`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['createTransactionRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Dispatch a generic transaction by type
+     */
+    async createTransactionRaw(requestParameters: CreateTransactionOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.createTransactionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -200,9 +329,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Deposit funds into an account
+     * Creates request options for deposit without sending the request
      */
-    async depositRaw(requestParameters: DepositOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async depositRequestOpts(requestParameters: DepositOperationRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['depositRequest'] == null) {
             throw new runtime.RequiredError(
                 'depositRequest',
@@ -227,13 +356,21 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/deposit`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['depositRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Deposit funds into an account
+     */
+    async depositRaw(requestParameters: DepositOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.depositRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -247,9 +384,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Read an owned transaction
+     * Creates request options for getTransaction without sending the request
      */
-    async getTransactionRaw(requestParameters: GetTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async getTransactionRequestOpts(requestParameters: GetTransactionRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -271,14 +408,22 @@ export class TransactionsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/{id}`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read an owned transaction
+     */
+    async getTransactionRaw(requestParameters: GetTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.getTransactionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -292,9 +437,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get all transactions for the authenticated user
+     * Creates request options for listTransactions without sending the request
      */
-    async listTransactionsRaw(requestParameters: ListTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionListOrPage>> {
+    async listTransactionsRequestOpts(requestParameters: ListTransactionsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['accountId'] != null) {
@@ -358,12 +503,20 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Get all transactions for the authenticated user
+     */
+    async listTransactionsRaw(requestParameters: ListTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionListOrPage>> {
+        const requestOptions = await this.listTransactionsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -377,10 +530,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
-     * Recategorise an owned transaction
+     * Creates request options for recategorizeTransaction without sending the request
      */
-    async recategorizeTransactionRaw(requestParameters: RecategorizeTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async recategorizeTransactionRequestOpts(requestParameters: RecategorizeTransactionRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -411,15 +563,24 @@ export class TransactionsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/{id}/category`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PATCH',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['transactionCategoryUpdate'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Customer override. Does not move money, change status, or affect the idempotency fingerprint. A later retry of the original payment returns the category stored on the first request.
+     * Recategorise an owned transaction
+     */
+    async recategorizeTransactionRaw(requestParameters: RecategorizeTransactionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.recategorizeTransactionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -434,9 +595,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Read the newest owned transactions
+     * Creates request options for recentTransactions without sending the request
      */
-    async recentTransactionsRaw(requestParameters: RecentTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<TransactionResponse>>> {
+    async recentTransactionsRequestOpts(requestParameters: RecentTransactionsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['limit'] != null) {
@@ -456,12 +617,20 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/recent`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read the newest owned transactions
+     */
+    async recentTransactionsRaw(requestParameters: RecentTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<TransactionResponse>>> {
+        const requestOptions = await this.recentTransactionsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -475,9 +644,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Search owned transactions
+     * Creates request options for searchTransactions without sending the request
      */
-    async searchTransactionsRaw(requestParameters: SearchTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionListOrPage>> {
+    async searchTransactionsRequestOpts(requestParameters: SearchTransactionsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['q'] != null) {
@@ -545,12 +714,20 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/search`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Search owned transactions
+     */
+    async searchTransactionsRaw(requestParameters: SearchTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionListOrPage>> {
+        const requestOptions = await this.searchTransactionsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -564,10 +741,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Withdrawals are spending, deposits are income, and transfers between the caller\'s own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
-     * Split completed movements into spending, income and internal transfers
+     * Creates request options for spendingByCategory without sending the request
      */
-    async spendingByCategoryRaw(requestParameters: SpendingByCategoryRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CategorySpending>> {
+    async spendingByCategoryRequestOpts(requestParameters: SpendingByCategoryRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['start'] != null) {
@@ -595,12 +771,21 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/spending`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Withdrawals are spending, deposits are income, and transfers between the caller\'s own accounts are internal. Pending, held, failed and cancelled rows are excluded. Totals are grouped by category and currency and are not summed across currencies. A row with no recorded currency is reported in the limit currency. Omit both dates for the last 30 UTC days through the start of tomorrow. `end` is exclusive.
+     * Split completed movements into spending, income and internal transfers
+     */
+    async spendingByCategoryRaw(requestParameters: SpendingByCategoryRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CategorySpending>> {
+        const requestOptions = await this.spendingByCategoryRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -615,9 +800,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Count owned transactions by type and status
+     * Creates request options for summarizeTransactions without sending the request
      */
-    async summarizeTransactionsRaw(requestParameters: SummarizeTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionSummary>> {
+    async summarizeTransactionsRequestOpts(requestParameters: SummarizeTransactionsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['accountId'] != null) {
@@ -637,12 +822,20 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/summary`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Count owned transactions by type and status
+     */
+    async summarizeTransactionsRaw(requestParameters: SummarizeTransactionsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionSummary>> {
+        const requestOptions = await this.summarizeTransactionsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -656,9 +849,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Transfer funds between accounts
+     * Creates request options for transfer without sending the request
      */
-    async transferRaw(requestParameters: TransferOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async transferRequestOpts(requestParameters: TransferOperationRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['transferRequest'] == null) {
             throw new runtime.RequiredError(
                 'transferRequest',
@@ -683,13 +876,21 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/transfer`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['transferRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Transfer funds between accounts
+     */
+    async transferRaw(requestParameters: TransferOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.transferRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -703,9 +904,9 @@ export class TransactionsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Withdraw funds from an account
+     * Creates request options for withdraw without sending the request
      */
-    async withdrawRaw(requestParameters: WithdrawOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async withdrawRequestOpts(requestParameters: WithdrawOperationRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['withdrawRequest'] == null) {
             throw new runtime.RequiredError(
                 'withdrawRequest',
@@ -730,13 +931,21 @@ export class TransactionsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/withdraw`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['withdrawRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Withdraw funds from an account
+     */
+    async withdrawRaw(requestParameters: WithdrawOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.withdrawRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -769,7 +978,7 @@ export const ListTransactionsCategoryEnum = {
     Education: 'EDUCATION',
     Insurance: 'INSURANCE',
     Fees: 'FEES',
-    Other: 'OTHER'
+    Other: 'OTHER',
 } as const;
 export type ListTransactionsCategoryEnum = typeof ListTransactionsCategoryEnum[keyof typeof ListTransactionsCategoryEnum];
 /**
@@ -790,6 +999,6 @@ export const SearchTransactionsCategoryEnum = {
     Education: 'EDUCATION',
     Insurance: 'INSURANCE',
     Fees: 'FEES',
-    Other: 'OTHER'
+    Other: 'OTHER',
 } as const;
 export type SearchTransactionsCategoryEnum = typeof SearchTransactionsCategoryEnum[keyof typeof SearchTransactionsCategoryEnum];

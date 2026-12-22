@@ -70,7 +70,7 @@ spec:
                 limits: {memory: 512Mi}
           containers:
             - name: upload
-              image: amazon/aws-cli:2.27.50
+              image: amazon/aws-cli:2.44.6
               securityContext:
                 runAsUser: 1000
                 allowPrivilegeEscalation: false
@@ -131,7 +131,7 @@ spec:
               type: RuntimeDefault
           initContainers:
             - name: dump
-              image: mongo:9.0.8
+              image: mongo:9.0.9
               securityContext:
                 runAsUser: 999
                 allowPrivilegeEscalation: false
@@ -149,7 +149,7 @@ spec:
                 limits: {memory: 512Mi}
           containers:
             - name: upload
-              image: amazon/aws-cli:2.27.50
+              image: amazon/aws-cli:2.44.6
               securityContext:
                 runAsUser: 1000
                 allowPrivilegeEscalation: false

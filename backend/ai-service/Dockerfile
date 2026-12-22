@@ -1,5 +1,5 @@
-FROM python:3.15.2-slim
-COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
+FROM python:3.15.3-slim
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \

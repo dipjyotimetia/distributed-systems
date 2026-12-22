@@ -110,7 +110,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v7.2.0
       with:
-        node-version: '26.13.1'
+        node-version: '26.15.1'
         cache: 'npm'
         cache-dependency-path: frontend/package-lock.json
 
@@ -131,7 +131,7 @@ jobs:
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
     - name: Verify External Secrets overlays source every workload Secret
-      run: uv run --no-project --with pyyaml==6.0.2 python scripts/check-external-secrets.py
+      run: uv run --no-project --with pyyaml==6.0.5 python scripts/check-external-secrets.py
 
     - name: Test OpenTelemetry PII redaction rules
       run: |
@@ -164,7 +164,7 @@ jobs:
     - name: Set up .NET 10
       uses: actions/setup-dotnet@v6.1.0
       with:
-        dotnet-version: '10.0.404'
+        dotnet-version: '10.0.405'
 
     - name: Test user-service
       env:
@@ -211,7 +211,7 @@ jobs:
       if: matrix.service == 'user-service'
       uses: actions/setup-dotnet@v6.1.0
       with:
-        dotnet-version: '10.0.404'
+        dotnet-version: '10.0.405'
 
     - name: Set up Go
       if: matrix.service == 'notification-service'
@@ -224,9 +224,9 @@ jobs:
       if: matrix.service == 'ai-service'
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        version: "0.13.9"
+        version: "0.14.0"
         enable-cache: true
-        python-version: "3.15.2"
+        python-version: "3.15.3"
         cache-dependency-glob: backend/ai-service/uv.lock
 
     - name: Replay WireMock suite for ${{ matrix.service }}
@@ -246,7 +246,7 @@ jobs:
         options: --health-cmd=pg_isready --health-interval=5s --health-retries=10
       # notification-service delivery dedup test (internal/store/deliveries_test.go).
       notification_mongo:
-        image: mongo:9.0.8
+        image: mongo:9.0.9
         ports:
           - 27017/tcp
         options: >-
@@ -292,7 +292,7 @@ jobs:
 
     - name: Start disputes test Temporal
       run: |
-        docker run -d --name disputes-test-temporal -p 127.0.0.1:7233:7233 temporalio/temporal:1.10.1 server start-dev --ip 0.0.0.0 --headless
+        docker run -d --name disputes-test-temporal -p 127.0.0.1:7233:7233 temporalio/temporal:1.11.0 server start-dev --ip 0.0.0.0 --headless
         for attempt in {1..30}; do
           if docker exec disputes-test-temporal temporal operator cluster health; then exit 0; fi
           sleep 1
@@ -357,19 +357,19 @@ jobs:
       run: |
         bash scripts/ci/docker-pull-retry.sh \
           docker.redpanda.com/redpandadata/redpanda:v26.2.2 \
-          temporalio/temporal:1.10.1 \
-          apache/activemq-artemis:2.44.0-alpine
+          temporalio/temporal:1.11.0 \
+          apache/artemis:2.57.0-alpine
         docker run -d --name payments-test-redpanda -p 127.0.0.1:19092:19092 \
           docker.redpanda.com/redpandadata/redpanda:v26.2.2 redpanda start --mode=dev-container --smp=1 \
           --kafka-addr=0.0.0.0:19092 --advertise-kafka-addr=127.0.0.1:19092
         docker run -d --name payments-test-temporal -p 127.0.0.1:7233:7233 \
-          temporalio/temporal:1.10.1 server start-dev --ip 0.0.0.0 --headless
+          temporalio/temporal:1.11.0 server start-dev --ip 0.0.0.0 --headless
         # Same broker.xml as docker-compose.mq.yml (queues, roles, delivery attempts).
         docker run -d --name payments-test-artemis -p 127.0.0.1:61616:61616 \
           -e ARTEMIS_USER=app -e ARTEMIS_PASSWORD="$BANKING_MQ_APP_PASSWORD" \
           -e ANONYMOUS_LOGIN=false -e EXTRA_ARGS=--no-web \
           -v "$PWD/config/artemis/broker.xml:/var/lib/artemis-instance/etc-override/broker.xml:ro" \
-          apache/activemq-artemis:2.44.0-alpine
+          apache/artemis:2.57.0-alpine
         ready() {
           docker exec payments-test-redpanda rpk cluster info -X brokers=127.0.0.1:19092 >/dev/null 2>&1 &&
             docker exec payments-test-temporal temporal operator cluster health >/dev/null 2>&1 &&
@@ -427,9 +427,9 @@ jobs:
     - uses: actions/checkout@v7.0.1
     - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        version: "0.13.9"
+        version: "0.14.0"
         enable-cache: true
-        python-version: "3.15.2"
+        python-version: "3.15.3"
         cache-dependency-glob: backend/${{ matrix.service }}/uv.lock
     - name: Test ${{ matrix.service }}
       working-directory: backend/${{ matrix.service }}
@@ -674,14 +674,14 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v7.1.0
       with:
-        python-version: '3.13'
+        python-version: '3.15.3'
 
     # PyYAML is needed only by tests/analytics/test_gitops_manifests.py.
     # test_ddl_matches_avro.py is stdlib only and does not execute the SQL; a
     # `clickhouse local` parse step is intentionally not added (needs the server
     # image or binary in CI, and Kafka-engine DDL is not meaningful without a broker).
     - name: Install PyYAML
-      run: python3 -m pip install pyyaml==6.0.2
+      run: python3 -m pip install pyyaml==6.0.5
 
     - name: Validate analytics DDL and GitOps manifests
       run: python3 -m unittest discover -s tests/analytics -v

@@ -1,5 +1,3 @@
-# coding: utf-8
-
 """
     Accounts Service
 
@@ -11,6 +9,7 @@
     Do not edit the class manually.
 """  # noqa: E501
 
+
 import warnings
 from pydantic import validate_call, Field, StrictFloat, StrictStr, StrictInt
 from typing import Any, Dict, List, Optional, Tuple, Union
@@ -18,6 +17,7 @@ from typing_extensions import Annotated
 
 from pydantic import StrictBytes, StrictInt, StrictStr
 from typing import Tuple, Union
+from uuid import UUID
 from accounts_client.models.exact_balances import ExactBalances
 from accounts_client.models.period_statement import PeriodStatement
 from accounts_client.models.statement_job import StatementJob
@@ -276,7 +276,7 @@ class ExactAccountsApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -295,7 +295,7 @@ class ExactAccountsApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json'
@@ -304,7 +304,7 @@ class ExactAccountsApi:
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params['Content-Type'] = _content_type
+            self.api_client._set_header(_header_params, 'Content-Type', _content_type)
         else:
             _default_content_type = (
                 self.api_client.select_header_content_type(
@@ -314,7 +314,7 @@ class ExactAccountsApi:
                 )
             )
             if _default_content_type is not None:
-                _header_params['Content-Type'] = _default_content_type
+                self.api_client._set_header(_header_params, 'Content-Type', _default_content_type)
 
         # authentication setting
         _auth_settings: List[str] = [
@@ -343,7 +343,7 @@ class ExactAccountsApi:
     def download_period_statement(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -363,7 +363,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -417,7 +417,7 @@ class ExactAccountsApi:
     def download_period_statement_with_http_info(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -437,7 +437,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -491,7 +491,7 @@ class ExactAccountsApi:
     def download_period_statement_without_preload_content(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -511,7 +511,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -574,7 +574,7 @@ class ExactAccountsApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -593,7 +593,7 @@ class ExactAccountsApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json'
@@ -628,7 +628,7 @@ class ExactAccountsApi:
     def download_period_statement_pdf(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -641,14 +641,14 @@ class ExactAccountsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> bytearray:
+    ) -> bytes:
         """The same period statement as a PDF, with the customer's name and address
 
 
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -681,7 +681,7 @@ class ExactAccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "bytearray",
+            '200': "bytes",
             '401': None,
             '404': None,
             '409': None,
@@ -702,7 +702,7 @@ class ExactAccountsApi:
     def download_period_statement_pdf_with_http_info(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -715,14 +715,14 @@ class ExactAccountsApi:
         _content_type: Optional[StrictStr] = None,
         _headers: Optional[Dict[StrictStr, Any]] = None,
         _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
-    ) -> ApiResponse[bytearray]:
+    ) -> ApiResponse[bytes]:
         """The same period statement as a PDF, with the customer's name and address
 
 
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -755,7 +755,7 @@ class ExactAccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "bytearray",
+            '200': "bytes",
             '401': None,
             '404': None,
             '409': None,
@@ -776,7 +776,7 @@ class ExactAccountsApi:
     def download_period_statement_pdf_without_preload_content(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -796,7 +796,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -829,7 +829,7 @@ class ExactAccountsApi:
         )
 
         _response_types_map: Dict[str, Optional[str]] = {
-            '200': "bytearray",
+            '200': "bytes",
             '401': None,
             '404': None,
             '409': None,
@@ -859,7 +859,7 @@ class ExactAccountsApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -878,7 +878,7 @@ class ExactAccountsApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/pdf'
@@ -1125,7 +1125,7 @@ class ExactAccountsApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -1142,7 +1142,7 @@ class ExactAccountsApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json'
@@ -1177,7 +1177,7 @@ class ExactAccountsApi:
     def get_period_statement(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1197,7 +1197,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1249,7 +1249,7 @@ class ExactAccountsApi:
     def get_period_statement_with_http_info(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1269,7 +1269,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1321,7 +1321,7 @@ class ExactAccountsApi:
     def get_period_statement_without_preload_content(
         self,
         account_id: StrictInt,
-        job_id: StrictStr,
+        job_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1341,7 +1341,7 @@ class ExactAccountsApi:
         :param account_id: (required)
         :type account_id: int
         :param job_id: (required)
-        :type job_id: str
+        :type job_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1402,7 +1402,7 @@ class ExactAccountsApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -1421,7 +1421,7 @@ class ExactAccountsApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json'

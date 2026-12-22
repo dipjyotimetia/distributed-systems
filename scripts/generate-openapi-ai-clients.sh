@@ -10,7 +10,7 @@ output="${1:-backend/ai-service}"
 generated="$(mktemp -d)"
 trap 'rm -rf "$generated"' EXIT
 # Same pinned CLI as scripts/generate-openapi-financial-clients.sh.
-version=7.14.0
+version=7.28.0
 artifact="openapi-generator-cli-$version.jar"
 cache_dir="${OPENAPI_GENERATOR_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/openapi-generator}"
 mkdir -p "$cache_dir"

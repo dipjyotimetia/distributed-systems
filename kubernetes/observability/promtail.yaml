@@ -120,7 +120,7 @@ spec:
       serviceAccountName: promtail
       containers:
         - name: promtail
-          image: grafana/alloy:v1.22.0
+          image: grafana/alloy:v1.23.0
           args:
             - run
             - --server.http.listen-addr=0.0.0.0:3101

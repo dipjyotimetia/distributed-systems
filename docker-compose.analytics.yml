@@ -21,7 +21,7 @@
 # exists with the payments overlay); the Kafka engine waits for a missing topic.
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:26.9
+    image: clickhouse/clickhouse-server:26.12
     networks: [banking-network]
     depends_on:
       redpanda:

@@ -6,7 +6,7 @@ Run the deterministic journeys from the repository root.
 make test-integration-temporal
 ```
 
-The command requires Docker Compose 2.24.4 or newer, Go 1.27.4 or newer, and
+The command requires Docker Compose 2.24.4 or newer, Go 1.27.5 or newer, and
 Python 3. Each scenario gets a fresh Compose project, a synthetic identity,
 and a unique Temporal task queue. The harness runs the Temporal workflows,
 replays their histories in memory, and writes one JSON report per scenario

@@ -12,77 +12,148 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  AccountCreateRequest,
-  AccountListOrPage,
-  AccountNickname,
-  AccountProduct,
-  AccountResponse,
-  AccountStatus,
-  AccountSummary,
-  AccountUpdateRequest,
-  BalanceResponse,
-  BalanceUpdateRequest,
-  StatementExport,
-  StatusUpdateRequest,
+    AccountCreateRequest,
+    AccountListOrPage,
+    AccountNickname,
+    AccountProduct,
+    AccountResponse,
+    AccountStatus,
+    AccountSummary,
+    AccountUpdateRequest,
+    BalanceResponse,
+    BalanceUpdateRequest,
+    StatementExport,
+    StatusUpdateRequest,
 } from '../models/index';
 
 export interface CloseAccountRequest {
+    /**
+     *
+     */
     accountId: number;
 }
 
 export interface CreateAccountRequest {
+    /**
+     *
+     */
     accountCreateRequest: AccountCreateRequest;
 }
 
 export interface ExportStatementRequest {
+    /**
+     *
+     */
     accountId: number;
 }
 
 export interface GetAccountRequest {
+    /**
+     *
+     */
     accountId: number;
 }
 
 export interface GetAccountBalanceRequest {
+    /**
+     *
+     */
     accountId: number;
 }
 
 export interface ListAccountsRequest {
+    /**
+     *
+     */
     type?: ListAccountsTypeEnum;
+    /**
+     *
+     */
     status?: AccountStatus;
+    /**
+     *
+     */
     page?: number;
+    /**
+     *
+     */
     size?: number;
+    /**
+     *
+     */
     sort?: string;
 }
 
 export interface SearchAccountsRequest {
+    /**
+     *
+     */
     q?: string;
+    /**
+     *
+     */
     type?: SearchAccountsTypeEnum;
+    /**
+     *
+     */
     status?: AccountStatus;
+    /**
+     *
+     */
     page?: number;
+    /**
+     *
+     */
     size?: number;
+    /**
+     *
+     */
     sort?: string;
 }
 
 export interface UpdateAccountRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     accountUpdateRequest: AccountUpdateRequest;
 }
 
 export interface UpdateAccountBalanceRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     balanceUpdateRequest: BalanceUpdateRequest;
 }
 
 export interface UpdateAccountNicknameRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     accountNickname: AccountNickname;
 }
 
 export interface UpdateAccountStatusRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     statusUpdateRequest: StatusUpdateRequest;
 }
 
@@ -92,9 +163,9 @@ export interface UpdateAccountStatusRequest {
 export class AccountsApi extends runtime.BaseAPI {
 
     /**
-     * Close an owned zero-balance account
+     * Creates request options for closeAccount without sending the request
      */
-    async closeAccountRaw(requestParameters: CloseAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+    async closeAccountRequestOpts(requestParameters: CloseAccountRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -116,14 +187,22 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'DELETE',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Close an owned zero-balance account
+     */
+    async closeAccountRaw(requestParameters: CloseAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.closeAccountRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.VoidApiResponse(response);
     }
@@ -136,9 +215,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Create a new account
+     * Creates request options for createAccount without sending the request
      */
-    async createAccountRaw(requestParameters: CreateAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+    async createAccountRequestOpts(requestParameters: CreateAccountRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountCreateRequest'] == null) {
             throw new runtime.RequiredError(
                 'accountCreateRequest',
@@ -163,13 +242,21 @@ export class AccountsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/accounts`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['accountCreateRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Create a new account
+     */
+    async createAccountRaw(requestParameters: CreateAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+        const requestOptions = await this.createAccountRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -183,9 +270,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Export an account statement
+     * Creates request options for exportStatement without sending the request
      */
-    async exportStatementRaw(requestParameters: ExportStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementExport>> {
+    async exportStatementRequestOpts(requestParameters: ExportStatementRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -207,14 +294,22 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/export-statement`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Export an account statement
+     */
+    async exportStatementRaw(requestParameters: ExportStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementExport>> {
+        const requestOptions = await this.exportStatementRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -228,9 +323,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get account by ID
+     * Creates request options for getAccount without sending the request
      */
-    async getAccountRaw(requestParameters: GetAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+    async getAccountRequestOpts(requestParameters: GetAccountRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -252,14 +347,22 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Get account by ID
+     */
+    async getAccountRaw(requestParameters: GetAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+        const requestOptions = await this.getAccountRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -273,9 +376,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get account balance
+     * Creates request options for getAccountBalance without sending the request
      */
-    async getAccountBalanceRaw(requestParameters: GetAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BalanceResponse>> {
+    async getAccountBalanceRequestOpts(requestParameters: GetAccountBalanceRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -297,14 +400,22 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/balance`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Get account balance
+     */
+    async getAccountBalanceRaw(requestParameters: GetAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<BalanceResponse>> {
+        const requestOptions = await this.getAccountBalanceRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -318,10 +429,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
-     * List account products and the terms the ledger posts
+     * Creates request options for listAccountProducts without sending the request
      */
-    async listAccountProductsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AccountProduct>>> {
+    async listAccountProductsRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -337,12 +447,21 @@ export class AccountsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/accounts/products`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
+     * List account products and the terms the ledger posts
+     */
+    async listAccountProductsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AccountProduct>>> {
+        const requestOptions = await this.listAccountProductsRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -357,9 +476,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get all accounts for the authenticated user
+     * Creates request options for listAccounts without sending the request
      */
-    async listAccountsRaw(requestParameters: ListAccountsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountListOrPage>> {
+    async listAccountsRequestOpts(requestParameters: ListAccountsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['type'] != null) {
@@ -395,12 +514,20 @@ export class AccountsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/accounts`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Get all accounts for the authenticated user
+     */
+    async listAccountsRaw(requestParameters: ListAccountsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountListOrPage>> {
+        const requestOptions = await this.listAccountsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -414,9 +541,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Search owned accounts by number or type
+     * Creates request options for searchAccounts without sending the request
      */
-    async searchAccountsRaw(requestParameters: SearchAccountsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountListOrPage>> {
+    async searchAccountsRequestOpts(requestParameters: SearchAccountsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['q'] != null) {
@@ -456,12 +583,20 @@ export class AccountsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/accounts/search`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Search owned accounts by number or type
+     */
+    async searchAccountsRaw(requestParameters: SearchAccountsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountListOrPage>> {
+        const requestOptions = await this.searchAccountsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -475,9 +610,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Summarize owned accounts
+     * Creates request options for summarizeAccounts without sending the request
      */
-    async summarizeAccountsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountSummary>> {
+    async summarizeAccountsRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -493,12 +628,20 @@ export class AccountsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/accounts/summary`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Summarize owned accounts
+     */
+    async summarizeAccountsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountSummary>> {
+        const requestOptions = await this.summarizeAccountsRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -512,9 +655,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Update an owned account\'s type or status
+     * Creates request options for updateAccount without sending the request
      */
-    async updateAccountRaw(requestParameters: UpdateAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+    async updateAccountRequestOpts(requestParameters: UpdateAccountRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -545,15 +688,23 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PUT',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['accountUpdateRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Update an owned account\'s type or status
+     */
+    async updateAccountRaw(requestParameters: UpdateAccountRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+        const requestOptions = await this.updateAccountRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -567,10 +718,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Requires the ADMIN role. Customers move money through ledger-backed transfers.
-     * Manually adjust account balance (operators only)
+     * Creates request options for updateAccountBalance without sending the request
      */
-    async updateAccountBalanceRaw(requestParameters: UpdateAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+    async updateAccountBalanceRequestOpts(requestParameters: UpdateAccountBalanceRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -601,15 +751,24 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/balance`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PUT',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['balanceUpdateRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Requires the ADMIN role. Customers move money through ledger-backed transfers.
+     * Manually adjust account balance (operators only)
+     */
+    async updateAccountBalanceRaw(requestParameters: UpdateAccountBalanceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.updateAccountBalanceRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.VoidApiResponse(response);
     }
@@ -623,10 +782,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
-     * Set or clear the customer label on an owned account
+     * Creates request options for updateAccountNickname without sending the request
      */
-    async updateAccountNicknameRaw(requestParameters: UpdateAccountNicknameRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+    async updateAccountNicknameRequestOpts(requestParameters: UpdateAccountNicknameRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -657,15 +815,24 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/nickname`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PATCH',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['accountNickname'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Does not change the balance, status, or product. Send null to clear the label. A closed account can still be renamed.
+     * Set or clear the customer label on an owned account
+     */
+    async updateAccountNicknameRaw(requestParameters: UpdateAccountNicknameRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+        const requestOptions = await this.updateAccountNicknameRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -680,9 +847,9 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Freeze, unfreeze, or close an owned account
+     * Creates request options for updateAccountStatus without sending the request
      */
-    async updateAccountStatusRaw(requestParameters: UpdateAccountStatusRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+    async updateAccountStatusRequestOpts(requestParameters: UpdateAccountStatusRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -713,15 +880,23 @@ export class AccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/status`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PATCH',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['statusUpdateRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Freeze, unfreeze, or close an owned account
+     */
+    async updateAccountStatusRaw(requestParameters: UpdateAccountStatusRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AccountResponse>> {
+        const requestOptions = await this.updateAccountStatusRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -743,7 +918,7 @@ export const ListAccountsTypeEnum = {
     Checking: 'CHECKING',
     Savings: 'SAVINGS',
     Credit: 'CREDIT',
-    Investment: 'INVESTMENT'
+    Investment: 'INVESTMENT',
 } as const;
 export type ListAccountsTypeEnum = typeof ListAccountsTypeEnum[keyof typeof ListAccountsTypeEnum];
 /**
@@ -753,6 +928,6 @@ export const SearchAccountsTypeEnum = {
     Checking: 'CHECKING',
     Savings: 'SAVINGS',
     Credit: 'CREDIT',
-    Investment: 'INVESTMENT'
+    Investment: 'INVESTMENT',
 } as const;
 export type SearchAccountsTypeEnum = typeof SearchAccountsTypeEnum[keyof typeof SearchAccountsTypeEnum];

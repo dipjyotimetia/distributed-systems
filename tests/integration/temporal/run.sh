@@ -6,10 +6,10 @@ suite=tests/integration/temporal
 pull_infrastructure_images() {
   # Retry registry access before starting the stack.
   bash scripts/ci/docker-pull-retry.sh \
-    temporalio/temporal:1.10.1 \
+    temporalio/temporal:1.11.0 \
     postgres:19.0-alpine \
-    mongo:9.0.8 \
-    redis:8.10.3-alpine \
+    mongo:9.0.9 \
+    redis:8.12.2-alpine \
     docker.redpanda.com/redpandadata/redpanda:v26.2.2
 }
 

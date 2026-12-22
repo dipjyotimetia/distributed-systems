@@ -16,7 +16,7 @@ A breaking OpenAPI change that is intended (for example a new value in a respons
 | `openapi/{transactions,accounts,disputes}.yaml` (ai-service clients) | `bash scripts/generate-openapi-ai-clients.sh` | `backend/ai-service/{transactions,accounts,disputes}_client`, `ai_contract` |
 | `openapi/users.yaml` | no generator: update `backend/user-service/Generated/` by hand | — |
 
-- Tool versions are pinned and the scripts assert them: buf 1.75.0, protoc 36.2, protoc-gen-go 1.36.12, protoc-gen-go-grpc 1.6.2, oapi-codegen 2.9.0.
+- Tool versions are pinned and the scripts assert them: buf 1.76.0, protoc 37.1, protoc-gen-go 1.36.12, protoc-gen-go-grpc 1.6.2, oapi-codegen 2.9.0.
 - Kafka payloads are Avro (Confluent wire format), not protobuf. `avro/README.md` has the topic/producer/consumer table.
 - Avro changes must stay BACKWARD compatible: CI runs `scripts/check-avro-compat.py` against the PR base, and `scripts/schema-registry-compat.sh` sets BACKWARD on the registry subjects.
 - Prefer additive, backward-compatible changes. Breaking checks run against the PR base.

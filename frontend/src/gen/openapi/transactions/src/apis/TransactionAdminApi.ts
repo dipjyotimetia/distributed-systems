@@ -12,40 +12,63 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  HeldAiReview,
-  HeldAiReviewRequest,
-  HeldReviewContext,
-  HeldTransferList,
-  Problem,
-  TransactionResponse,
+    HeldAiReview,
+    HeldAiReviewRequest,
+    HeldReviewContext,
+    HeldTransferList,
+    Problem,
+    TransactionResponse,
 } from '../models/index';
 
 export interface GetHeldAiReviewRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface GetHeldReviewContextRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface ListHeldTransfersRequest {
+    /**
+     *
+     */
     limit?: number;
+    /**
+     * Return only transactions with an id below this value.
+     */
     beforeId?: number;
 }
 
 export interface PutHeldAiReviewRequest {
+    /**
+     *
+     */
     id: number;
+    /**
+     *
+     */
     heldAiReviewRequest: HeldAiReviewRequest;
 }
 
 export interface RejectHeldTransferRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface ReleaseHeldTransferRequest {
+    /**
+     *
+     */
     id: number;
 }
 
@@ -55,9 +78,9 @@ export interface ReleaseHeldTransferRequest {
 export class TransactionAdminApi extends runtime.BaseAPI {
 
     /**
-     * Read the advisory AI review of a HELD transfer (ADMIN role)
+     * Creates request options for getHeldAiReview without sending the request
      */
-    async getHeldAiReviewRaw(requestParameters: GetHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldAiReview>> {
+    async getHeldAiReviewRequestOpts(requestParameters: GetHeldAiReviewRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -79,14 +102,22 @@ export class TransactionAdminApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/admin/{id}/ai-review`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read the advisory AI review of a HELD transfer (ADMIN role)
+     */
+    async getHeldAiReviewRaw(requestParameters: GetHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldAiReview>> {
+        const requestOptions = await this.getHeldAiReviewRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -100,10 +131,9 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * The held transaction plus statistics about the same customer\'s recent activity, computed over this service\'s own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
-     * Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+     * Creates request options for getHeldReviewContext without sending the request
      */
-    async getHeldReviewContextRaw(requestParameters: GetHeldReviewContextRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldReviewContext>> {
+    async getHeldReviewContextRequestOpts(requestParameters: GetHeldReviewContextRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -125,14 +155,23 @@ export class TransactionAdminApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/admin/{id}/review-context`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * The held transaction plus statistics about the same customer\'s recent activity, computed over this service\'s own transactions. Accepts a customer ADMIN JWT or the short-lived ai-worker reviewer token.
+     * Context for reviewing a HELD transfer (ADMIN or AI_REVIEWER)
+     */
+    async getHeldReviewContextRaw(requestParameters: GetHeldReviewContextRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldReviewContext>> {
+        const requestOptions = await this.getHeldReviewContextRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -147,10 +186,9 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page\'s nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
-     * List HELD transfers, newest first (ADMIN role)
+     * Creates request options for listHeldTransfers without sending the request
      */
-    async listHeldTransfersRaw(requestParameters: ListHeldTransfersRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldTransferList>> {
+    async listHeldTransfersRequestOpts(requestParameters: ListHeldTransfersRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['limit'] != null) {
@@ -174,12 +212,21 @@ export class TransactionAdminApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/admin/held`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Every transaction currently in HELD state, newest first by id, each with a summary of its advisory AI review (null when none has been attached yet). Page with beforeId = the previous page\'s nextBeforeId. ADMIN customer JWT only; the ai-worker reviewer token is not accepted.
+     * List HELD transfers, newest first (ADMIN role)
+     */
+    async listHeldTransfersRaw(requestParameters: ListHeldTransfersRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldTransferList>> {
+        const requestOptions = await this.listHeldTransfersRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -194,10 +241,9 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
-     * Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+     * Creates request options for putHeldAiReview without sending the request
      */
-    async putHeldAiReviewRaw(requestParameters: PutHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldAiReview>> {
+    async putHeldAiReviewRequestOpts(requestParameters: PutHeldAiReviewRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -228,15 +274,24 @@ export class TransactionAdminApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/admin/{id}/ai-review`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'PUT',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['heldAiReviewRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Advisory only: it never releases or rejects. Only the internal ai-worker reviewer token is accepted; an ADMIN customer JWT gets 403. Fails with 409 NOT_HELD once the transaction is no longer HELD.
+     * Attach or replace the advisory AI review of a HELD transfer (AI_REVIEWER only)
+     */
+    async putHeldAiReviewRaw(requestParameters: PutHeldAiReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<HeldAiReview>> {
+        const requestOptions = await this.putHeldAiReviewRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -251,10 +306,9 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
-     * Reject a HELD transfer (ADMIN role)
+     * Creates request options for rejectHeldTransfer without sending the request
      */
-    async rejectHeldTransferRaw(requestParameters: RejectHeldTransferRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async rejectHeldTransferRequestOpts(requestParameters: RejectHeldTransferRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -276,14 +330,23 @@ export class TransactionAdminApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/admin/{id}/reject`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Moves the held transfer to CANCELLED. No money moved, so nothing is reversed.
+     * Reject a HELD transfer (ADMIN role)
+     */
+    async rejectHeldTransferRaw(requestParameters: RejectHeldTransferRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.rejectHeldTransferRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -298,10 +361,9 @@ export class TransactionAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
-     * Release a HELD transfer (ADMIN role)
+     * Creates request options for releaseHeldTransfer without sending the request
      */
-    async releaseHeldTransferRaw(requestParameters: ReleaseHeldTransferRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async releaseHeldTransferRequestOpts(requestParameters: ReleaseHeldTransferRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -323,14 +385,23 @@ export class TransactionAdminApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/admin/{id}/release`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Claims the held transfer and runs it as a normal movement. Limits are evaluated at release time, so the release can fail with LIMIT_EXCEEDED, in which case the transfer stays HELD. A held FX transfer keeps the rate it locked, but only for transactions.fx.held-rate-max-age (24 hours by default): a later release cancels the hold and fails with 422 FX_HELD_RATE_EXPIRED.
+     * Release a HELD transfer (ADMIN role)
+     */
+    async releaseHeldTransferRaw(requestParameters: ReleaseHeldTransferRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.releaseHeldTransferRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

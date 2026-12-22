@@ -12,7 +12,6 @@
     Do not edit the class manually.
 """  # noqa: E501
 
-
 # import models into model package
 from transactions_client.models.agent_payment_request import AgentPaymentRequest
 from transactions_client.models.biller import Biller
@@ -60,3 +59,4 @@ from transactions_client.models.transaction_response import TransactionResponse
 from transactions_client.models.transaction_summary import TransactionSummary
 from transactions_client.models.transfer_request import TransferRequest
 from transactions_client.models.withdraw_request import WithdrawRequest
+

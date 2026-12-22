@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 output="${1:-frontend/src/gen/openapi}"
 generated="$(mktemp -d)"
 trap 'rm -rf "$generated"' EXIT
-version=7.14.0
+version=7.28.0
 artifact="openapi-generator-cli-$version.jar"
 cache_dir="${OPENAPI_GENERATOR_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/openapi-generator}"
 mkdir -p "$cache_dir"

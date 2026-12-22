@@ -12,24 +12,35 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  Discrepancy,
-  Payment,
-  PaymentInstruction,
+    Discrepancy,
+    Payment,
+    PaymentInstruction,
 } from '../models/index';
 
 export interface GetPaymentRequest {
+    /**
+     *
+     */
     id: string;
 }
 
 export interface InitiatePaymentRequest {
+    /**
+     *
+     */
     idempotencyKey: string;
+    /**
+     *
+     */
     paymentInstruction: PaymentInstruction;
 }
 
 export interface ListDiscrepanciesRequest {
+    /**
+     *
+     */
     offset?: number;
 }
 
@@ -39,9 +50,9 @@ export interface ListDiscrepanciesRequest {
 export class PaymentsApi extends runtime.BaseAPI {
 
     /**
-     * Read an owned payment
+     * Creates request options for getPayment without sending the request
      */
-    async getPaymentRaw(requestParameters: GetPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Payment>> {
+    async getPaymentRequestOpts(requestParameters: GetPaymentRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -63,14 +74,22 @@ export class PaymentsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/payments/{id}`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read an owned payment
+     */
+    async getPaymentRaw(requestParameters: GetPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Payment>> {
+        const requestOptions = await this.getPaymentRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -84,9 +103,9 @@ export class PaymentsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Accept an outbound payment
+     * Creates request options for initiatePayment without sending the request
      */
-    async initiatePaymentRaw(requestParameters: InitiatePaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Payment>> {
+    async initiatePaymentRequestOpts(requestParameters: InitiatePaymentRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['idempotencyKey'] == null) {
             throw new runtime.RequiredError(
                 'idempotencyKey',
@@ -122,13 +141,21 @@ export class PaymentsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/payments`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['paymentInstruction'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Accept an outbound payment
+     */
+    async initiatePaymentRaw(requestParameters: InitiatePaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Payment>> {
+        const requestOptions = await this.initiatePaymentRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -142,9 +169,9 @@ export class PaymentsApi extends runtime.BaseAPI {
     }
 
     /**
-     * List unmatched reconciliation rows
+     * Creates request options for listDiscrepancies without sending the request
      */
-    async listDiscrepanciesRaw(requestParameters: ListDiscrepanciesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Discrepancy>>> {
+    async listDiscrepanciesRequestOpts(requestParameters: ListDiscrepanciesRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['offset'] != null) {
@@ -164,12 +191,20 @@ export class PaymentsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/operations/payments/reconciliation`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List unmatched reconciliation rows
+     */
+    async listDiscrepanciesRaw(requestParameters: ListDiscrepanciesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Discrepancy>>> {
+        const requestOptions = await this.listDiscrepanciesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -183,9 +218,9 @@ export class PaymentsApi extends runtime.BaseAPI {
     }
 
     /**
-     * List the authenticated customer\'s payments
+     * Creates request options for listPayments without sending the request
      */
-    async listPaymentsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Payment>>> {
+    async listPaymentsRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -201,12 +236,20 @@ export class PaymentsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/payments`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List the authenticated customer\'s payments
+     */
+    async listPaymentsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Payment>>> {
+        const requestOptions = await this.listPaymentsRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

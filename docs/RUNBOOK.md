@@ -69,10 +69,10 @@ Architecture narrative: [architecture site](https://dipjyotimetia.github.io/dist
 | Area | Version / tool (from CI or docs) |
 |---|---|
 | Java | JDK **25** (Gradle wrapper; `.github/actions/setup-java-gradle`) |
-| Node | **26.13.1** (frontend / Playwright CI) |
+| Node | **26.15.1** (frontend / Playwright CI) |
 | Go | From each service `go.mod` (CI caches fraud/notification/disputes/kyc/cards/openbanking) |
-| .NET | **10.0.404** (`user-service` / `user-service-tests`) |
-| Python | **3.15.2** via **uv** `0.13.9` for `ai-service` / `knowledge-service` |
+| .NET | **10.0.405** (`user-service` / `user-service-tests`) |
+| Python | **3.15.3** via **uv** `0.14.0` for `ai-service` / `knowledge-service` |
 | Docker / Compose | Required for the full stack, replay gate, perf, chaos, many integration tests |
 | kubectl | Kubernetes overlays, `make k8s-*`, isolation script rendering |
 | Make | Root `Makefile` |

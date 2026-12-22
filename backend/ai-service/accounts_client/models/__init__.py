@@ -12,7 +12,6 @@
     Do not edit the class manually.
 """  # noqa: E501
 
-
 # import models into model package
 from accounts_client.models.account_create_request import AccountCreateRequest
 from accounts_client.models.account_list_or_page import AccountListOrPage
@@ -44,3 +43,4 @@ from accounts_client.models.statement_job_page import StatementJobPage
 from accounts_client.models.statement_period import StatementPeriod
 from accounts_client.models.status_update_request import StatusUpdateRequest
 from accounts_client.models.trial_balance_break import TrialBalanceBreak
+

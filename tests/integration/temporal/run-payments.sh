@@ -42,14 +42,14 @@ if ! "${compose[@]}" build "${build_services[@]}"; then
 fi
 # Pre-pull third-party images with retries; Docker Hub TLS timeouts are common in CI.
 bash scripts/ci/docker-pull-retry.sh \
-  temporalio/temporal:1.10.1 \
+  temporalio/temporal:1.11.0 \
   postgres:19.0-alpine \
-  apache/activemq-artemis:2.44.0-alpine \
+  apache/artemis:2.57.0-alpine \
   docker.redpanda.com/redpandadata/redpanda:v26.2.2 \
-  mongo:9.0.8 \
-  redis:8.10.3-alpine \
+  mongo:9.0.9 \
+  redis:8.12.2-alpine \
   jaegertracing/jaeger:2.23.0 \
-  otel/opentelemetry-collector-contrib:0.165.0
+  otel/opentelemetry-collector-contrib:0.167.0
 infra_up() {
   local attempt=1
   while (( attempt <= 5 )); do
@@ -58,7 +58,7 @@ infra_up() {
     fi
     echo "infra compose up failed (attempt $attempt); retrying..." >&2
     "${compose[@]}" down --volumes --remove-orphans || true
-    bash scripts/ci/docker-pull-retry.sh temporalio/temporal:1.10.1 || true
+    bash scripts/ci/docker-pull-retry.sh temporalio/temporal:1.11.0 || true
     sleep $((attempt * 10))
     attempt=$((attempt + 1))
   done

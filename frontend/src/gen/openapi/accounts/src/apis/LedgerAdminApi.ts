@@ -12,24 +12,32 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  EodRun,
-  LedgerProblem,
-  LedgerReconciliationResult,
-  LedgerRepairResult,
+    EodRun,
+    LedgerProblem,
+    LedgerReconciliationResult,
+    LedgerRepairResult,
 } from '../models/index';
 
 export interface CloseBusinessDateRequest {
+    /**
+     *
+     */
     businessDate?: string;
 }
 
 export interface GetEodRunRequest {
+    /**
+     *
+     */
     businessDate: string;
 }
 
 export interface ReconcileLedgerRequest {
+    /**
+     *
+     */
     full?: boolean;
 }
 
@@ -39,10 +47,9 @@ export interface ReconcileLedgerRequest {
 export class LedgerAdminApi extends runtime.BaseAPI {
 
     /**
-     * Closes businessDate, or every open business day up to the latest closable one when businessDate is omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a date before its cutoff, or while another worker holds the date, returns 409.
-     * Run end-of-day for one business date, or for every closable date (ADMIN role)
+     * Creates request options for closeBusinessDate without sending the request
      */
-    async closeBusinessDateRaw(requestParameters: CloseBusinessDateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<EodRun>>> {
+    async closeBusinessDateRequestOpts(requestParameters: CloseBusinessDateRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['businessDate'] != null) {
@@ -62,12 +69,21 @@ export class LedgerAdminApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/admin/ledger/eod/close`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Closes businessDate, or every open business day up to the latest closable one when businessDate is omitted. Idempotent: a completed date is returned unchanged with alreadyCompleted=true. Closing a date before its cutoff, or while another worker holds the date, returns 409.
+     * Run end-of-day for one business date, or for every closable date (ADMIN role)
+     */
+    async closeBusinessDateRaw(requestParameters: CloseBusinessDateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<EodRun>>> {
+        const requestOptions = await this.closeBusinessDateRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -82,9 +98,9 @@ export class LedgerAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Read the end-of-day run for a business date (ADMIN role)
+     * Creates request options for getEodRun without sending the request
      */
-    async getEodRunRaw(requestParameters: GetEodRunRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EodRun>> {
+    async getEodRunRequestOpts(requestParameters: GetEodRunRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['businessDate'] == null) {
             throw new runtime.RequiredError(
                 'businessDate',
@@ -106,14 +122,22 @@ export class LedgerAdminApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/admin/ledger/eod/runs/{businessDate}`;
-        urlPath = urlPath.replace(`{${"businessDate"}}`, encodeURIComponent(String(requestParameters['businessDate'])));
+        urlPath = urlPath.replace('{businessDate}', encodeURIComponent(String(requestParameters['businessDate'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read the end-of-day run for a business date (ADMIN role)
+     */
+    async getEodRunRaw(requestParameters: GetEodRunRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<EodRun>> {
+        const requestOptions = await this.getEodRunRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -127,10 +151,9 @@ export class LedgerAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * full=true (default) recomputes every account from the journal. full=false is incremental: it starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see dates closed out of order.
-     * Compare account balances with the journal and check the trial balance (ADMIN role)
+     * Creates request options for reconcileLedger without sending the request
      */
-    async reconcileLedgerRaw(requestParameters: ReconcileLedgerRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<LedgerReconciliationResult>> {
+    async reconcileLedgerRequestOpts(requestParameters: ReconcileLedgerRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['full'] != null) {
@@ -150,12 +173,21 @@ export class LedgerAdminApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/admin/ledger/reconciliation`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * full=true (default) recomputes every account from the journal. full=false is incremental: it starts from the latest end-of-day snapshots and only reads later business dates, so it cannot see dates closed out of order.
+     * Compare account balances with the journal and check the trial balance (ADMIN role)
+     */
+    async reconcileLedgerRaw(requestParameters: ReconcileLedgerRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<LedgerReconciliationResult>> {
+        const requestOptions = await this.reconcileLedgerRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -170,10 +202,9 @@ export class LedgerAdminApi extends runtime.BaseAPI {
     }
 
     /**
-     * Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an empty list.
-     * Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+     * Creates request options for repairLedgerDrift without sending the request
      */
-    async repairLedgerDriftRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<LedgerRepairResult>>> {
+    async repairLedgerDriftRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -189,12 +220,21 @@ export class LedgerAdminApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/admin/ledger/repair`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Explicit operator action for the general-ledger cutover. Locks each drifting account and posts the difference against OPENING_BALANCE_EQUITY. Idempotent: a second call finds no drift and returns an empty list.
+     * Post GL_CONVERSION top-ups for accounts whose balance differs from the journal (ADMIN role)
+     */
+    async repairLedgerDriftRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<LedgerRepairResult>>> {
+        const requestOptions = await this.repairLedgerDriftRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

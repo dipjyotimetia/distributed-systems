@@ -22,13 +22,13 @@ from fastapi import (  # noqa: F401
     status,
 )
 
-from ai_contract.models.extra_models import TokenModel  # noqa: F401
-from pydantic import Field, StrictStr
+from pydantic import Field
 from typing import Any, List, Optional
 from typing_extensions import Annotated
 from ai_contract.models.alertmanager_webhook import AlertmanagerWebhook
 from ai_contract.models.ops_alerts_accepted import OpsAlertsAccepted
 from ai_contract.models.ops_incident import OpsIncident
+from ai_contract.models.extra_models import TokenModel  # noqa: F401
 from ai_contract.security_api import get_token_bearerAuth, get_token_opsWebhookToken
 
 router = APIRouter()
@@ -36,51 +36,6 @@ router = APIRouter()
 ns_pkg = ai_contract.impl
 for _, name, _ in pkgutil.iter_modules(ns_pkg.__path__, ns_pkg.__name__ + "."):
     importlib.import_module(name)
-
-
-@router.get(
-    "/api/v1/ops/incidents/{incidentId}",
-    responses={
-        200: {"model": OpsIncident, "description": "Incident"},
-        401: {"description": "Missing or invalid token"},
-        403: {"description": "ADMIN role required"},
-        404: {"description": "No incident triage workflow has this id"},
-    },
-    tags=["ops-incidents"],
-    summary="One incident and its brief (ADMIN)",
-    response_model_by_alias=True,
-)
-async def get_ops_incident(
-    incidentId: StrictStr = Path(..., description=""),
-    token_bearerAuth: TokenModel = Security(
-        get_token_bearerAuth
-    ),
-) -> OpsIncident:
-    if not BaseOpsIncidentsApi.subclasses:
-        raise HTTPException(status_code=500, detail="Not implemented")
-    return await BaseOpsIncidentsApi.subclasses[0]().get_ops_incident(incidentId)
-
-
-@router.get(
-    "/api/v1/ops/incidents",
-    responses={
-        200: {"model": List[OpsIncident], "description": "Incidents, newest first"},
-        401: {"description": "Missing or invalid token"},
-        403: {"description": "ADMIN role required"},
-    },
-    tags=["ops-incidents"],
-    summary="Recent incidents with status and brief where finished (ADMIN)",
-    response_model_by_alias=True,
-)
-async def list_ops_incidents(
-    limit: Optional[Annotated[int, Field(le=50, strict=True, ge=1)]] = Query(25, description="", alias="limit", ge=1, le=50),
-    token_bearerAuth: TokenModel = Security(
-        get_token_bearerAuth
-    ),
-) -> List[OpsIncident]:
-    if not BaseOpsIncidentsApi.subclasses:
-        raise HTTPException(status_code=500, detail="Not implemented")
-    return await BaseOpsIncidentsApi.subclasses[0]().list_ops_incidents(limit)
 
 
 @router.post(
@@ -96,7 +51,7 @@ async def list_ops_incidents(
     response_model_by_alias=True,
 )
 async def ops_alerts_webhook(
-    alertmanager_webhook: AlertmanagerWebhook = Body(None, description=""),
+    alertmanager_webhook: AlertmanagerWebhook = Body(..., description=""),
     token_opsWebhookToken: TokenModel = Security(
         get_token_opsWebhookToken
     ),
@@ -105,3 +60,48 @@ async def ops_alerts_webhook(
     if not BaseOpsIncidentsApi.subclasses:
         raise HTTPException(status_code=500, detail="Not implemented")
     return await BaseOpsIncidentsApi.subclasses[0]().ops_alerts_webhook(alertmanager_webhook)
+
+
+@router.get(
+    "/api/v1/ops/incidents",
+    responses={
+        200: {"model": List[OpsIncident], "description": "Incidents, newest first"},
+        401: {"description": "Missing or invalid token"},
+        403: {"description": "ADMIN role required"},
+    },
+    tags=["ops-incidents"],
+    summary="Recent incidents with status and brief where finished (ADMIN)",
+    response_model_by_alias=True,
+)
+async def list_ops_incidents(
+    limit: Optional[Annotated[int, Field(le=50, ge=1)]] = Query(25, description="", alias="limit", ge=1, le=50),
+    token_bearerAuth: TokenModel = Security(
+        get_token_bearerAuth
+    ),
+) -> List[OpsIncident]:
+    if not BaseOpsIncidentsApi.subclasses:
+        raise HTTPException(status_code=500, detail="Not implemented")
+    return await BaseOpsIncidentsApi.subclasses[0]().list_ops_incidents(limit)
+
+
+@router.get(
+    "/api/v1/ops/incidents/{incidentId}",
+    responses={
+        200: {"model": OpsIncident, "description": "Incident"},
+        401: {"description": "Missing or invalid token"},
+        403: {"description": "ADMIN role required"},
+        404: {"description": "No incident triage workflow has this id"},
+    },
+    tags=["ops-incidents"],
+    summary="One incident and its brief (ADMIN)",
+    response_model_by_alias=True,
+)
+async def get_ops_incident(
+    incidentId: str = Path(..., description=""),
+    token_bearerAuth: TokenModel = Security(
+        get_token_bearerAuth
+    ),
+) -> OpsIncident:
+    if not BaseOpsIncidentsApi.subclasses:
+        raise HTTPException(status_code=500, detail="Not implemented")
+    return await BaseOpsIncidentsApi.subclasses[0]().get_ops_incident(incidentId)

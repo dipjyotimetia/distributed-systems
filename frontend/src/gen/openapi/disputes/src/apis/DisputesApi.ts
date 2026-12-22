@@ -12,56 +12,100 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  DisputeCase,
-  DisputePage,
-  ErrorMessage,
-  EvidenceText,
-  FileDisputeRequest,
-  ResolutionRequest,
+    DisputeCase,
+    DisputePage,
+    ErrorMessage,
+    EvidenceText,
+    FileDisputeRequest,
+    ResolutionRequest,
 } from '../models/index';
 
 export interface ApproveDisputeResolutionRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface FileDisputeOperationRequest {
+    /**
+     *
+     */
     fileDisputeRequest: FileDisputeRequest;
 }
 
 export interface GetDisputeRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface OperationsQueueRequest {
+    /**
+     *
+     */
     page?: number;
 }
 
 export interface RejectDisputeResolutionRequest {
+    /**
+     *
+     */
     id: number;
 }
 
 export interface RequestEvidenceRequest {
+    /**
+     *
+     */
     id: number;
+    /**
+     *
+     */
     idempotencyKey: string;
+    /**
+     *
+     */
     evidenceText: EvidenceText;
 }
 
 export interface ResolveDisputeRequest {
+    /**
+     *
+     */
     id: number;
+    /**
+     *
+     */
     resolutionRequest: ResolutionRequest;
 }
 
 export interface RespondToEvidenceRequest {
+    /**
+     *
+     */
     id: number;
+    /**
+     *
+     */
     requestId: string;
+    /**
+     *
+     */
     idempotencyKey: string;
+    /**
+     *
+     */
     evidenceText: EvidenceText;
 }
 
 export interface WithdrawDisputeRequest {
+    /**
+     *
+     */
     id: number;
 }
 
@@ -71,9 +115,9 @@ export interface WithdrawDisputeRequest {
 export class DisputesApi extends runtime.BaseAPI {
 
     /**
-     * Approve a pending resolution as a second operator
+     * Creates request options for approveDisputeResolution without sending the request
      */
-    async approveDisputeResolutionRaw(requestParameters: ApproveDisputeResolutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async approveDisputeResolutionRequestOpts(requestParameters: ApproveDisputeResolutionRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -95,14 +139,22 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/operations/disputes/{id}/resolution/approve`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Approve a pending resolution as a second operator
+     */
+    async approveDisputeResolutionRaw(requestParameters: ApproveDisputeResolutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.approveDisputeResolutionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -116,9 +168,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * File a dispute for a completed transfer
+     * Creates request options for fileDispute without sending the request
      */
-    async fileDisputeRaw(requestParameters: FileDisputeOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async fileDisputeRequestOpts(requestParameters: FileDisputeOperationRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['fileDisputeRequest'] == null) {
             throw new runtime.RequiredError(
                 'fileDisputeRequest',
@@ -143,13 +195,21 @@ export class DisputesApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/disputes`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['fileDisputeRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * File a dispute for a completed transfer
+     */
+    async fileDisputeRaw(requestParameters: FileDisputeOperationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.fileDisputeRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -163,9 +223,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Read one of the caller\'s disputes
+     * Creates request options for getDispute without sending the request
      */
-    async getDisputeRaw(requestParameters: GetDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async getDisputeRequestOpts(requestParameters: GetDisputeRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -187,14 +247,22 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/disputes/{id}`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read one of the caller\'s disputes
+     */
+    async getDisputeRaw(requestParameters: GetDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.getDisputeRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -208,9 +276,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * List the caller\'s disputes
+     * Creates request options for listDisputes without sending the request
      */
-    async listDisputesRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<DisputeCase>>> {
+    async listDisputesRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -226,12 +294,20 @@ export class DisputesApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/disputes`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List the caller\'s disputes
+     */
+    async listDisputesRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<DisputeCase>>> {
+        const requestOptions = await this.listDisputesRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -245,9 +321,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * List the operations dispute queue
+     * Creates request options for operationsQueue without sending the request
      */
-    async operationsQueueRaw(requestParameters: OperationsQueueRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputePage>> {
+    async operationsQueueRequestOpts(requestParameters: OperationsQueueRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['page'] != null) {
@@ -267,12 +343,20 @@ export class DisputesApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/operations/disputes`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List the operations dispute queue
+     */
+    async operationsQueueRaw(requestParameters: OperationsQueueRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputePage>> {
+        const requestOptions = await this.operationsQueueRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -286,9 +370,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Reject (or, for the proposer, withdraw) a pending resolution
+     * Creates request options for rejectDisputeResolution without sending the request
      */
-    async rejectDisputeResolutionRaw(requestParameters: RejectDisputeResolutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async rejectDisputeResolutionRequestOpts(requestParameters: RejectDisputeResolutionRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -310,14 +394,22 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/operations/disputes/{id}/resolution/reject`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Reject (or, for the proposer, withdraw) a pending resolution
+     */
+    async rejectDisputeResolutionRaw(requestParameters: RejectDisputeResolutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.rejectDisputeResolutionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -331,9 +423,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Ask the customer for evidence
+     * Creates request options for requestEvidence without sending the request
      */
-    async requestEvidenceRaw(requestParameters: RequestEvidenceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async requestEvidenceRequestOpts(requestParameters: RequestEvidenceRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -375,15 +467,23 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/operations/disputes/{id}/evidence-requests`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['evidenceText'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Ask the customer for evidence
+     */
+    async requestEvidenceRaw(requestParameters: RequestEvidenceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.requestEvidenceRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -397,9 +497,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Resolve a dispute
+     * Creates request options for resolveDispute without sending the request
      */
-    async resolveDisputeRaw(requestParameters: ResolveDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async resolveDisputeRequestOpts(requestParameters: ResolveDisputeRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -430,15 +530,23 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/operations/disputes/{id}/resolve`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['resolutionRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Resolve a dispute
+     */
+    async resolveDisputeRaw(requestParameters: ResolveDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.resolveDisputeRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -452,9 +560,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Respond to an evidence request
+     * Creates request options for respondToEvidence without sending the request
      */
-    async respondToEvidenceRaw(requestParameters: RespondToEvidenceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async respondToEvidenceRequestOpts(requestParameters: RespondToEvidenceRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -503,16 +611,24 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/disputes/{id}/evidence-requests/{requestId}/response`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
-        urlPath = urlPath.replace(`{${"requestId"}}`, encodeURIComponent(String(requestParameters['requestId'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{requestId}', encodeURIComponent(String(requestParameters['requestId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['evidenceText'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Respond to an evidence request
+     */
+    async respondToEvidenceRaw(requestParameters: RespondToEvidenceRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.respondToEvidenceRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -526,10 +642,9 @@ export class DisputesApi extends runtime.BaseAPI {
     }
 
     /**
-     * The customer closes a dispute that is still OPEN and has no resolution waiting for a second operator. An escalated or resolved dispute conflicts. Repeating the call returns the withdrawn dispute.
-     * Withdraw an open dispute
+     * Creates request options for withdrawDispute without sending the request
      */
-    async withdrawDisputeRaw(requestParameters: WithdrawDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+    async withdrawDisputeRequestOpts(requestParameters: WithdrawDisputeRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -551,14 +666,23 @@ export class DisputesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/disputes/{id}/withdraw`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * The customer closes a dispute that is still OPEN and has no resolution waiting for a second operator. An escalated or resolved dispute conflicts. Repeating the call returns the withdrawn dispute.
+     * Withdraw an open dispute
+     */
+    async withdrawDisputeRaw(requestParameters: WithdrawDisputeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<DisputeCase>> {
+        const requestOptions = await this.withdrawDisputeRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

@@ -4,31 +4,31 @@ version = "0.0.0"
 description = "Document vault and retrieval for banking RAG / MCP"
 requires-python = ">=3.12"
 dependencies = [
-  "fastapi==0.165.0",
-  "uvicorn[standard]==0.54.0",
-  "httpx==0.28.1",
-  "python-multipart==0.0.34",
+  "fastapi==0.168.4",
+  "uvicorn[standard]==0.58.0",
+  "httpx==0.29.0",
+  "python-multipart==0.0.37",
   "PyJWT==2.15.1",
-  "psycopg[binary]==3.3.9",
-  "boto3==1.44.9",
-  "prometheus-client==0.26.0",
-  "opentelemetry-api==1.45.2",
-  "opentelemetry-sdk==1.45.2",
-  "opentelemetry-exporter-otlp-proto-http==1.45.2",
-  "opentelemetry-instrumentation-fastapi==0.66b2",
-  "mcp[cli]==2.3.0",
+  "psycopg[binary]==3.3.10",
+  "boto3==1.45.6",
+  "prometheus-client==0.27.0",
+  "opentelemetry-api==1.46.2",
+  "opentelemetry-sdk==1.46.2",
+  "opentelemetry-exporter-otlp-proto-http==1.46.2",
+  "opentelemetry-instrumentation-fastapi==0.67b2",
+  "mcp[cli]==2.4.0",
 ]
 
 [dependency-groups]
 dev = [
-  "httpx2>=2.16.2",
+  "httpx2>=2.18.1",
   "pytest>=9.2.0",
   "pytest-asyncio>=1.5.0",
 ]
 
 [tool.uv]
 package = false
-required-version = ">=0.13.9"
+required-version = ">=0.14.0"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

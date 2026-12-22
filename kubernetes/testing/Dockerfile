@@ -1,4 +1,4 @@
-FROM node:26.13.1-alpine
+FROM node:26.15.1-alpine
 
 # Install dependencies for Playwright
 RUN apk add --no-cache \

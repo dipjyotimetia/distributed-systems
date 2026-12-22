@@ -20,23 +20,25 @@ import json
 from datetime import date
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
+from uuid import UUID
 from transactions_client.models.payment_frequency import PaymentFrequency
 from transactions_client.models.payment_rail import PaymentRail
 from transactions_client.models.scheduled_payment_run import ScheduledPaymentRun
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class ScheduledPayment(BaseModel):
     """
     ScheduledPayment
     """ # noqa: E501
-    id: StrictStr
+    id: UUID
     from_account_id: StrictInt = Field(alias="fromAccountId")
-    payee_id: StrictStr = Field(alias="payeeId")
+    payee_id: UUID = Field(alias="payeeId")
     rail: PaymentRail
     payee_name: StrictStr = Field(alias="payeeName")
     payee_destination: StrictStr = Field(alias="payeeDestination")
-    amount: StrictStr
+    amount: StrictStr = Field(json_schema_extra={"examples": ["84.50"]})
     reference: Optional[StrictStr] = None
     frequency: PaymentFrequency
     start_date: date = Field(alias="startDate")
@@ -54,7 +56,8 @@ class ScheduledPayment(BaseModel):
         return value
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -66,8 +69,7 @@ class ScheduledPayment(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:

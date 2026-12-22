@@ -25,7 +25,7 @@ jobs:
             backend/notification-service/go.sum
       - name: Install pinned local tools
         run: |
-          go install github.com/bufbuild/buf/cmd/buf@v1.75.0
+          go install github.com/bufbuild/buf/cmd/buf@v1.76.0
           go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
           go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
           case "$(uname -m)" in
@@ -34,8 +34,8 @@ jobs:
           esac
           protoc_dest="$(go env GOPATH)/bin/protoc"
           urls=(
-            "https://repo1.maven.org/maven2/com/google/protobuf/protoc/4.36.2/protoc-4.36.2-linux-${arch}.exe"
-            "https://repo.maven.apache.org/maven2/com/google/protobuf/protoc/4.36.2/protoc-4.36.2-linux-${arch}.exe"
+            "https://repo1.maven.org/maven2/com/google/protobuf/protoc/4.37.1/protoc-4.37.1-linux-${arch}.exe"
+            "https://repo.maven.apache.org/maven2/com/google/protobuf/protoc/4.37.1/protoc-4.37.1-linux-${arch}.exe"
           )
           downloaded=0
           for attempt in 1 2 3; do
@@ -50,7 +50,7 @@ jobs:
           done
           if [ "$downloaded" -ne 1 ]; then
             zip="$(mktemp)"
-            gh_url="https://github.com/protocolbuffers/protobuf/releases/download/v36.2/protoc-36.2-linux-${arch}.zip"
+            gh_url="https://github.com/protocolbuffers/protobuf/releases/download/v37.1/protoc-37.1-linux-${arch}.zip"
             curl -fsSL --retry 3 --retry-all-errors "$gh_url" -o "$zip"
             unzip -p "$zip" bin/protoc > "$protoc_dest"
             rm -f "$zip"
@@ -76,14 +76,14 @@ jobs:
           diff -ru backend/fraud-service/gen "$generated/gen"
       - uses: actions/setup-node@v7.2.0
         with:
-          node-version: '26.13.1'
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.13.9"
+          version: "0.14.0"
           enable-cache: true
-          python-version: "3.15.2"
+          python-version: "3.15.3"
       - name: Install frontend protobuf plugin
         working-directory: frontend
         run: npm ci
@@ -92,10 +92,10 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/openapi-generator
-          key: openapi-generator-cli-7.14.0
+          key: openapi-generator-cli-7.28.0
       - name: Verify internal gRPC and OpenAPI server stubs
         env:
-          # grpcio-tools 1.83.2 ships Linux wheels for Python 3.14.
+          # grpcio-tools 1.86.1 ships Linux wheels for Python 3.14.
           UV_PYTHON: "3.14"
           UV_NO_BUILD_PACKAGE: grpcio-tools
         run: |
@@ -105,7 +105,7 @@ jobs:
         run: |
           uv venv "$RUNNER_TEMP/movement-contract"
           uv pip install --python "$RUNNER_TEMP/movement-contract/bin/python" \
-            openapi-spec-validator==0.7.2 openapi-schema-validator==0.6.3
+            openapi-spec-validator==0.9.0 openapi-schema-validator==0.9.0
           "$RUNNER_TEMP/movement-contract/bin/python" scripts/check-movement-contract.py
       - name: Verify frontend financial clients
         run: |
@@ -119,7 +119,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          go install github.com/oasdiff/oasdiff@v1.38.0
+          go install github.com/oasdiff/oasdiff@v1.46.0
           # Every OpenAPI spec; a spec that is new on this branch has no base to compare.
           for path in contracts/openapi/*.yaml; do
             spec="$(basename "$path" .yaml)"
@@ -139,7 +139,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: uv run --no-project --with avro==1.12.1 python scripts/check-avro-compat.py "$BASE_SHA"
+        run: uv run --no-project --with avro==1.12.2 python scripts/check-avro-compat.py "$BASE_SHA"
       - name: Verify frontend gRPC clients
         run: |
           generated="$(mktemp -d)"

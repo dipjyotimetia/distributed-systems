@@ -24,6 +24,7 @@ from accounts_client.models.ledger_drift import LedgerDrift
 from accounts_client.models.trial_balance_break import TrialBalanceBreak
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class LedgerReconciliationResult(BaseModel):
     """
@@ -38,7 +39,8 @@ class LedgerReconciliationResult(BaseModel):
     __properties: ClassVar[List[str]] = ["checkedAt", "accountsChecked", "driftCount", "drifts", "trialBalanceBreaks", "consistent"]
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -50,8 +52,7 @@ class LedgerReconciliationResult(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
@@ -80,15 +81,13 @@ class LedgerReconciliationResult(BaseModel):
         _items = []
         if self.drifts:
             for _item_drifts in self.drifts:
-                if _item_drifts:
-                    _items.append(_item_drifts.to_dict())
+                _items.append(_item_drifts.to_dict() if _item_drifts is not None else None)
             _dict['drifts'] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in trial_balance_breaks (list)
         _items = []
         if self.trial_balance_breaks:
             for _item_trial_balance_breaks in self.trial_balance_breaks:
-                if _item_trial_balance_breaks:
-                    _items.append(_item_trial_balance_breaks.to_dict())
+                _items.append(_item_trial_balance_breaks.to_dict() if _item_trial_balance_breaks is not None else None)
             _dict['trialBalanceBreaks'] = _items
         return _dict
 

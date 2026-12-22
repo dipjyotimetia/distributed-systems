@@ -12,43 +12,69 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  AgentPaymentRequest,
-  Mandate,
-  MandateConfirmation,
-  MandateConfirmationRequest,
-  MandateCreateRequest,
-  MandatePayment,
-  Problem,
-  TransactionResponse,
+    AgentPaymentRequest,
+    Mandate,
+    MandateConfirmation,
+    MandateConfirmationRequest,
+    MandateCreateRequest,
+    MandatePayment,
+    Problem,
+    TransactionResponse,
 } from '../models/index';
 
 export interface CreateAgentPaymentRequest {
+    /**
+     *
+     */
     mandateId: string;
+    /**
+     *
+     */
     idempotencyKey: string;
+    /**
+     *
+     */
     agentPaymentRequest: AgentPaymentRequest;
 }
 
 export interface CreateMandateRequest {
+    /**
+     *
+     */
     mandateCreateRequest: MandateCreateRequest;
 }
 
 export interface CreateMandateConfirmationRequest {
+    /**
+     *
+     */
     mandateId: string;
+    /**
+     *
+     */
     mandateConfirmationRequest: MandateConfirmationRequest;
 }
 
 export interface GetMandateRequest {
+    /**
+     *
+     */
     mandateId: string;
 }
 
 export interface ListMandatePaymentsRequest {
+    /**
+     *
+     */
     mandateId: string;
 }
 
 export interface RevokeMandateRequest {
+    /**
+     *
+     */
     mandateId: string;
 }
 
@@ -58,10 +84,9 @@ export interface RevokeMandateRequest {
 export class AgentMandatesApi extends runtime.BaseAPI {
 
     /**
-     * Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
-     * Agent payment under a mandate
+     * Creates request options for createAgentPayment without sending the request
      */
-    async createAgentPaymentRaw(requestParameters: CreateAgentPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+    async createAgentPaymentRequestOpts(requestParameters: CreateAgentPaymentRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['mandateId'] == null) {
             throw new runtime.RequiredError(
                 'mandateId',
@@ -103,15 +128,24 @@ export class AgentMandatesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/mandates/{mandateId}/payments`;
-        urlPath = urlPath.replace(`{${"mandateId"}}`, encodeURIComponent(String(requestParameters['mandateId'])));
+        urlPath = urlPath.replace('{mandateId}', encodeURIComponent(String(requestParameters['mandateId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['agentPaymentRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running.
+     * Agent payment under a mandate
+     */
+    async createAgentPaymentRaw(requestParameters: CreateAgentPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
+        const requestOptions = await this.createAgentPaymentRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -126,10 +160,9 @@ export class AgentMandatesApi extends runtime.BaseAPI {
     }
 
     /**
-     * A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller\'s accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account\'s currency. Rule violations are 422 MANDATE_INVALID.
-     * Grant the banking agent a mandate
+     * Creates request options for createMandate without sending the request
      */
-    async createMandateRaw(requestParameters: CreateMandateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Mandate>> {
+    async createMandateRequestOpts(requestParameters: CreateMandateRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['mandateCreateRequest'] == null) {
             throw new runtime.RequiredError(
                 'mandateCreateRequest',
@@ -154,13 +187,22 @@ export class AgentMandatesApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/mandates`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['mandateCreateRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * A mandate is a scoped, revocable permission for the agent to pay specific payees from one of the caller\'s accounts, within caps, until an expiry date. The terms are signed (HMAC) and re-verified on every payment. fromAccountId must be an account the caller can see, and currency must be that account\'s currency. Rule violations are 422 MANDATE_INVALID.
+     * Grant the banking agent a mandate
+     */
+    async createMandateRaw(requestParameters: CreateMandateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Mandate>> {
+        const requestOptions = await this.createMandateRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -175,10 +217,9 @@ export class AgentMandatesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate\'s stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
-     * Customer step-up confirmation for one payment
+     * Creates request options for createMandateConfirmation without sending the request
      */
-    async createMandateConfirmationRaw(requestParameters: CreateMandateConfirmationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MandateConfirmation>> {
+    async createMandateConfirmationRequestOpts(requestParameters: CreateMandateConfirmationRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['mandateId'] == null) {
             throw new runtime.RequiredError(
                 'mandateId',
@@ -209,15 +250,24 @@ export class AgentMandatesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/mandates/{mandateId}/confirmations`;
-        urlPath = urlPath.replace(`{${"mandateId"}}`, encodeURIComponent(String(requestParameters['mandateId'])));
+        urlPath = urlPath.replace('{mandateId}', encodeURIComponent(String(requestParameters['mandateId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['mandateConfirmationRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate\'s stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate.
+     * Customer step-up confirmation for one payment
+     */
+    async createMandateConfirmationRaw(requestParameters: CreateMandateConfirmationRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MandateConfirmation>> {
+        const requestOptions = await this.createMandateConfirmationRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -232,9 +282,9 @@ export class AgentMandatesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get one of the caller\'s mandates
+     * Creates request options for getMandate without sending the request
      */
-    async getMandateRaw(requestParameters: GetMandateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Mandate>> {
+    async getMandateRequestOpts(requestParameters: GetMandateRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['mandateId'] == null) {
             throw new runtime.RequiredError(
                 'mandateId',
@@ -256,14 +306,22 @@ export class AgentMandatesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/mandates/{mandateId}`;
-        urlPath = urlPath.replace(`{${"mandateId"}}`, encodeURIComponent(String(requestParameters['mandateId'])));
+        urlPath = urlPath.replace('{mandateId}', encodeURIComponent(String(requestParameters['mandateId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Get one of the caller\'s mandates
+     */
+    async getMandateRaw(requestParameters: GetMandateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Mandate>> {
+        const requestOptions = await this.getMandateRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -277,9 +335,9 @@ export class AgentMandatesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Payments made under a mandate, newest first
+     * Creates request options for listMandatePayments without sending the request
      */
-    async listMandatePaymentsRaw(requestParameters: ListMandatePaymentsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<MandatePayment>>> {
+    async listMandatePaymentsRequestOpts(requestParameters: ListMandatePaymentsRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['mandateId'] == null) {
             throw new runtime.RequiredError(
                 'mandateId',
@@ -301,14 +359,22 @@ export class AgentMandatesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/mandates/{mandateId}/payments`;
-        urlPath = urlPath.replace(`{${"mandateId"}}`, encodeURIComponent(String(requestParameters['mandateId'])));
+        urlPath = urlPath.replace('{mandateId}', encodeURIComponent(String(requestParameters['mandateId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Payments made under a mandate, newest first
+     */
+    async listMandatePaymentsRaw(requestParameters: ListMandatePaymentsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<MandatePayment>>> {
+        const requestOptions = await this.listMandatePaymentsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -322,9 +388,9 @@ export class AgentMandatesApi extends runtime.BaseAPI {
     }
 
     /**
-     * List the caller\'s mandates, newest first
+     * Creates request options for listMandates without sending the request
      */
-    async listMandatesRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Mandate>>> {
+    async listMandatesRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -340,12 +406,20 @@ export class AgentMandatesApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/mandates`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List the caller\'s mandates, newest first
+     */
+    async listMandatesRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Mandate>>> {
+        const requestOptions = await this.listMandatesRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -359,10 +433,9 @@ export class AgentMandatesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
-     * Revoke a mandate
+     * Creates request options for revokeMandate without sending the request
      */
-    async revokeMandateRaw(requestParameters: RevokeMandateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Mandate>> {
+    async revokeMandateRequestOpts(requestParameters: RevokeMandateRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['mandateId'] == null) {
             throw new runtime.RequiredError(
                 'mandateId',
@@ -384,14 +457,23 @@ export class AgentMandatesApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/transactions/mandates/{mandateId}/revoke`;
-        urlPath = urlPath.replace(`{${"mandateId"}}`, encodeURIComponent(String(requestParameters['mandateId'])));
+        urlPath = urlPath.replace('{mandateId}', encodeURIComponent(String(requestParameters['mandateId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
+     * Revoke a mandate
+     */
+    async revokeMandateRaw(requestParameters: RevokeMandateRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Mandate>> {
+        const requestOptions = await this.revokeMandateRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

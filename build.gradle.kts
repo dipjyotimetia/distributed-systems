@@ -13,7 +13,7 @@ buildscript {
 }
 
 plugins {
-    id("org.springframework.boot") version "4.2.0" apply false
+    id("org.springframework.boot") version "4.2.1" apply false
     id("io.spring.dependency-management") version "1.1.7" apply false
     id("com.google.protobuf") version "0.10.1" apply false
     id("org.openapi.generator") version "7.28.0" apply false

@@ -23,6 +23,7 @@ from accounts_client.models.credit_card_activity import CreditCardActivity
 from accounts_client.models.credit_card_statement import CreditCardStatement
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class CreditCard(BaseModel):
     """
@@ -41,7 +42,8 @@ class CreditCard(BaseModel):
     __properties: ClassVar[List[str]] = ["accountId", "annualRate", "creditLimit", "owing", "available", "lateFee", "chargingInterest", "interestToDate", "statement", "activity"]
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -53,8 +55,7 @@ class CreditCard(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
@@ -86,8 +87,7 @@ class CreditCard(BaseModel):
         _items = []
         if self.activity:
             for _item_activity in self.activity:
-                if _item_activity:
-                    _items.append(_item_activity.to_dict())
+                _items.append(_item_activity.to_dict() if _item_activity is not None else None)
             _dict['activity'] = _items
         return _dict
 

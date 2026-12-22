@@ -8,7 +8,7 @@ Loaded when you work under `frontend/`. Root `CLAUDE.md` has the cross-repo pict
 - E2E as CI runs it: `npx playwright test --config=playwright.config.ci.ts` (builds and serves on :3100 with backends unreachable, so tests must mock with `page.route`).
   - `playwright.config.ts` (`npm run test:e2e`) uses `tests/e2e/`, not `e2e/`. `real-backend` / `deployment` configs need live services.
   - `npm run test:e2e:ci` runs nothing, and `make test-e2e` prompts interactively. Don't use either from an agent.
-- Node: `engines` and CI use Node 26.13.1. `.nvmrc` (20) is stale.
+- Node: `engines` and CI use Node 26.15.1. `.nvmrc` matches.
 
 ## Layout
 - `src/app/api/**/route.ts`: server route handlers. Tests live next to them in `__tests__/`. Pages are `src/app/<feature>/page.tsx`.
@@ -23,7 +23,7 @@ Loaded when you work under `frontend/`. Root `CLAUDE.md` has the cross-repo pict
 ## Rules
 - The browser uses relative URLs only. Never add `NEXT_PUBLIC_API_URL` or call backends from client components.
 - `src/gen/` is generated. Don't hand-edit it.
-  - kyc/cards: `bash scripts/frontend-proto.sh` (buf 1.75.0, needs `npm ci`).
+  - kyc/cards: `bash scripts/frontend-proto.sh` (buf 1.76.0, needs `npm ci`).
   - `openapi/{transactions,accounts,payments,disputes}`: `scripts/generate-openapi-financial-clients.sh`.
   - `openapi/{ai,gateway,notifications,users}` is not imported or regenerated.
 - Never edit the `version` field in `package.json`. CI syncs it from `VERSION`.

@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[[ "$(buf --version)" == 1.75.0 ]]
-[[ "$(protoc --version)" == "libprotoc 36.2" ]]
+[[ "$(buf --version)" == 1.76.0 ]]
+[[ "$(protoc --version)" == "libprotoc 37.1" ]]
 [[ "$(protoc-gen-go --version)" == "protoc-gen-go v1.36.12" ]]
 buf build contracts/proto/workflows
 buf lint contracts/proto/workflows

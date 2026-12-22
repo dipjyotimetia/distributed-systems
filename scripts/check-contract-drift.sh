@@ -36,7 +36,7 @@ diff -ru backend/disputes-service/gen "$generated/disputes/gen"
 
 # Prefer uv for Python tooling (matches ai-service / knowledge-service).
 if command -v uv >/dev/null 2>&1; then
-  PY=(uv run --with 'grpcio-tools==1.83.2' python)
+  PY=(uv run --with 'grpcio-tools==1.86.1' python)
 else
   PY=(python3)
 fi
