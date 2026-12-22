@@ -471,6 +471,9 @@ services:
       certs-init:
         condition: service_completed_successfully
     environment:
+      # Largest amounts the rules approve. The code defaults (1000 and 500) would decline a month's rent.
+      - FRAUD_MAX_AMOUNT=${FRAUD_MAX_AMOUNT:-20000}
+      - FRAUD_MAX_WITHDRAWAL=${FRAUD_MAX_WITHDRAWAL:-2000}
       # mTLS is on by default: callers must present a certificate signed by the dev CA
       # and be one of the allowed identities. Opt out with MTLS_ENABLED=false.
       - MTLS_ENABLED=${MTLS_ENABLED:-true}

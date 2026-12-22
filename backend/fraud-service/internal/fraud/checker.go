@@ -2,8 +2,11 @@ package fraud
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +20,52 @@ type Checker struct {
 	// Vendors are the optional external providers (see VendorsFromEnv). With none configured,
 	// requests are scored on the rules alone.
 	Vendors Vendors
+	// Limits are the amounts above which the rules decline (see LimitsFromEnv). A zero field uses its default.
+	Limits Limits
+}
+
+// Limits are the largest amounts the rules approve.
+type Limits struct {
+	// Amount applies to every transaction type.
+	Amount float64
+	// Withdrawal applies to cash withdrawals, on top of Amount.
+	Withdrawal float64
+}
+
+const (
+	defaultMaxAmount     = 1000
+	defaultMaxWithdrawal = 500
+)
+
+// LimitsFromEnv reads FRAUD_MAX_AMOUNT and FRAUD_MAX_WITHDRAWAL. An unset variable uses its default; one that is
+// not a positive number is an error, so a typo cannot silently change what is declined.
+func LimitsFromEnv() (Limits, error) {
+	limits := Limits{Amount: defaultMaxAmount, Withdrawal: defaultMaxWithdrawal}
+	for name, target := range map[string]*float64{
+		"FRAUD_MAX_AMOUNT":     &limits.Amount,
+		"FRAUD_MAX_WITHDRAWAL": &limits.Withdrawal,
+	} {
+		text := strings.TrimSpace(os.Getenv(name))
+		if text == "" {
+			continue
+		}
+		value, err := strconv.ParseFloat(text, 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value <= 0 {
+			return Limits{}, fmt.Errorf("%s must be a positive number", name)
+		}
+		*target = value
+	}
+	return limits, nil
+}
+
+func (l Limits) orDefault() Limits {
+	if l.Amount == 0 {
+		l.Amount = defaultMaxAmount
+	}
+	if l.Withdrawal == 0 {
+		l.Withdrawal = defaultMaxWithdrawal
+	}
+	return l
 }
 
 // highRiskMCCs are merchant category codes (ISO 18245) that warrant
@@ -45,7 +94,7 @@ var merchantCategory = regexp.MustCompile(`^[0-9]{4}$`)
 // CheckTransaction applies rule-based fraud detection and records metrics.
 func (c *Checker) CheckTransaction(ctx context.Context, req *fraudv1.TransactionRequest) (*fraudv1.FraudCheckResponse, error) {
 	start := time.Now()
-	resp := evaluate(req)
+	resp := evaluate(req, c.Limits.orDefault())
 
 	// Escalate only high-risk merchant categories that the rules approved.
 	// A rule decline is final, so a prohibited or over-limit payment does not
@@ -83,7 +132,7 @@ func (c *Checker) CheckTransaction(ctx context.Context, req *fraudv1.Transaction
 
 // evaluate runs the rule-based scoring with a small artificial delay to
 // simulate real fraud-check latency.
-func evaluate(req *fraudv1.TransactionRequest) *fraudv1.FraudCheckResponse {
+func evaluate(req *fraudv1.TransactionRequest, limits Limits) *fraudv1.FraudCheckResponse {
 	time.Sleep(7 * time.Millisecond)
 
 	amount := req.GetAmount()
@@ -99,10 +148,10 @@ func evaluate(req *fraudv1.TransactionRequest) *fraudv1.FraudCheckResponse {
 	}
 
 	switch {
-	case amount > 1000:
+	case amount > limits.Amount:
 		return decision(false, 0.9, "Amount exceeds limit")
 
-	case req.GetTransactionType() == "WITHDRAWAL" && amount > 500:
+	case req.GetTransactionType() == "WITHDRAWAL" && amount > limits.Withdrawal:
 		return decision(false, 0.7, "High withdrawal amount")
 
 	default:
