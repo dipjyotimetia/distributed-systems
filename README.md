@@ -120,6 +120,7 @@ cd backend/knowledge-service && uv sync && uv run pytest
 cd frontend && npm test && npm run test:e2e
 make test-integration-temporal          # isolated Compose journeys
 make test-integration-temporal-ui       # Temporal UI hold
+make test-integration-simulation        # every simulated journey on a full stack
 ```
 
 | Area | Guide |

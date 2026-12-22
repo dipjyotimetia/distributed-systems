@@ -22,11 +22,14 @@ import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -154,6 +157,8 @@ public class TransactionController implements TransactionsApi {
             return rejected(ResponseEntity.badRequest().body(Map.of("code", "INSUFFICIENT_FUNDS", "message", e.getMessage())));
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException e) {
+            return databaseUnavailable(span, e);
         } catch (RuntimeException e) {
             span.recordException(e);
             logger.error("Transaction creation failed", e);
@@ -192,6 +197,8 @@ public class TransactionController implements TransactionsApi {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException e) {
+            return databaseUnavailable(span, e);
         } catch (RuntimeException e) {
             span.recordException(e);
             logger.error("Deposit failed", e);
@@ -225,6 +232,8 @@ public class TransactionController implements TransactionsApi {
             return rejected(ResponseEntity.badRequest().body(Map.of("code", "INSUFFICIENT_FUNDS", "message", e.getMessage())));
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException e) {
+            return databaseUnavailable(span, e);
         } catch (RuntimeException e) {
             span.recordException(e);
             logger.error("Withdrawal failed", e);
@@ -264,6 +273,8 @@ public class TransactionController implements TransactionsApi {
             return rejected(ResponseEntity.badRequest().body(Map.of("code", "INSUFFICIENT_FUNDS", "message", e.getMessage())));
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (DataAccessResourceFailureException | TransientDataAccessException | TransactionException e) {
+            return databaseUnavailable(span, e);
         } catch (RuntimeException e) {
             span.recordException(e);
             logger.error("Transfer failed", e);
@@ -275,6 +286,14 @@ public class TransactionController implements TransactionsApi {
         } finally {
             span.end();
         }
+    }
+
+    /** Nothing is wrong with the request, so a 400 would tell the customer not to try it again. */
+    private static <T> ResponseEntity<T> databaseUnavailable(Span span, RuntimeException failure) {
+        span.recordException(failure);
+        span.setStatus(StatusCode.ERROR, failure.getClass().getSimpleName());
+        logger.error("Database unavailable", failure);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
     }
 
     private TransactionQuery query(Long accountId, String type, String status, String startDate, String endDate,

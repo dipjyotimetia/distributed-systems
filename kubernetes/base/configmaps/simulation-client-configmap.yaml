@@ -18,7 +18,7 @@ data:
   MAX_RETRIES: "5"
 
   # These journeys need Temporal and its workers, which only overlays/full runs.
-  JOURNEYS_DISABLED: "statements,kyc,cards,disputes,assistant,agent-payment,held-transfer,kyc-review,dispute-review"
+  JOURNEYS_DISABLED: "statements,credit-card,kyc,cards,disputes,assistant,agent-payment,held-transfer,kyc-review,dispute-review"
 
   # Customers
   TOTAL_USERS: "1000"

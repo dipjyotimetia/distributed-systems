@@ -9,7 +9,8 @@
 - Sanctions screening always searches the destination, and also `Cdtr/Nm` from pain.001 or `creditorName` on the JSON instruction when given. A match on either declines, so `SCREEN000001` stays a decline whatever the name. The idempotency key includes the name.
 - `remittanceInformation` is pain.001 `RmtInf/Ustrd` (each line at most 140 characters after whitespace runs become one space; lines joined by a space, at most 1,409 characters, which is ten full lines). The JSON instruction accepts the same field. It is part of the idempotency key.
 - Payments are unique on `(customer_id, idempotency_key)`. The worker requires `MOVEMENT_SECRET` (no default).
-- Integration: `make test-integration-payments`. There is no replay suite for this service.
+- Integration: `make test-integration-payments`. There is no traffic replay suite for this service.
+- `PaymentWorkflowTest` replays a recorded history (`src/test/resources/temporal`). If a workflow change fails it, version the change with `Workflow.getVersion`; do not record the history again.
 - Bump `serviceVersion` for code changes.
 - A fraud denial is audited as `SCREENING_DENIED`, with the screener's reason appended when it sent one (trimmed, at most 200 characters). A compliance denial stays `SCREENING_DENIED` with no extra text.
 - Known trade-off: `PaymentSteps.process` holds a `SELECT … FOR UPDATE` row lock and a pooled connection across the fraud gRPC, compliance HTTP and ledger gRPC calls (each ≤4 s). The lock is what serialises overlapping activity attempts for one payment. Ledger moves are idempotent by operation id, but moving the remote calls out of the transaction needs a conditional-update design and Postgres tests (`PAYMENTS_DB_URL`) first. Size the worker and connection pools for it.

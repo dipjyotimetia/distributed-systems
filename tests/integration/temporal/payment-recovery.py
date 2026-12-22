@@ -70,6 +70,8 @@ class Journey:
                 assert response.status == expected, (path, response.status, expected)
                 return json.load(response)
         except urllib.error.HTTPError as error:
+            if error.code == expected:
+                return json.load(error)
             raise AssertionError(f"{path} returned HTTP {error.code}, expected {expected}") from None
 
     def sql(self, statement):
@@ -147,11 +149,11 @@ class Journey:
                 DROP FUNCTION payments.test_reject_{destination.lower()}_ack();
             """)
 
-    def submit(self):
+    def submit(self, destination="DEST00000001"):
         account = self.request(self.frontend, "/api/v1/accounts", 201,
             {"accountType": "CHECKING", "currency": "AUD", "initialBalance": 100}, self.auth)["id"]
         payment = self.request(self.frontend, "/api/v1/payments", 202,
-            {"accountId": account, "destination": "DEST00000001", "amountMinor": 2500},
+            {"accountId": account, "destination": destination, "amountMinor": 2500},
             {**self.auth, "Idempotency-Key": str(uuid.uuid4())})
         return account, str(uuid.UUID(payment["id"]))
 
@@ -276,11 +278,69 @@ class Journey:
         assert actual == {(original, "AMOUNT_MISMATCH", amount - 1, amount),
                           (missing, "MISSING_RECORD", 2500, None)}, actual
 
+    def held(self, account):
+        snapshot = self.request(self.frontend, f"/api/v2/accounts/{account}/balances", 200, headers=self.auth)
+        return round(float(snapshot["heldAmount"]) * 100)
+
+    def review(self, payment):
+        try:
+            rows = self.request(self.frontend, "/api/v1/operations/payments/review", 200, headers=self.auth)
+        except (AssertionError, OSError):
+            return None
+        return next((row for row in rows if row["paymentId"] == payment and row["status"] == "REVIEW_REQUIRED"), None)
+
+    def resolve_conflict(self, kind, action):
+        """Clearing never answers SILENT000001, so the test supplies contradictory evidence itself.
+
+        Runs after reconciliation_discrepancies, which makes this customer the payments operator.
+        """
+        account, payment = self.submit("SILENT000001")
+        eventually(lambda: self.held(account) == 2500, "payment did not acquire a hold")
+        eventually(lambda: not self.pending(payment, "MQ"), "instruction was not sent to clearing")
+        self.sql(f"""
+            INSERT INTO payments.clearing_inbox (payment_id, kind, amount_minor, reference, business_date)
+            VALUES ('{payment}', 'SETTLED', 2500, 'REVIEW000001', current_date),
+                   ('{payment}', 'REJECTED', 2500, 'REVIEW000001', NULL);
+        """)
+        review = eventually(lambda: self.review(payment), "conflicting evidence did not need a review")
+        assert review["reason"] == "CLEARING_EVIDENCE_CONFLICT", review
+        assert review["heldAmountMinor"] == 2500, review
+        assert self.balance(account) == 10000
+        evidence = {row["kind"]: row["id"] for row in review["evidence"]}
+        assert set(evidence) == {"SETTLED", "REJECTED"}, review
+
+        path = f"/api/v1/operations/payments/{payment}/resolutions"
+        decision = {"expectedRevision": review["revision"], "evidenceId": evidence[kind], "action": action,
+                    "reason": "Checked against the clearing evidence."}
+        stale = self.request(self.frontend, path, 409, {**decision, "expectedRevision": review["revision"] - 1},
+                             {**self.auth, "Idempotency-Key": str(uuid.uuid4())})
+        assert stale["code"] == "STALE_REVISION", stale
+        headers = {**self.auth, "Idempotency-Key": str(uuid.uuid4())}
+        first = self.request(self.frontend, path, 202, decision, headers)
+        assert self.request(self.frontend, path, 202, decision, headers)["id"] == first["id"]
+        eventually(lambda: self.state(payment) == kind, f"operator decision did not reach {kind}")
+        eventually(lambda: self.held(account) == 0, "hold outlived the operator decision")
+        assert self.review(payment) is None
+        assert self.sql(f"""
+            SELECT count(*) FROM payments.review_resolution WHERE payment_id = '{payment}' AND executed_at IS NOT NULL;
+        """) == "1"
+        return account, payment
+
+    def operator_confirms_settlement(self):
+        self.booking(*self.resolve_conflict("SETTLED", "CONFIRM_SETTLEMENT"))
+
+    def operator_confirms_rejection(self):
+        account, payment = self.resolve_conflict("REJECTED", "CONFIRM_REJECTION")
+        assert self.balance(account) == 10000
+        eventually(lambda: not self.pending(payment, "KAFKA"), "payment events stayed in the outbox")
+        assert not self.notices(payment)
+
 
 def main(command):
     journey = Journey(command)
     for scenario in (journey.worker_and_mq, journey.redpanda, journey.mq_ack_gap, journey.kafka_ack_gap,
-                     journey.reconciliation_discrepancies):
+                     journey.reconciliation_discrepancies, journey.operator_confirms_settlement,
+                     journey.operator_confirms_rejection):
         scenario()
         print(f"Payment recovery passed: {scenario.__name__}", flush=True)
 

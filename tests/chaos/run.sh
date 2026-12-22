@@ -13,6 +13,11 @@ compose=(docker compose -p "${COMPOSE_PROJECT_NAME:-banking-chaos}" -f docker-co
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-banking-chaos}"
 
 cleanup() {
+  local status=$?
+  if [[ "$status" != 0 ]]; then
+    "${compose[@]}" ps -a || true
+    "${compose[@]}" logs --tail 80 user-service api-gateway transactions-service accounts-service || true
+  fi
   if [[ "${KEEP_STACK:-0}" != 1 ]]; then
     "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   fi
@@ -29,14 +34,21 @@ fi
 services=(postgres redpanda toxiproxy accounts-service transactions-service fraud-service user-service api-gateway)
 "${compose[@]}" up -d --build "${services[@]}"
 
-echo "waiting for the gateway..."
+# The gateway answers before the services behind it do, so ask each one through it.
+ready() {
+  local service
+  for service in user accounts transactions; do
+    curl -fsS --max-time 5 "http://localhost:8080/api/v1/$service-service/health" >/dev/null || return 1
+  done
+}
+echo "waiting for the services behind the gateway..."
 for _ in $(seq 1 90); do
-  if curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1; then
+  if ready 2>/dev/null; then
     break
   fi
   sleep 3
 done
-curl -fsS http://localhost:8080/actuator/health >/dev/null
+ready
 
 mkdir -p tests/chaos/results
 python3 tests/chaos/chaos_test.py "$@" 2>&1 | tee tests/chaos/results/last-run.txt

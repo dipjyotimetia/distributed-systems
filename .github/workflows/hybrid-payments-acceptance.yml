@@ -29,7 +29,8 @@ on:
       - 'tests/integration/temporal/payment-recovery.py'
       - 'tests/integration/verify-payment-*.py'
       - 'tests/integration/temporal/verify-financial-restore.sh'
-      - 'contracts/openapi/payments.yaml'
+      - 'contracts/**'
+      - 'database/**'
       - 'scripts/ci/build-and-load-kind-images.sh'
       - 'scripts/ci/docker-pull-retry.sh'
 

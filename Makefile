@@ -353,6 +353,10 @@ test-integration-temporal:
 test-integration-temporal-ui:
 	TEMPORAL_TEST_UI_PORT="$${TEMPORAL_TEST_UI_PORT:-8233}" bash tests/integration/temporal/run.sh
 
+.PHONY: test-integration-simulation
+test-integration-simulation:
+	bash tests/integration/temporal/run-simulation.sh
+
 .PHONY: test-integration-payments
 test-integration-payments:
 	bash tests/integration/temporal/run-payments.sh

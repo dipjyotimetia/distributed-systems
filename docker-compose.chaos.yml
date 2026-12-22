@@ -48,6 +48,8 @@ services:
       - FRAUD_SERVICE_HOST=toxiproxy
       - FRAUD_SERVICE_PORT=18080
       - KAFKA_BROKERS=toxiproxy:19093
+      # The suite sends more transfers in ten minutes than one real customer may.
+      - TRANSACTIONS_LIMITS_TIERS_STANDARD_VELOCITYCOUNT=1000000
 
   api-gateway:
     depends_on:

@@ -47,7 +47,7 @@ export SIM_OPERATOR_USERNAME=harper.clark.001 SIM_SECOND_OPERATOR_USERNAME=ava.t
 docker compose --profile simulation up -d
 ```
 
-`check` prints why each skipped journey was skipped, and `-strict` makes a skip a failure.
+`check` prints why each skipped journey was skipped, and `-strict` fails when a journey, or a part of one, did not run.
 
 ## Journeys
 

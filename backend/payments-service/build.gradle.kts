@@ -39,6 +39,7 @@ dependencies {
     implementation("org.apache.avro:avro:1.12.2")
     implementation("io.temporal:temporal-sdk:1.42.0")
     implementation("io.temporal:temporal-opentracing:1.42.0")
+    testImplementation("io.temporal:temporal-testing:1.42.0")
     implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.69.1")
     implementation("io.opentelemetry:opentelemetry-exporter-otlp")
     implementation("io.grpc:grpc-netty-shaded:1.86.0")
