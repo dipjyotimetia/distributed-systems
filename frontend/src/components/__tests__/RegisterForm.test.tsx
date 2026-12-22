@@ -45,7 +45,6 @@ describe('RegisterForm', () => {
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/confirm password/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/create sample accounts/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/agree to the terms/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /create account/i })).toBeInTheDocument();
   });
@@ -95,7 +94,6 @@ describe('RegisterForm', () => {
         username: 'testuser',
         email: 'test@example.com',
         password: 'Password123',
-        seedAccountData: false,
       });
     });
 
@@ -162,39 +160,6 @@ describe('RegisterForm', () => {
     await waitFor(() => {
       expect(screen.getByText(/registration failed/i)).toBeInTheDocument();
       expect(screen.getByText(/unexpected error occurred/i)).toBeInTheDocument();
-    });
-  });
-
-  it('includes seed account data when checkbox is checked', async () => {
-    const user = userEvent.setup();
-    mockAuth.register.mockResolvedValue({ success: true });
-
-    render(<RegisterForm />);
-
-    // Fill in form fields
-    await user.type(screen.getByLabelText(/username/i), 'testuser');
-    await user.type(screen.getByLabelText(/email/i), 'test@example.com');
-    await user.type(screen.getByLabelText(/^password$/i), 'Password123');
-    await user.type(screen.getByLabelText(/confirm password/i), 'Password123');
-    
-    const seedDataCheckbox = screen.getByLabelText(/create sample accounts/i);
-    await user.click(seedDataCheckbox);
-    
-    // Check terms agreement
-    const termsCheckbox = screen.getByLabelText(/agree to the terms/i);
-    await user.click(termsCheckbox);
-
-    // Submit form
-    const submitButton = screen.getByRole('button', { name: /create account/i });
-    await user.click(submitButton);
-
-    await waitFor(() => {
-      expect(mockAuth.register).toHaveBeenCalledWith({
-        username: 'testuser',
-        email: 'test@example.com',
-        password: 'Password123',
-        seedAccountData: true,
-      });
     });
   });
 

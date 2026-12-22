@@ -40,7 +40,8 @@ it('explains that outbound payments are not enabled', () => {
 
 it('renders the payments page panel when the feature flag is off', async () => {
   process.env.OUTBOUND_PAYMENTS_ENABLED = 'false';
-  const { default: PaymentsPage } = await import('@/app/payments/page');
+  const { default: PaymentsPage } =
+    await import('@/app/payments/clearing/page');
   render(await PaymentsPage());
   expect(
     screen.getByRole('heading', { name: 'Outbound payments' }),

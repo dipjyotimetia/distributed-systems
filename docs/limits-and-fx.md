@@ -119,3 +119,13 @@ Return the account currency (and type) from the ledger's `GetAccount`, regenerat
 Migrations: `V11__Limits_and_fx_quotes.sql` (`customer_limit_overrides`, `customer_limit_locks`, `limit_events`, `fx_quotes`; portable SQL that the H2 unit tests load too), `V12__Held_status_and_fx_columns.sql` (allows `HELD` through a `NOT VALID` CHECK, adds `source_currency`, `resolved_by` and the `fx_*` columns) and `V13__Validate_transaction_status_check.sql` (validates that CHECK without blocking writes).
 
 Unit tests run on H2 in PostgreSQL mode (`MODE=PostgreSQL` in `application-test.yml`) because the lock and usage inserts use `ON CONFLICT DO NOTHING`. H2 has no `lock_timeout`; the timeout mapping is tested through H2's own lock timeout, which surfaces as the same Spring exception family.
+
+## Payments to saved payees
+
+A payment to a BSB and account, PayID or BPAY biller takes the same per-payment limit, daily limit and
+review hold as a transfer in AUD. Two more checks can refuse it:
+
+- fraud-service declines amounts over `FRAUD_MAX_AMOUNT` (transfers and payee payments) or
+  `FRAUD_MAX_WITHDRAWAL` (cash withdrawals). The service defaults are 1,000 and 500. Compose sets
+  20,000 and 2,000 so that rent and similar payments work; Kubernetes keeps the defaults.
+- compliance refuses blocked accounts and payees before any money moves.

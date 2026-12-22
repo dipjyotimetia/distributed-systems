@@ -11,6 +11,7 @@ import ledger.v1.ExactMovementOutcome;
 import ledger.v1.MovementScope;
 import ledger.v1.GetAccountRequest;
 import ledger.v1.MovementRequest;
+import ledger.v1.ResolveAccountRequest;
 import com.banking.transactionsservice.service.CodedProblemException;
 import com.banking.transactionsservice.service.CrossCurrencyUnsupportedException;
 import com.banking.transactionsservice.service.InsufficientFundsException;
@@ -29,7 +30,9 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -75,6 +78,15 @@ public class AccountsServiceClient {
         }
         if (movement.toAccountId() != null) {
             request.setToAccountId(movement.toAccountId());
+        }
+        if (movement.toUserId() != null) {
+            request.setToUserId(movement.toUserId());
+        }
+        if (movement.fromNarrative() != null) {
+            request.setFromNarrative(movement.fromNarrative());
+        }
+        if (movement.toNarrative() != null) {
+            request.setToNarrative(movement.toNarrative());
         }
         if (fx != null) {
             request.setDebitCurrency(fx.debitCurrency())
@@ -154,6 +166,28 @@ public class AccountsServiceClient {
         if (result.getStatus() != expected) throw new IllegalStateException("Unexpected ledger outcome");
     }
 
+    /** An account at this bank, whoever owns it. {@code active} is false when it cannot receive money now. */
+    public record Destination(long accountId, long userId, String currency, boolean active) {}
+
+    /** Empty when no open account has this BSB and number. */
+    public Optional<Destination> resolve(String bsb, String accountNumber) {
+        Metadata headers = new Metadata();
+        headers.put(SIGNATURE, hmac("account-resolve:v1:" + bsb + ":" + accountNumber, movementSecret));
+        try {
+            var found = ledger.withDeadlineAfter(4, TimeUnit.SECONDS)
+                    .withInterceptors(MetadataUtils.newAttachHeadersInterceptor(headers))
+                    .resolveAccount(ResolveAccountRequest.newBuilder().setBsb(bsb).setAccountNumber(accountNumber).build());
+            return Optional.of(new Destination(found.getAccountId(), found.getUserId(), found.getCurrency(), found.getActive()));
+        } catch (StatusRuntimeException e) {
+            if (e.getStatus().getCode() == Status.Code.NOT_FOUND) {
+                return Optional.empty();
+            }
+            logger.error("Account lookup failed: {}", e.getStatus().getCode());
+            throw new CodedProblemException(HttpStatus.SERVICE_UNAVAILABLE, "ACCOUNT_LOOKUP_UNAVAILABLE",
+                    "We can't check that account right now. Please try again shortly", e);
+        }
+    }
+
     public boolean validateAccountOwnership(Long accountId, HttpServletRequest request) {
         try {
             Metadata headers = new Metadata();
@@ -180,15 +214,29 @@ public class AccountsServiceClient {
     }
 
     private String sign(String scope, UUID operation, Action action, Movement movement, Fx fx, String key) {
+        String data = scope + operation + ":" + action + ":" + movement.userId()
+                + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
+        if (fx != null) {
+            data += ":fx:" + fx.debitCurrency() + ":" + creditAmount(fx) + ":" + fx.creditCurrency()
+                    + ":" + rate(fx) + ":" + fx.quoteId();
+        }
+        if (movement.toUserId() != null) {
+            data += ":to-user:" + movement.toUserId();
+        }
+        if (movement.fromNarrative() != null || movement.toNarrative() != null) {
+            data += ":text:" + base64(movement.fromNarrative()) + ":" + base64(movement.toNarrative());
+        }
+        return hmac(data, key);
+    }
+
+    private static String base64(String text) {
+        return text == null ? "" : Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String hmac(String data, String key) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            String data = scope + operation + ":" + action + ":" + movement.userId()
-                    + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
-            if (fx != null) {
-                data += ":fx:" + fx.debitCurrency() + ":" + creditAmount(fx) + ":" + fx.creditCurrency()
-                        + ":" + rate(fx) + ":" + fx.quoteId();
-            }
             return HexFormat.of().formatHex(mac.doFinal(data.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Unable to sign movement request", e);

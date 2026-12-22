@@ -16,6 +16,11 @@ service AccountLedger {
   rpc Reserve(ExactMovementCommand) returns (ExactMovementOutcome);
   rpc Post(ExactMovementCommand) returns (ExactMovementOutcome);
   rpc Release(ExactMovementCommand) returns (ExactMovementOutcome);
+  // Finds the account a customer addressed by BSB and account number, whoever
+  // owns it. For trusted services only: signed in x-movement-signature over
+  // "account-resolve:v1:" + bsb + ":" + account_number. NOT_FOUND when no open
+  // account has that number.
+  rpc ResolveAccount(ResolveAccountRequest) returns (ResolveAccountResponse);
 }
 
 // The service authenticates and authorizes the calling workload and verifies
@@ -79,6 +84,17 @@ message MovementRequest {
   optional string credit_currency = 9;
   optional string fx_rate = 10;
   optional string fx_quote_id = 11;
+
+  // Payment to another customer (ApplyMovement only): the owner of
+  // to_account_id when it is not user_id. Needs both accounts, one currency and
+  // no cross-currency fields. Without it both accounts must belong to user_id.
+  // The HMAC covers it when present, on every action.
+  optional int64 to_user_id = 12;
+
+  // Text shown on the statement of the source and destination account, at most
+  // 140 characters each. Read on RESERVE only and covered by its HMAC.
+  optional string from_narrative = 13;
+  optional string to_narrative = 14;
 }
 
 message MovementResult {}
@@ -91,4 +107,18 @@ message GetAccountResponse {
   int64 account_id = 1;
   int64 user_id = 2;
   string account_number = 3;
+}
+
+message ResolveAccountRequest {
+  // Six digits, no hyphen.
+  string bsb = 1;
+  string account_number = 2;
+}
+
+message ResolveAccountResponse {
+  int64 account_id = 1;
+  int64 user_id = 2;
+  string currency = 3;
+  // False for an account that cannot receive money now (frozen or inactive).
+  bool active = 4;
 }

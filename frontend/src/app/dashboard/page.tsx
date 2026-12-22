@@ -25,6 +25,7 @@ import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { TransactionsAPI, Transaction } from '@/lib/api/transactions';
 import {
   availableFunds,
+  isCreditCard,
   DEFAULT_CURRENCY,
   formatMoney,
   greeting,
@@ -33,7 +34,9 @@ import {
 
 /** The account money usually moves from: an active everyday account, AUD first. */
 function everydayAccount(accounts: Account[]) {
-  const active = accounts.filter(account => account.status === 'ACTIVE');
+  const active = accounts.filter(
+    account => account.status === 'ACTIVE' && !isCreditCard(account),
+  );
   return (
     active.find(
       account =>
@@ -45,11 +48,11 @@ function everydayAccount(accounts: Account[]) {
   );
 }
 
-/** Available funds and balance per currency, AUD first. */
+/** The customer's own money per currency, AUD first. Credit cards are left out: a limit is not money they have. */
 function positions(accounts: Account[]) {
   const totals = new Map<string, { available: number; balance: number }>();
   for (const account of accounts) {
-    if (account.status === 'CLOSED') continue;
+    if (account.status === 'CLOSED' || isCreditCard(account)) continue;
     const currency = account.currency || DEFAULT_CURRENCY;
     const current = totals.get(currency) ?? { available: 0, balance: 0 };
     current.available += availableFunds(account);
@@ -158,7 +161,7 @@ const DashboardPage: React.FC = () => {
     [accounts],
   );
   const openCount = accounts.filter(
-    account => account.status !== 'CLOSED',
+    account => account.status !== 'CLOSED' && !isCreditCard(account),
   ).length;
   const transferHref = everyday
     ? `/accounts/${everyday.id}/transfer`
@@ -180,7 +183,9 @@ const DashboardPage: React.FC = () => {
             <p className='text-sm text-ink/65'>{today}</p>
             <h1 className='text-2xl font-semibold tracking-tight text-ink sm:text-3xl'>
               {greeting(now)}
-              {user ? `, ${user.username}` : ''}
+              {user
+                ? `, ${user.legalName?.trim().split(/\s+/)[0] || user.username}`
+                : ''}
             </h1>
           </div>
 
@@ -268,10 +273,10 @@ const DashboardPage: React.FC = () => {
             </nav>
           </section>
 
-          <div className='mt-8 grid gap-6 lg:grid-cols-[1fr_1fr]'>
+          <div className='mt-8 grid gap-6 lg:grid-cols-2'>
             <section
               aria-labelledby='accounts-heading'
-              className='rounded-3xl border border-line bg-surface p-4 sm:p-5'
+              className='min-w-0 rounded-3xl border border-line bg-surface p-4 sm:p-5'
             >
               <div className='mb-2 flex items-center justify-between px-3'>
                 <h2
@@ -331,7 +336,7 @@ const DashboardPage: React.FC = () => {
 
             <section
               aria-labelledby='activity-heading'
-              className='rounded-3xl border border-line bg-surface p-5'
+              className='min-w-0 rounded-3xl border border-line bg-surface p-5'
             >
               <div className='mb-2 flex items-center justify-between'>
                 <h2
@@ -340,12 +345,20 @@ const DashboardPage: React.FC = () => {
                 >
                   Recent activity
                 </h2>
-                <Link
-                  href='/transactions'
-                  className='text-sm font-medium text-brass hover:text-ink'
-                >
-                  See all activity
-                </Link>
+                <span className='flex gap-4'>
+                  <Link
+                    href='/spending'
+                    className='text-sm font-medium text-brass hover:text-ink'
+                  >
+                    Spending
+                  </Link>
+                  <Link
+                    href='/transactions'
+                    className='text-sm font-medium text-brass hover:text-ink'
+                  >
+                    See all activity
+                  </Link>
+                </span>
               </div>
 
               {isLoading ? (

@@ -12,6 +12,7 @@ import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -27,6 +28,7 @@ import java.util.regex.Pattern;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -44,6 +46,10 @@ public class AccountService {
 
     @Autowired
     private MovementReservations movementReservations;
+
+    /** The one branch every account is held at. */
+    @Value("${accounts.bsb}")
+    private String bsb;
     
     private final SecureRandom random = new SecureRandom();
     
@@ -126,6 +132,16 @@ public class AccountService {
         return convertToResponse(account);
     }
     
+    /** The account addressed by BSB and number, whoever owns it. A closed account is not found. */
+    @Transactional(readOnly = true)
+    public Optional<Account> resolve(String requestedBsb, String accountNumber) {
+        if (!bsb.equals(requestedBsb)) {
+            return Optional.empty();
+        }
+        return accountRepository.findByAccountNumber(accountNumber)
+                .filter(account -> account.getStatus() != Account.Status.CLOSED);
+    }
+
     public BalanceResponse getAccountBalance(Long accountId, Long userId) {
         logger.info("Fetching balance for account {} for user: {}", accountId, userId);
         Account account = accountRepository.findByIdAndUserId(accountId, userId)
@@ -134,7 +150,7 @@ public class AccountService {
         response.setCurrency(account.getCurrency());
         BigDecimal held = held(account.getId());
         response.setHeldAmount(held);
-        response.setAvailableBalance(account.getBalance().subtract(held));
+        response.setAvailableBalance(spendable(account, held));
         return response;
     }
     
@@ -169,6 +185,15 @@ public class AccountService {
         return convertToResponse(savedAccount);
     }
     
+    /** An empty Australian dollar card. The caller has already approved the limit. */
+    public AccountResponse openCreditCard(Long userId, BigDecimal creditLimit) {
+        Account account = new Account(userId, generateAccountNumber(), BigDecimal.ZERO.setScale(2), "CREDIT");
+        account.setCreditLimit(creditLimit);
+        Account saved = accountRepository.saveAndFlush(account);
+        createdAccountsCounter.add(1);
+        return convertToResponse(saved);
+    }
+
     /** Omitted currency is Australian dollars. Any other code must be ISO 4217. */
     static String settlementCurrency(String requested) {
         String currency = requested == null || requested.isBlank() ? "AUD" : requested;
@@ -180,14 +205,13 @@ public class AccountService {
         return currency;
     }
 
+    /** Nine digits, the longest account number the Australian direct entry format carries next to a BSB. */
     private String generateAccountNumber() {
         String accountNumber;
         do {
-            // Generate 12-digit account number
-            long number = 100000000000L + (long) (random.nextDouble() * 900000000000L);
-            accountNumber = String.valueOf(number);
+            accountNumber = String.valueOf(100_000_000 + random.nextInt(900_000_000));
         } while (accountRepository.existsByAccountNumber(accountNumber));
-        
+
         return accountNumber;
     }
     
@@ -204,6 +228,9 @@ public class AccountService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
         if (accountType != null && account.getStatus() == Account.Status.CLOSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Closed accounts cannot be changed");
+        }
+        if (accountType != null && account.isCreditCard() && !accountType.equals(account.getAccountType())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A credit card cannot become another account type");
         }
         if (status != null && status != account.getStatus()) {
             movementReservations.assertUnreserved(accountId);
@@ -270,10 +297,17 @@ public class AccountService {
         response.setCurrency(account.getCurrency());
         response.setStatus(account.getStatus());
         response.setNickname(account.getNickname());
+        response.setBsb(bsb);
+        response.setCreditLimit(account.getCreditLimit());
         BigDecimal held = held(account.getId());
         response.setHeldAmount(held);
-        response.setAvailableBalance(account.getBalance().subtract(held));
+        response.setAvailableBalance(spendable(account, held));
         return response;
+    }
+
+    private static BigDecimal spendable(Account account, BigDecimal held) {
+        BigDecimal credit = account.isCreditCard() ? account.getCreditLimit() : BigDecimal.ZERO;
+        return account.getBalance().add(credit).subtract(held);
     }
 
     private BigDecimal held(Long accountId) {

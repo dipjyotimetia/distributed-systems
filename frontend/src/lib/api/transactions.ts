@@ -1,4 +1,17 @@
+import type {
+  CategorySpending as ContractSpending,
+  SpendingBucket,
+  TransactionCategory,
+} from '@/gen/openapi/transactions/src';
+import { bankingRequest } from './banking-request';
 import { apiClient, ApiResponse, PaginatedResponse } from './client';
+
+export type { SpendingBucket, TransactionCategory };
+/** Dates stay as the YYYY-MM-DD strings the service sends. */
+export type CategorySpending = Omit<ContractSpending, 'start' | 'end'> & {
+  start: string;
+  end: string;
+};
 
 export interface Transaction {
   id: number;
@@ -15,6 +28,9 @@ export interface Transaction {
   category?: string | null;
   merchantCategoryCode?: string | null;
   counterpartyName?: string | null;
+  /** Set on payments to a saved payee. */
+  paymentRail?: 'ACCOUNT' | 'PAYID' | 'BPAY' | null;
+  payeeDestination?: string | null;
 }
 
 export interface TransactionSummary {
@@ -125,6 +141,26 @@ export class TransactionsAPI {
     return await apiClient.get<PaginatedResponse<Transaction> | Transaction[]>(
       `/api/v1/transactions?${params}`,
     );
+  }
+
+  /** Spending, income and internal transfers by category; `end` is exclusive. Throws a BankingError. */
+  static getSpending(start: string, end: string): Promise<CategorySpending> {
+    return bankingRequest(
+      `/api/v1/transactions/spending?${new URLSearchParams({ start, end })}`,
+      { fallback: 'Your spending could not be loaded.' },
+    );
+  }
+
+  /** Files a transaction under another category. Throws a BankingError. */
+  static setCategory(
+    transactionId: number,
+    category: TransactionCategory,
+  ): Promise<Transaction> {
+    return bankingRequest(`/api/v1/transactions/${transactionId}/category`, {
+      method: 'PATCH',
+      body: { category },
+      fallback: 'The category could not be changed.',
+    });
   }
 
   // Cancel transaction (if pending)

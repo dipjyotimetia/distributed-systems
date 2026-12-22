@@ -106,6 +106,25 @@ func (s *Server) registerRecipient(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, resp)
 }
 
+// listRecipients names the recipients a customer can share data with. Credentials and
+// certificate details stay out of the answer.
+func (s *Server) listRecipients(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.customer(w, r); !ok {
+		return
+	}
+	active, err := s.Repo.ActiveRecipients(r.Context())
+	if err != nil {
+		log.Println("openbanking: list recipients:", err)
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not list recipients")
+		return
+	}
+	items := make([]recipientView, 0, len(active))
+	for _, rec := range active {
+		items = append(items, recipientView{ClientID: rec.ClientID, Name: rec.Name})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"recipients": items})
+}
+
 type createConsentRequest struct {
 	RecipientClientID string   `json:"recipientClientId"`
 	Scopes            []string `json:"scopes"`

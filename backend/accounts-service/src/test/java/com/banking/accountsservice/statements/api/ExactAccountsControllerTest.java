@@ -3,8 +3,10 @@ package com.banking.accountsservice.statements.api;
 import com.banking.accountsservice.contract.ContractJson;
 import com.banking.accountsservice.repository.AccountRepository;
 import com.banking.accountsservice.security.UserAuthenticationDetails;
+import com.banking.accountsservice.service.AccountProductCatalog;
 import com.banking.accountsservice.service.StatementExportService;
 import com.banking.accountsservice.statements.application.StatementJobs;
+import com.banking.accountsservice.statements.document.AccountHolders;
 import com.banking.accountsservice.statements.persistence.StatementJobStore;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
@@ -37,11 +39,11 @@ class ExactAccountsControllerTest {
         when(store.isPeriodJob(42, 8, id)).thenReturn(false);
         var controller = new ExactAccountsController(mock(JdbcTemplate.class), accounts, store,
                 new StatementJobs(accounts, store), mock(StatementExportService.class), new ContractJson(),
-                new ObjectMapper());
+                new ObjectMapper(), mock(AccountHolders.class), mock(AccountProductCatalog.class), "999001");
         var api = MockMvcBuilders.standaloneSetup(controller).build();
         String resource = "/api/v2/accounts/42/statement-jobs/" + id;
 
-        for (String path : List.of(resource, resource + "/download")) {
+        for (String path : List.of(resource, resource + "/download", resource + "/document")) {
             api.perform(get(path).with(signedIn(8)))
                     .andExpect(status().isNotFound())
                     .andExpect(header().string("Cache-Control", "no-store"))

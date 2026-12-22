@@ -109,7 +109,7 @@ test('outbound payment settles through ActiveMQ Artemis and delivers one notific
   test.setTimeout(150000);
   await register(page.request);
   const account = await openAccount(page.request);
-  await page.goto('/payments');
+  await page.goto('/payments/clearing');
   await page.getByLabel('Source account').selectOption(String(account));
   await page.getByLabel('Destination code').fill('DEST00000001');
   await page.getByLabel('Amount in AUD cents').fill('2500');

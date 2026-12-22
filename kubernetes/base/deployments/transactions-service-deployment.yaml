@@ -62,6 +62,12 @@ spec:
             secretKeyRef:
               name: banking-ai-reviewer-internal-secret
               key: secret
+        # Reads the name on an account at this bank from user-service (payee name check).
+        - name: CUSTOMER_LOOKUP_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-customer-lookup-secret
+              key: secret
         - name: MOVEMENT_SECRET
           valueFrom:
             secretKeyRef:

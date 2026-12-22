@@ -15,7 +15,7 @@ async function forward(
       : (resource === 'balances' && !job) ||
         (resource === 'statement-jobs' &&
           uuidPath.test(job ?? '') &&
-          (!download || download === 'download'));
+          (!download || ['download', 'document'].includes(download)));
   if (!/^[1-9][0-9]{0,18}$/.test(id) || !valid || rest.length) {
     return NextResponse.json({ code: 'NOT_FOUND' }, { status: 404 });
   }

@@ -300,7 +300,7 @@ func (s *Server) resume(ctx context.Context, customer int64, card Card, item Aut
 			return nil, status.Error(codes.Internal, "could not store the authorization")
 		}
 	}
-	if err := s.Ledger.Withdraw(ctx, customer, card.AccountID, item.Amount, item.ID); err != nil {
+	if err := s.Ledger.Withdraw(ctx, customer, card.AccountID, item.Amount, item.ID, item.Merchant); err != nil {
 		if ledgerUnavailable(err) {
 			// A transport or server failure says nothing about the movement; it may even have been
 			// committed. Keep the authorization unfinished: a retry with the same idempotency key replays

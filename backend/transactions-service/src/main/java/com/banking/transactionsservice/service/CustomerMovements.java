@@ -307,7 +307,8 @@ public class CustomerMovements {
                 case ABORTED -> "Account is not active".equals(description) ? "ACCOUNT_INACTIVE"
                         : FINAL_ABORTS.contains(description) ? "LEDGER_REFUSED" : null;
                 case FAILED_PRECONDITION -> "CURRENCY_MISMATCH".equals(description)
-                        ? "CURRENCY_MISMATCH" : "INSUFFICIENT_AVAILABLE_FUNDS";
+                        || "CREDIT_CARD_PURCHASES_ONLY".equals(description)
+                        ? description : "INSUFFICIENT_AVAILABLE_FUNDS";
                 // A bad signature or an invalid command is refused the same way on every retry.
                 case PERMISSION_DENIED, INVALID_ARGUMENT -> "LEDGER_REFUSED";
                 default -> null;

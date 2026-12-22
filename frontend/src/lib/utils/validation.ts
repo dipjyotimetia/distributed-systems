@@ -42,7 +42,6 @@ export const registerSchema = z.object({
   confirmPassword: z
     .string()
     .min(1, 'Password confirmation is required'),
-  seedAccountData: z.boolean(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: 'Passwords do not match',
   path: ['confirmPassword'],
@@ -56,7 +55,7 @@ export const createAccountSchema = z.object({
   initialBalance: z
     .number()
     .min(0, 'Initial balance cannot be negative')
-    .max(1000000, 'Initial balance cannot exceed $1,000,000')
+    .max(10000, 'Opening balance cannot exceed $10,000')
     .optional(),
   currency: z
     .string()
@@ -64,7 +63,7 @@ export const createAccountSchema = z.object({
     .max(3, 'Currency code must be 3 characters')
     .regex(/^[A-Z]{3}$/, 'Currency code must be uppercase letters')
     .optional()
-    .default('USD'),
+    .default('AUD'),
 });
 
 // Transaction creation form validation schema

@@ -83,6 +83,7 @@ Optional: `psql`, `promtool` (reliability workflow uses Prometheus image), Grafa
 
 - Copy [`.env.example`](../.env.example) or [`.env.template`](../.env.template) to `.env` when running services outside Compose hostnames. Compose itself embeds many **dev-only** literals in `docker-compose.yml` (do not reuse in shared clusters).
 - **`JWT_SECRET`** — required, no default in gateway / user-service; same value across verifiers. See [authentication.md](authentication.md).
+- **`CUSTOMER_LOOKUP_SECRET`** — signs transactions-service's customer name lookups at user-service (≥32 bytes, **must differ** from `JWT_SECRET`). Optional: without it the payee name check answers "unavailable".
 - **`MOVEMENT_SECRET`** — ledger HMAC (≥32 bytes), **must differ** from `JWT_SECRET`. Used by accounts / transactions / cards / payments-worker.
 - mTLS: Compose starts `certs-init` (`scripts/certs/dev-ca.sh` path via `scripts/certs/`). Opt out with `MTLS_ENABLED=false` / `MTLS_SPRING_PROFILE=off` (see service CLAUDE.md files).
 - Kubernetes: replace `kubernetes/base/configmaps/app-secrets.yaml` out of band; table of Secret keys in [kubernetes/README.md](../kubernetes/README.md#base-secrets-and-database-roles).
@@ -113,7 +114,7 @@ docker compose up -d
 | http://localhost:18082 | Schema Registry subjects (`redpanda:8081` on the Compose network) |
 | Host 8086 / 8091 / 8092 | fraud / KYC / cards gRPC |
 
-Register a user, sign in, create an account. Demo scripts: `scripts/demo/walkthrough.sh`, `scripts/demo/failure-scenarios.sh`.
+Register a user, sign in, create an account. Or run `scripts/demo/sample-customers.sh` once for three customers with six months of history (local stacks only). Demo scripts: `scripts/demo/walkthrough.sh`, `scripts/demo/failure-scenarios.sh`.
 
 ### Variants
 

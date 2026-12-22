@@ -61,13 +61,17 @@ func main() {
 		log.Printf("fraud-service: WARNING mutual TLS disabled (MTLS_ENABLED != true); gRPC is unauthenticated")
 	}
 	srv := grpc.NewServer(options...)
+	limits, err := fraud.LimitsFromEnv()
+	if err != nil {
+		log.Fatalf("fraud limits: %v", err)
+	}
 	vendors := fraud.VendorsFromEnv()
 	if len(vendors) == 0 {
 		log.Printf("fraud-service: no external vendors configured; scoring on rules only")
 	} else {
 		log.Printf("fraud-service: external vendors %v", vendors.Names())
 	}
-	fraudv1.RegisterFraudCheckerServer(srv, &fraud.Checker{Vendors: vendors})
+	fraudv1.RegisterFraudCheckerServer(srv, &fraud.Checker{Vendors: vendors, Limits: limits})
 	healthServer := health.NewServer()
 	healthServer.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthServer.SetServingStatus(fraudv1.FraudChecker_ServiceDesc.ServiceName, healthpb.HealthCheckResponse_SERVING)

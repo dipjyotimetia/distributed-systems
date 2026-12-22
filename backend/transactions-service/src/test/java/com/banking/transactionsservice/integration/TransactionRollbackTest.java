@@ -126,6 +126,7 @@ class TransactionRollbackTest {
         when(accountCurrencyClient.currencyOf(anyLong(), any())).thenReturn("AUD");
         jdbc.update("DELETE FROM transactions_service.event_outbox");
         jdbc.update("DELETE FROM transactions_service.movement_decisions");
+        jdbc.update("DELETE FROM transactions_service.scheduled_payment_runs");
         transactionRepository.deleteAll();
         // Fraud service approves all transactions by default in tests
         when(fraudServiceClient.checkTransaction(anyString(), anyString(), anyDouble(), anyString(), anyString()))

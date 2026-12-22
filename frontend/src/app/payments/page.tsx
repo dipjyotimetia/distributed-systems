@@ -1,16 +1,21 @@
 import { connection } from 'next/server';
-import PaymentForm from './PaymentForm';
-import PaymentsUnavailable from '@/components/payments/PaymentsUnavailable';
+import PaymentsHub from '@/components/payments/PaymentsHub';
 
-export default async function PaymentsPage() {
+export default async function PaymentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string | string[] }>;
+}) {
   await connection();
-  if (process.env.OUTBOUND_PAYMENTS_ENABLED !== 'true') {
-    return (
-      <PaymentsUnavailable
-        title='Outbound payments'
-        description='Send an AUD payment from an active AUD account when the payments service is running.'
-      />
-    );
-  }
-  return <PaymentForm />;
+  const { from } = await searchParams;
+  return (
+    <PaymentsHub
+      fromAccountId={
+        typeof from === 'string' && /^\d+$/.test(from)
+          ? Number(from)
+          : undefined
+      }
+      clearingEnabled={process.env.OUTBOUND_PAYMENTS_ENABLED === 'true'}
+    />
+  );
 }

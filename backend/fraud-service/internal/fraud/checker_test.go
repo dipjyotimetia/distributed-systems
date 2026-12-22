@@ -56,6 +56,36 @@ func TestCheckTransaction(t *testing.T) {
 	}
 }
 
+func TestLimitsFromEnv(t *testing.T) {
+	t.Setenv("FRAUD_MAX_AMOUNT", "20000")
+	t.Setenv("FRAUD_MAX_WITHDRAWAL", "")
+	limits, err := LimitsFromEnv()
+	if err != nil || limits != (Limits{Amount: 20000, Withdrawal: 500}) {
+		t.Fatalf("limits = %+v, %v", limits, err)
+	}
+	c := &Checker{Limits: limits}
+	for _, tc := range []struct {
+		amount float64
+		txType string
+		want   string
+	}{
+		{2400, "TRANSFER", "OK"},
+		{20000.01, "TRANSFER", "Amount exceeds limit"},
+		{600, "WITHDRAWAL", "High withdrawal amount"},
+	} {
+		resp, _ := c.CheckTransaction(context.Background(), &fraudv1.TransactionRequest{Amount: tc.amount, TransactionType: tc.txType})
+		if resp.GetReason() != tc.want {
+			t.Errorf("%s %v: reason = %q, want %q", tc.txType, tc.amount, resp.GetReason(), tc.want)
+		}
+	}
+	for _, bad := range []string{"lots", "0", "-5", "NaN"} {
+		t.Setenv("FRAUD_MAX_AMOUNT", bad)
+		if _, err := LimitsFromEnv(); err == nil {
+			t.Errorf("FRAUD_MAX_AMOUNT=%q was accepted", bad)
+		}
+	}
+}
+
 func TestCheckTransactionRecordsMetrics(t *testing.T) {
 	metrics.ChecksTotal.Reset()
 

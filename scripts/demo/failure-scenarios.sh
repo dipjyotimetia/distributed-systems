@@ -30,7 +30,7 @@ case "${1:-}" in
     echo "See tests/integration/README.md for the dispute and statement recovery steps."
     ;;
   payments)
-    echo "Start the overlay, then submit an AUD payment from /payments."
+    echo "Start the overlay, then submit an AUD payment from /payments/clearing."
     echo "docker compose -f docker-compose.yml -f docker-compose.mq.yml -f docker-compose.payments.yml up -d"
     echo "Reconciliation mismatches stay visible as payments_reconciliation_discrepancies"
     echo "and on /operations/payments for an allowlisted operator."

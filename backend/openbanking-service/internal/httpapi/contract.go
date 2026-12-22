@@ -33,6 +33,10 @@ func (c contractAPI) RegisterRecipient(w http.ResponseWriter, r *http.Request) {
 	c.s.registerRecipient(w, r)
 }
 
+func (c contractAPI) ListRecipients(w http.ResponseWriter, r *http.Request) {
+	c.s.listRecipients(w, r)
+}
+
 func (c contractAPI) CreateConsent(w http.ResponseWriter, r *http.Request) {
 	c.s.createConsent(w, r)
 }

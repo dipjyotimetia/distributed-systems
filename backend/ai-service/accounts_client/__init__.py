@@ -19,6 +19,7 @@ __version__ = "1.0.0"
 # Define package exports
 __all__ = [
     "AccountsApi",
+    "CreditCardsApi",
     "ExactAccountsApi",
     "LedgerAdminApi",
     "StatementJobsApi",
@@ -42,6 +43,11 @@ __all__ = [
     "AccountUpdateRequest",
     "BalanceResponse",
     "BalanceUpdateRequest",
+    "CreditCard",
+    "CreditCardActivity",
+    "CreditCardApplication",
+    "CreditCardDecision",
+    "CreditCardStatement",
     "EodRun",
     "ExactBalances",
     "LedgerDrift",
@@ -60,6 +66,7 @@ __all__ = [
 
 # import apis into sdk package
 from accounts_client.api.accounts_api import AccountsApi as AccountsApi
+from accounts_client.api.credit_cards_api import CreditCardsApi as CreditCardsApi
 from accounts_client.api.exact_accounts_api import ExactAccountsApi as ExactAccountsApi
 from accounts_client.api.ledger_admin_api import LedgerAdminApi as LedgerAdminApi
 from accounts_client.api.statement_jobs_api import StatementJobsApi as StatementJobsApi
@@ -87,6 +94,11 @@ from accounts_client.models.account_summary import AccountSummary as AccountSumm
 from accounts_client.models.account_update_request import AccountUpdateRequest as AccountUpdateRequest
 from accounts_client.models.balance_response import BalanceResponse as BalanceResponse
 from accounts_client.models.balance_update_request import BalanceUpdateRequest as BalanceUpdateRequest
+from accounts_client.models.credit_card import CreditCard as CreditCard
+from accounts_client.models.credit_card_activity import CreditCardActivity as CreditCardActivity
+from accounts_client.models.credit_card_application import CreditCardApplication as CreditCardApplication
+from accounts_client.models.credit_card_decision import CreditCardDecision as CreditCardDecision
+from accounts_client.models.credit_card_statement import CreditCardStatement as CreditCardStatement
 from accounts_client.models.eod_run import EodRun as EodRun
 from accounts_client.models.exact_balances import ExactBalances as ExactBalances
 from accounts_client.models.ledger_drift import LedgerDrift as LedgerDrift

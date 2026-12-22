@@ -1379,7 +1379,7 @@ class AccountsApi:
     ) -> List[AccountProduct]:
         """List account products and the terms the ledger posts
 
-        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable. 
+        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards. 
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1443,7 +1443,7 @@ class AccountsApi:
     ) -> ApiResponse[List[AccountProduct]]:
         """List account products and the terms the ledger posts
 
-        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable. 
+        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards. 
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -1507,7 +1507,7 @@ class AccountsApi:
     ) -> RESTResponseType:
         """List account products and the terms the ledger posts
 
-        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable. 
+        Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards. 
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

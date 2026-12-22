@@ -24,14 +24,20 @@ public class AccountProductCatalog {
     public List<AccountProductView> list() {
         return List.of(
                 product("CHECKING", "Everyday account",
-                        "Transaction account for day-to-day deposits and withdrawals."),
+                        "For everyday spending, bills and getting paid."),
                 product("SAVINGS", "Savings account",
-                        "Deposit account. When a rate is configured, interest accrues daily and is credited at month end."),
+                        "For money you are setting aside."),
                 product("CREDIT", "Credit account",
-                        "Credit-labelled deposit account. Balances stay non-negative; this product is not a revolving receivable."),
+                        "For card spending from your own money. To borrow, apply for a credit card instead."),
                 product("INVESTMENT", "Investment account",
-                        "Deposit account for longer-term balances. When a rate is configured, interest accrues daily and is credited at month end.")
+                        "For money you plan to leave for longer.")
         );
+    }
+
+    /** The name customers see for an account type, or the type itself for one that is no longer offered. */
+    public String name(String code) {
+        return list().stream().filter(product -> product.code().equals(code)).map(AccountProductView::name)
+                .findFirst().orElse(code);
     }
 
     private AccountProductView product(String code, String name, String summary) {

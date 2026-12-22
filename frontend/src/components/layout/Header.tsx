@@ -8,6 +8,7 @@ import {
   Bell,
   BookOpen,
   Bot,
+  ChartPie,
   CreditCard,
   Handshake,
   House,
@@ -21,6 +22,7 @@ import {
   Scale,
   Send,
   ShieldCheck,
+  Share2,
   Siren,
   Sparkles,
   UserRound,
@@ -44,6 +46,7 @@ const groups: NavGroup[] = [
       { href: '/accounts', label: 'Accounts', icon: Wallet },
       { href: '/transactions', label: 'Activity', icon: ListOrdered },
       { href: '/payments', label: 'Payments', icon: Send },
+      { href: '/spending', label: 'Spending', icon: ChartPie },
       { href: '/cards', label: 'Cards', icon: CreditCard },
     ],
   },
@@ -52,6 +55,7 @@ const groups: NavGroup[] = [
     links: [
       { href: '/disputes', label: 'Disputes', icon: Scale },
       { href: '/kyc', label: 'Identity check', icon: IdCard },
+      { href: '/data-sharing', label: 'Data sharing', icon: Share2 },
       { href: '/notifications', label: 'Notifications', icon: Bell },
       { href: '/profile', label: 'Profile', icon: UserRound },
     ],
@@ -156,6 +160,7 @@ const Header: React.FC = () => {
   if (!user) {
     return null;
   }
+  const displayName = user.legalName?.trim() || user.username;
   const showOperations = canUseOperations(user);
   const close = () => setOpen(false);
 
@@ -275,10 +280,10 @@ const Header: React.FC = () => {
               className='flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-semibold text-[#d7b56a]'
               aria-hidden='true'
             >
-              {initials(user.username)}
+              {initials(displayName)}
             </span>
             <div className='min-w-0'>
-              <p className='truncate text-sm font-medium'>{user.username}</p>
+              <p className='truncate text-sm font-medium'>{displayName}</p>
               <p className='flex items-center gap-1 text-xs text-canvas/60'>
                 <Lock className='h-3 w-3' aria-hidden='true' />
                 Secure session

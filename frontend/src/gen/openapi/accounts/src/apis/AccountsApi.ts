@@ -318,7 +318,7 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
      * List account products and the terms the ledger posts
      */
     async listAccountProductsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<AccountProduct>>> {
@@ -348,7 +348,7 @@ export class AccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+     * Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
      * List account products and the terms the ledger posts
      */
     async listAccountProducts(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<AccountProduct>> {

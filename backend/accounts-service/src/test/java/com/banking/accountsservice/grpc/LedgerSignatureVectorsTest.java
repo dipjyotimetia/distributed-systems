@@ -3,6 +3,7 @@ package com.banking.accountsservice.grpc;
 import com.banking.accountsservice.service.MovementReservations.Action;
 import com.banking.accountsservice.service.MovementReservations.Fx;
 import com.banking.accountsservice.service.MovementReservations.Movement;
+import com.banking.accountsservice.service.MovementReservations.Narrative;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * with absent account ids rendered as {@code null} and the amount at scale 2 (the server normalises "25" to
  * "25.00" before verifying, so callers must sign the scale-2 form). Cross-currency movements append
  * {@code ":fx:" + debitCurrency + ":" + creditAmount(scale 2) + ":" + creditCurrency + ":" + rate(scale 8) + ":" + quoteId}.
+ * A payment to another customer appends {@code ":to-user:" + toUserId}, and narratives append
+ * {@code ":text:" + base64(from) + ":" + base64(to)}, each empty when absent.
  * Exact movements use scope {@code exact-internal-movement:v1:<CCY>:} or {@code exact-outbound-movement:v1:<CCY>:}.
  */
 class LedgerSignatureVectorsTest {
@@ -30,7 +33,12 @@ class LedgerSignatureVectorsTest {
 
     private static void vector(String scope, Action action, Movement movement, Fx fx, String canonical, String hex)
             throws Exception {
-        String data = LedgerGrpcService.canonical(scope, OPERATION, action, movement, fx);
+        vector(scope, action, movement, fx, Narrative.NONE, canonical, hex);
+    }
+
+    private static void vector(String scope, Action action, Movement movement, Fx fx, Narrative narrative,
+                               String canonical, String hex) throws Exception {
+        String data = LedgerGrpcService.canonical(scope, OPERATION, action, movement, fx, narrative);
         assertEquals(canonical, data);
         assertEquals(hex, HexFormat.of().formatHex(LedgerGrpcService.mac(SECRET, data)));
     }
@@ -77,5 +85,22 @@ class LedgerSignatureVectorsTest {
         vector("exact-internal-movement:v1:AUD:", Action.COMMIT, new Movement(42, 1001L, 1002L, new BigDecimal("10")),
                 null, "exact-internal-movement:v1:AUD:3f2a1c4e-8b7d-4e6f-9a01-23456789abcd:COMMIT:42:1001:1002:10.00",
                 "cc6cfa8179539f2add4680235cb595f4ae9b066d6abff704ff53c6abf8f480be");
+    }
+
+    @Test
+    void paymentToAnotherCustomerWithNarratives() throws Exception {
+        vector("account-movement:v1:", Action.RESERVE, new Movement(42, 1001L, 2002L, new BigDecimal("25"), 77L), null,
+                new Narrative("Payment to Sam Lee: Rent", "Payment from Zoë Chan: Rent"),
+                "account-movement:v1:3f2a1c4e-8b7d-4e6f-9a01-23456789abcd:RESERVE:42:1001:2002:25.00:to-user:77:text:"
+                        + "UGF5bWVudCB0byBTYW0gTGVlOiBSZW50:UGF5bWVudCBmcm9tIFpvw6sgQ2hhbjogUmVudA==",
+                "1a23a8796e4e0a9693eb38ed33b110d75dc14dc6683fa9049893f4b63db83fcc");
+    }
+
+    @Test
+    void oneSidedNarrative() throws Exception {
+        vector("account-movement:v1:", Action.RESERVE, new Movement(42, 1001L, null, new BigDecimal("25")), null,
+                new Narrative("Cash out", null),
+                "account-movement:v1:3f2a1c4e-8b7d-4e6f-9a01-23456789abcd:RESERVE:42:1001:null:25.00:text:Q2FzaCBvdXQ=:",
+                "11b11caf5fb179f12604dabca3e0031bfc233b69447d6899fb1e91f2fc9aed6e");
     }
 }

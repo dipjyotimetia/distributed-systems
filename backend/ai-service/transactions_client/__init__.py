@@ -21,6 +21,7 @@ __all__ = [
     "AgentMandatesApi",
     "FxApi",
     "MovementsApi",
+    "PayeesApi",
     "TransactionAdminApi",
     "TransactionsApi",
     "ApiResponse",
@@ -33,6 +34,7 @@ __all__ = [
     "ApiAttributeError",
     "ApiException",
     "AgentPaymentRequest",
+    "Biller",
     "CategorySpending",
     "CreateTransactionRequest",
     "DepositRequest",
@@ -56,8 +58,18 @@ __all__ = [
     "MovementIntent",
     "MovementMoney",
     "MovementOutcome",
+    "Payee",
+    "PayeeCreateRequest",
+    "PayeeNameCheck",
+    "PayeeNameCheckRequest",
+    "PayeePaymentRequest",
+    "PaymentFrequency",
+    "PaymentRail",
     "Problem",
     "Rejection",
+    "ScheduledPayment",
+    "ScheduledPaymentRequest",
+    "ScheduledPaymentRun",
     "SpendingBucket",
     "TransactionCategory",
     "TransactionCategoryUpdate",
@@ -73,6 +85,7 @@ __all__ = [
 from transactions_client.api.agent_mandates_api import AgentMandatesApi as AgentMandatesApi
 from transactions_client.api.fx_api import FxApi as FxApi
 from transactions_client.api.movements_api import MovementsApi as MovementsApi
+from transactions_client.api.payees_api import PayeesApi as PayeesApi
 from transactions_client.api.transaction_admin_api import TransactionAdminApi as TransactionAdminApi
 from transactions_client.api.transactions_api import TransactionsApi as TransactionsApi
 
@@ -89,6 +102,7 @@ from transactions_client.exceptions import ApiException as ApiException
 
 # import models into sdk package
 from transactions_client.models.agent_payment_request import AgentPaymentRequest as AgentPaymentRequest
+from transactions_client.models.biller import Biller as Biller
 from transactions_client.models.category_spending import CategorySpending as CategorySpending
 from transactions_client.models.create_transaction_request import CreateTransactionRequest as CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest as DepositRequest
@@ -112,8 +126,18 @@ from transactions_client.models.movement_error import MovementError as MovementE
 from transactions_client.models.movement_intent import MovementIntent as MovementIntent
 from transactions_client.models.movement_money import MovementMoney as MovementMoney
 from transactions_client.models.movement_outcome import MovementOutcome as MovementOutcome
+from transactions_client.models.payee import Payee as Payee
+from transactions_client.models.payee_create_request import PayeeCreateRequest as PayeeCreateRequest
+from transactions_client.models.payee_name_check import PayeeNameCheck as PayeeNameCheck
+from transactions_client.models.payee_name_check_request import PayeeNameCheckRequest as PayeeNameCheckRequest
+from transactions_client.models.payee_payment_request import PayeePaymentRequest as PayeePaymentRequest
+from transactions_client.models.payment_frequency import PaymentFrequency as PaymentFrequency
+from transactions_client.models.payment_rail import PaymentRail as PaymentRail
 from transactions_client.models.problem import Problem as Problem
 from transactions_client.models.rejection import Rejection as Rejection
+from transactions_client.models.scheduled_payment import ScheduledPayment as ScheduledPayment
+from transactions_client.models.scheduled_payment_request import ScheduledPaymentRequest as ScheduledPaymentRequest
+from transactions_client.models.scheduled_payment_run import ScheduledPaymentRun as ScheduledPaymentRun
 from transactions_client.models.spending_bucket import SpendingBucket as SpendingBucket
 from transactions_client.models.transaction_category import TransactionCategory as TransactionCategory
 from transactions_client.models.transaction_category_update import TransactionCategoryUpdate as TransactionCategoryUpdate

@@ -181,6 +181,11 @@ service message. The scenario checks these outcomes:
   cannot get a card. Deciding an already decided case returns
   FailedPrecondition.
 
+After the workflow, the scenario loads `database/seeds/sample-customers.sql` and
+runs `sample-customers.py`, which signs in as each sample customer, reads their
+accounts, cards, payees and data sharing back through the frontend and makes one
+transfer. `openbanking-service` runs in this scenario only for that check.
+
 Operators are identified by user ID. The scenario's
 `temporal/stack/kyc.compose.yml` sets `KYC_OPERATOR_IDS` to `1` (override it
 with `MICROSVC_KYC_OPERATOR_IDS`) and `SIM_USER_COUNT` to `0`, so the first

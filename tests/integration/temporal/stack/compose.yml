@@ -86,6 +86,9 @@ services:
     container_name: !reset null
     ports: !reset []
     environment:
+      # The rejection scenarios depend on the service's default limits.
+      FRAUD_MAX_AMOUNT: "1000"
+      FRAUD_MAX_WITHDRAWAL: "500"
       # Vendors are opt-in: credentials plus endpoint enable them against the fixtures.
       SIFT_API_KEY: synthetic-sift-key
       SIFT_EVENTS_URL: http://provider-fixtures:8081/sift

@@ -9,13 +9,25 @@ public class AccountResponse {
     
     private Long id;
     private Long userId;
+    /** Six digits, no hyphen. */
+    private String bsb;
     private String accountNumber;
     private BigDecimal balance;
     /** Posted funds reserved by in-flight movements. Zero when nothing is reserved. */
     private BigDecimal heldAmount = BigDecimal.ZERO;
-    /** Posted balance minus heldAmount. */
+    /** Posted balance minus heldAmount, plus the credit limit of a credit card. */
     private BigDecimal availableBalance;
+    /** Null unless the account is a credit card. */
+    private BigDecimal creditLimit;
     private String currency = "AUD";
+
+    public BigDecimal getCreditLimit() {
+        return creditLimit;
+    }
+
+    public void setCreditLimit(BigDecimal creditLimit) {
+        this.creditLimit = creditLimit;
+    }
 
     public String getCurrency() {
         return currency;
@@ -61,6 +73,14 @@ public class AccountResponse {
         this.id = id;
     }
     
+    public String getBsb() {
+        return bsb;
+    }
+
+    public void setBsb(String bsb) {
+        this.bsb = bsb;
+    }
+
     public String getAccountNumber() {
         return accountNumber;
     }

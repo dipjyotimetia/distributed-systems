@@ -82,6 +82,25 @@ paths:
         '404': {description: Unknown or foreign job}
         '409': {description: Statement generation is pending}
         '410': {description: Statement expired}
+  /api/v2/accounts/{accountId}/statement-jobs/{jobId}/document:
+    parameters:
+      - {name: accountId, in: path, required: true, schema: {type: integer, format: int64}}
+      - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [exactAccounts]
+      operationId: downloadPeriodStatementPdf
+      summary: The same period statement as a PDF, with the customer's name and address
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Period statement, available for seven days after generation
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '401': {description: Authentication required}
+        '404': {description: Unknown or foreign job}
+        '409': {description: Statement generation is pending}
+        '410': {description: Statement expired}
   /api/v1/accounts:
     get:
       summary: Get all accounts for the authenticated user
@@ -168,8 +187,8 @@ paths:
       summary: List account products and the terms the ledger posts
       description: >
         Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no
-        configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay
-        non-negative; the product is not a revolving receivable.
+        configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account
+        opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
       security:
       - bearerAuth: []
       responses:
@@ -186,6 +205,63 @@ paths:
       tags:
       - accounts
       operationId: listAccountProducts
+  /api/v1/accounts/credit-cards:
+    post:
+      summary: Apply for a credit card
+      description: >
+        Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested
+        limit within three years at the card's rate. Income and expenses are not stored. A customer has one open
+        credit card at most.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreditCardApplication'
+      responses:
+        '200':
+          description: The decision. An approved application has opened the account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditCardDecision'
+        '400':
+          description: INVALID_APPLICATION. The limit is not a whole hundred within the offered range, or an amount is negative.
+        '401':
+          description: Authentication required
+        '409':
+          description: CREDIT_CARD_EXISTS. The customer already has an open credit card.
+      tags:
+      - creditCards
+      operationId: applyForCreditCard
+  /api/v1/accounts/{accountId}/credit-card:
+    get:
+      summary: What is owed on a credit card, and the last statement
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: The card's position now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditCard'
+        '401':
+          description: Authentication required
+        '404':
+          description: Unknown or foreign account, or not a credit card
+      tags:
+      - creditCards
+      operationId: getCreditCard
   /api/v1/accounts/{accountId}:
     get:
       summary: Get account by ID
@@ -683,6 +759,7 @@ components:
         amount: {type: string}
         postedAt: {type: string, format: date-time}
         source: {type: string}
+        description: {type: string, nullable: true, description: 'Statement text, when the movement carried one.'}
     AccountStatus:
       type: string
       enum:
@@ -764,17 +841,27 @@ components:
         userId:
           type: integer
           format: int64
+        bsb:
+          type: string
+          pattern: '^[0-9]{6}$'
+          description: Bank State Branch, six digits without a hyphen. The same for every account at this bank.
+          example: '999001'
         accountNumber:
           type: string
+          description: Nine digits. Accounts opened before BSBs were introduced keep their 12-digit number.
         balance:
           type: number
-          description: Posted ledger balance.
+          description: Posted ledger balance. Negative on a credit card while money is owed.
+        creditLimit:
+          type: number
+          nullable: true
+          description: How far below zero the balance may go. Null unless the account is a credit card.
         heldAmount:
           type: number
           description: Sum of RESERVED movement reservations that debit this account.
         availableBalance:
           type: number
-          description: Posted balance minus heldAmount. This is what the customer can still spend.
+          description: Posted balance minus heldAmount, plus creditLimit on a credit card. This is what the customer can still spend.
         accountType:
           type: string
         currency:
@@ -789,6 +876,112 @@ components:
           type: string
         updatedAt:
           type: string
+    CreditCardApplication:
+      type: object
+      required: [requestedLimit, monthlyIncome, monthlyExpenses]
+      properties:
+        requestedLimit:
+          type: number
+          description: A whole hundred within the offered range (1000 to 20000 by default).
+        monthlyIncome:
+          type: number
+          minimum: 0
+          description: After tax.
+        monthlyExpenses:
+          type: number
+          minimum: 0
+          description: Living costs, rent or home loan, and other debts.
+    CreditCardDecision:
+      type: object
+      required: [approved, maximumLimit]
+      properties:
+        approved:
+          type: boolean
+        maximumLimit:
+          type: number
+          description: The largest limit this income and these expenses support. Below 1000 no card is offered.
+        account:
+          $ref: '#/components/schemas/AccountResponse'
+    CreditCard:
+      type: object
+      required: [accountId, annualRate, creditLimit, owing, available, lateFee, chargingInterest, interestToDate, activity]
+      properties:
+        accountId:
+          type: integer
+          format: int64
+        annualRate:
+          type: number
+          description: As a fraction. 0.1999 is 19.99% a year.
+        creditLimit:
+          type: number
+        owing:
+          type: number
+        available:
+          type: number
+        lateFee:
+          type: number
+        chargingInterest:
+          type: boolean
+          description: True while the last due statement was not paid in full.
+        interestToDate:
+          type: number
+          description: Interest accrued this month and not charged yet.
+        statement:
+          $ref: '#/components/schemas/CreditCardStatement'
+        activity:
+          type: array
+          description: The latest 50 postings, newest first.
+          items:
+            $ref: '#/components/schemas/CreditCardActivity'
+    CreditCardActivity:
+      type: object
+      required: [id, postedAt, amount, source]
+      properties:
+        id:
+          type: integer
+          format: int64
+        postedAt:
+          type: string
+          format: date-time
+        amount:
+          type: number
+          description: Negative for spending, interest and fees. Positive for repayments and refunds.
+        source:
+          type: string
+          description: What posted it, for example MOVEMENT, CARD_INTEREST or CARD_LATE_FEE.
+        description:
+          type: string
+          nullable: true
+          description: Statement text. For a purchase, the merchant.
+    CreditCardStatement:
+      type: object
+      description: The latest month-end statement. Absent until the first one.
+      required: [statementDate, dueDate, closingBalance, minimumDue, paid, remaining, minimumRemaining]
+      properties:
+        statementDate:
+          type: string
+          format: date
+        dueDate:
+          type: string
+          format: date
+        closingBalance:
+          type: number
+        minimumDue:
+          type: number
+        paid:
+          type: number
+          description: Received since the statement date, refunds included.
+        remaining:
+          type: number
+          description: Still to pay to clear the statement and avoid interest.
+        minimumRemaining:
+          type: number
+          description: Still to pay to avoid a late fee.
+        outcome:
+          type: string
+          nullable: true
+          enum: [NOTHING_DUE, PAID, MINIMUM, MISSED, null]
+          description: Null until the due date has passed.
     AccountCreateRequest:
       type: object
       required:

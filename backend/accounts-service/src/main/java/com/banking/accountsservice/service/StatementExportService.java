@@ -164,7 +164,8 @@ public class StatementExportService {
     }
 
     public record Period(OffsetDateTime start, OffsetDateTime end) {}
-    public record PostedEntry(long id, UUID operationId, String amount, OffsetDateTime postedAt, String source) {}
+    public record PostedEntry(long id, UUID operationId, String amount, OffsetDateTime postedAt, String source,
+                              String description) {}
     public record PeriodDocument(int schemaVersion, long accountId, Period period, String currency,
                                  String openingBalance, List<PostedEntry> entries, String closingBalance,
                                  OffsetDateTime generatedAt) {}
@@ -185,12 +186,12 @@ public class StatementExportService {
                 """, BigDecimal.class, accountId, start);
         BigDecimal opening = account.getBalance().subtract(sinceOpening);
         var entries = jdbc.query("""
-                SELECT id, operation_id, amount, posted_at, source FROM accounts_service.account_postings
+                SELECT id, operation_id, amount, posted_at, source, description FROM accounts_service.account_postings
                 WHERE account_id = ? AND posted_at >= ? AND posted_at < ?
                 ORDER BY posted_at, id
                 """, (row, index) -> new PostedEntry(row.getLong("id"), row.getObject("operation_id", UUID.class),
                 row.getBigDecimal("amount").toPlainString(), row.getObject("posted_at", OffsetDateTime.class),
-                row.getString("source")), accountId, start, end);
+                row.getString("source"), row.getString("description")), accountId, start, end);
         BigDecimal closing = entries.stream().map(entry -> new BigDecimal(entry.amount())).reduce(opening, BigDecimal::add);
         return new PeriodDocument(2, accountId, new Period(start, end), account.getCurrency(),
                 opening.toPlainString(), entries, closing.toPlainString(), OffsetDateTime.now(ZoneOffset.UTC));

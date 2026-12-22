@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -67,6 +68,10 @@ func TestRecipients(t *testing.T) {
 	got, err := db.RecipientByClientID(ctx, secretRec.ClientID)
 	if err != nil || !reflect.DeepEqual(got.ID, secretRec.ID) || got.SecretHash != "hash" || got.MTLSSubject != "" || !got.Active {
 		t.Fatalf("%+v %v", got, err)
+	}
+	active, err := db.ActiveRecipients(ctx)
+	if err != nil || !slices.ContainsFunc(active, func(r domain.Recipient) bool { return r.ClientID == secretRec.ClientID }) {
+		t.Fatalf("active recipients = %+v, %v", active, err)
 	}
 	if got, err = db.RecipientByMTLSSubject(ctx, subject); err != nil || got.ID != certRec.ID || got.SecretHash != "" {
 		t.Fatalf("%+v %v", got, err)

@@ -44,10 +44,10 @@ func TestWithdrawSendsMovementSignature(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	client := Client{Ledger: ledgerv1.NewAccountLedgerClient(conn), Secret: "secret"}
-	if err := client.Withdraw(context.Background(), 7, 4, "10.50", "op-1"); err != nil {
+	if err := client.Withdraw(context.Background(), 7, 4, "10.50", "op-1", "Corner Cafe"); err != nil {
 		t.Fatal(err)
 	}
-	if recorded.signature != Sign("secret", "op-1", "COMMIT", 7, 4, "10.50") {
+	if recorded.signature != Sign("secret", "op-1", "COMMIT", 7, 4, "10.50", "Corner Cafe") {
 		t.Fatalf("signature %s", recorded.signature)
 	}
 }
@@ -70,7 +70,7 @@ func TestSignGoldenVectors(t *testing.T) {
 		"COMMIT":     "aa15717136864b09c337c0fee3ba3d4c2d26868813a33b2a96b1ad7ead99349a",
 		"COMPENSATE": "af0772b5eebec56bbbefc5ca259dce7951665a9d96f0da64a034c3652392e28d",
 	} {
-		if got := Sign(secret, operation, action, 42, 1001, amount); got != want {
+		if got := Sign(secret, operation, action, 42, 1001, amount, ""); got != want {
 			t.Errorf("%s: signature %s, want %s", action, got, want)
 		}
 	}
@@ -116,7 +116,7 @@ func serve(t *testing.T, implementation ledgerv1.AccountLedgerServer) Client {
 func TestAmbiguousCommitFailureIsNotCompensated(t *testing.T) {
 	for _, code := range []codes.Code{codes.Unavailable, codes.DeadlineExceeded, codes.Internal} {
 		recorded := &scriptedLedger{fail: "COMMIT", err: status.Error(code, "lost")}
-		err := serve(t, recorded).Withdraw(context.Background(), 7, 4, "10.50", "op-1")
+		err := serve(t, recorded).Withdraw(context.Background(), 7, 4, "10.50", "op-1", "Corner Cafe")
 		if !Ambiguous(err) {
 			t.Fatalf("%v: error %v must stay ambiguous", code, err)
 		}
@@ -128,11 +128,31 @@ func TestAmbiguousCommitFailureIsNotCompensated(t *testing.T) {
 
 func TestRefusedCommitIsCompensated(t *testing.T) {
 	recorded := &scriptedLedger{fail: "COMMIT", err: status.Error(codes.Aborted, "conflict")}
-	err := serve(t, recorded).Withdraw(context.Background(), 7, 4, "10.50", "op-1")
+	err := serve(t, recorded).Withdraw(context.Background(), 7, 4, "10.50", "op-1", "Corner Cafe")
 	if err == nil || Ambiguous(err) {
 		t.Fatalf("error %v", err)
 	}
 	if strings.Join(recorded.actions, ",") != "RESERVE,COMMIT,COMPENSATE" {
 		t.Fatalf("actions %v", recorded.actions)
+	}
+}
+
+func TestNarrativeSignatureMatchesTheLedgersGoldenVector(t *testing.T) {
+	// LedgerSignatureVectorsTest.oneSidedNarrative.
+	const want = "11b11caf5fb179f12604dabca3e0031bfc233b69447d6899fb1e91f2fc9aed6e"
+	if got := Sign("ledger-golden-vector-secret-0123456789", "3f2a1c4e-8b7d-4e6f-9a01-23456789abcd", "RESERVE", 42, 1001, "25.00", "Cash out"); got != want {
+		t.Fatalf("signature = %s, want %s", got, want)
+	}
+}
+
+func TestStatementTextIsOneShortLine(t *testing.T) {
+	if got := statementText(" Corner\n\tCafe  \x00Sydney "); got != "Corner Cafe Sydney" {
+		t.Fatalf("got %q", got)
+	}
+	if got := statementText(strings.Repeat("é", 200)); len([]rune(got)) != maxNarrative {
+		t.Fatalf("got %d characters", len([]rune(got)))
+	}
+	if got := statementText(" \n "); got != "" {
+		t.Fatalf("got %q", got)
 	}
 }

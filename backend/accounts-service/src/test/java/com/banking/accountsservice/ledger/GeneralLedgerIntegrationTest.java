@@ -5,6 +5,7 @@ import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.MovementReservations;
 import com.banking.accountsservice.service.MovementReservations.Action;
 import com.banking.accountsservice.service.MovementReservations.Movement;
+import com.banking.accountsservice.service.MovementReservations.Narrative;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -109,6 +110,43 @@ class GeneralLedgerIntegrationTest {
         assertEquals(List.of(
                 new Leg("CUSTOMER_DEPOSITS", from, "D", "USD", new BigDecimal("25.00")),
                 new Leg("CUSTOMER_DEPOSITS", to, "C", "USD", new BigDecimal("25.00"))), legs(from, "MOVEMENT"));
+        assertEveryEntryBalances();
+    }
+
+    @Test
+    void aCustomerPaysAnotherOnlyByNamingTheAccountsOwner() {
+        long payee = USERS.incrementAndGet();
+        long from = account("100.00", "AUD");
+        var request = new AccountCreateRequest();
+        request.setAccountType("CHECKING");
+        request.setInitialBalance(new BigDecimal("1.00"));
+        request.setCurrency("AUD");
+        var destination = accounts.createAccount(request, payee);
+        long to = destination.getId();
+
+        for (Long claimed : new Long[] {null, payee + 1}) {
+            assertThrows(ResponseStatusException.class, () -> reservations.apply(UUID.randomUUID(), Action.RESERVE,
+                    new Movement(owner, from, to, new BigDecimal("30.00"), claimed)));
+        }
+        // Naming the payee does not let the payer take money out of the payee's account.
+        assertThrows(ResponseStatusException.class, () -> reservations.apply(UUID.randomUUID(), Action.RESERVE,
+                new Movement(owner, to, from, new BigDecimal("1.00"), payee)));
+
+        var movement = new Movement(owner, from, to, new BigDecimal("30.00"), payee);
+        UUID operation = UUID.randomUUID();
+        reservations.apply(operation, Action.RESERVE, movement,
+                new Narrative("Payment to Sam Lee: Rent", "Payment from Zoe Chan: Rent"));
+        reservations.apply(operation, Action.COMMIT, movement, Narrative.NONE);
+        reservations.apply(operation, Action.COMMIT, movement, Narrative.NONE);
+
+        assertEquals(List.of(
+                new Leg("CUSTOMER_DEPOSITS", from, "D", "AUD", new BigDecimal("30.00")),
+                new Leg("CUSTOMER_DEPOSITS", to, "C", "AUD", new BigDecimal("30.00"))), legs(from, "MOVEMENT"));
+        String text = "SELECT description FROM accounts_service.account_postings WHERE account_id = ? AND operation_id = ?";
+        assertEquals("Payment to Sam Lee: Rent", jdbc.queryForObject(text, String.class, from, operation));
+        assertEquals("Payment from Zoe Chan: Rent", jdbc.queryForObject(text, String.class, to, operation));
+        assertEquals(to, accounts.resolve(destination.getBsb(), destination.getAccountNumber()).orElseThrow().getId());
+        assertTrue(accounts.resolve("062000", destination.getAccountNumber()).isEmpty());
         assertEveryEntryBalances();
     }
 

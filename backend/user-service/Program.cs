@@ -44,6 +44,7 @@ foreach (var warning in authOptions.Validate())
     Console.WriteLine($"[startup] WARNING: {warning}");
 builder.Services.AddSingleton(authOptions);
 builder.Services.AddSingleton<JwtTokenService>();
+builder.Services.AddSingleton(new CustomerLookupTokens(builder.Configuration["CUSTOMER_LOOKUP_SECRET"], authOptions.Secret));
 builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddScoped<LoginThrottle>();
 builder.Services.AddHostedService<TokenCleanupService>();

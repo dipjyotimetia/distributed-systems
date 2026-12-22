@@ -15,6 +15,8 @@ const known: Record<string, StatusTone> = {
   COMPLETED: 'success',
   APPROVED: 'success',
   PENDING: 'warning',
+  REVIEW: 'info',
+  REJECTED: 'danger',
   HELD: 'info',
   INACTIVE: 'neutral',
   CANCELLED: 'neutral',

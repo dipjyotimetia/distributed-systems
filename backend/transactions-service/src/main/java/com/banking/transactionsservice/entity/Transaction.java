@@ -107,6 +107,29 @@ public class Transaction {
         this.movementPosting = movementPosting;
     }
 
+    /** Outgoing payments to a saved payee only. The row keeps its own copy, so deleting the payee changes nothing. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_rail", length = 16)
+    private PaymentRail paymentRail;
+
+    @Column(name = "payee_destination", length = 280)
+    private String payeeDestination;
+
+    /** Set when the payee's account is held here, so the ledger credits it. Internal: never sent to the payer. */
+    @Column(name = "payee_account_id")
+    private Long payeeAccountId;
+
+    @Column(name = "payee_user_id")
+    private Long payeeUserId;
+
+    /** The payer as the receiving customer sees them. */
+    @Column(name = "payer_name", length = 80)
+    private String payerName;
+
+    /** On the receiving customer's row, the payer's transaction it came from. */
+    @Column(name = "received_from_id", unique = true)
+    private Long receivedFromId;
+
     public Transaction() {}
     
     public Transaction(Long userId, Long fromAccountId, Long toAccountId, Double amount,
@@ -126,6 +149,30 @@ public class Transaction {
         this.status = TransactionStatus.PENDING;
     }
     
+    /** The receiving customer's side of a completed payment to this bank's own account. */
+    public static Transaction receivedFrom(Transaction payment, LocalDateTime processedAt) {
+        var received = new Transaction(payment.payeeUserId, null, payment.payeeAccountId, payment.amount,
+                TransactionType.DEPOSIT, payment.description);
+        received.receivedFromId = payment.id;
+        received.counterpartyName = payment.payerName;
+        received.sourceCurrency = payment.sourceCurrency;
+        received.category = TransactionCategory.TRANSFER;
+        received.status = TransactionStatus.COMPLETED;
+        received.processedAt = processedAt;
+        return received;
+    }
+
+    public void setPayeeAccount(long accountId, long userId, String payerName) {
+        this.payeeAccountId = accountId;
+        this.payeeUserId = userId;
+        this.payerName = payerName;
+    }
+
+    public Long getPayeeAccountId() { return payeeAccountId; }
+    public Long getPayeeUserId() { return payeeUserId; }
+    public String getPayerName() { return payerName; }
+    public Long getReceivedFromId() { return receivedFromId; }
+
     // Getters and Setters
     public Long getId() {
         return id;
@@ -329,6 +376,27 @@ public class Transaction {
         INSURANCE,
         FEES,
         OTHER
+    }
+
+    /** How an outgoing payment is addressed: BSB and account number, PayID, or BPAY biller code. */
+    public enum PaymentRail {
+        ACCOUNT,
+        PAYID,
+        BPAY
+    }
+
+    public PaymentRail getPaymentRail() {
+        return paymentRail;
+    }
+
+    public String getPayeeDestination() {
+        return payeeDestination;
+    }
+
+    /** Set before the idempotency lookup, because the fingerprint covers where the money goes. */
+    public void setPayee(PaymentRail rail, String destination) {
+        this.paymentRail = rail;
+        this.payeeDestination = destination;
     }
 
     public enum CategorySource {

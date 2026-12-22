@@ -496,6 +496,264 @@ paths:
       tags:
       - transactions
       operationId: transfer
+  /api/v1/transactions/payees:
+    get:
+      summary: List the caller's saved payees, by name
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Payees
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payee'
+      tags:
+      - payees
+      operationId: listPayees
+    post:
+      summary: Save a payee
+      description: >
+        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and
+        takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field
+        in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one
+        of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an
+        unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayeeCreateRequest'
+      responses:
+        '201':
+          description: Payee saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payee'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: createPayee
+  /api/v1/transactions/payees/name-check:
+    post:
+      summary: Compare a name with the name on an account
+      description: >
+        Tells a customer whether the name they typed fits the account before they save or pay it. accountName is
+        given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read.
+        Errors are those of saving an ACCOUNT payee.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayeeNameCheckRequest'
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayeeNameCheck'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: checkPayeeName
+  /api/v1/transactions/scheduled-payments:
+    get:
+      summary: List the caller's scheduled payments
+      description: Active ones first, by next date, then finished and cancelled ones. At most 200.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Scheduled payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduledPayment'
+      tags:
+      - payees
+      operationId: listScheduledPayments
+    post:
+      summary: Schedule a payment to a saved payee
+      description: >
+        Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled.
+        Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud
+        screening. One that is refused is recorded in lastRun and not tried again; later dates still run.
+        A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404),
+        SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._:-]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduledPaymentRequest'
+      responses:
+        '201':
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduledPayment'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: createScheduledPayment
+  /api/v1/transactions/scheduled-payments/{scheduledPaymentId}:
+    delete:
+      summary: Cancel a scheduled payment
+      description: >
+        Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment
+        is being made.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: scheduledPaymentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Cancelled
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: cancelScheduledPayment
+  /api/v1/transactions/payees/{payeeId}:
+    delete:
+      summary: Delete a saved payee
+      description: >
+        Payments already made keep their own copy of the payee's name and destination. 409
+        PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: payeeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Payee deleted
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: deletePayee
+  /api/v1/transactions/billers/{billerCode}:
+    get:
+      summary: Look up a BPAY biller by code
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: billerCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Biller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Biller'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: getBiller
+  /api/v1/transactions/payments:
+    post:
+      summary: Pay a saved payee
+      description: >
+        Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at
+        another bank is settled against the bank's clearing account. A payee with an account at this bank is credited
+        in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set;
+        status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same
+        Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404),
+        PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422),
+        INSUFFICIENT_FUNDS (400).
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._:-]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayeePaymentRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TransactionRecord'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: payPayee
   /api/v1/transactions/mandates:
     post:
       summary: Grant the banking agent a mandate
@@ -1264,7 +1522,7 @@ components:
             Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE,
             LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected:
             FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS,
-            LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and
+            CREDIT_CARD_PURCHASES_ONLY, LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and
             LIMIT_CURRENCY_UNSUPPORTED.
         createdAt:
           type: string
@@ -1396,6 +1654,10 @@ components:
             PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is
             waiting for an operator; no money has moved.
           example: HELD
+        createdAt:
+          type: string
+          description: When the transaction was requested, as a UTC date and time with no zone suffix.
+          example: "2026-12-22T00:49:54.656305"
         processedAt:
           type: string
         timestamp:
@@ -1455,6 +1717,215 @@ components:
           type: string
           enum: [SYSTEM, CUSTOMER]
           description: CUSTOMER after a recategorisation or when the create request named a category.
+        paymentRail:
+          type: string
+          nullable: true
+          description: ACCOUNT, PAYID or BPAY for a payment to a saved payee, otherwise null.
+        payeeDestination:
+          type: string
+          nullable: true
+          description: Where a payment to a saved payee went, as it was when the payment was made.
+    PaymentRail:
+      type: string
+      enum: [ACCOUNT, PAYID, BPAY]
+      description: How the payee is addressed. ACCOUNT is BSB and account number.
+    Payee:
+      type: object
+      required: [id, rail, name, destination, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rail:
+          $ref: '#/components/schemas/PaymentRail'
+        name:
+          type: string
+          maxLength: 80
+        destination:
+          type: string
+          description: Display text of where the money goes.
+          example: 999-123 123456789
+        bsb:
+          type: string
+          nullable: true
+        accountNumber:
+          type: string
+          nullable: true
+        payId:
+          type: string
+          nullable: true
+          description: Lower-case email, +614 mobile or 11-digit ABN.
+        billerCode:
+          type: string
+          nullable: true
+        crn:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    PayeeCreateRequest:
+      type: object
+      required: [rail]
+      properties:
+        rail:
+          $ref: '#/components/schemas/PaymentRail'
+        name:
+          type: string
+        bsb:
+          type: string
+        accountNumber:
+          type: string
+        payId:
+          type: string
+        billerCode:
+          type: string
+        crn:
+          type: string
+          description: BPAY customer reference number, ending in a Mod 10 check digit.
+    Biller:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+    PayeePaymentRequest:
+      type: object
+      required: [fromAccountId, payeeId, amount]
+      properties:
+        fromAccountId:
+          type: integer
+          format: int64
+        payeeId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          description: Australian dollars, at most two decimals.
+          example: '84.50'
+        reference:
+          type: string
+          description: Message to the payee. At most 18 characters for ACCOUNT and 280 for PAYID; not allowed for BPAY.
+    PayeeNameCheckRequest:
+      type: object
+      required: [name, bsb, accountNumber]
+      properties:
+        name:
+          type: string
+        bsb:
+          type: string
+        accountNumber:
+          type: string
+    PayeeNameCheck:
+      type: object
+      required: [result]
+      properties:
+        result:
+          type: string
+          enum: [MATCH, CLOSE_MATCH, NO_MATCH, UNAVAILABLE]
+        accountName:
+          type: string
+          nullable: true
+          description: The name on the account, for CLOSE_MATCH only.
+    PaymentFrequency:
+      type: string
+      enum: [ONCE, WEEKLY, FORTNIGHTLY, MONTHLY, QUARTERLY]
+      description: Monthly and quarterly payments keep the start's day of the month, or the last day of a shorter month.
+    ScheduledPaymentRequest:
+      type: object
+      required: [fromAccountId, payeeId, amount, frequency, startDate]
+      properties:
+        fromAccountId:
+          type: integer
+          format: int64
+        payeeId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          description: Australian dollars, at most two decimals.
+          example: '84.50'
+        reference:
+          type: string
+          description: As in PayeePaymentRequest.
+        frequency:
+          $ref: '#/components/schemas/PaymentFrequency'
+        startDate:
+          type: string
+          format: date
+          description: First payment, from today to a year from now.
+        endDate:
+          type: string
+          format: date
+          description: No payment is made after this date. Not allowed for ONCE.
+    ScheduledPayment:
+      type: object
+      required: [id, fromAccountId, payeeId, rail, payeeName, payeeDestination, amount, frequency, startDate, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        fromAccountId:
+          type: integer
+          format: int64
+        payeeId:
+          type: string
+          format: uuid
+        rail:
+          $ref: '#/components/schemas/PaymentRail'
+        payeeName:
+          type: string
+        payeeDestination:
+          type: string
+        amount:
+          type: string
+          example: '84.50'
+        reference:
+          type: string
+          nullable: true
+        frequency:
+          $ref: '#/components/schemas/PaymentFrequency'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+          nullable: true
+        nextDate:
+          type: string
+          format: date
+          nullable: true
+          description: Null once finished or cancelled.
+        status:
+          type: string
+          enum: [ACTIVE, FINISHED, CANCELLED]
+        lastRun:
+          $ref: '#/components/schemas/ScheduledPaymentRun'
+    ScheduledPaymentRun:
+      type: object
+      description: The newest payment attempted. Absent before the first.
+      required: [date, outcome]
+      properties:
+        date:
+          type: string
+          format: date
+        outcome:
+          type: string
+          enum: [PAID, UNDER_REVIEW, FAILED]
+        transactionId:
+          type: integer
+          format: int64
+          nullable: true
+        failureCode:
+          type: string
+          nullable: true
+        failureDetail:
+          type: string
+          nullable: true
+          description: Why the payment was refused, worded for the customer.
     DepositRequest:
       type: object
       required:

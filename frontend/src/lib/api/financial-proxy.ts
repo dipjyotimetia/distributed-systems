@@ -19,7 +19,7 @@ export async function forwardFinancialRequest(
 
   try {
     let body: Uint8Array<ArrayBuffer> | undefined;
-    if (request.method === 'POST') {
+    if (request.method === 'POST' || request.method === 'PATCH') {
       const key = request.headers.get('idempotency-key');
       if (key) headers.set('idempotency-key', key);
       const mediaType = request.headers

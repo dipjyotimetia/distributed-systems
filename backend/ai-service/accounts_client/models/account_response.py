@@ -17,8 +17,9 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from typing_extensions import Annotated
 from accounts_client.models.account_status import AccountStatus
 from typing import Optional, Set
 from typing_extensions import Self
@@ -29,17 +30,29 @@ class AccountResponse(BaseModel):
     """ # noqa: E501
     id: Optional[StrictInt] = None
     user_id: Optional[StrictInt] = Field(default=None, alias="userId")
-    account_number: Optional[StrictStr] = Field(default=None, alias="accountNumber")
-    balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted ledger balance.")
+    bsb: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, description="Bank State Branch, six digits without a hyphen. The same for every account at this bank.")
+    account_number: Optional[StrictStr] = Field(default=None, description="Nine digits. Accounts opened before BSBs were introduced keep their 12-digit number.", alias="accountNumber")
+    balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted ledger balance. Negative on a credit card while money is owed.")
+    credit_limit: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="How far below zero the balance may go. Null unless the account is a credit card.", alias="creditLimit")
     held_amount: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Sum of RESERVED movement reservations that debit this account.", alias="heldAmount")
-    available_balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted balance minus heldAmount. This is what the customer can still spend.", alias="availableBalance")
+    available_balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted balance minus heldAmount, plus creditLimit on a credit card. This is what the customer can still spend.", alias="availableBalance")
     account_type: Optional[StrictStr] = Field(default=None, alias="accountType")
     currency: Optional[StrictStr] = None
     status: Optional[AccountStatus] = None
     nickname: Optional[StrictStr] = Field(default=None, description="Customer label. Null when the account has none.")
     created_at: Optional[StrictStr] = Field(default=None, alias="createdAt")
     updated_at: Optional[StrictStr] = Field(default=None, alias="updatedAt")
-    __properties: ClassVar[List[str]] = ["id", "userId", "accountNumber", "balance", "heldAmount", "availableBalance", "accountType", "currency", "status", "nickname", "createdAt", "updatedAt"]
+    __properties: ClassVar[List[str]] = ["id", "userId", "bsb", "accountNumber", "balance", "creditLimit", "heldAmount", "availableBalance", "accountType", "currency", "status", "nickname", "createdAt", "updatedAt"]
+
+    @field_validator('bsb')
+    def bsb_validate_regular_expression(cls, value):
+        """Validates the regular expression"""
+        if value is None:
+            return value
+
+        if not re.match(r"^[0-9]{6}$", value):
+            raise ValueError(r"must validate the regular expression /^[0-9]{6}$/")
+        return value
 
     model_config = ConfigDict(
         populate_by_name=True,
@@ -80,6 +93,11 @@ class AccountResponse(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # set to None if credit_limit (nullable) is None
+        # and model_fields_set contains the field
+        if self.credit_limit is None and "credit_limit" in self.model_fields_set:
+            _dict['creditLimit'] = None
+
         # set to None if nickname (nullable) is None
         # and model_fields_set contains the field
         if self.nickname is None and "nickname" in self.model_fields_set:
@@ -99,8 +117,10 @@ class AccountResponse(BaseModel):
         _obj = cls.model_validate({
             "id": obj.get("id"),
             "userId": obj.get("userId"),
+            "bsb": obj.get("bsb"),
             "accountNumber": obj.get("accountNumber"),
             "balance": obj.get("balance"),
+            "creditLimit": obj.get("creditLimit"),
             "heldAmount": obj.get("heldAmount"),
             "availableBalance": obj.get("availableBalance"),
             "accountType": obj.get("accountType"),

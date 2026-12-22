@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import React, { useEffect, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -10,11 +10,46 @@ import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import PageHeader from '@/components/ui/PageHeader';
-import { AccountsAPI } from '@/lib/api/accounts';
+import { AccountsAPI, type AccountProduct } from '@/lib/api/accounts';
 import { createAccountSchema } from '@/lib/utils/validation';
-import { productName } from '@/lib/format';
+import { formatMoney, productName } from '@/lib/format';
 
 const accountTypes = ['CHECKING', 'SAVINGS', 'CREDIT', 'INVESTMENT'] as const;
+
+/** "2.50% a year" from the decimal fraction the service sends. */
+function formatRate(rate: string) {
+  return `${(Number(rate) * 100).toFixed(2)}% a year`;
+}
+
+function ProductTerms({ product }: { product: AccountProduct }) {
+  const earnsInterest = Number(product.annualInterestRate) > 0;
+  return (
+    <div className='rounded-2xl bg-[#f6f1e6] p-4 text-sm' aria-live='polite'>
+      <p className='text-ink/80'>{product.summary}</p>
+      <dl className='mt-3 grid grid-cols-2 gap-4'>
+        <div>
+          <dt className='text-xs text-ink/65'>Interest rate</dt>
+          <dd className='mt-0.5 font-semibold text-ink'>
+            {earnsInterest ? formatRate(product.annualInterestRate) : 'None'}
+          </dd>
+          {earnsInterest && (
+            <dd className='text-xs text-ink/65'>
+              Worked out daily, paid monthly
+            </dd>
+          )}
+        </div>
+        <div>
+          <dt className='text-xs text-ink/65'>Monthly fee</dt>
+          <dd className='mt-0.5 font-semibold text-ink'>
+            {Number(product.monthlyFee) > 0
+              ? formatMoney(Number(product.monthlyFee))
+              : 'None'}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
 
 const CreateAccountPage: React.FC = () => {
   const router = useRouter();
@@ -22,6 +57,7 @@ const CreateAccountPage: React.FC = () => {
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(createAccountSchema),
@@ -30,6 +66,26 @@ const CreateAccountPage: React.FC = () => {
       currency: 'AUD',
     },
   });
+
+  const accountType = useWatch({ control, name: 'accountType' });
+  const [products, setProducts] = useState<AccountProduct[]>([]);
+  const [productsError, setProductsError] = useState('');
+  const product = products.find(item => item.code === accountType);
+
+  useEffect(() => {
+    let active = true;
+    AccountsAPI.getProducts().then(
+      list => {
+        if (active) setProducts(list);
+      },
+      (failure: Error) => {
+        if (active) setProductsError(failure.message);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onSubmit = async (data: {
     accountType: 'CHECKING' | 'SAVINGS' | 'CREDIT' | 'INVESTMENT';
@@ -102,6 +158,19 @@ const CreateAccountPage: React.FC = () => {
               )}
             </div>
 
+            {product && <ProductTerms product={product} />}
+            {accountType === 'CREDIT' && (
+              <Link
+                href='/accounts/credit-card'
+                className='inline-block text-sm font-medium text-brass hover:text-ink'
+              >
+                Apply for a credit card
+              </Link>
+            )}
+            {productsError && (
+              <p className='text-sm text-ink/70'>{productsError}</p>
+            )}
+
             <Input
               id='initialBalance'
               label='Opening balance'
@@ -109,7 +178,7 @@ const CreateAccountPage: React.FC = () => {
               step='0.01'
               min='0'
               placeholder='0.00'
-              helperText='Optional. Leave blank to open the account at zero.'
+              helperText='Optional, up to $10,000. Leave blank to open the account at zero.'
               error={errors.initialBalance?.message}
               {...register('initialBalance', {
                 setValueAs: (value: string) =>
@@ -122,7 +191,7 @@ const CreateAccountPage: React.FC = () => {
               label='Currency'
               maxLength={3}
               autoCapitalize='characters'
-              helperText='Three-letter code, AUD by default. Outbound payments are sent from AUD accounts.'
+              helperText='Three-letter code, AUD by default. You can only pay people and bills from AUD accounts.'
               error={errors.currency?.message}
               {...register('currency', {
                 setValueAs: (value: string) => (value ?? '').toUpperCase(),

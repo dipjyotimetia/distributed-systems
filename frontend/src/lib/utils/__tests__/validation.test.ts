@@ -66,7 +66,6 @@ describe('Validation Schemas', () => {
         email: 'test@example.com',
         password: 'Password123',
         confirmPassword: 'Password123',
-        seedAccountData: false,
       };
 
       const result = registerSchema.safeParse(validData);
@@ -79,7 +78,6 @@ describe('Validation Schemas', () => {
         email: 'test@example.com',
         password: 'Password123',
         confirmPassword: 'Password123',
-        seedAccountData: false,
       };
 
       const result = registerSchema.safeParse(invalidData);
@@ -95,7 +93,6 @@ describe('Validation Schemas', () => {
         email: 'test@example.com',
         password: 'Password123',
         confirmPassword: 'Password123',
-        seedAccountData: false,
       };
 
       const result = registerSchema.safeParse(invalidData);
@@ -111,7 +108,6 @@ describe('Validation Schemas', () => {
         email: 'invalid-email',
         password: 'Password123',
         confirmPassword: 'Password123',
-        seedAccountData: false,
       };
 
       const result = registerSchema.safeParse(invalidData);
@@ -127,7 +123,6 @@ describe('Validation Schemas', () => {
         email: 'test@example.com',
         password: 'Password123',
         confirmPassword: 'differentpassword',
-        seedAccountData: false,
       };
 
       const result = registerSchema.safeParse(invalidData);
@@ -150,7 +145,6 @@ describe('Validation Schemas', () => {
         email: 'test@example.com',
         password,
         confirmPassword: password,
-        seedAccountData: false,
       });
       expect(result.success).toBe(false);
       if (!result.success) {
@@ -166,7 +160,6 @@ describe('Validation Schemas', () => {
         email: 'test@example.com',
         password,
         confirmPassword: password,
-        seedAccountData: false,
       }).success).toBe(true);
     });
 
@@ -176,7 +169,6 @@ describe('Validation Schemas', () => {
         email: `${'a'.repeat(95)}@example.com`,
         password: 'Password123',
         confirmPassword: 'Password123',
-        seedAccountData: false,
       });
       expect(result.success).toBe(false);
     });
@@ -202,7 +194,7 @@ describe('Validation Schemas', () => {
       const result = createAccountSchema.safeParse(validData);
       expect(result.success).toBe(true);
       if (result.success) {
-        expect(result.data.currency).toBe('USD');
+        expect(result.data.currency).toBe('AUD');
       }
     });
 
@@ -227,6 +219,15 @@ describe('Validation Schemas', () => {
       if (!result.success) {
         expect(result.error.issues[0].message).toBe('Initial balance cannot be negative');
       }
+    });
+
+    it('rejects an opening balance above what accounts-service accepts', () => {
+      expect(
+        createAccountSchema.safeParse({ accountType: 'SAVINGS', initialBalance: 10000 }).success,
+      ).toBe(true);
+      expect(
+        createAccountSchema.safeParse({ accountType: 'SAVINGS', initialBalance: 10000.01 }).success,
+      ).toBe(false);
     });
 
     it('rejects invalid currency format', () => {

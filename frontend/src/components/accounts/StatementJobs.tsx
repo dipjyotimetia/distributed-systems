@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { apiFetch } from '@/lib/api/fetch';
+import { formatDateTime } from '@/lib/format';
 
 type Job = {
   id: string;
@@ -87,7 +88,7 @@ export default function StatementJobs({ accountId }: { accountId: number }) {
         <ul className="divide-y divide-line">
           {jobs.map(job => (
             <li className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3" key={job.id}>
-              <time dateTime={job.createdAt}>{new Date(job.createdAt).toLocaleString()}</time>
+              <time dateTime={job.createdAt}>{formatDateTime(job.createdAt)}</time>
               <span>{labels[job.status]}</span>
               {job.status === 'READY' && (
                 <a className="font-medium text-brass underline" href={`${path}/${job.id}/download`}>Download JSON</a>

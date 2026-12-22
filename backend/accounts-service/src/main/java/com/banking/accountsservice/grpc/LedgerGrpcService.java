@@ -1,5 +1,6 @@
 package com.banking.accountsservice.grpc;
 
+import com.banking.accountsservice.entity.Account;
 import com.banking.accountsservice.security.JwtTokenUtil;
 import com.banking.accountsservice.security.OpenBankingInternalTokens;
 import com.banking.accountsservice.service.AccountService;
@@ -7,6 +8,7 @@ import com.banking.accountsservice.service.MovementReservations;
 import com.banking.accountsservice.service.MovementReservations.Action;
 import com.banking.accountsservice.service.MovementReservations.Fx;
 import com.banking.accountsservice.service.MovementReservations.Movement;
+import com.banking.accountsservice.service.MovementReservations.Narrative;
 import io.grpc.Context;
 import jakarta.annotation.PostConstruct;
 import io.grpc.Metadata;
@@ -20,6 +22,8 @@ import ledger.v1.GetAccountRequest;
 import ledger.v1.GetAccountResponse;
 import ledger.v1.MovementRequest;
 import ledger.v1.MovementResult;
+import ledger.v1.ResolveAccountRequest;
+import ledger.v1.ResolveAccountResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -33,6 +37,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Set;
 import java.util.UUID;
@@ -135,6 +140,28 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     }
 
     @Override
+    public void resolveAccount(ResolveAccountRequest request, StreamObserver<ResolveAccountResponse> response) {
+        if (!signed("account-resolve:v1:" + request.getBsb() + ":" + request.getAccountNumber(),
+                header("x-movement-signature"), secret)) {
+            response.onError(Status.PERMISSION_DENIED.asRuntimeException());
+            return;
+        }
+        var found = accounts.resolve(request.getBsb(), request.getAccountNumber());
+        if (found.isEmpty()) {
+            response.onError(Status.NOT_FOUND.withDescription("Account not found").asRuntimeException());
+            return;
+        }
+        var account = found.get();
+        response.onNext(ResolveAccountResponse.newBuilder()
+                .setAccountId(account.getId())
+                .setUserId(account.getUserId())
+                .setCurrency(account.getCurrency())
+                .setActive(account.getStatus() == Account.Status.ACTIVE)
+                .build());
+        response.onCompleted();
+    }
+
+    @Override
     public void reserve(ExactMovementCommand command, StreamObserver<ExactMovementOutcome> response) {
         exact(command, response, Action.RESERVE, ExactMovementOutcome.Status.STATUS_RESERVED);
     }
@@ -191,25 +218,28 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
             Movement movement = new Movement(request.getUserId(),
                     request.hasFromAccountId() ? request.getFromAccountId() : null,
                     request.hasToAccountId() ? request.getToAccountId() : null,
-                    new BigDecimal(request.getAmount()));
+                    new BigDecimal(request.getAmount()), request.hasToUserId() ? request.getToUserId() : null);
             Fx fx = fx(request);
-            if (fx != null && outbound) {
-                throw new IllegalArgumentException("Outbound payments are single currency");
+            Narrative narrative = new Narrative(request.hasFromNarrative() ? request.getFromNarrative() : null,
+                    request.hasToNarrative() ? request.getToNarrative() : null);
+            if (outbound && (fx != null || movement.toUserId() != null || !narrative.equals(Narrative.NONE))) {
+                throw new IllegalArgumentException("Outbound payments carry one account, one currency and no narrative");
             }
             if (!shapeAllowed(movement, fx)) {
                 response.onError(debitOnlyDenied());
                 return;
             }
-            if (!signed(scope, operation, action, movement, fx, header("x-movement-signature"), secret)) {
+            if (!signed(canonical(scope, operation, action, movement, fx, narrative),
+                    header("x-movement-signature"), secret)) {
                 response.onError(Status.PERMISSION_DENIED.asRuntimeException());
                 return;
             }
             if (outbound) {
                 reservations.applyOutbound(operation, action, movement);
             } else if (fx != null) {
-                reservations.apply(operation, action, movement, fx);
+                reservations.apply(operation, action, movement, fx, narrative);
             } else {
-                reservations.apply(operation, action, movement);
+                reservations.apply(operation, action, movement, narrative);
             }
             response.onNext(MovementResult.getDefaultInstance());
             response.onCompleted();
@@ -253,21 +283,15 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
     }
 
     private boolean signed(String scope, UUID operation, Action action, Movement movement, String signature, String key) {
-        return signed(scope, operation, action, movement, null, signature, key);
+        return signed(canonical(scope, operation, action, movement, null, Narrative.NONE), signature, key);
     }
 
-    /**
-     * The canonical string of a cross-currency movement extends the same-currency one with the credit leg, so a
-     * signature for one amount cannot be replayed with another rate or quote. Amounts and rate use the scales
-     * {@link Fx} normalises to (2 and 8).
-     */
-    private boolean signed(String scope, UUID operation, Action action, Movement movement, Fx fx, String signature,
-                           String key) {
+    private static boolean signed(String canonical, String signature, String key) {
         if (signature == null) {
             return false;
         }
         try {
-            byte[] expected = mac(key, canonical(scope, operation, action, movement, fx));
+            byte[] expected = mac(key, canonical);
             return MessageDigest.isEqual(expected, HexFormat.of().parseHex(signature));
         } catch (IllegalArgumentException | GeneralSecurityException invalid) {
             return false;
@@ -276,16 +300,28 @@ public class LedgerGrpcService extends AccountLedgerGrpc.AccountLedgerImplBase {
 
     /**
      * The string every ledger caller signs. Absent account ids render as {@code null}; amounts use
-     * {@link BigDecimal#toPlainString()}. Golden vectors: {@code LedgerSignatureVectorsTest}.
+     * {@link BigDecimal#toPlainString()}. A cross-currency movement appends its credit leg (scales 2 and 8), a payment
+     * to another customer appends that customer, and narratives are appended in Base64 so that their text cannot
+     * imitate another field. Golden vectors: {@code LedgerSignatureVectorsTest}.
      */
-    static String canonical(String scope, UUID operation, Action action, Movement movement, Fx fx) {
+    static String canonical(String scope, UUID operation, Action action, Movement movement, Fx fx, Narrative narrative) {
         String data = scope + operation + ":" + action + ":" + movement.userId()
                 + ":" + movement.fromAccountId() + ":" + movement.toAccountId() + ":" + movement.amount().toPlainString();
         if (fx != null) {
             data += ":fx:" + fx.debitCurrency() + ":" + fx.creditAmount().toPlainString() + ":" + fx.creditCurrency()
                     + ":" + fx.rate().toPlainString() + ":" + fx.quoteId();
         }
+        if (movement.toUserId() != null) {
+            data += ":to-user:" + movement.toUserId();
+        }
+        if (!narrative.equals(Narrative.NONE)) {
+            data += ":text:" + base64(narrative.from()) + ":" + base64(narrative.to());
+        }
         return data;
+    }
+
+    private static String base64(String text) {
+        return text == null ? "" : Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
     }
 
     static byte[] mac(String key, String data) throws GeneralSecurityException {

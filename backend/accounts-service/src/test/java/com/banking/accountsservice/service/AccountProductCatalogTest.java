@@ -42,7 +42,7 @@ class AccountProductCatalogTest {
 
         assertEquals("0.0000", products.get(2).annualInterestRate());
         assertEquals("NONE", products.get(2).interestPosting());
-        assertEquals("Credit-labelled deposit account. Balances stay non-negative; this product is not a revolving receivable.",
+        assertEquals("For card spending from your own money. To borrow, apply for a credit card instead.",
                 products.get(2).summary());
         assertEquals("0.0100", products.get(3).annualInterestRate());
         assertEquals("ACT_365F", products.get(3).accrualBasis());

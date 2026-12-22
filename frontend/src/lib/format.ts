@@ -38,6 +38,12 @@ export function maskAccount(accountNumber: string) {
   return `•••• ${compact.slice(-4)}`;
 }
 
+/** "999-001" for 999001, the way Australian banks print a BSB. */
+export function formatBsb(bsb: string) {
+  const digits = bsb.replace(/\D/g, '');
+  return digits.length === 6 ? `${digits.slice(0, 3)}-${digits.slice(3)}` : bsb;
+}
+
 export function formatAccountType(accountType: string) {
   return (
     accountType.charAt(0).toUpperCase() + accountType.slice(1).toLowerCase()
@@ -47,7 +53,7 @@ export function formatAccountType(accountType: string) {
 const productNames: Record<string, string> = {
   CHECKING: 'Everyday account',
   SAVINGS: 'Savings account',
-  CREDIT: 'Credit card',
+  CREDIT: 'Credit account',
   INVESTMENT: 'Investment account',
 };
 
@@ -58,13 +64,29 @@ export function productName(accountType: string) {
   );
 }
 
+/** A credit card borrows up to a limit. Other accounts, prepaid credit accounts included, have none. */
+export function isCreditCard(account: { creditLimit?: number | null }) {
+  return typeof account.creditLimit === 'number';
+}
+
+/** What kind of account this is, e.g. "Everyday account" or "Credit card". */
+export function accountKind(account: {
+  accountType: string;
+  creditLimit?: number | null;
+}) {
+  return isCreditCard(account)
+    ? 'Credit card'
+    : productName(account.accountType);
+}
+
 /** The account's nickname when the customer gave it one, otherwise its product name. */
 export function accountName(account: {
   accountType: string;
   nickname?: string | null;
+  creditLimit?: number | null;
 }) {
   const nickname = account.nickname?.trim();
-  return nickname ? nickname : productName(account.accountType);
+  return nickname ? nickname : accountKind(account);
 }
 
 /**
@@ -97,8 +119,15 @@ export function availableFunds(account: {
     : account.balance;
 }
 
-function toDate(value: string | Date) {
-  return value instanceof Date ? value : new Date(value);
+/**
+ * Reads a time from the API. transactions-service sends UTC times with no zone ("2026-12-22T00:49:54"),
+ * which a browser would otherwise read as local time and show up to 11 hours out in Australia.
+ */
+export function toDate(value: string | Date) {
+  if (value instanceof Date) return value;
+  return new Date(
+    /^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(value) ? `${value}Z` : value,
+  );
 }
 
 function isValid(date: Date) {
@@ -115,6 +144,32 @@ export function formatDate(value: string | Date | undefined | null) {
     month: 'short',
     year: 'numeric',
   });
+}
+
+/** "19 Dec 2026" for a calendar date like "2026-12-19", which has no time or zone. */
+export function formatCalendarDate(value: string) {
+  const [year, month, day] = value.split('-').map(Number);
+  return formatDate(new Date(year, month - 1, day));
+}
+
+/** Today in Sydney as "2026-12-19", the bank's day for payments and limits. */
+export function bankToday(now: Date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Australia/Sydney',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+/** The moment a calendar date like "2026-12-01" begins in Sydney, which can be 10 or 11 hours ahead of UTC. */
+export function bankMidnight(date: string) {
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  for (const offset of [11, 10]) {
+    const start = new Date(midnight - offset * 3_600_000);
+    if (bankToday(start) === date) return start;
+  }
+  throw new RangeError(`Not a calendar date: ${date}`);
 }
 
 /** "19 Dec 2026, 9:30 am" */

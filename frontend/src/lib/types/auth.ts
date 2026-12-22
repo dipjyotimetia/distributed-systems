@@ -4,6 +4,13 @@ export interface User {
   username: string;
   email: string;
   roles: string[];
+  legalName?: string | null;
+  phone?: string | null;
+  addressLine1?: string | null;
+  locality?: string | null;
+  region?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -17,7 +24,6 @@ export interface RegisterRequest {
   username: string;
   email: string;
   password: string;
-  seedAccountData?: boolean;
 }
 
 export interface AuthResponse {

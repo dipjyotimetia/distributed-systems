@@ -118,6 +118,7 @@ public class MandateService {
         }
         // Throws 404 when the caller cannot see the account (the same visibility test the transfer applies to
         // the source account) and 503 when the currency cannot be determined.
+        currencies.requirePayable(request.getFromAccountId(), http);
         String accountCurrency = currencies.currencyOf(request.getFromAccountId(), http);
         if (!request.getCurrency().equals(accountCurrency)) {
             throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, MandatePolicy.INVALID,

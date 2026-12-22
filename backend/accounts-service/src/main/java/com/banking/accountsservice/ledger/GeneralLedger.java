@@ -32,7 +32,7 @@ public class GeneralLedger {
     private final AccountRepository accounts;
 
     /** Entry kinds that are never reversed: interest is linked to accruals, the others re-state balances. */
-    private static final Set<String> NOT_REVERSIBLE = Set.of("INTEREST", "GL_CONVERSION", "REVERSAL");
+    private static final Set<String> NOT_REVERSIBLE = Set.of("INTEREST", "CARD_INTEREST", "GL_CONVERSION", "REVERSAL");
 
     public GeneralLedger(JdbcTemplate jdbc, Clock ledgerClock, BusinessCalendar calendar, AccountRepository accounts) {
         this.jdbc = jdbc;
@@ -78,6 +78,15 @@ public class GeneralLedger {
         return entryId;
     }
 
+    /** The leg of a customer's own account, on the control account its balance belongs to. */
+    private JournalLine customerLeg(long accountId, Side side, String currency, BigDecimal amount) {
+        boolean creditCard = !jdbc.queryForList("""
+                SELECT id FROM accounts_service.accounts WHERE id = ? AND credit_limit IS NOT NULL
+                """, Long.class, accountId).isEmpty();
+        return creditCard ? JournalLine.creditCard(accountId, side, currency, amount)
+                : JournalLine.customer(accountId, side, currency, amount);
+    }
+
     public boolean exists(UUID operationId, String source) {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM accounts_service.journal_entries WHERE operation_id = ? AND source = ?
@@ -97,12 +106,12 @@ public class GeneralLedger {
         }
         var lines = new ArrayList<JournalLine>();
         if (fromAccountId != null) {
-            lines.add(JournalLine.customer(fromAccountId, Side.DEBIT, currency, amount));
+            lines.add(customerLeg(fromAccountId, Side.DEBIT, currency, amount));
         } else {
             lines.add(JournalLine.gl(GlAccount.CLEARING_NOSTRO, Side.DEBIT, currency, amount));
         }
         if (toAccountId != null) {
-            lines.add(JournalLine.customer(toAccountId, Side.CREDIT, currency, amount));
+            lines.add(customerLeg(toAccountId, Side.CREDIT, currency, amount));
         } else {
             lines.add(JournalLine.gl(GlAccount.CLEARING_NOSTRO, Side.CREDIT, currency, amount));
         }
@@ -128,10 +137,10 @@ public class GeneralLedger {
             throw new IllegalArgumentException("A cross-currency movement needs two currencies");
         }
         return post(new JournalDraft(operationId, source, null, businessDate(), List.of(
-                JournalLine.customer(fromAccountId, Side.DEBIT, debitCurrency, debitAmount),
+                customerLeg(fromAccountId, Side.DEBIT, debitCurrency, debitAmount),
                 JournalLine.gl(GlAccount.FX_POSITION_BOUGHT, Side.CREDIT, debitCurrency, debitAmount),
                 JournalLine.gl(GlAccount.FX_POSITION_SOLD, Side.DEBIT, creditCurrency, creditAmount),
-                JournalLine.customer(toAccountId, Side.CREDIT, creditCurrency, creditAmount))));
+                customerLeg(toAccountId, Side.CREDIT, creditCurrency, creditAmount))));
     }
 
     /**
@@ -144,7 +153,7 @@ public class GeneralLedger {
         BigDecimal amount = delta.abs();
         Side customerSide = delta.signum() > 0 ? Side.CREDIT : Side.DEBIT;
         return post(new JournalDraft(operationId, source, description, businessDate, List.of(
-                JournalLine.customer(accountId, customerSide, currency, amount),
+                customerLeg(accountId, customerSide, currency, amount),
                 JournalLine.gl(counter, customerSide.opposite(), currency, amount))));
     }
 
@@ -153,9 +162,9 @@ public class GeneralLedger {
      * account it touched, in this transaction. Accounts are locked with {@code findByIdForUpdate} and changed
      * through the entity, so a stale copy cannot overwrite the new balance.
      *
-     * <p>Rejected with 409 when the entry is an INTEREST, GL_CONVERSION or REVERSAL entry, when a touched
+     * <p>Rejected with 409 when the entry is an INTEREST, CARD_INTEREST, GL_CONVERSION or REVERSAL entry, when a touched
      * account is not ACTIVE, or when a debit would take an account below its held funds (balance minus
-     * holds must stay at or above zero). Reversing an entry twice returns the existing reversal.
+     * holds must stay at or above zero, or a credit card's limit). Reversing an entry twice returns the existing reversal.
      */
     @Transactional
     public long reverse(long entryId, String reason) {
@@ -198,17 +207,18 @@ public class GeneralLedger {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Account " + change.getKey() + " is not active");
             }
             BigDecimal next = account.getBalance().add(change.getValue());
+            BigDecimal credit = account.isCreditCard() ? account.getCreditLimit() : BigDecimal.ZERO;
             if (change.getValue().signum() < 0) {
                 BigDecimal held = jdbc.queryForObject("""
                         SELECT COALESCE(SUM(amount), 0) FROM accounts_service.movement_reservations
                         WHERE state = 'RESERVED' AND from_account_id = ?
                         """, BigDecimal.class, change.getKey());
-                if (next.subtract(held).signum() < 0) {
+                if (next.add(credit).subtract(held).signum() < 0) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Reversal would overdraw account " + change.getKey() + " below its held funds");
                 }
             }
-            if (next.signum() < 0) {
+            if (next.add(credit).signum() < 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Reversal would overdraw account " + change.getKey());
             }
             account.setBalance(next);

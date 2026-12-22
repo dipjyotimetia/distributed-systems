@@ -14,6 +14,10 @@ services:
   kyc-worker:
     environment:
       OTEL_SDK_DISABLED: "true"
+  openbanking-service:
+    ports: !reset []
+    environment:
+      OTEL_SDK_DISABLED: "true"
   cards-service:
     ports: !reset []
     environment:

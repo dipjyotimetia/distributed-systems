@@ -5,6 +5,7 @@ import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.MovementReservations;
 import com.banking.accountsservice.service.MovementReservations.Action;
 import com.banking.accountsservice.service.MovementReservations.Movement;
+import com.banking.accountsservice.service.MovementReservations.Narrative;
 import io.grpc.ManagedChannel;
 import io.grpc.Metadata;
 import io.grpc.Server;
@@ -88,7 +89,7 @@ class LedgerDebitOnlyClientsTest {
         if (from != null) request.setFromAccountId(from);
         if (to != null) request.setToAccountId(to);
         String signature = sign(LedgerGrpcService.canonical("account-movement:v1:", operation, Action.RESERVE,
-                new Movement(42, from, to, new BigDecimal("25.00")), null));
+                new Movement(42, from, to, new BigDecimal("25.00")), null, Narrative.NONE));
         return call(client, signature, stub -> stub.applyMovement(request.build()));
     }
 
@@ -100,7 +101,7 @@ class LedgerDebitOnlyClientsTest {
         if (from != null) command.setFromAccountId(from);
         if (to != null) command.setToAccountId(to);
         String signature = sign(LedgerGrpcService.canonical("exact-internal-movement:v1:AUD:", operation,
-                Action.RESERVE, new Movement(42, from, to, new BigDecimal("25.00")), null));
+                Action.RESERVE, new Movement(42, from, to, new BigDecimal("25.00")), null, Narrative.NONE));
         return call(client, signature, stub -> stub.reserve(command.build()));
     }
 
@@ -126,19 +127,19 @@ class LedgerDebitOnlyClientsTest {
     @Test
     void debitOnlyClientMayDebit() throws Exception {
         assertEquals(Status.Code.OK, apply("intruder-client", 1001L, null));
-        verify(reservations).apply(any(), any(), any());
+        verify(reservations).apply(any(), any(), any(), any(Narrative.class));
     }
 
     @Test
     void debitOnlyClientMayNotCredit() throws Exception {
         assertEquals(Status.Code.PERMISSION_DENIED, apply("intruder-client", null, 1002L));
-        verify(reservations, never()).apply(any(), any(), any());
+        verify(reservations, never()).apply(any(), any(), any(), any(Narrative.class));
     }
 
     @Test
     void debitOnlyClientMayNotTransfer() throws Exception {
         assertEquals(Status.Code.PERMISSION_DENIED, apply("intruder-client", 1001L, 1002L));
-        verify(reservations, never()).apply(any(), any(), any());
+        verify(reservations, never()).apply(any(), any(), any(), any(Narrative.class));
     }
 
     @Test

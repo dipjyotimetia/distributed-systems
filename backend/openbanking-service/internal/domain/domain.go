@@ -104,6 +104,8 @@ type AccessEntry struct {
 // Repository is the persistence the HTTP layer needs. store.Postgres implements it.
 type Repository interface {
 	CreateRecipient(ctx context.Context, r Recipient) (Recipient, error)
+	// ActiveRecipients lists recipients that can receive a consent, by name.
+	ActiveRecipients(ctx context.Context) ([]Recipient, error)
 	RecipientByID(ctx context.Context, id string) (Recipient, error)
 	RecipientByClientID(ctx context.Context, clientID string) (Recipient, error)
 	RecipientByMTLSSubject(ctx context.Context, subject string) (Recipient, error)

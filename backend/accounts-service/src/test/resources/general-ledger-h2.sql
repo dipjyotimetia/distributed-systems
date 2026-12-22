@@ -1,4 +1,4 @@
--- H2 mirror of V7__General_ledger.sql for the in-memory test profile. Keep it in step with V7 and V8 (the FX position accounts).
+-- H2 mirror of V7__General_ledger.sql for the in-memory test profile. Keep it in step with V7, V8 (the FX position accounts) and V13 (credit cards).
 -- H2 cannot run the PL/pgSQL triggers (balance, same-transaction, append-only) or the privilege block, nor
 -- partial indexes. Those are covered by GeneralLedgerPostgresTest and GeneralLedgerMigrationPostgresTest,
 -- which run in CI against a real Postgres. Constraints, checks and indexes are mirrored here.
@@ -17,7 +17,9 @@ INSERT INTO accounts_service.gl_accounts (code, name, account_type, is_control) 
     ('FEE_INCOME', 'Fee income', 'INCOME', FALSE),
     ('INTEREST_EXPENSE', 'Interest expense', 'EXPENSE', FALSE),
     ('FX_POSITION_BOUGHT', 'FX position: currency bought from customers', 'LIABILITY', FALSE),
-    ('FX_POSITION_SOLD', 'FX position: currency sold to customers', 'ASSET', FALSE);
+    ('FX_POSITION_SOLD', 'FX position: currency sold to customers', 'ASSET', FALSE),
+    ('CARD_RECEIVABLES', 'Credit card receivables (control)', 'ASSET', TRUE),
+    ('INTEREST_INCOME', 'Interest income', 'INCOME', FALSE);
 
 CREATE TABLE accounts_service.journal_entries (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -38,14 +40,14 @@ CREATE TABLE accounts_service.journal_lines (
     line_no SMALLINT NOT NULL,
     gl_code VARCHAR(32) NOT NULL CONSTRAINT journal_line_gl_code CHECK (gl_code IN (
         'CLEARING_NOSTRO', 'CUSTOMER_DEPOSITS', 'SUSPENSE', 'OPENING_BALANCE_EQUITY', 'FEE_INCOME', 'INTEREST_EXPENSE',
-        'FX_POSITION_BOUGHT', 'FX_POSITION_SOLD')),
+        'FX_POSITION_BOUGHT', 'FX_POSITION_SOLD', 'CARD_RECEIVABLES', 'INTEREST_INCOME')),
     customer_account_id BIGINT REFERENCES accounts_service.accounts(id),
     side CHAR(1) NOT NULL CHECK (side IN ('D', 'C')),
     currency VARCHAR(3) NOT NULL CHECK (REGEXP_LIKE(currency, '^[A-Z]{3}$')),
     amount NUMERIC(19,2) NOT NULL CHECK (amount > 0),
     UNIQUE (entry_id, line_no),
     CONSTRAINT journal_line_customer_leg CHECK (
-        (gl_code = 'CUSTOMER_DEPOSITS') = (customer_account_id IS NOT NULL))
+        (gl_code IN ('CUSTOMER_DEPOSITS', 'CARD_RECEIVABLES')) = (customer_account_id IS NOT NULL))
 );
 
 CREATE INDEX journal_lines_customer ON accounts_service.journal_lines(customer_account_id);
@@ -116,4 +118,22 @@ CREATE TABLE accounts_service.account_eod_snapshots (
     balance NUMERIC(19,2) NOT NULL,
     held NUMERIC(19,2) NOT NULL,
     PRIMARY KEY (account_id, business_date)
+);
+
+CREATE TABLE accounts_service.credit_card_terms (
+    account_id BIGINT PRIMARY KEY REFERENCES accounts_service.accounts(id),
+    annual_rate NUMERIC(9,6) NOT NULL CHECK (annual_rate >= 0 AND annual_rate <= 1),
+    revolving BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+-- One row per month-end statement. outcome stays null until the due date is closed.
+CREATE TABLE accounts_service.credit_card_statements (
+    account_id BIGINT NOT NULL REFERENCES accounts_service.accounts(id),
+    statement_date DATE NOT NULL,
+    closing_balance NUMERIC(19,2) NOT NULL CHECK (closing_balance >= 0),
+    minimum_due NUMERIC(19,2) NOT NULL CHECK (minimum_due >= 0),
+    due_date DATE NOT NULL,
+    outcome VARCHAR(12) CHECK (outcome IN ('NOTHING_DUE', 'PAID', 'MINIMUM', 'MISSED')),
+    PRIMARY KEY (account_id, statement_date),
+    CHECK (minimum_due <= closing_balance AND due_date > statement_date)
 );
