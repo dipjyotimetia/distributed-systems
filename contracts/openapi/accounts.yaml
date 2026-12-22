@@ -82,6 +82,25 @@ paths:
         '404': {description: Unknown or foreign job}
         '409': {description: Statement generation is pending}
         '410': {description: Statement expired}
+  /api/v2/accounts/{accountId}/statement-jobs/{jobId}/document:
+    parameters:
+      - {name: accountId, in: path, required: true, schema: {type: integer, format: int64}}
+      - {name: jobId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [exactAccounts]
+      operationId: downloadPeriodStatementPdf
+      summary: The same period statement as a PDF, with the customer's name and address
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Period statement, available for seven days after generation
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '401': {description: Authentication required}
+        '404': {description: Unknown or foreign job}
+        '409': {description: Statement generation is pending}
+        '410': {description: Statement expired}
   /api/v1/accounts:
     get:
       summary: Get all accounts for the authenticated user
@@ -683,6 +702,7 @@ components:
         amount: {type: string}
         postedAt: {type: string, format: date-time}
         source: {type: string}
+        description: {type: string, nullable: true, description: 'Statement text, when the movement carried one.'}
     AccountStatus:
       type: string
       enum:

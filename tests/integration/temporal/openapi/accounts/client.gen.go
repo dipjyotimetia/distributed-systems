@@ -565,7 +565,10 @@ type PeriodStatementSchemaVersion int
 
 // PostedEntry defines model for PostedEntry.
 type PostedEntry struct {
-	Amount      string             `json:"amount"`
+	Amount string `json:"amount"`
+
+	// Description Statement text, when the movement carried one.
+	Description *string            `json:"description"`
 	Id          int64              `json:"id"`
 	OperationId openapi_types.UUID `json:"operationId"`
 	PostedAt    time.Time          `json:"postedAt"`
@@ -1140,6 +1143,11 @@ type ClientInterface interface {
 	// GetPeriodStatement performs a GET /api/v2/accounts/{accountId}/statement-jobs/{jobId} (the `GetPeriodStatement` operationId) request.
 	GetPeriodStatement(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DownloadPeriodStatementPdf The same period statement as a PDF, with the customer's name and address
+	//
+	// Corresponds with GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/document (the `DownloadPeriodStatementPdf` operationId).
+	DownloadPeriodStatementPdf(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DownloadPeriodStatement performs a GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/download (the `DownloadPeriodStatement` operationId) request.
 	DownloadPeriodStatement(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
@@ -1614,6 +1622,21 @@ func (c *Client) CreatePeriodStatement(ctx context.Context, accountId int64, bod
 // GetPeriodStatement performs a GET /api/v2/accounts/{accountId}/statement-jobs/{jobId} (the `GetPeriodStatement` operationId) request.
 func (c *Client) GetPeriodStatement(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPeriodStatementRequest(c.Server, accountId, jobId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadPeriodStatementPdf The same period statement as a PDF, with the customer's name and address
+//
+// Corresponds with GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/document (the `DownloadPeriodStatementPdf` operationId).
+func (c *Client) DownloadPeriodStatementPdf(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadPeriodStatementPdfRequest(c.Server, accountId, jobId)
 	if err != nil {
 		return nil, err
 	}
@@ -2752,6 +2775,47 @@ func NewGetPeriodStatementRequest(server string, accountId int64, jobId openapi_
 	return req, nil
 }
 
+// NewDownloadPeriodStatementPdfRequest constructs an http.Request for the DownloadPeriodStatementPdf method
+func NewDownloadPeriodStatementPdfRequest(server string, accountId int64, jobId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "jobId", jobId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v2/accounts/" + pathParam0 + "/statement-jobs/" + pathParam1 + "/document"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDownloadPeriodStatementRequest constructs an http.Request for the DownloadPeriodStatement method
 func NewDownloadPeriodStatementRequest(server string, accountId int64, jobId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -3054,6 +3118,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	GetPeriodStatementWithResponse(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetPeriodStatementHTTP, error)
+
+	// DownloadPeriodStatementPdfWithResponse The same period statement as a PDF, with the customer's name and address
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/document (the `DownloadPeriodStatementPdf` operationId).
+	DownloadPeriodStatementPdfWithResponse(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadPeriodStatementPdfHTTP, error)
 
 	// DownloadPeriodStatementWithResponse performs a GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/download (the `DownloadPeriodStatement` operationId) request.
 	//
@@ -4066,6 +4137,40 @@ func (r GetPeriodStatementHTTP) ContentType() string {
 	return ""
 }
 
+type DownloadPeriodStatementPdfHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadPeriodStatementPdfHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadPeriodStatementPdfHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadPeriodStatementPdfHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadPeriodStatementPdfHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DownloadPeriodStatementHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4503,6 +4608,19 @@ func (c *ClientWithResponses) GetPeriodStatementWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseGetPeriodStatementHTTP(rsp)
+}
+
+// DownloadPeriodStatementPdfWithResponse The same period statement as a PDF, with the customer's name and address
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/document (the `DownloadPeriodStatementPdf` operationId).
+func (c *ClientWithResponses) DownloadPeriodStatementPdfWithResponse(ctx context.Context, accountId int64, jobId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadPeriodStatementPdfHTTP, error) {
+	rsp, err := c.DownloadPeriodStatementPdf(ctx, accountId, jobId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadPeriodStatementPdfHTTP(rsp)
 }
 
 // DownloadPeriodStatementWithResponse performs a GET /api/v2/accounts/{accountId}/statement-jobs/{jobId}/download (the `DownloadPeriodStatement` operationId) request.
@@ -5255,6 +5373,22 @@ func ParseGetPeriodStatementHTTP(rsp *http.Response) (*GetPeriodStatementHTTP, e
 	case rsp.StatusCode == 404:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseDownloadPeriodStatementPdfHTTP parses an HTTP response from a DownloadPeriodStatementPdfWithResponse call
+func ParseDownloadPeriodStatementPdfHTTP(rsp *http.Response) (*DownloadPeriodStatementPdfHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadPeriodStatementPdfHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil

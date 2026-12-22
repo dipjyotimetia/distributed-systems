@@ -22,6 +22,7 @@ import {
   Scale,
   Send,
   ShieldCheck,
+  Share2,
   Siren,
   Sparkles,
   UserRound,
@@ -54,6 +55,7 @@ const groups: NavGroup[] = [
     links: [
       { href: '/disputes', label: 'Disputes', icon: Scale },
       { href: '/kyc', label: 'Identity check', icon: IdCard },
+      { href: '/data-sharing', label: 'Data sharing', icon: Share2 },
       { href: '/notifications', label: 'Notifications', icon: Bell },
       { href: '/profile', label: 'Profile', icon: UserRound },
     ],

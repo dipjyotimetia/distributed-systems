@@ -45,6 +45,36 @@ paths:
         '200':
           description: Service is up (empty body)
   /api/v1/openbanking/recipients:
+    get:
+      tags: [consents]
+      summary: List the data recipients a customer can share with
+      description: Active recipients by name, at most 200.
+      operationId: listRecipients
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Data recipients
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recipients]
+                properties:
+                  recipients:
+                    type: array
+                    items:
+                      type: object
+                      required: [clientId, name]
+                      properties:
+                        clientId:
+                          type: string
+                        name:
+                          type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '500':
+          $ref: '#/components/responses/InternalError'
     post:
       tags: [recipients]
       summary: Register a data recipient

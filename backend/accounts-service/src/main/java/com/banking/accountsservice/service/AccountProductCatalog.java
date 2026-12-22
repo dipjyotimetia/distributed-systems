@@ -34,6 +34,12 @@ public class AccountProductCatalog {
         );
     }
 
+    /** The name customers see for an account type, or the type itself for one that is no longer offered. */
+    public String name(String code) {
+        return list().stream().filter(product -> product.code().equals(code)).map(AccountProductView::name)
+                .findFirst().orElse(code);
+    }
+
     private AccountProductView product(String code, String name, String summary) {
         BigDecimal rate = endOfDay.interestRate(code);
         BigDecimal fee = endOfDay.monthlyFee(code);

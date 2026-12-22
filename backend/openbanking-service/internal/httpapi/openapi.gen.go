@@ -651,6 +651,9 @@ type ServerInterface interface {
 	// RevokeConsent Revoke a consent
 	// (POST /api/v1/openbanking/consents/{id}/revoke)
 	RevokeConsent(w http.ResponseWriter, r *http.Request, id ConsentId)
+	// ListRecipients List the data recipients a customer can share with
+	// (GET /api/v1/openbanking/recipients)
+	ListRecipients(w http.ResponseWriter, r *http.Request)
 	// RegisterRecipient Register a data recipient
 	// (POST /api/v1/openbanking/recipients)
 	RegisterRecipient(w http.ResponseWriter, r *http.Request)
@@ -794,6 +797,20 @@ func (siw *ServerInterfaceWrapper) RevokeConsent(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeConsent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRecipients operation middleware
+func (siw *ServerInterfaceWrapper) ListRecipients(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRecipients(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1487,6 +1504,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/health", wrapper.GetHealth)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/openbanking/recipients", wrapper.ListRecipients)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/openbanking/recipients", wrapper.RegisterRecipient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/openbanking/consents", wrapper.ListConsents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/openbanking/consents", wrapper.CreateConsent)

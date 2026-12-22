@@ -146,6 +146,16 @@ export function bankToday(now: Date = new Date()) {
   }).format(now);
 }
 
+/** The moment a calendar date like "2026-12-01" begins in Sydney, which can be 10 or 11 hours ahead of UTC. */
+export function bankMidnight(date: string) {
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  for (const offset of [11, 10]) {
+    const start = new Date(midnight - offset * 3_600_000);
+    if (bankToday(start) === date) return start;
+  }
+  throw new RangeError(`Not a calendar date: ${date}`);
+}
+
 /** "19 Dec 2026, 9:30 am" */
 export function formatDateTime(value: string | Date | undefined | null) {
   if (!value) return '';

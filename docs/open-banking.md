@@ -37,6 +37,7 @@ customer ──JWT──▶ GET  /api/v1/openbanking/consents/{id}/data-access
 The customer JWT is validated like the other Go services validate `JWT_SECRET`: HS256 only, `exp` required, the user id comes from the `userId` claim. Tokens carrying an `act` claim or the `openbanking-internal` / `openbanking-cds` audience are refused, so a token this service minted cannot be replayed here.
 
 - `POST /recipients` (administrators): register a recipient. Returns `clientId` and, unless `mtlsSubject` is given, a one-time `clientSecret`.
+- `GET /recipients`: the client id and name of every active recipient, for the "share with" list on the data sharing page (`/data-sharing`).
 - `POST /consents`: body `recipientClientId`, `scopes`, `accountIds`, `sharingDuration` (seconds, at most 31 536 000). The accounts are checked against the customer's own accounts by calling the accounts API as that customer.
 - `GET /consents`: the customer's consents. A consent past `expires_at` reports `EXPIRED` even before the background sweep stores it.
 - `POST /consents/{id}/revoke`: idempotent. Another customer's consent is a 404. An expired consent stays `EXPIRED`.

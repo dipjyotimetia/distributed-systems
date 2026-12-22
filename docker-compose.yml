@@ -267,6 +267,8 @@ services:
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key
       - MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker
+      # Prints the customer's name and address on PDF statements.
+      - USER_SERVICE_URL=http://user-service:8080
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app

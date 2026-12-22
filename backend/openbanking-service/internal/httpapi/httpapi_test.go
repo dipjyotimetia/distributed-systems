@@ -66,6 +66,18 @@ func (m *memRepo) find(match func(domain.Recipient) bool) (domain.Recipient, err
 	return domain.Recipient{}, domain.ErrNotFound
 }
 
+func (m *memRepo) ActiveRecipients(context.Context) ([]domain.Recipient, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.Recipient
+	for _, r := range m.recipients {
+		if r.Active {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
 func (m *memRepo) RecipientByID(_ context.Context, id string) (domain.Recipient, error) {
 	return m.find(func(r domain.Recipient) bool { return r.ID == id })
 }
@@ -496,6 +508,16 @@ func TestRecipientRegistrationIsAdminOnly(t *testing.T) {
 		{"name": "x", "mtlsSubject": "s", "mtlsCertificateSha256": certHex[:60]},
 	} {
 		f.do("POST", "/api/v1/openbanking/recipients", f.customerJWT(1), bad, http.StatusBadRequest)
+	}
+	f.do("GET", "/api/v1/openbanking/recipients", "", nil, http.StatusUnauthorized)
+	listed := f.do("GET", "/api/v1/openbanking/recipients", f.customerJWT(customerID), nil, http.StatusOK)["recipients"].([]any)
+	if len(listed) != len(f.repo.recipients) {
+		t.Fatalf("listed %d of %d recipients", len(listed), len(f.repo.recipients))
+	}
+	for _, item := range listed {
+		if fields := item.(map[string]any); len(fields) != 2 || fields["clientId"] == nil || fields["name"] == nil {
+			t.Fatalf("recipient shows more than its id and name: %v", fields)
+		}
 	}
 	for _, r := range f.repo.recipients {
 		if r.SecretHash != "" && strings.Contains(r.SecretHash, f.secret) {

@@ -31,6 +31,11 @@ export interface DownloadPeriodStatementRequest {
     jobId: string;
 }
 
+export interface DownloadPeriodStatementPdfRequest {
+    accountId: number;
+    jobId: string;
+}
+
 export interface GetExactBalancesRequest {
     accountId: number;
 }
@@ -146,6 +151,59 @@ export class ExactAccountsApi extends runtime.BaseAPI {
      */
     async downloadPeriodStatement(requestParameters: DownloadPeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<PeriodStatement> {
         const response = await this.downloadPeriodStatementRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * The same period statement as a PDF, with the customer\'s name and address
+     */
+    async downloadPeriodStatementPdfRaw(requestParameters: DownloadPeriodStatementPdfRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Blob>> {
+        if (requestParameters['accountId'] == null) {
+            throw new runtime.RequiredError(
+                'accountId',
+                'Required parameter "accountId" was null or undefined when calling downloadPeriodStatementPdf().'
+            );
+        }
+
+        if (requestParameters['jobId'] == null) {
+            throw new runtime.RequiredError(
+                'jobId',
+                'Required parameter "jobId" was null or undefined when calling downloadPeriodStatementPdf().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v2/accounts/{accountId}/statement-jobs/{jobId}/document`;
+        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.BlobApiResponse(response);
+    }
+
+    /**
+     * The same period statement as a PDF, with the customer\'s name and address
+     */
+    async downloadPeriodStatementPdf(requestParameters: DownloadPeriodStatementPdfRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Blob> {
+        const response = await this.downloadPeriodStatementPdfRaw(requestParameters, initOverrides);
         return await response.value();
     }
 

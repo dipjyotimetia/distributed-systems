@@ -106,6 +106,24 @@ func (s *Postgres) recipient(ctx context.Context, where string, arg any) (domain
 	return r, err
 }
 
+// ActiveRecipients lists the recipients that can receive a consent, by name.
+func (s *Postgres) ActiveRecipients(ctx context.Context) ([]domain.Recipient, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT client_id, name FROM openbanking.recipients WHERE active ORDER BY name, client_id LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.Recipient
+	for rows.Next() {
+		r := domain.Recipient{Active: true}
+		if err := rows.Scan(&r.ClientID, &r.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 func (s *Postgres) RecipientByID(ctx context.Context, id string) (domain.Recipient, error) {
 	if !domain.ValidID(id) {
 		return domain.Recipient{}, domain.ErrNotFound

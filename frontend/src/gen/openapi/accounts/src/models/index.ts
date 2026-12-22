@@ -823,6 +823,12 @@ export interface PostedEntry {
      * @memberof PostedEntry
      */
     source: string;
+    /**
+     * Statement text, when the movement carried one.
+     * @type {string}
+     * @memberof PostedEntry
+     */
+    description?: string | null;
 }
 /**
  *
