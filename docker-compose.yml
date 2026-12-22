@@ -224,7 +224,7 @@ services:
       - banking-network
 
   disputes-temporal:
-    image: temporalio/temporal:1.10.2
+    image: temporalio/temporal:1.11.0
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/home/temporal/disputes.db", "--headless"]
     volumes:
       - disputes_temporal_data:/home/temporal
@@ -844,7 +844,7 @@ services:
       - banking-network
 
   rustfs:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     container_name: banking-rustfs
     depends_on:
       rustfs-volume-init:
