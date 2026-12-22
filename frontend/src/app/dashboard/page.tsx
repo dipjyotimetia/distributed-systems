@@ -25,6 +25,7 @@ import { AccountsAPI, Account } from '@/lib/api/accounts';
 import { TransactionsAPI, Transaction } from '@/lib/api/transactions';
 import {
   availableFunds,
+  isCreditCard,
   DEFAULT_CURRENCY,
   formatMoney,
   greeting,
@@ -33,7 +34,9 @@ import {
 
 /** The account money usually moves from: an active everyday account, AUD first. */
 function everydayAccount(accounts: Account[]) {
-  const active = accounts.filter(account => account.status === 'ACTIVE');
+  const active = accounts.filter(
+    account => account.status === 'ACTIVE' && !isCreditCard(account),
+  );
   return (
     active.find(
       account =>
@@ -45,11 +48,11 @@ function everydayAccount(accounts: Account[]) {
   );
 }
 
-/** Available funds and balance per currency, AUD first. */
+/** The customer's own money per currency, AUD first. Credit cards are left out: a limit is not money they have. */
 function positions(accounts: Account[]) {
   const totals = new Map<string, { available: number; balance: number }>();
   for (const account of accounts) {
-    if (account.status === 'CLOSED') continue;
+    if (account.status === 'CLOSED' || isCreditCard(account)) continue;
     const currency = account.currency || DEFAULT_CURRENCY;
     const current = totals.get(currency) ?? { available: 0, balance: 0 };
     current.available += availableFunds(account);
@@ -158,7 +161,7 @@ const DashboardPage: React.FC = () => {
     [accounts],
   );
   const openCount = accounts.filter(
-    account => account.status !== 'CLOSED',
+    account => account.status !== 'CLOSED' && !isCreditCard(account),
   ).length;
   const transferHref = everyday
     ? `/accounts/${everyday.id}/transfer`

@@ -9,17 +9,20 @@ alongside it a double-entry journal that explains every change to that column. M
 
 | Code | Type | Used for |
 |---|---|---|
-| `CUSTOMER_DEPOSITS` | LIABILITY (control) | Every customer account. A customer leg names the account id; the account balance is credits minus debits on its lines. |
+| `CUSTOMER_DEPOSITS` | LIABILITY (control) | Every customer account except credit cards. A customer leg names the account id; the account balance is credits minus debits on its lines. |
+| `CARD_RECEIVABLES` | ASSET (control) | Credit card accounts (V13): what cardholders owe. The same sign convention, so an account that owes money has a negative balance. |
 | `CLEARING_NOSTRO` | ASSET | Counter-side of opening deposits and of one-sided (outbound / inbound) payments. |
 | `SUSPENSE` | LIABILITY | Counter-side of admin balance overwrites (`MANUAL_ADJUSTMENT`). |
 | `OPENING_BALANCE_EQUITY` | EQUITY | Offset for balances that existed when V7 ran, or that were written without a journal (`GL_CONVERSION` entries). |
 | `INTEREST_EXPENSE` | EXPENSE | Interest credited to customers at month end. |
-| `FEE_INCOME` | INCOME | Monthly maintenance fees. |
+| `INTEREST_INCOME` | INCOME | Interest charged on credit cards (V13). |
+| `FEE_INCOME` | INCOME | Monthly maintenance fees and credit card late fees. |
 | `FX_POSITION_BOUGHT` | LIABILITY | Cross-currency movements: credited with the source-currency amount the bank received from the customer (V8). |
 | `FX_POSITION_SOLD` | ASSET | Cross-currency movements: debited with the destination-currency amount the bank paid out to the customer (V8). |
 
-All account types (CHECKING, SAVINGS, CREDIT, INVESTMENT) map to the one deposits control. `CREDIT` accounts
-still carry non-negative balances in this system, so they are not modelled as receivables. The set of
+An account is a credit card when `accounts.credit_limit` is set. Every other account maps to the deposits control and
+cannot be overdrawn, including `CREDIT` accounts without a limit, which are prepaid. `GeneralLedger` picks the control
+account for each customer leg. The set of
 `gl_code` values is a CHECK constraint on `journal_lines` (`journal_line_gl_code`), not a foreign key, so an
 unknown code is rejected without a lookup; `gl_accounts` is reference data for reporting.
 
@@ -27,7 +30,7 @@ unknown code is rejected without a lookup; `gl_accounts` is reference data for r
 
 - `journal_entries`: `operation_id` + `source` (unique), `business_date`, optional `reverses_entry_id`, and the
   `txid` of the transaction that created it.
-- `journal_lines`: `gl_code`, `customer_account_id` (only on `CUSTOMER_DEPOSITS`, enforced by a CHECK),
+- `journal_lines`: `gl_code`, `customer_account_id` (always on a control account and only there, enforced by a CHECK),
   `side` (`D`/`C`), `currency`, `amount NUMERIC(19,2) > 0`. Amounts are major units, like `accounts.balance`.
   The scale is 2 in the database for every currency. The EOD batch rounds to the currency's own scale
   (`Currency.getDefaultFractionDigits`, via `LedgerCurrency.scale`: 0 for JPY, 2 for USD), capped at 2 because of
@@ -45,8 +48,30 @@ Which journal each path writes (all in the transaction that changes the balance)
 | Admin balance overwrite (`MANUAL_ADJUSTMENT`) | delta > 0: Dr `SUSPENSE`, Cr customer; delta < 0: the reverse |
 | Month-end interest (`INTEREST`) | Dr `INTEREST_EXPENSE`, Cr customer |
 | Maintenance fee (`MAINT_FEE`) | Dr customer, Cr `FEE_INCOME` |
+| Credit card interest (`CARD_INTEREST`) | Dr card, Cr `INTEREST_INCOME` |
+| Credit card late fee (`CARD_LATE_FEE`) | Dr card, Cr `FEE_INCOME` |
 | Reversal (`REVERSAL`) | Contra-entry of a `OPENING`, `MOVEMENT`, `FX_MOVEMENT`, `OUTBOUND_PAYMENT`, `MANUAL_ADJUSTMENT` or `MAINT_FEE` entry. An `FX_MOVEMENT` reversal swaps every line, the `FX_POSITION_*` legs included, so it stays balanced in each currency and returns the original amounts (no revaluation at today's rate) |
 | Conversion / repair (`GL_CONVERSION`) | Dr or Cr `OPENING_BALANCE_EQUITY` against the customer |
+
+### Credit cards
+
+`POST /api/v1/accounts/credit-cards` decides at once: the limit is approved when the customer's monthly surplus would
+repay all of it in 36 equal repayments at the card's rate (`CreditAssessment`). Income and expenses are not stored.
+A customer has at most one open card (`one_open_credit_card`). Terms come from `credit-card.*` in `application.yml`,
+and the rate is copied to `credit_card_terms` when the card is opened.
+
+- Available credit is `balance + credit_limit - held`, checked when a purchase is reserved. Interest and fees may take
+  a card past its limit; new purchases are then refused until it is repaid.
+- A card only pays for purchases, which cards-service sends as one-sided `ApplyMovement` debits. A movement with a
+  destination, an outbound payment and any movement sent with a currency (withdrawals) is refused with
+  `CREDIT_CARD_PURCHASES_ONLY`. transactions-service refuses the same before it calls the ledger. Money can move to a card.
+- The end-of-day close runs `CreditCardCycle` for each card. At month end it cuts a statement: the closing balance, a
+  minimum repayment (the larger of $25 and 2%, or all of it when less is owed) and a due date 25 days later. When the
+  due date is closed, the credits since the statement decide its outcome: `PAID`, `MINIMUM`, or `MISSED`, which adds a
+  $20 late fee.
+- Interest accrues on the daily balance only from the day a statement was not paid in full until a later one is, and
+  is charged at month end. A real card would usually also charge interest back to each purchase date; this one does not.
+- Compose turns the nightly close on (`LEDGER_EOD_ENABLED`, 11 pm Sydney). Kubernetes leaves it off by default.
 
 ### Payments between two customers
 
@@ -113,9 +138,10 @@ over HTTP. Rules, all answered with 409:
 
 - Accounts are locked with `findByIdForUpdate` and changed through the entity, in id order.
 - Every touched account must be `ACTIVE`.
+- For a credit card the checks below count its limit as available funds.
 - A reversal that debits an account needs `balance - held funds - amount >= 0` (the check is `next - held >= 0`
   for negative deltas), so a reversal cannot take funds that are reserved for a pending movement.
-- `INTEREST`, `GL_CONVERSION` and `REVERSAL` entries cannot be reversed. Interest is tied to accrual rows and the
+- `INTEREST`, `CARD_INTEREST`, `GL_CONVERSION` and `REVERSAL` entries cannot be reversed. Interest is tied to accrual rows and the
   carry (reversing it would double-count on the next posting); conversions and repairs are corrections already; a
   reversal is not itself reversed (post the original again as a new operation).
 

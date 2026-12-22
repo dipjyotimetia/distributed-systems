@@ -189,6 +189,33 @@ func (e AccountUpdateRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for CreditCardStatementOutcome.
+const (
+	LessThannil CreditCardStatementOutcome = "<nil>"
+	MINIMUM     CreditCardStatementOutcome = "MINIMUM"
+	MISSED      CreditCardStatementOutcome = "MISSED"
+	NOTHINGDUE  CreditCardStatementOutcome = "NOTHING_DUE"
+	PAID        CreditCardStatementOutcome = "PAID"
+)
+
+// Valid indicates whether the value is a known member of the CreditCardStatementOutcome enum.
+func (e CreditCardStatementOutcome) Valid() bool {
+	switch e {
+	case LessThannil:
+		return true
+	case MINIMUM:
+		return true
+	case MISSED:
+		return true
+	case NOTHINGDUE:
+		return true
+	case PAID:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EodRunStatus.
 const (
 	COMPLETED               EodRunStatus = "COMPLETED"
@@ -402,10 +429,10 @@ type AccountResponse struct {
 	AccountNumber *string `json:"accountNumber,omitempty"`
 	AccountType   *string `json:"accountType,omitempty"`
 
-	// AvailableBalance Posted balance minus heldAmount. This is what the customer can still spend.
+	// AvailableBalance Posted balance minus heldAmount, plus creditLimit on a credit card. This is what the customer can still spend.
 	AvailableBalance *float32 `json:"availableBalance,omitempty"`
 
-	// Balance Posted ledger balance.
+	// Balance Posted ledger balance. Negative on a credit card while money is owed.
 	Balance *float32 `json:"balance,omitempty"`
 
 	// Bsb Bank State Branch, six digits without a hyphen. The same for every account at this bank.
@@ -413,7 +440,10 @@ type AccountResponse struct {
 	// Example: 999001
 	Bsb       *string `json:"bsb,omitempty"`
 	CreatedAt *string `json:"createdAt,omitempty"`
-	Currency  *string `json:"currency,omitempty"`
+
+	// CreditLimit How far below zero the balance may go. Null unless the account is a credit card.
+	CreditLimit *float32 `json:"creditLimit"`
+	Currency    *string  `json:"currency,omitempty"`
 
 	// HeldAmount Sum of RESERVED movement reservations that debit this account.
 	HeldAmount *float32 `json:"heldAmount,omitempty"`
@@ -469,6 +499,88 @@ type BalanceResponse struct {
 type BalanceUpdateRequest struct {
 	Balance float32 `json:"balance"`
 }
+
+// CreditCard defines model for CreditCard.
+type CreditCard struct {
+	AccountId int64 `json:"accountId"`
+
+	// Activity The latest 50 postings, newest first.
+	Activity []CreditCardActivity `json:"activity"`
+
+	// AnnualRate As a fraction. 0.1999 is 19.99% a year.
+	AnnualRate float32 `json:"annualRate"`
+	Available  float32 `json:"available"`
+
+	// ChargingInterest True while the last due statement was not paid in full.
+	ChargingInterest bool    `json:"chargingInterest"`
+	CreditLimit      float32 `json:"creditLimit"`
+
+	// InterestToDate Interest accrued this month and not charged yet.
+	InterestToDate float32 `json:"interestToDate"`
+	LateFee        float32 `json:"lateFee"`
+	Owing          float32 `json:"owing"`
+
+	// Statement The latest month-end statement. Absent until the first one.
+	Statement *CreditCardStatement `json:"statement,omitempty"`
+}
+
+// CreditCardActivity defines model for CreditCardActivity.
+type CreditCardActivity struct {
+	// Amount Negative for spending, interest and fees. Positive for repayments and refunds.
+	Amount float32 `json:"amount"`
+
+	// Description Statement text. For a purchase, the merchant.
+	Description *string   `json:"description"`
+	Id          int64     `json:"id"`
+	PostedAt    time.Time `json:"postedAt"`
+
+	// Source What posted it, for example MOVEMENT, CARD_INTEREST or CARD_LATE_FEE.
+	Source string `json:"source"`
+}
+
+// CreditCardApplication defines model for CreditCardApplication.
+type CreditCardApplication struct {
+	// MonthlyExpenses Living costs, rent or home loan, and other debts.
+	MonthlyExpenses float32 `json:"monthlyExpenses"`
+
+	// MonthlyIncome After tax.
+	MonthlyIncome float32 `json:"monthlyIncome"`
+
+	// RequestedLimit A whole hundred within the offered range (1000 to 20000 by default).
+	RequestedLimit float32 `json:"requestedLimit"`
+}
+
+// CreditCardDecision defines model for CreditCardDecision.
+type CreditCardDecision struct {
+	Account  *AccountResponse `json:"account,omitempty"`
+	Approved bool             `json:"approved"`
+
+	// MaximumLimit The largest limit this income and these expenses support. Below 1000 no card is offered.
+	MaximumLimit float32 `json:"maximumLimit"`
+}
+
+// CreditCardStatement The latest month-end statement. Absent until the first one.
+type CreditCardStatement struct {
+	ClosingBalance float32            `json:"closingBalance"`
+	DueDate        openapi_types.Date `json:"dueDate"`
+	MinimumDue     float32            `json:"minimumDue"`
+
+	// MinimumRemaining Still to pay to avoid a late fee.
+	MinimumRemaining float32 `json:"minimumRemaining"`
+
+	// Outcome Null until the due date has passed.
+	Outcome *CreditCardStatementOutcome `json:"outcome"`
+
+	// Paid Received since the statement date, refunds included.
+	Paid float32 `json:"paid"`
+
+	// Remaining Still to pay to clear the statement and avoid interest.
+	Remaining     float32            `json:"remaining"`
+	StatementDate openapi_types.Date `json:"statementDate"`
+}
+
+// CreditCardStatementOutcome Null until the due date has passed.
+type CreditCardStatementOutcome string
 
 // EodRun defines model for EodRun.
 type EodRun struct {
@@ -683,6 +795,9 @@ type ReconcileLedgerParams struct {
 
 // CreateAccountJSONRequestBody defines body for CreateAccount for application/json ContentType.
 type CreateAccountJSONRequestBody = AccountCreateRequest
+
+// ApplyForCreditCardJSONRequestBody defines body for ApplyForCreditCard for application/json ContentType.
+type ApplyForCreditCardJSONRequestBody = CreditCardApplication
 
 // UpdateAccountJSONRequestBody defines body for UpdateAccount for application/json ContentType.
 type UpdateAccountJSONRequestBody = AccountUpdateRequest
@@ -982,9 +1097,27 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/accounts (the `CreateAccount` operationId).
 	CreateAccount(ctx context.Context, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ApplyForCreditCardWithBody Apply for a credit card
+	//
+	// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+	ApplyForCreditCardWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ApplyForCreditCard Apply for a credit card
+	//
+	// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+	ApplyForCreditCard(ctx context.Context, body ApplyForCreditCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAccountProducts List account products and the terms the ledger posts
 	//
-	// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+	// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
 	//
 	// Corresponds with GET /api/v1/accounts/products (the `ListAccountProducts` operationId).
 	ListAccountProducts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1045,6 +1178,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /api/v1/accounts/{accountId}/balance (the `UpdateAccountBalance` operationId).
 	UpdateAccountBalance(ctx context.Context, accountId int64, body UpdateAccountBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCreditCard What is owed on a credit card, and the last statement
+	//
+	// Corresponds with GET /api/v1/accounts/{accountId}/credit-card (the `GetCreditCard` operationId).
+	GetCreditCard(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ExportStatement Export an account statement
 	//
@@ -1201,9 +1339,47 @@ func (c *Client) CreateAccount(ctx context.Context, body CreateAccountJSONReques
 	return c.Client.Do(req)
 }
 
+// ApplyForCreditCardWithBody Apply for a credit card
+//
+// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+func (c *Client) ApplyForCreditCardWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyForCreditCardRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ApplyForCreditCard Apply for a credit card
+//
+// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+func (c *Client) ApplyForCreditCard(ctx context.Context, body ApplyForCreditCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyForCreditCardRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAccountProducts List account products and the terms the ledger posts
 //
-// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
 //
 // Corresponds with GET /api/v1/accounts/products (the `ListAccountProducts` operationId).
 func (c *Client) ListAccountProducts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1355,6 +1531,21 @@ func (c *Client) UpdateAccountBalanceWithBody(ctx context.Context, accountId int
 // Corresponds with PUT /api/v1/accounts/{accountId}/balance (the `UpdateAccountBalance` operationId).
 func (c *Client) UpdateAccountBalance(ctx context.Context, accountId int64, body UpdateAccountBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateAccountBalanceRequest(c.Server, accountId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCreditCard What is owed on a credit card, and the last statement
+//
+// Corresponds with GET /api/v1/accounts/{accountId}/credit-card (the `GetCreditCard` operationId).
+func (c *Client) GetCreditCard(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCreditCardRequest(c.Server, accountId)
 	if err != nil {
 		return nil, err
 	}
@@ -1802,6 +1993,46 @@ func NewCreateAccountRequestWithBody(server string, contentType string, body io.
 	return req, nil
 }
 
+// NewApplyForCreditCardRequest calls the generic ApplyForCreditCard builder with application/json body
+func NewApplyForCreditCardRequest(server string, body ApplyForCreditCardJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewApplyForCreditCardRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewApplyForCreditCardRequestWithBody constructs an http.Request for the ApplyForCreditCard method, with any body, and a specified content type
+func NewApplyForCreditCardRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/accounts/credit-cards"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListAccountProductsRequest constructs an http.Request for the ListAccountProducts method
 func NewListAccountProductsRequest(server string) (*http.Request, error) {
 	var err error
@@ -2162,6 +2393,40 @@ func NewUpdateAccountBalanceRequestWithBody(server string, accountId int64, cont
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetCreditCardRequest constructs an http.Request for the GetCreditCard method
+func NewGetCreditCardRequest(server string, accountId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "accountId", accountId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/accounts/" + pathParam0 + "/credit-card"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -2922,9 +3187,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/accounts (the `CreateAccount` operationId).
 	CreateAccountWithResponse(ctx context.Context, body CreateAccountJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAccountHTTP, error)
 
+	// ApplyForCreditCardWithBodyWithResponse Apply for a credit card
+	//
+	// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+	ApplyForCreditCardWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyForCreditCardHTTP, error)
+
+	// ApplyForCreditCardWithResponse Apply for a credit card
+	//
+	// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+	ApplyForCreditCardWithResponse(ctx context.Context, body ApplyForCreditCardJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyForCreditCardHTTP, error)
+
 	// ListAccountProductsWithResponse List account products and the terms the ledger posts
 	//
-	// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+	// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2997,6 +3280,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /api/v1/accounts/{accountId}/balance (the `UpdateAccountBalance` operationId).
 	UpdateAccountBalanceWithResponse(ctx context.Context, accountId int64, body UpdateAccountBalanceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateAccountBalanceHTTP, error)
+
+	// GetCreditCardWithResponse What is owed on a credit card, and the last statement
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/accounts/{accountId}/credit-card (the `GetCreditCard` operationId).
+	GetCreditCardWithResponse(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*GetCreditCardHTTP, error)
 
 	// ExportStatementWithResponse Export an account statement
 	//
@@ -3208,6 +3498,47 @@ func (r CreateAccountHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateAccountHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ApplyForCreditCardHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CreditCardDecision
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApplyForCreditCardHTTP) GetJSON200() *CreditCardDecision {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ApplyForCreditCardHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyForCreditCardHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyForCreditCardHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApplyForCreditCardHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3522,6 +3853,47 @@ func (r UpdateAccountBalanceHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateAccountBalanceHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCreditCardHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CreditCard
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCreditCardHTTP) GetJSON200() *CreditCard {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCreditCardHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCreditCardHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCreditCardHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCreditCardHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4251,9 +4623,39 @@ func (c *ClientWithResponses) CreateAccountWithResponse(ctx context.Context, bod
 	return ParseCreateAccountHTTP(rsp)
 }
 
+// ApplyForCreditCardWithBodyWithResponse Apply for a credit card
+//
+// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+func (c *ClientWithResponses) ApplyForCreditCardWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ApplyForCreditCardHTTP, error) {
+	rsp, err := c.ApplyForCreditCardWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyForCreditCardHTTP(rsp)
+}
+
+// ApplyForCreditCardWithResponse Apply for a credit card
+//
+// Decided at once. The card is approved when the customer's monthly surplus would repay the whole requested limit within three years at the card's rate. Income and expenses are not stored. A customer has one open credit card at most.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/accounts/credit-cards (the `ApplyForCreditCard` operationId).
+func (c *ClientWithResponses) ApplyForCreditCardWithResponse(ctx context.Context, body ApplyForCreditCardJSONRequestBody, reqEditors ...RequestEditorFn) (*ApplyForCreditCardHTTP, error) {
+	rsp, err := c.ApplyForCreditCard(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyForCreditCardHTTP(rsp)
+}
+
 // ListAccountProductsWithResponse List account products and the terms the ledger posts
 //
-// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. CREDIT balances stay non-negative; the product is not a revolving receivable.
+// Interest rates and monthly fees are the ledger.eod maps the end-of-day batch uses. A type with no configured rate earns nothing and accrues nothing. A fee of zero is not charged. A CREDIT account opened from this list is prepaid; a card with a credit limit comes from /api/v1/accounts/credit-cards.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4385,6 +4787,19 @@ func (c *ClientWithResponses) UpdateAccountBalanceWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseUpdateAccountBalanceHTTP(rsp)
+}
+
+// GetCreditCardWithResponse What is owed on a credit card, and the last statement
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/accounts/{accountId}/credit-card (the `GetCreditCard` operationId).
+func (c *ClientWithResponses) GetCreditCardWithResponse(ctx context.Context, accountId int64, reqEditors ...RequestEditorFn) (*GetCreditCardHTTP, error) {
+	rsp, err := c.GetCreditCard(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCreditCardHTTP(rsp)
 }
 
 // ExportStatementWithResponse Export an account statement
@@ -4686,6 +5101,41 @@ func ParseCreateAccountHTTP(rsp *http.Response) (*CreateAccountHTTP, error) {
 	return response, nil
 }
 
+// ParseApplyForCreditCardHTTP parses an HTTP response from a ApplyForCreditCardWithResponse call
+func ParseApplyForCreditCardHTTP(rsp *http.Response) (*ApplyForCreditCardHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyForCreditCardHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreditCardDecision
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParseListAccountProductsHTTP parses an HTTP response from a ListAccountProductsWithResponse call
 func ParseListAccountProductsHTTP(rsp *http.Response) (*ListAccountProductsHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -4887,6 +5337,38 @@ func ParseUpdateAccountBalanceHTTP(rsp *http.Response) (*UpdateAccountBalanceHTT
 	response := &UpdateAccountBalanceHTTP{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetCreditCardHTTP parses an HTTP response from a GetCreditCardWithResponse call
+func ParseGetCreditCardHTTP(rsp *http.Response) (*GetCreditCardHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCreditCardHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreditCard
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
 	}
 
 	return response, nil

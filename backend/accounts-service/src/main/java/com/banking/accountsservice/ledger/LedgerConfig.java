@@ -1,5 +1,6 @@
 package com.banking.accountsservice.ledger;
 
+import com.banking.accountsservice.creditcard.CreditCardProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,7 +10,7 @@ import java.time.Clock;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(EodProperties.class)
+@EnableConfigurationProperties({EodProperties.class, CreditCardProperties.class})
 public class LedgerConfig {
 
     /** Wall clock in the configured business time zone. Tests replace this bean to control the date. */

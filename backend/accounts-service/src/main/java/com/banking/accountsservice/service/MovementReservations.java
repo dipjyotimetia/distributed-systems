@@ -229,7 +229,12 @@ public class MovementReservations {
                     throw conflict("Account is not active");
                 }
             }
-            if (from != null && from.getBalance().subtract(held(from.getId())).compareTo(movement.amount()) < 0) {
+            // A credit card pays for purchases, which cards-service sends as plain one-sided debits. A transfer, an
+            // outbound payment or a withdrawal (always sent with a currency) would be a cash advance.
+            if (from != null && from.isCreditCard() && (to != null || currency != null)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "CREDIT_CARD_PURCHASES_ONLY");
+            }
+            if (from != null && available(from).compareTo(movement.amount()) < 0) {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "INSUFFICIENT_FUNDS");
             }
             BigDecimal credit = fx != null ? fx.creditAmount() : movement.amount();
@@ -307,6 +312,12 @@ public class MovementReservations {
                 """, BigDecimal.class, accountId);
     }
 
+    /** What can be spent now: the balance, plus the credit limit of a credit card, minus what is already held. */
+    public BigDecimal available(Account account) {
+        BigDecimal credit = account.isCreditCard() ? account.getCreditLimit() : BigDecimal.ZERO;
+        return account.getBalance().add(credit).subtract(held(account.getId()));
+    }
+
     private BigDecimal pendingCredits(long accountId) {
         return jdbc.queryForObject("""
                 SELECT COALESCE(SUM(COALESCE(credit_amount, amount)), 0) FROM accounts_service.movement_reservations
@@ -316,7 +327,8 @@ public class MovementReservations {
 
     void applyPosting(Account account, UUID operation, BigDecimal delta, String source, String description) {
         BigDecimal next = account.getBalance().add(delta).setScale(2, RoundingMode.UNNECESSARY);
-        if (next.signum() < 0 || next.precision() > 19) {
+        // A card's limit was checked when the spend was reserved. Interest and fees may take it past the limit.
+        if ((next.signum() < 0 && !account.isCreditCard()) || next.precision() > 19) {
             throw conflict("Posted balance is outside the supported range");
         }
         account.setBalance(next);

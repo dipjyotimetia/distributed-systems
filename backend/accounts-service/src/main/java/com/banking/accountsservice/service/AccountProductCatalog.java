@@ -28,7 +28,7 @@ public class AccountProductCatalog {
                 product("SAVINGS", "Savings account",
                         "For money you are setting aside."),
                 product("CREDIT", "Credit account",
-                        "For card spending from your own money. There is no borrowing or credit limit."),
+                        "For card spending from your own money. To borrow, apply for a credit card instead."),
                 product("INVESTMENT", "Investment account",
                         "For money you plan to leave for longer.")
         );

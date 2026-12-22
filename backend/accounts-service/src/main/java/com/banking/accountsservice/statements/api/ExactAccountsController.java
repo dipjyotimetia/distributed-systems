@@ -72,7 +72,7 @@ public class ExactAccountsController implements ExactAccountsApi {
     @Override
     public ResponseEntity<ExactBalances> getExactBalances(Long accountId) {
         var balance = jdbc.query("""
-                SELECT a.currency, a.balance, h.held, a.balance - h.held AS available,
+                SELECT a.currency, a.balance, h.held, a.balance + COALESCE(a.credit_limit, 0) - h.held AS available,
                        statement_timestamp() AS as_of, c.starts_at
                 FROM accounts_service.accounts a CROSS JOIN accounts_service.posting_coverage c
                 CROSS JOIN LATERAL (
@@ -139,7 +139,7 @@ public class ExactAccountsController implements ExactAccountsApi {
         try {
             byte[] pdf = StatementPdf.render(mapper.readValue(document, PeriodDocument.class), new AccountDetails(
                     holders.addressBlock(request.getHeader(HttpHeaders.AUTHORIZATION)),
-                    products.name(account.getAccountType()), bsb, account.getAccountNumber()));
+                    account.isCreditCard() ? "Credit card" : products.name(account.getAccountType()), bsb, account.getAccountNumber()));
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"statement-" + jobId + ".pdf\"")
                     .body(new ByteArrayResource(pdf));

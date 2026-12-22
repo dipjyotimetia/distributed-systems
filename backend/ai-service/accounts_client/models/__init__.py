@@ -25,6 +25,11 @@ from accounts_client.models.account_summary import AccountSummary
 from accounts_client.models.account_update_request import AccountUpdateRequest
 from accounts_client.models.balance_response import BalanceResponse
 from accounts_client.models.balance_update_request import BalanceUpdateRequest
+from accounts_client.models.credit_card import CreditCard
+from accounts_client.models.credit_card_activity import CreditCardActivity
+from accounts_client.models.credit_card_application import CreditCardApplication
+from accounts_client.models.credit_card_decision import CreditCardDecision
+from accounts_client.models.credit_card_statement import CreditCardStatement
 from accounts_client.models.eod_run import EodRun
 from accounts_client.models.exact_balances import ExactBalances
 from accounts_client.models.ledger_drift import LedgerDrift

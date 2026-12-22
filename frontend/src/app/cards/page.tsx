@@ -7,7 +7,7 @@ import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusPill from '@/components/ui/StatusPill';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
-import { accountName, maskAccount } from '@/lib/format';
+import { accountName, isCreditCard, maskAccount } from '@/lib/format';
 import { apiFetch } from '@/lib/api/fetch';
 
 type IssuedCard = {
@@ -275,13 +275,18 @@ function Form() {
   const fieldClass =
     'mt-1 w-full rounded-xl border border-line bg-surface p-2.5 text-ink focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass';
 
+  const selectedAccount = accounts.find(
+    account => String(account.id) === String(selected?.accountId),
+  );
+  const onCredit = !!selectedAccount && isCreditCard(selectedAccount);
+
   return (
     <div className='mx-auto grid max-w-5xl gap-8 lg:grid-cols-[0.9fr_1.1fr]'>
       <div>
         <PageHeader
           eyebrow='Cards'
           title='Cards'
-          description='Get a virtual debit card for any account and use it straight away for online purchases.'
+          description='Get a virtual card for any account and use it straight away for online purchases.'
         />
         <div className='relative overflow-hidden rounded-3xl bg-ink p-6 text-canvas shadow-sm sm:p-8'>
           <div className='absolute -right-8 -top-10 h-32 w-32 rounded-full bg-brass/30' />
@@ -294,7 +299,9 @@ function Form() {
           <div className='mt-8 flex items-end justify-between text-sm'>
             <div>
               <p className='text-canvas/65'>Card type</p>
-              <p className='mt-1'>Virtual debit</p>
+              <p className='mt-1'>
+                {onCredit ? 'Virtual credit' : 'Virtual debit'}
+              </p>
             </div>
             <p className='text-canvas/70'>
               {!selected ? 'No card selected' : frozen ? 'Frozen' : 'Active'}

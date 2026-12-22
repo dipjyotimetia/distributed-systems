@@ -12,10 +12,10 @@ import Money from '@/components/ui/Money';
 import StatusPill from '@/components/ui/StatusPill';
 import type { Account } from '@/lib/api/accounts';
 import {
+  accountKind,
   accountName,
   availableFunds,
   maskAccount,
-  productName,
 } from '@/lib/format';
 
 const icons: Record<string, LucideIcon> = {
@@ -60,8 +60,7 @@ const AccountRow: React.FC<{ account: Account }> = ({ account }) => {
       <div className='min-w-0 flex-1'>
         <p className='truncate text-sm font-semibold text-ink'>{name}</p>
         <p className='mt-0.5 text-xs text-ink/65'>
-          {name !== productName(account.accountType) &&
-            `${productName(account.accountType)} · `}
+          {name !== accountKind(account) && `${accountKind(account)} · `}
           <span className='font-mono'>
             {maskAccount(account.accountNumber)}
           </span>

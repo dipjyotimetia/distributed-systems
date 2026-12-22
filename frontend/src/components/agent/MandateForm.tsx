@@ -3,6 +3,7 @@
 import { FormEvent, useState } from 'react';
 import Button from '@/components/ui/Button';
 import type { Account } from '@/lib/api/accounts';
+import { isCreditCard } from '@/lib/format';
 import {
   validateMandate,
   type MandateCreateBody,
@@ -124,12 +125,14 @@ export default function MandateForm({
           onChange={event => chooseAccount(event.target.value)}
         >
           <option value=''>Select an account</option>
-          {accounts.map(account => (
-            <option key={account.id} value={account.id}>
-              {account.accountType} · ending {account.accountNumber.slice(-4)} ·{' '}
-              {account.currency}
-            </option>
-          ))}
+          {accounts
+            .filter(account => !isCreditCard(account))
+            .map(account => (
+              <option key={account.id} value={account.id}>
+                {account.accountType} · ending {account.accountNumber.slice(-4)}{' '}
+                · {account.currency}
+              </option>
+            ))}
         </select>
       </Field>
       <Field

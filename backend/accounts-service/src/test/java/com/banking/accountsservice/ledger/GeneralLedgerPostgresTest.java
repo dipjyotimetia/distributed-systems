@@ -1,5 +1,6 @@
 package com.banking.accountsservice.ledger;
 
+import com.banking.accountsservice.creditcard.CreditCardService;
 import com.banking.accountsservice.dto.AccountCreateRequest;
 import com.banking.accountsservice.service.AccountService;
 import com.banking.accountsservice.service.MovementReservations;
@@ -80,6 +81,7 @@ class GeneralLedgerPostgresTest {
     @Autowired private LedgerReconciliation reconciliation;
     @Autowired private EodService eod;
     @Autowired private LedgerRepair repair;
+    @Autowired private CreditCardService cards;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
 
@@ -448,5 +450,24 @@ class GeneralLedgerPostgresTest {
                 SELECT COALESCE(SUM(CASE side WHEN 'C' THEN amount ELSE -amount END), 0)
                 FROM accounts_service.journal_lines WHERE customer_account_id = ?
                 """, BigDecimal.class, id);
+    }
+
+    @Test
+    void onlyACreditCardMayBeOverdrawnAndACustomerHasOne() throws SQLException {
+        long owner = ThreadLocalRandom.current().nextLong(1_000_000, 1_000_000_000);
+        var limit = new BigDecimal("1000");
+        long card = cards.apply(owner, limit, new BigDecimal("9000"), BigDecimal.ZERO).account().getId();
+        UUID operation = UUID.randomUUID();
+        var purchase = new Movement(owner, card, null, new BigDecimal("999.99"));
+        reservations.apply(operation, Action.RESERVE, purchase);
+        reservations.apply(operation, Action.COMMIT, purchase);
+        assertEquals(new BigDecimal("999.99"), cards.find(card, owner).owing());
+
+        long everyday = account("1.00");
+        assertNotNull(commitFailure(connection -> connection.createStatement().executeUpdate(
+                "UPDATE accounts_service.accounts SET balance = -0.01 WHERE id = " + everyday)));
+        assertNotNull(commitFailure(connection -> connection.createStatement().executeUpdate("""
+                INSERT INTO accounts_service.accounts (user_id, account_number, balance, account_type, credit_limit)
+                VALUES (%d, 'second-card', 0, 'CREDIT', 1000)""".formatted(owner))));
     }
 }

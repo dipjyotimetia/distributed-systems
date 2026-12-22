@@ -15,9 +15,19 @@ public class AccountResponse {
     private BigDecimal balance;
     /** Posted funds reserved by in-flight movements. Zero when nothing is reserved. */
     private BigDecimal heldAmount = BigDecimal.ZERO;
-    /** Posted balance minus heldAmount. */
+    /** Posted balance minus heldAmount, plus the credit limit of a credit card. */
     private BigDecimal availableBalance;
+    /** Null unless the account is a credit card. */
+    private BigDecimal creditLimit;
     private String currency = "AUD";
+
+    public BigDecimal getCreditLimit() {
+        return creditLimit;
+    }
+
+    public void setCreditLimit(BigDecimal creditLimit) {
+        this.creditLimit = creditLimit;
+    }
 
     public String getCurrency() {
         return currency;

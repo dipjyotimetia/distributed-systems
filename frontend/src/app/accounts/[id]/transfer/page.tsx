@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowDown, ArrowLeft } from 'lucide-react';
 import ProtectedRoute from '@/components/auth/ProtectedRoute';
@@ -25,8 +25,12 @@ import {
   accountName,
   availableFunds,
   formatMoney,
+  isCreditCard,
   maskAccount,
 } from '@/lib/format';
+
+const cardNotice =
+  'A credit card is for purchases. You can transfer money to it, but not out of it.';
 
 function accountLabel(account: Account) {
   return `${accountName(account)} ${maskAccount(account.accountNumber)}`;
@@ -35,8 +39,10 @@ function accountLabel(account: Account) {
 const TransferPage: React.FC = () => {
   const params = useParams();
   const [fromAccount, setFromAccount] = useState<Account | null>(null);
-  const [toAccountId, setToAccountId] = useState('');
-  const [amount, setAmount] = useState('');
+  // A link can fill these in, for example to repay a credit card.
+  const prefill = useSearchParams();
+  const [toAccountId, setToAccountId] = useState(prefill?.get('to') ?? '');
+  const [amount, setAmount] = useState(prefill?.get('amount') ?? '');
   const [description, setDescription] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +136,9 @@ const TransferPage: React.FC = () => {
     setDescription('');
   };
 
-  const movementLocked = fromAccount != null && fromAccount.status !== 'ACTIVE';
+  const movementLocked =
+    fromAccount != null &&
+    (fromAccount.status !== 'ACTIVE' || isCreditCard(fromAccount));
   const toAccount = availableAccounts.find(
     account => String(account.id) === toAccountId,
   );
@@ -147,7 +155,9 @@ const TransferPage: React.FC = () => {
 
     if (movementLocked) {
       setError(
-        `This account is ${fromAccount?.status.toLowerCase()} and cannot move money.`,
+        fromAccount && isCreditCard(fromAccount)
+          ? cardNotice
+          : `This account is ${fromAccount?.status.toLowerCase()} and cannot move money.`,
       );
       return;
     }
@@ -332,8 +342,9 @@ const TransferPage: React.FC = () => {
                 <MovementStatus movement={movement} />
                 {movementLocked && (
                   <Alert tone='info'>
-                    This account is {fromAccount.status.toLowerCase()} and
-                    cannot send a transfer.
+                    {isCreditCard(fromAccount)
+                      ? cardNotice
+                      : `This account is ${fromAccount.status.toLowerCase()} and cannot send a transfer.`}
                   </Alert>
                 )}
                 {error && <Alert>{error}</Alert>}

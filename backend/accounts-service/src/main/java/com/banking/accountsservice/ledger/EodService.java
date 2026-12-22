@@ -1,5 +1,6 @@
 package com.banking.accountsservice.ledger;
 
+import com.banking.accountsservice.creditcard.CreditCardCycle;
 import com.banking.accountsservice.entity.Account;
 import com.banking.accountsservice.repository.AccountRepository;
 import com.banking.accountsservice.service.MovementReservations;
@@ -74,10 +75,11 @@ public class EodService {
     private final BusinessCalendar calendar;
     private final EodProperties properties;
     private final Clock clock;
+    private final CreditCardCycle creditCards;
 
     public EodService(JdbcTemplate jdbc, PlatformTransactionManager transactions, AccountRepository accounts,
                       MovementReservations reservations, BusinessCalendar calendar, EodProperties properties,
-                      Clock ledgerClock) {
+                      Clock ledgerClock, CreditCardCycle creditCards) {
         this.jdbc = jdbc;
         this.tx = new TransactionTemplate(transactions);
         this.accounts = accounts;
@@ -85,6 +87,7 @@ public class EodService {
         this.calendar = calendar;
         this.properties = properties;
         this.clock = ledgerClock;
+        this.creditCards = creditCards;
     }
 
     /** Closes every business day that is still open and past its cutoff, oldest first. */
@@ -235,6 +238,11 @@ public class EodService {
         }
         int scale = LedgerCurrency.scale(account.getCurrency());
         BigDecimal closing = journalBalance(id, date);
+        if (account.isCreditCard()) {
+            creditCards.close(account, closing, date, days, monthEnd);
+            snapshot(account, closing, date);
+            return;
+        }
         boolean active = account.getStatus() == Account.Status.ACTIVE;
         BigDecimal rate = properties.interestRate(account.getAccountType());
         if (active && rate.signum() > 0 && closing.signum() > 0) {

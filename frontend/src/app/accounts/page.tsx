@@ -9,12 +9,17 @@ import PageHeader from '@/components/ui/PageHeader';
 import AccountRow from '@/components/accounts/AccountRow';
 import { Alert, EmptyState, LoadingPanel } from '@/components/ui/Feedback';
 import { AccountsAPI, Account } from '@/lib/api/accounts';
-import { availableFunds, formatMoney, totalsByCurrency } from '@/lib/format';
+import {
+  availableFunds,
+  formatMoney,
+  isCreditCard,
+  totalsByCurrency,
+} from '@/lib/format';
 
 // Accounts are listed in the order customers think of them: spending, saving, credit, investing.
 const sections: Array<{ title: string; types: Account['accountType'][] }> = [
   { title: 'Everyday and savings', types: ['CHECKING', 'SAVINGS'] },
-  { title: 'Credit accounts', types: ['CREDIT'] },
+  { title: 'Credit', types: ['CREDIT'] },
   { title: 'Investments', types: ['INVESTMENT'] },
 ];
 
@@ -48,10 +53,13 @@ const AccountsPage: React.FC = () => {
   const closed = accounts.filter(account => account.status === 'CLOSED');
   const balanceTotals = totalsByCurrency(open);
   const availableTotals = totalsByCurrency(
-    open.map(account => ({
-      balance: availableFunds(account),
-      currency: account.currency,
-    })),
+    // A credit limit is not the customer's money.
+    open
+      .filter(account => !isCreditCard(account))
+      .map(account => ({
+        balance: availableFunds(account),
+        currency: account.currency,
+      })),
   );
 
   return (

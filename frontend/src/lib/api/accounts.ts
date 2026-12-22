@@ -30,7 +30,9 @@ export interface Account {
   balance: number;
   /** Money set aside for pending card authorisations and held transfers. */
   heldAmount?: number;
-  /** Balance minus held amounts: what the customer can spend now. */
+  /** Set on credit cards only: how far below zero the balance may go. */
+  creditLimit?: number | null;
+  /** Balance minus held amounts, plus any credit limit: what the customer can spend now. */
   availableBalance?: number;
   currency: string;
   status: 'ACTIVE' | 'INACTIVE' | 'FROZEN' | 'CLOSED';

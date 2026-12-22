@@ -1076,7 +1076,7 @@ export interface MovementOutcome {
      */
     status: MovementOutcomeStatusEnum;
     /**
-     * Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE, LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected: FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS, LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and LIMIT_CURRENCY_UNSUPPORTED.
+     * Machine-readable reason for a pending or rejected outcome. Pending: SCREENING_UNAVAILABLE, LEDGER_UNRESOLVED, LIMIT_BUSY (the customer's limit check will be retried shortly). Rejected: FRAUD_REJECTED, ACCOUNT_NOT_FOUND, ACCOUNT_INACTIVE, CURRENCY_MISMATCH, INSUFFICIENT_AVAILABLE_FUNDS, CREDIT_CARD_PURCHASES_ONLY, LIMIT_EXCEEDED_PER_TRANSACTION, LIMIT_EXCEEDED_DAILY, LIMIT_EXCEEDED_VELOCITY and LIMIT_CURRENCY_UNSUPPORTED.
      *
      * @type {string}
      * @memberof MovementOutcome

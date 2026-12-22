@@ -38,6 +38,10 @@ public class Account {
     @Column(length = 40)
     private String nickname;
     
+    /** Set on credit cards only: how far below zero the balance may go. Null means the account cannot be overdrawn. */
+    @Column(name = "credit_limit", precision = 19, scale = 2)
+    private BigDecimal creditLimit;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Status status = Status.ACTIVE;
@@ -47,6 +51,18 @@ public class Account {
 
     public enum Status {
         ACTIVE, INACTIVE, FROZEN, CLOSED
+    }
+
+    public BigDecimal getCreditLimit() {
+        return creditLimit;
+    }
+
+    public void setCreditLimit(BigDecimal creditLimit) {
+        this.creditLimit = creditLimit;
+    }
+
+    public boolean isCreditCard() {
+        return creditLimit != null;
     }
 
     public Status getStatus() {

@@ -62,6 +62,16 @@ users:
     # Prints the customer's name and address on PDF statements.
     url: ${USER_SERVICE_URL:http://user-service:8080}
 
+# Terms of new credit cards (docs/general-ledger.md). The rate is copied to the card when it is opened.
+credit-card:
+  annual-rate: 0.1999
+  min-limit: 1000.00
+  max-limit: 20000.00
+  minimum-payment: 25.00
+  minimum-percent: 0.02
+  late-fee: 20.00
+  days-to-pay: 25
+
 ledger:
   grpc:
     enabled: ${LEDGER_GRPC_ENABLED:true}

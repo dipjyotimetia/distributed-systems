@@ -267,6 +267,9 @@ services:
       - MTLS_CERT=/certs/tls.crt
       - MTLS_KEY=/certs/tls.key
       - MTLS_ALLOWED_CLIENTS=transactions-service,cards-service,payments-worker
+      # Nightly close at 11 pm Sydney: interest, fees and credit card statements (docs/general-ledger.md).
+      - LEDGER_EOD_ENABLED=${LEDGER_EOD_ENABLED:-true}
+      - LEDGER_EOD_ZONE=Australia/Sydney
       # Prints the customer's name and address on PDF statements.
       - USER_SERVICE_URL=http://user-service:8080
       - DB_HOST=postgres

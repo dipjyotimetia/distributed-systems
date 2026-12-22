@@ -7,6 +7,7 @@ CREATE TABLE accounts_service.account_postings (
     balance_after NUMERIC(19,2) NOT NULL,
     source VARCHAR(24) NOT NULL,
     user_id BIGINT NOT NULL,
+    posted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (account_id, operation_id)
 );
 

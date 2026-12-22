@@ -17,6 +17,7 @@ import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/ui/PageHeader';
 import { Alert, EmptyState, LoadingPanel } from '@/components/ui/Feedback';
+import { isCreditCard } from '@/lib/format';
 import { AccountsAPI, type Account } from '@/lib/api/accounts';
 import {
   PayeesAPI,
@@ -82,7 +83,9 @@ function Hub({
         response.data
           .filter(
             account =>
-              account.currency === 'AUD' && account.status === 'ACTIVE',
+              account.currency === 'AUD' &&
+              account.status === 'ACTIVE' &&
+              !isCreditCard(account),
           )
           // Everyday accounts first, because that is what people usually pay from.
           .sort(

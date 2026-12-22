@@ -5,6 +5,7 @@ import ProtectedRoute from '@/components/auth/ProtectedRoute';
 import AuthenticatedLayout from '@/components/layout/AuthenticatedLayout';
 import Button from '@/components/ui/Button';
 import { useAuth } from '@/lib/auth/context';
+import { isCreditCard } from '@/lib/format';
 import { AccountsAPI, type Account } from '@/lib/api/accounts';
 import { apiFetch } from '@/lib/api/fetch';
 import TraceLink from '@/components/ui/TraceLink';
@@ -66,7 +67,7 @@ function Form() {
           setAccountsError(true);
           return;
         }
-        setAccounts(response.data.filter(account => account.currency === 'AUD' && account.status === 'ACTIVE'));
+        setAccounts(response.data.filter(account => account.currency === 'AUD' && account.status === 'ACTIVE' && !isCreditCard(account)));
       } catch {
         if (active) setAccountsError(true);
       }

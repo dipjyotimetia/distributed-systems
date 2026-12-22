@@ -144,7 +144,7 @@ func (f fakeKyc) Decide(context.Context, *kycv1.DecideRequest, ...grpc.CallOptio
 type fakeLedger struct{}
 
 func (fakeLedger) Owns(context.Context, string, int64) error { return nil }
-func (fakeLedger) Withdraw(context.Context, int64, int64, string, string) error {
+func (fakeLedger) Withdraw(context.Context, int64, int64, string, string, string) error {
 	return nil
 }
 
@@ -160,7 +160,7 @@ type recordingLedger struct {
 }
 
 func (*recordingLedger) Owns(context.Context, string, int64) error { return nil }
-func (l *recordingLedger) Withdraw(_ context.Context, _, _ int64, amount, operation string) error {
+func (l *recordingLedger) Withdraw(_ context.Context, _, _ int64, amount, operation, _ string) error {
 	if l.hold != nil {
 		<-l.hold
 	}
@@ -365,7 +365,7 @@ func tokenFor(t *testing.T, user int64) string {
 type failingLedger struct{ err error }
 
 func (failingLedger) Owns(context.Context, string, int64) error { return nil }
-func (f failingLedger) Withdraw(context.Context, int64, int64, string, string) error {
+func (f failingLedger) Withdraw(context.Context, int64, int64, string, string, string) error {
 	return fmt.Errorf("movement RESERVE: %w", f.err)
 }
 

@@ -264,11 +264,17 @@ export interface AccountResponse {
      */
     accountNumber?: string;
     /**
-     * Posted ledger balance.
+     * Posted ledger balance. Negative on a credit card while money is owed.
      * @type {number}
      * @memberof AccountResponse
      */
     balance?: number;
+    /**
+     * How far below zero the balance may go. Null unless the account is a credit card.
+     * @type {number}
+     * @memberof AccountResponse
+     */
+    creditLimit?: number | null;
     /**
      * Sum of RESERVED movement reservations that debit this account.
      * @type {number}
@@ -276,7 +282,7 @@ export interface AccountResponse {
      */
     heldAmount?: number;
     /**
-     * Posted balance minus heldAmount. This is what the customer can still spend.
+     * Posted balance minus heldAmount, plus creditLimit on a credit card. This is what the customer can still spend.
      * @type {number}
      * @memberof AccountResponse
      */
@@ -462,6 +468,228 @@ export interface BalanceUpdateRequest {
      */
     balance: number;
 }
+/**
+ *
+ * @export
+ * @interface CreditCard
+ */
+export interface CreditCard {
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCard
+     */
+    accountId: number;
+    /**
+     * As a fraction. 0.1999 is 19.99% a year.
+     * @type {number}
+     * @memberof CreditCard
+     */
+    annualRate: number;
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCard
+     */
+    creditLimit: number;
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCard
+     */
+    owing: number;
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCard
+     */
+    available: number;
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCard
+     */
+    lateFee: number;
+    /**
+     * True while the last due statement was not paid in full.
+     * @type {boolean}
+     * @memberof CreditCard
+     */
+    chargingInterest: boolean;
+    /**
+     * Interest accrued this month and not charged yet.
+     * @type {number}
+     * @memberof CreditCard
+     */
+    interestToDate: number;
+    /**
+     *
+     * @type {CreditCardStatement}
+     * @memberof CreditCard
+     */
+    statement?: CreditCardStatement;
+    /**
+     * The latest 50 postings, newest first.
+     * @type {Array<CreditCardActivity>}
+     * @memberof CreditCard
+     */
+    activity: Array<CreditCardActivity>;
+}
+/**
+ *
+ * @export
+ * @interface CreditCardActivity
+ */
+export interface CreditCardActivity {
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCardActivity
+     */
+    id: number;
+    /**
+     *
+     * @type {string}
+     * @memberof CreditCardActivity
+     */
+    postedAt: string;
+    /**
+     * Negative for spending, interest and fees. Positive for repayments and refunds.
+     * @type {number}
+     * @memberof CreditCardActivity
+     */
+    amount: number;
+    /**
+     * What posted it, for example MOVEMENT, CARD_INTEREST or CARD_LATE_FEE.
+     * @type {string}
+     * @memberof CreditCardActivity
+     */
+    source: string;
+    /**
+     * Statement text. For a purchase, the merchant.
+     * @type {string}
+     * @memberof CreditCardActivity
+     */
+    description?: string | null;
+}
+/**
+ *
+ * @export
+ * @interface CreditCardApplication
+ */
+export interface CreditCardApplication {
+    /**
+     * A whole hundred within the offered range (1000 to 20000 by default).
+     * @type {number}
+     * @memberof CreditCardApplication
+     */
+    requestedLimit: number;
+    /**
+     * After tax.
+     * @type {number}
+     * @memberof CreditCardApplication
+     */
+    monthlyIncome: number;
+    /**
+     * Living costs, rent or home loan, and other debts.
+     * @type {number}
+     * @memberof CreditCardApplication
+     */
+    monthlyExpenses: number;
+}
+/**
+ *
+ * @export
+ * @interface CreditCardDecision
+ */
+export interface CreditCardDecision {
+    /**
+     *
+     * @type {boolean}
+     * @memberof CreditCardDecision
+     */
+    approved: boolean;
+    /**
+     * The largest limit this income and these expenses support. Below 1000 no card is offered.
+     * @type {number}
+     * @memberof CreditCardDecision
+     */
+    maximumLimit: number;
+    /**
+     *
+     * @type {AccountResponse}
+     * @memberof CreditCardDecision
+     */
+    account?: AccountResponse;
+}
+/**
+ * The latest month-end statement. Absent until the first one.
+ * @export
+ * @interface CreditCardStatement
+ */
+export interface CreditCardStatement {
+    /**
+     *
+     * @type {string}
+     * @memberof CreditCardStatement
+     */
+    statementDate: string;
+    /**
+     *
+     * @type {string}
+     * @memberof CreditCardStatement
+     */
+    dueDate: string;
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCardStatement
+     */
+    closingBalance: number;
+    /**
+     *
+     * @type {number}
+     * @memberof CreditCardStatement
+     */
+    minimumDue: number;
+    /**
+     * Received since the statement date, refunds included.
+     * @type {number}
+     * @memberof CreditCardStatement
+     */
+    paid: number;
+    /**
+     * Still to pay to clear the statement and avoid interest.
+     * @type {number}
+     * @memberof CreditCardStatement
+     */
+    remaining: number;
+    /**
+     * Still to pay to avoid a late fee.
+     * @type {number}
+     * @memberof CreditCardStatement
+     */
+    minimumRemaining: number;
+    /**
+     * Null until the due date has passed.
+     * @type {string}
+     * @memberof CreditCardStatement
+     */
+    outcome?: CreditCardStatementOutcomeEnum | null;
+}
+
+
+/**
+ * @export
+ */
+export const CreditCardStatementOutcomeEnum = {
+    NothingDue: 'NOTHING_DUE',
+    Paid: 'PAID',
+    Minimum: 'MINIMUM',
+    Missed: 'MISSED'
+} as const;
+export type CreditCardStatementOutcomeEnum = typeof CreditCardStatementOutcomeEnum[keyof typeof CreditCardStatementOutcomeEnum];
+
 /**
  *
  * @export

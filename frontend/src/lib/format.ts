@@ -64,13 +64,29 @@ export function productName(accountType: string) {
   );
 }
 
+/** A credit card borrows up to a limit. Other accounts, prepaid credit accounts included, have none. */
+export function isCreditCard(account: { creditLimit?: number | null }) {
+  return typeof account.creditLimit === 'number';
+}
+
+/** What kind of account this is, e.g. "Everyday account" or "Credit card". */
+export function accountKind(account: {
+  accountType: string;
+  creditLimit?: number | null;
+}) {
+  return isCreditCard(account)
+    ? 'Credit card'
+    : productName(account.accountType);
+}
+
 /** The account's nickname when the customer gave it one, otherwise its product name. */
 export function accountName(account: {
   accountType: string;
   nickname?: string | null;
+  creditLimit?: number | null;
 }) {
   const nickname = account.nickname?.trim();
-  return nickname ? nickname : productName(account.accountType);
+  return nickname ? nickname : accountKind(account);
 }
 
 /**

@@ -15,5 +15,6 @@
 - Fraud is **fail-closed** here (error → `Unavailable`). It gets `TransactionType=CARD_PURCHASE` and the authorization's merchant category (`CARD_DEFAULT_MCC` when the caller omits one). There is no magic merchant value. An approval keeps the screener's reason; a blank reason stays `approved`. A decline still keeps the screener's reason. A retry with a different category reuses the idempotency key and is refused.
 - `SetCardStatus` is `ACTIVE` or `FROZEN`. A frozen card refuses a new authorization (`FailedPrecondition`, "card is frozen") before a row is claimed. A retry of a finished (`FINAL`) authorization returns its outcome, and one that already reached the ledger (`LEDGER`) still settles, so a freeze does not strand a ledger hold. A retry of a `PENDING` one (never screened through to the ledger) is refused like a new one and its lease released. `status` is lifecycle, not cardholder data.
 - `internal/ledger` has HMAC golden vectors (`TestSignGoldenVectors`) for the canonical string checked by accounts-service `LedgerGrpcService`.
+- The merchant is sent as `from_narrative`, so it is on the customer's statement. It is part of the signed string.
 - `MOVEMENT_SECRET` ≥32 bytes, separate from `JWT_SECRET`. The signature goes in `x-movement-signature`.
 - `internal/mtls/mtls.go` must stay identical to the fraud and kyc copies.

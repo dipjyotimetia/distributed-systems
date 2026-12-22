@@ -51,8 +51,9 @@ class GeneralLedgerMigrationPostgresTest {
                     "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'accounts_service' AND table_name = 'journal_lines'",
                     Integer.class));
 
+            // Stops before V13, which re-creates that CHECK and would refuse the negative balance planted above.
             Flyway.configure().dataSource(dataSource).schemas("accounts_service")
-                    .locations("classpath:db/migration").load().migrate();
+                    .locations("classpath:db/migration").target("12").load().migrate();
 
             var reconciliation = new LedgerReconciliation(jdbc, Clock.systemUTC(), new SimpleMeterRegistry());
             var result = reconciliation.check();

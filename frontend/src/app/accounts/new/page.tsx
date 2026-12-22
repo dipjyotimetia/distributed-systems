@@ -159,6 +159,14 @@ const CreateAccountPage: React.FC = () => {
             </div>
 
             {product && <ProductTerms product={product} />}
+            {accountType === 'CREDIT' && (
+              <Link
+                href='/accounts/credit-card'
+                className='inline-block text-sm font-medium text-brass hover:text-ink'
+              >
+                Apply for a credit card
+              </Link>
+            )}
             {productsError && (
               <p className='text-sm text-ink/70'>{productsError}</p>
             )}
