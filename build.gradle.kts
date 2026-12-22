@@ -5,6 +5,8 @@ buildscript {
             name = "google-maven-central"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2")
         }
+        // The mirror lacks some plugin markers, so ask the portal for them before Maven Central.
+        gradlePluginPortal()
         mavenCentral()
     }
     dependencies {
