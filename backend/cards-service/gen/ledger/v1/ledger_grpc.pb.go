@@ -25,6 +25,7 @@ const (
 	AccountLedger_Reserve_FullMethodName          = "/ledger.v1.AccountLedger/Reserve"
 	AccountLedger_Post_FullMethodName             = "/ledger.v1.AccountLedger/Post"
 	AccountLedger_Release_FullMethodName          = "/ledger.v1.AccountLedger/Release"
+	AccountLedger_ResolveAccount_FullMethodName   = "/ledger.v1.AccountLedger/ResolveAccount"
 )
 
 // AccountLedgerClient is the client API for AccountLedger service.
@@ -41,6 +42,11 @@ type AccountLedgerClient interface {
 	Reserve(ctx context.Context, in *ExactMovementCommand, opts ...grpc.CallOption) (*ExactMovementOutcome, error)
 	Post(ctx context.Context, in *ExactMovementCommand, opts ...grpc.CallOption) (*ExactMovementOutcome, error)
 	Release(ctx context.Context, in *ExactMovementCommand, opts ...grpc.CallOption) (*ExactMovementOutcome, error)
+	// Finds the account a customer addressed by BSB and account number, whoever
+	// owns it. For trusted services only: signed in x-movement-signature over
+	// "account-resolve:v1:" + bsb + ":" + account_number. NOT_FOUND when no open
+	// account has that number.
+	ResolveAccount(ctx context.Context, in *ResolveAccountRequest, opts ...grpc.CallOption) (*ResolveAccountResponse, error)
 }
 
 type accountLedgerClient struct {
@@ -111,6 +117,16 @@ func (c *accountLedgerClient) Release(ctx context.Context, in *ExactMovementComm
 	return out, nil
 }
 
+func (c *accountLedgerClient) ResolveAccount(ctx context.Context, in *ResolveAccountRequest, opts ...grpc.CallOption) (*ResolveAccountResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResolveAccountResponse)
+	err := c.cc.Invoke(ctx, AccountLedger_ResolveAccount_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccountLedgerServer is the server API for AccountLedger service.
 // All implementations must embed UnimplementedAccountLedgerServer
 // for forward compatibility.
@@ -125,6 +141,11 @@ type AccountLedgerServer interface {
 	Reserve(context.Context, *ExactMovementCommand) (*ExactMovementOutcome, error)
 	Post(context.Context, *ExactMovementCommand) (*ExactMovementOutcome, error)
 	Release(context.Context, *ExactMovementCommand) (*ExactMovementOutcome, error)
+	// Finds the account a customer addressed by BSB and account number, whoever
+	// owns it. For trusted services only: signed in x-movement-signature over
+	// "account-resolve:v1:" + bsb + ":" + account_number. NOT_FOUND when no open
+	// account has that number.
+	ResolveAccount(context.Context, *ResolveAccountRequest) (*ResolveAccountResponse, error)
 	mustEmbedUnimplementedAccountLedgerServer()
 }
 
@@ -152,6 +173,9 @@ func (UnimplementedAccountLedgerServer) Post(context.Context, *ExactMovementComm
 }
 func (UnimplementedAccountLedgerServer) Release(context.Context, *ExactMovementCommand) (*ExactMovementOutcome, error) {
 	return nil, status.Error(codes.Unimplemented, "method Release not implemented")
+}
+func (UnimplementedAccountLedgerServer) ResolveAccount(context.Context, *ResolveAccountRequest) (*ResolveAccountResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveAccount not implemented")
 }
 func (UnimplementedAccountLedgerServer) mustEmbedUnimplementedAccountLedgerServer() {}
 func (UnimplementedAccountLedgerServer) testEmbeddedByValue()                       {}
@@ -282,6 +306,24 @@ func _AccountLedger_Release_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccountLedger_ResolveAccount_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResolveAccountRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccountLedgerServer).ResolveAccount(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccountLedger_ResolveAccount_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccountLedgerServer).ResolveAccount(ctx, req.(*ResolveAccountRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccountLedger_ServiceDesc is the grpc.ServiceDesc for AccountLedger service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -312,6 +354,10 @@ var AccountLedger_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Release",
 			Handler:    _AccountLedger_Release_Handler,
+		},
+		{
+			MethodName: "ResolveAccount",
+			Handler:    _AccountLedger_ResolveAccount_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

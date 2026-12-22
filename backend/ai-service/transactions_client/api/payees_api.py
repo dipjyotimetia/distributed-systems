@@ -22,7 +22,11 @@ from typing_extensions import Annotated
 from transactions_client.models.biller import Biller
 from transactions_client.models.payee import Payee
 from transactions_client.models.payee_create_request import PayeeCreateRequest
+from transactions_client.models.payee_name_check import PayeeNameCheck
+from transactions_client.models.payee_name_check_request import PayeeNameCheckRequest
 from transactions_client.models.payee_payment_request import PayeePaymentRequest
+from transactions_client.models.scheduled_payment import ScheduledPayment
+from transactions_client.models.scheduled_payment_request import ScheduledPaymentRequest
 from transactions_client.models.transaction_response import TransactionResponse
 
 from transactions_client.api_client import ApiClient, RequestSerialized
@@ -44,6 +48,554 @@ class PayeesApi:
 
 
     @validate_call
+    def cancel_scheduled_payment(
+        self,
+        scheduled_payment_id: StrictStr,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Cancel a scheduled payment
+
+        Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made. 
+
+        :param scheduled_payment_id: (required)
+        :type scheduled_payment_id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._cancel_scheduled_payment_serialize(
+            scheduled_payment_id=scheduled_payment_id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '204': None,
+            '404': "Problem",
+            '409': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    def cancel_scheduled_payment_with_http_info(
+        self,
+        scheduled_payment_id: StrictStr,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Cancel a scheduled payment
+
+        Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made. 
+
+        :param scheduled_payment_id: (required)
+        :type scheduled_payment_id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._cancel_scheduled_payment_serialize(
+            scheduled_payment_id=scheduled_payment_id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '204': None,
+            '404': "Problem",
+            '409': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    def cancel_scheduled_payment_without_preload_content(
+        self,
+        scheduled_payment_id: StrictStr,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Cancel a scheduled payment
+
+        Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made. 
+
+        :param scheduled_payment_id: (required)
+        :type scheduled_payment_id: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._cancel_scheduled_payment_serialize(
+            scheduled_payment_id=scheduled_payment_id,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '204': None,
+            '404': "Problem",
+            '409': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _cancel_scheduled_payment_serialize(
+        self,
+        scheduled_payment_id,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        if scheduled_payment_id is not None:
+            _path_params['scheduledPaymentId'] = scheduled_payment_id
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/problem+json'
+                ]
+            )
+
+
+        # authentication setting
+        _auth_settings: List[str] = [
+            'bearerAuth'
+        ]
+
+        return self.api_client.param_serialize(
+            method='DELETE',
+            resource_path='/api/v1/transactions/scheduled-payments/{scheduledPaymentId}',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
+    def check_payee_name(
+        self,
+        payee_name_check_request: PayeeNameCheckRequest,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> PayeeNameCheck:
+        """Compare a name with the name on an account
+
+        Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee. 
+
+        :param payee_name_check_request: (required)
+        :type payee_name_check_request: PayeeNameCheckRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._check_payee_name_serialize(
+            payee_name_check_request=payee_name_check_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "PayeeNameCheck",
+            '422': "Problem",
+            '503': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    def check_payee_name_with_http_info(
+        self,
+        payee_name_check_request: PayeeNameCheckRequest,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[PayeeNameCheck]:
+        """Compare a name with the name on an account
+
+        Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee. 
+
+        :param payee_name_check_request: (required)
+        :type payee_name_check_request: PayeeNameCheckRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._check_payee_name_serialize(
+            payee_name_check_request=payee_name_check_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "PayeeNameCheck",
+            '422': "Problem",
+            '503': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    def check_payee_name_without_preload_content(
+        self,
+        payee_name_check_request: PayeeNameCheckRequest,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Compare a name with the name on an account
+
+        Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee. 
+
+        :param payee_name_check_request: (required)
+        :type payee_name_check_request: PayeeNameCheckRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._check_payee_name_serialize(
+            payee_name_check_request=payee_name_check_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "PayeeNameCheck",
+            '422': "Problem",
+            '503': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _check_payee_name_serialize(
+        self,
+        payee_name_check_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if payee_name_check_request is not None:
+            _body_params = payee_name_check_request
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json', 
+                    'application/problem+json'
+                ]
+            )
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params['Content-Type'] = _content_type
+        else:
+            _default_content_type = (
+                self.api_client.select_header_content_type(
+                    [
+                        'application/json'
+                    ]
+                )
+            )
+            if _default_content_type is not None:
+                _header_params['Content-Type'] = _default_content_type
+
+        # authentication setting
+        _auth_settings: List[str] = [
+            'bearerAuth'
+        ]
+
+        return self.api_client.param_serialize(
+            method='POST',
+            resource_path='/api/v1/transactions/payees/name-check',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
     def create_payee(
         self,
         payee_create_request: PayeeCreateRequest,
@@ -62,7 +614,7 @@ class PayeesApi:
     ) -> Payee:
         """Save a payee
 
-        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination. 
+        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination. 
 
         :param payee_create_request: (required)
         :type payee_create_request: PayeeCreateRequest
@@ -132,7 +684,7 @@ class PayeesApi:
     ) -> ApiResponse[Payee]:
         """Save a payee
 
-        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination. 
+        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination. 
 
         :param payee_create_request: (required)
         :type payee_create_request: PayeeCreateRequest
@@ -202,7 +754,7 @@ class PayeesApi:
     ) -> RESTResponseType:
         """Save a payee
 
-        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination. 
+        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination. 
 
         :param payee_create_request: (required)
         :type payee_create_request: PayeeCreateRequest
@@ -328,6 +880,308 @@ class PayeesApi:
 
 
     @validate_call
+    def create_scheduled_payment(
+        self,
+        idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
+        scheduled_payment_request: ScheduledPaymentRequest,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ScheduledPayment:
+        """Schedule a payment to a saved payee
+
+        Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in \"field\"), and the 422 codes of POST /payments. 
+
+        :param idempotency_key: (required)
+        :type idempotency_key: str
+        :param scheduled_payment_request: (required)
+        :type scheduled_payment_request: ScheduledPaymentRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._create_scheduled_payment_serialize(
+            idempotency_key=idempotency_key,
+            scheduled_payment_request=scheduled_payment_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '201': "ScheduledPayment",
+            '404': "Problem",
+            '409': "Problem",
+            '422': "Problem",
+            '503': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    def create_scheduled_payment_with_http_info(
+        self,
+        idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
+        scheduled_payment_request: ScheduledPaymentRequest,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[ScheduledPayment]:
+        """Schedule a payment to a saved payee
+
+        Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in \"field\"), and the 422 codes of POST /payments. 
+
+        :param idempotency_key: (required)
+        :type idempotency_key: str
+        :param scheduled_payment_request: (required)
+        :type scheduled_payment_request: ScheduledPaymentRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._create_scheduled_payment_serialize(
+            idempotency_key=idempotency_key,
+            scheduled_payment_request=scheduled_payment_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '201': "ScheduledPayment",
+            '404': "Problem",
+            '409': "Problem",
+            '422': "Problem",
+            '503': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    def create_scheduled_payment_without_preload_content(
+        self,
+        idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
+        scheduled_payment_request: ScheduledPaymentRequest,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Schedule a payment to a saved payee
+
+        Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in \"field\"), and the 422 codes of POST /payments. 
+
+        :param idempotency_key: (required)
+        :type idempotency_key: str
+        :param scheduled_payment_request: (required)
+        :type scheduled_payment_request: ScheduledPaymentRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._create_scheduled_payment_serialize(
+            idempotency_key=idempotency_key,
+            scheduled_payment_request=scheduled_payment_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '201': "ScheduledPayment",
+            '404': "Problem",
+            '409': "Problem",
+            '422': "Problem",
+            '503': "Problem",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _create_scheduled_payment_serialize(
+        self,
+        idempotency_key,
+        scheduled_payment_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        if idempotency_key is not None:
+            _header_params['Idempotency-Key'] = idempotency_key
+        # process the form parameters
+        # process the body parameter
+        if scheduled_payment_request is not None:
+            _body_params = scheduled_payment_request
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json', 
+                    'application/problem+json'
+                ]
+            )
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params['Content-Type'] = _content_type
+        else:
+            _default_content_type = (
+                self.api_client.select_header_content_type(
+                    [
+                        'application/json'
+                    ]
+                )
+            )
+            if _default_content_type is not None:
+                _header_params['Content-Type'] = _default_content_type
+
+        # authentication setting
+        _auth_settings: List[str] = [
+            'bearerAuth'
+        ]
+
+        return self.api_client.param_serialize(
+            method='POST',
+            resource_path='/api/v1/transactions/scheduled-payments',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
     def delete_payee(
         self,
         payee_id: StrictStr,
@@ -346,7 +1200,7 @@ class PayeesApi:
     ) -> None:
         """Delete a saved payee
 
-        Payments already made keep their own copy of the payee's name and destination.
+        Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active. 
 
         :param payee_id: (required)
         :type payee_id: str
@@ -383,6 +1237,7 @@ class PayeesApi:
         _response_types_map: Dict[str, Optional[str]] = {
             '204': None,
             '404': "Problem",
+            '409': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -414,7 +1269,7 @@ class PayeesApi:
     ) -> ApiResponse[None]:
         """Delete a saved payee
 
-        Payments already made keep their own copy of the payee's name and destination.
+        Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active. 
 
         :param payee_id: (required)
         :type payee_id: str
@@ -451,6 +1306,7 @@ class PayeesApi:
         _response_types_map: Dict[str, Optional[str]] = {
             '204': None,
             '404': "Problem",
+            '409': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -482,7 +1338,7 @@ class PayeesApi:
     ) -> RESTResponseType:
         """Delete a saved payee
 
-        Payments already made keep their own copy of the payee's name and destination.
+        Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active. 
 
         :param payee_id: (required)
         :type payee_id: str
@@ -519,6 +1375,7 @@ class PayeesApi:
         _response_types_map: Dict[str, Optional[str]] = {
             '204': None,
             '404': "Problem",
+            '409': "Problem",
         }
         response_data = self.api_client.call_api(
             *_param,
@@ -1100,6 +1957,252 @@ class PayeesApi:
 
 
     @validate_call
+    def list_scheduled_payments(
+        self,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> List[ScheduledPayment]:
+        """List the caller's scheduled payments
+
+        Active ones first, by next date, then finished and cancelled ones. At most 200.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._list_scheduled_payments_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "List[ScheduledPayment]",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+
+    @validate_call
+    def list_scheduled_payments_with_http_info(
+        self,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[List[ScheduledPayment]]:
+        """List the caller's scheduled payments
+
+        Active ones first, by next date, then finished and cancelled ones. At most 200.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._list_scheduled_payments_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "List[ScheduledPayment]",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+
+    @validate_call
+    def list_scheduled_payments_without_preload_content(
+        self,
+        _request_timeout: Union[
+            None,
+            Annotated[StrictFloat, Field(gt=0)],
+            Tuple[
+                Annotated[StrictFloat, Field(gt=0)],
+                Annotated[StrictFloat, Field(gt=0)]
+            ]
+        ] = None,
+        _request_auth: Optional[Dict[StrictStr, Any]] = None,
+        _content_type: Optional[StrictStr] = None,
+        _headers: Optional[Dict[StrictStr, Any]] = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List the caller's scheduled payments
+
+        Active ones first, by next date, then finished and cancelled ones. At most 200.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """ # noqa: E501
+
+        _param = self._list_scheduled_payments_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index
+        )
+
+        _response_types_map: Dict[str, Optional[str]] = {
+            '200': "List[ScheduledPayment]",
+        }
+        response_data = self.api_client.call_api(
+            *_param,
+            _request_timeout=_request_timeout
+        )
+        return response_data.response
+
+
+    def _list_scheduled_payments_serialize(
+        self,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: Dict[str, str] = {
+        }
+
+        _path_params: Dict[str, str] = {}
+        _query_params: List[Tuple[str, str]] = []
+        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _form_params: List[Tuple[str, str]] = []
+        _files: Dict[
+            str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
+        ] = {}
+        _body_params: Optional[bytes] = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+
+        # set the HTTP header `Accept`
+        if 'Accept' not in _header_params:
+            _header_params['Accept'] = self.api_client.select_header_accept(
+                [
+                    'application/json'
+                ]
+            )
+
+
+        # authentication setting
+        _auth_settings: List[str] = [
+            'bearerAuth'
+        ]
+
+        return self.api_client.param_serialize(
+            method='GET',
+            resource_path='/api/v1/transactions/scheduled-payments',
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth
+        )
+
+
+
+
+    @validate_call
     def pay_payee(
         self,
         idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
@@ -1119,7 +2222,7 @@ class PayeesApi:
     ) -> TransactionResponse:
         """Pay a saved payee
 
-        Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400). 
+        Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400). 
 
         :param idempotency_key: (required)
         :type idempotency_key: str
@@ -1195,7 +2298,7 @@ class PayeesApi:
     ) -> ApiResponse[TransactionResponse]:
         """Pay a saved payee
 
-        Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400). 
+        Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400). 
 
         :param idempotency_key: (required)
         :type idempotency_key: str
@@ -1271,7 +2374,7 @@ class PayeesApi:
     ) -> RESTResponseType:
         """Pay a saved payee
 
-        Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400). 
+        Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400). 
 
         :param idempotency_key: (required)
         :type idempotency_key: str

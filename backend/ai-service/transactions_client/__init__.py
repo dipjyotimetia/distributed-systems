@@ -60,10 +60,16 @@ __all__ = [
     "MovementOutcome",
     "Payee",
     "PayeeCreateRequest",
+    "PayeeNameCheck",
+    "PayeeNameCheckRequest",
     "PayeePaymentRequest",
+    "PaymentFrequency",
     "PaymentRail",
     "Problem",
     "Rejection",
+    "ScheduledPayment",
+    "ScheduledPaymentRequest",
+    "ScheduledPaymentRun",
     "SpendingBucket",
     "TransactionCategory",
     "TransactionCategoryUpdate",
@@ -122,10 +128,16 @@ from transactions_client.models.movement_money import MovementMoney as MovementM
 from transactions_client.models.movement_outcome import MovementOutcome as MovementOutcome
 from transactions_client.models.payee import Payee as Payee
 from transactions_client.models.payee_create_request import PayeeCreateRequest as PayeeCreateRequest
+from transactions_client.models.payee_name_check import PayeeNameCheck as PayeeNameCheck
+from transactions_client.models.payee_name_check_request import PayeeNameCheckRequest as PayeeNameCheckRequest
 from transactions_client.models.payee_payment_request import PayeePaymentRequest as PayeePaymentRequest
+from transactions_client.models.payment_frequency import PaymentFrequency as PaymentFrequency
 from transactions_client.models.payment_rail import PaymentRail as PaymentRail
 from transactions_client.models.problem import Problem as Problem
 from transactions_client.models.rejection import Rejection as Rejection
+from transactions_client.models.scheduled_payment import ScheduledPayment as ScheduledPayment
+from transactions_client.models.scheduled_payment_request import ScheduledPaymentRequest as ScheduledPaymentRequest
+from transactions_client.models.scheduled_payment_run import ScheduledPaymentRun as ScheduledPaymentRun
 from transactions_client.models.spending_bucket import SpendingBucket as SpendingBucket
 from transactions_client.models.transaction_category import TransactionCategory as TransactionCategory
 from transactions_client.models.transaction_category_update import TransactionCategoryUpdate as TransactionCategoryUpdate

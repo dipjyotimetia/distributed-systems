@@ -217,6 +217,8 @@ services:
       # JWT Configuration
       - JWT_SECRET=banking-app-super-secret-key-change-this-in-production-256-bit
       - JWT_EXPIRATION=86400000
+      # Lets transactions-service read a customer's legal name (payee name check). Used for nothing else.
+      - CUSTOMER_LOOKUP_SECRET=dev-only-customer-lookup-token-key-not-for-production
       # Simulation users (sim_user_*) for the traffic simulator and load tests. Opt-in;
       # the password is a dev-only literal matching simulation-client's default.
       - SEED_SIM_USERS=true
@@ -410,6 +412,9 @@ services:
       - OPENBANKING_INTERNAL_SECRET=dev-only-openbanking-internal-token-key-not-for-production
       # Accept ai-worker's held-transfer review token (two allowlisted admin paths only).
       - AI_REVIEWER_INTERNAL_SECRET=dev-only-ai-reviewer-internal-token-key-not-for-production
+      # Reads the name on an account at this bank from user-service (payee name check).
+      - CUSTOMER_LOOKUP_SECRET=dev-only-customer-lookup-token-key-not-for-production
+      - USER_SERVICE_URL=http://user-service:8080
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=banking_app

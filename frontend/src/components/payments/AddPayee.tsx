@@ -10,6 +10,7 @@ import {
   railLabels,
   type Payee,
   type PayeeCreateRequest,
+  type PayeeNameCheck,
 } from '@/lib/api/payees';
 
 type Rail = Payee['rail'];
@@ -89,11 +90,13 @@ export default function AddPayee({
   const [rail, setRail] = useState<Rail>('ACCOUNT');
   const [values, setValues] = useState<Partial<Record<FieldName, string>>>({});
   const [biller, setBiller] = useState<string>();
+  const [nameCheck, setNameCheck] = useState<PayeeNameCheck>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string }>();
 
   function choose(next: Rail) {
     setRail(next);
+    setNameCheck(undefined);
     setError(undefined);
   }
 
@@ -101,6 +104,7 @@ export default function AddPayee({
     setValues(current => ({ ...current, [name]: value }));
     if (error?.field === name) setError(undefined);
     if (name === 'billerCode') setBiller(undefined);
+    setNameCheck(undefined);
   }
 
   // Names the biller as soon as its code is typed, so the customer can check it before saving.
@@ -119,14 +123,38 @@ export default function AddPayee({
     }
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  /** Null when the name fits or can't be checked, so the payee can be saved straight away. */
+  async function mismatch(request: PayeeCreateRequest) {
+    if (rail !== 'ACCOUNT') return null;
+    try {
+      const check = await PayeesAPI.checkName({
+        name: request.name ?? '',
+        bsb: request.bsb ?? '',
+        accountNumber: request.accountNumber ?? '',
+      });
+      return check.result === 'CLOSE_MATCH' || check.result === 'NO_MATCH'
+        ? check
+        : null;
+    } catch (failure) {
+      // A refusal is about the details themselves. A check that got no answer doesn't stop the save.
+      if (failure instanceof BankingError && failure.refused) throw failure;
+      return null;
+    }
+  }
+
+  async function save(name?: string, checked = false) {
     setError(undefined);
     setSaving(true);
     try {
       const request: PayeeCreateRequest = { rail };
       for (const field of fields[rail])
         request[field.name] = (values[field.name] ?? '').trim();
+      if (name) request.name = name;
+      const doubt = checked ? null : await mismatch(request);
+      if (doubt) {
+        setNameCheck(doubt);
+        return;
+      }
       onAdded(await PayeesAPI.create(request));
     } catch (failure) {
       const refusal = failure as BankingError;
@@ -145,7 +173,10 @@ export default function AddPayee({
 
   return (
     <form
-      onSubmit={save}
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        void save();
+      }}
       className='space-y-5 rounded-3xl border border-line bg-surface p-5 sm:p-6'
       aria-labelledby='add-payee-heading'
     >
@@ -202,16 +233,59 @@ export default function AddPayee({
 
       {rail !== 'BPAY' && (
         <p className='text-sm text-ink/70'>
-          We can&apos;t check that the name matches the account. Confirm the
-          details with the person you&apos;re paying, using contact details you
-          already trust.
+          {rail === 'ACCOUNT'
+            ? 'We check the name on accounts at this bank. For other banks we can’t, so confirm'
+            : 'We can’t check that the name matches the PayID. Confirm'}{' '}
+          the details with the person you&apos;re paying, using contact details
+          you already trust.
         </p>
       )}
 
+      {nameCheck && (
+        <div
+          role='alert'
+          className='rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950'
+        >
+          <p className='font-semibold'>
+            {nameCheck.accountName
+              ? `The name on this account is ${nameCheck.accountName}`
+              : 'The name doesn’t match this account'}
+          </p>
+          <p className='mt-1'>
+            {nameCheck.accountName
+              ? 'That’s close to what you entered. Check it’s who you mean to pay.'
+              : 'Someone may have given you the wrong details, or this could be a scam. Call the person on a number you already have before you pay.'}
+          </p>
+          <div className='mt-3 flex flex-wrap gap-3'>
+            {nameCheck.accountName && (
+              <Button
+                type='button'
+                size='sm'
+                disabled={saving}
+                onClick={() => save(nameCheck.accountName!, true)}
+              >
+                Use {nameCheck.accountName}
+              </Button>
+            )}
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              disabled={saving}
+              onClick={() => save(undefined, true)}
+            >
+              Save anyway
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className='flex flex-wrap gap-3'>
-        <Button type='submit' isLoading={saving}>
-          Save and continue
-        </Button>
+        {!nameCheck && (
+          <Button type='submit' isLoading={saving}>
+            Save and continue
+          </Button>
+        )}
         {onCancel && (
           <Button type='button' variant='outline' onClick={onCancel}>
             Cancel

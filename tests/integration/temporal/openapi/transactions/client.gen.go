@@ -218,22 +218,22 @@ func (e InsufficientFundsCode) Valid() bool {
 
 // Defines values for MandateStatus.
 const (
-	ACTIVE    MandateStatus = "ACTIVE"
-	EXHAUSTED MandateStatus = "EXHAUSTED"
-	EXPIRED   MandateStatus = "EXPIRED"
-	REVOKED   MandateStatus = "REVOKED"
+	MandateStatusACTIVE    MandateStatus = "ACTIVE"
+	MandateStatusEXHAUSTED MandateStatus = "EXHAUSTED"
+	MandateStatusEXPIRED   MandateStatus = "EXPIRED"
+	MandateStatusREVOKED   MandateStatus = "REVOKED"
 )
 
 // Valid indicates whether the value is a known member of the MandateStatus enum.
 func (e MandateStatus) Valid() bool {
 	switch e {
-	case ACTIVE:
+	case MandateStatusACTIVE:
 		return true
-	case EXHAUSTED:
+	case MandateStatusEXHAUSTED:
 		return true
-	case EXPIRED:
+	case MandateStatusEXPIRED:
 		return true
-	case REVOKED:
+	case MandateStatusREVOKED:
 		return true
 	default:
 		return false
@@ -282,6 +282,57 @@ func (e MovementOutcomeStatus) Valid() bool {
 	}
 }
 
+// Defines values for PayeeNameCheckResult.
+const (
+	CLOSEMATCH  PayeeNameCheckResult = "CLOSE_MATCH"
+	MATCH       PayeeNameCheckResult = "MATCH"
+	NOMATCH     PayeeNameCheckResult = "NO_MATCH"
+	UNAVAILABLE PayeeNameCheckResult = "UNAVAILABLE"
+)
+
+// Valid indicates whether the value is a known member of the PayeeNameCheckResult enum.
+func (e PayeeNameCheckResult) Valid() bool {
+	switch e {
+	case CLOSEMATCH:
+		return true
+	case MATCH:
+		return true
+	case NOMATCH:
+		return true
+	case UNAVAILABLE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentFrequency.
+const (
+	FORTNIGHTLY PaymentFrequency = "FORTNIGHTLY"
+	MONTHLY     PaymentFrequency = "MONTHLY"
+	ONCE        PaymentFrequency = "ONCE"
+	QUARTERLY   PaymentFrequency = "QUARTERLY"
+	WEEKLY      PaymentFrequency = "WEEKLY"
+)
+
+// Valid indicates whether the value is a known member of the PaymentFrequency enum.
+func (e PaymentFrequency) Valid() bool {
+	switch e {
+	case FORTNIGHTLY:
+		return true
+	case MONTHLY:
+		return true
+	case ONCE:
+		return true
+	case QUARTERLY:
+		return true
+	case WEEKLY:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PaymentRail.
 const (
 	ACCOUNT PaymentRail = "ACCOUNT"
@@ -318,6 +369,48 @@ func (e ProblemLimit) Valid() bool {
 	case PERTRANSACTION:
 		return true
 	case VELOCITY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledPaymentStatus.
+const (
+	ScheduledPaymentStatusACTIVE    ScheduledPaymentStatus = "ACTIVE"
+	ScheduledPaymentStatusCANCELLED ScheduledPaymentStatus = "CANCELLED"
+	ScheduledPaymentStatusFINISHED  ScheduledPaymentStatus = "FINISHED"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledPaymentStatus enum.
+func (e ScheduledPaymentStatus) Valid() bool {
+	switch e {
+	case ScheduledPaymentStatusACTIVE:
+		return true
+	case ScheduledPaymentStatusCANCELLED:
+		return true
+	case ScheduledPaymentStatusFINISHED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledPaymentRunOutcome.
+const (
+	FAILED      ScheduledPaymentRunOutcome = "FAILED"
+	PAID        ScheduledPaymentRunOutcome = "PAID"
+	UNDERREVIEW ScheduledPaymentRunOutcome = "UNDER_REVIEW"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledPaymentRunOutcome enum.
+func (e ScheduledPaymentRunOutcome) Valid() bool {
+	switch e {
+	case FAILED:
+		return true
+	case PAID:
+		return true
+	case UNDERREVIEW:
 		return true
 	default:
 		return false
@@ -977,6 +1070,23 @@ type PayeeCreateRequest struct {
 	Rail PaymentRail `json:"rail"`
 }
 
+// PayeeNameCheck defines model for PayeeNameCheck.
+type PayeeNameCheck struct {
+	// AccountName The name on the account, for CLOSE_MATCH only.
+	AccountName *string              `json:"accountName"`
+	Result      PayeeNameCheckResult `json:"result"`
+}
+
+// PayeeNameCheckResult defines model for PayeeNameCheck.Result.
+type PayeeNameCheckResult string
+
+// PayeeNameCheckRequest defines model for PayeeNameCheckRequest.
+type PayeeNameCheckRequest struct {
+	AccountNumber string `json:"accountNumber"`
+	Bsb           string `json:"bsb"`
+	Name          string `json:"name"`
+}
+
 // PayeePaymentRequest defines model for PayeePaymentRequest.
 type PayeePaymentRequest struct {
 	// Amount Australian dollars, at most two decimals.
@@ -989,6 +1099,9 @@ type PayeePaymentRequest struct {
 	// Reference Message to the payee. At most 18 characters for ACCOUNT and 280 for PAYID; not allowed for BPAY.
 	Reference *string `json:"reference,omitempty"`
 }
+
+// PaymentFrequency Monthly and quarterly payments keep the start's day of the month, or the last day of a shorter month.
+type PaymentFrequency string
 
 // PaymentRail How the payee is addressed. ACCOUNT is BSB and account number.
 type PaymentRail string
@@ -1016,6 +1129,72 @@ type ProblemLimit string
 type Rejection struct {
 	union json.RawMessage
 }
+
+// ScheduledPayment defines model for ScheduledPayment.
+type ScheduledPayment struct {
+	// Amount Example: 84.50
+	Amount  string              `json:"amount"`
+	EndDate *openapi_types.Date `json:"endDate"`
+
+	// Frequency Monthly and quarterly payments keep the start's day of the month, or the last day of a shorter month.
+	Frequency     PaymentFrequency   `json:"frequency"`
+	FromAccountId int64              `json:"fromAccountId"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// LastRun The newest payment attempted. Absent before the first.
+	LastRun *ScheduledPaymentRun `json:"lastRun,omitempty"`
+
+	// NextDate Null once finished or cancelled.
+	NextDate         *openapi_types.Date `json:"nextDate"`
+	PayeeDestination string              `json:"payeeDestination"`
+	PayeeId          openapi_types.UUID  `json:"payeeId"`
+	PayeeName        string              `json:"payeeName"`
+
+	// Rail How the payee is addressed. ACCOUNT is BSB and account number.
+	Rail      PaymentRail            `json:"rail"`
+	Reference *string                `json:"reference"`
+	StartDate openapi_types.Date     `json:"startDate"`
+	Status    ScheduledPaymentStatus `json:"status"`
+}
+
+// ScheduledPaymentStatus defines model for ScheduledPayment.Status.
+type ScheduledPaymentStatus string
+
+// ScheduledPaymentRequest defines model for ScheduledPaymentRequest.
+type ScheduledPaymentRequest struct {
+	// Amount Australian dollars, at most two decimals.
+	//
+	// Example: 84.50
+	Amount string `json:"amount"`
+
+	// EndDate No payment is made after this date. Not allowed for ONCE.
+	EndDate *openapi_types.Date `json:"endDate,omitempty"`
+
+	// Frequency Monthly and quarterly payments keep the start's day of the month, or the last day of a shorter month.
+	Frequency     PaymentFrequency   `json:"frequency"`
+	FromAccountId int64              `json:"fromAccountId"`
+	PayeeId       openapi_types.UUID `json:"payeeId"`
+
+	// Reference As in PayeePaymentRequest.
+	Reference *string `json:"reference,omitempty"`
+
+	// StartDate First payment, from today to a year from now.
+	StartDate openapi_types.Date `json:"startDate"`
+}
+
+// ScheduledPaymentRun The newest payment attempted. Absent before the first.
+type ScheduledPaymentRun struct {
+	Date        openapi_types.Date `json:"date"`
+	FailureCode *string            `json:"failureCode"`
+
+	// FailureDetail Why the payment was refused, worded for the customer.
+	FailureDetail *string                    `json:"failureDetail"`
+	Outcome       ScheduledPaymentRunOutcome `json:"outcome"`
+	TransactionId *int64                     `json:"transactionId"`
+}
+
+// ScheduledPaymentRunOutcome defines model for ScheduledPaymentRun.Outcome.
+type ScheduledPaymentRunOutcome string
 
 // SpendingBucket defines model for SpendingBucket.
 type SpendingBucket struct {
@@ -1286,6 +1465,11 @@ type RecentTransactionsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CreateScheduledPaymentParams defines parameters for CreateScheduledPayment.
+type CreateScheduledPaymentParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // SearchTransactionsParams defines parameters for SearchTransactions.
 type SearchTransactionsParams struct {
 	Q           *string      `form:"q,omitempty" json:"q,omitempty"`
@@ -1350,8 +1534,14 @@ type CreateAgentPaymentJSONRequestBody = AgentPaymentRequest
 // CreatePayeeJSONRequestBody defines body for CreatePayee for application/json ContentType.
 type CreatePayeeJSONRequestBody = PayeeCreateRequest
 
+// CheckPayeeNameJSONRequestBody defines body for CheckPayeeName for application/json ContentType.
+type CheckPayeeNameJSONRequestBody = PayeeNameCheckRequest
+
 // PayPayeeJSONRequestBody defines body for PayPayee for application/json ContentType.
 type PayPayeeJSONRequestBody = PayeePaymentRequest
+
+// CreateScheduledPaymentJSONRequestBody defines body for CreateScheduledPayment for application/json ContentType.
+type CreateScheduledPaymentJSONRequestBody = ScheduledPaymentRequest
 
 // TransferJSONRequestBody defines body for Transfer for application/json ContentType.
 type TransferJSONRequestBody = TransferRequest
@@ -1974,7 +2164,7 @@ type ClientInterface interface {
 
 	// CreatePayeeWithBody Save a payee
 	//
-	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1983,23 +2173,41 @@ type ClientInterface interface {
 
 	// CreatePayee Save a payee
 	//
-	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
 	CreatePayee(ctx context.Context, body CreatePayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CheckPayeeNameWithBody Compare a name with the name on an account
+	//
+	// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+	CheckPayeeNameWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CheckPayeeName Compare a name with the name on an account
+	//
+	// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+	CheckPayeeName(ctx context.Context, body CheckPayeeNameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeletePayee Delete a saved payee
 	//
-	// Payments already made keep their own copy of the payee's name and destination.
+	// Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
 	//
 	// Corresponds with DELETE /api/v1/transactions/payees/{payeeId} (the `DeletePayee` operationId).
 	DeletePayee(ctx context.Context, payeeId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PayPayeeWithBody Pay a saved payee
 	//
-	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2008,7 +2216,7 @@ type ClientInterface interface {
 
 	// PayPayee Pay a saved payee
 	//
-	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2019,6 +2227,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/transactions/recent (the `RecentTransactions` operationId).
 	RecentTransactions(ctx context.Context, params *RecentTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListScheduledPayments List the caller's scheduled payments
+	//
+	// Active ones first, by next date, then finished and cancelled ones. At most 200.
+	//
+	// Corresponds with GET /api/v1/transactions/scheduled-payments (the `ListScheduledPayments` operationId).
+	ListScheduledPayments(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateScheduledPaymentWithBody Schedule a payment to a saved payee
+	//
+	// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+	CreateScheduledPaymentWithBody(ctx context.Context, params *CreateScheduledPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateScheduledPayment Schedule a payment to a saved payee
+	//
+	// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+	CreateScheduledPayment(ctx context.Context, params *CreateScheduledPaymentParams, body CreateScheduledPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelScheduledPayment Cancel a scheduled payment
+	//
+	// Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made.
+	//
+	// Corresponds with DELETE /api/v1/transactions/scheduled-payments/{scheduledPaymentId} (the `CancelScheduledPayment` operationId).
+	CancelScheduledPayment(ctx context.Context, scheduledPaymentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchTransactions Search owned transactions
 	//
@@ -2597,7 +2837,7 @@ func (c *Client) ListPayees(ctx context.Context, reqEditors ...RequestEditorFn) 
 
 // CreatePayeeWithBody Save a payee
 //
-// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 //
 // Takes any type of body and a specified content type.
 //
@@ -2616,7 +2856,7 @@ func (c *Client) CreatePayeeWithBody(ctx context.Context, contentType string, bo
 
 // CreatePayee Save a payee
 //
-// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2633,9 +2873,47 @@ func (c *Client) CreatePayee(ctx context.Context, body CreatePayeeJSONRequestBod
 	return c.Client.Do(req)
 }
 
+// CheckPayeeNameWithBody Compare a name with the name on an account
+//
+// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+func (c *Client) CheckPayeeNameWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckPayeeNameRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CheckPayeeName Compare a name with the name on an account
+//
+// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+func (c *Client) CheckPayeeName(ctx context.Context, body CheckPayeeNameJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCheckPayeeNameRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeletePayee Delete a saved payee
 //
-// Payments already made keep their own copy of the payee's name and destination.
+// Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
 //
 // Corresponds with DELETE /api/v1/transactions/payees/{payeeId} (the `DeletePayee` operationId).
 func (c *Client) DeletePayee(ctx context.Context, payeeId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2652,7 +2930,7 @@ func (c *Client) DeletePayee(ctx context.Context, payeeId openapi_types.UUID, re
 
 // PayPayeeWithBody Pay a saved payee
 //
-// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 //
 // Takes any type of body and a specified content type.
 //
@@ -2671,7 +2949,7 @@ func (c *Client) PayPayeeWithBody(ctx context.Context, params *PayPayeeParams, c
 
 // PayPayee Pay a saved payee
 //
-// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2693,6 +2971,78 @@ func (c *Client) PayPayee(ctx context.Context, params *PayPayeeParams, body PayP
 // Corresponds with GET /api/v1/transactions/recent (the `RecentTransactions` operationId).
 func (c *Client) RecentTransactions(ctx context.Context, params *RecentTransactionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRecentTransactionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListScheduledPayments List the caller's scheduled payments
+//
+// Active ones first, by next date, then finished and cancelled ones. At most 200.
+//
+// Corresponds with GET /api/v1/transactions/scheduled-payments (the `ListScheduledPayments` operationId).
+func (c *Client) ListScheduledPayments(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListScheduledPaymentsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateScheduledPaymentWithBody Schedule a payment to a saved payee
+//
+// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+func (c *Client) CreateScheduledPaymentWithBody(ctx context.Context, params *CreateScheduledPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateScheduledPaymentRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateScheduledPayment Schedule a payment to a saved payee
+//
+// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+func (c *Client) CreateScheduledPayment(ctx context.Context, params *CreateScheduledPaymentParams, body CreateScheduledPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateScheduledPaymentRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelScheduledPayment Cancel a scheduled payment
+//
+// Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made.
+//
+// Corresponds with DELETE /api/v1/transactions/scheduled-payments/{scheduledPaymentId} (the `CancelScheduledPayment` operationId).
+func (c *Client) CancelScheduledPayment(ctx context.Context, scheduledPaymentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelScheduledPaymentRequest(c.Server, scheduledPaymentId)
 	if err != nil {
 		return nil, err
 	}
@@ -3905,6 +4255,46 @@ func NewCreatePayeeRequestWithBody(server string, contentType string, body io.Re
 	return req, nil
 }
 
+// NewCheckPayeeNameRequest calls the generic CheckPayeeName builder with application/json body
+func NewCheckPayeeNameRequest(server string, body CheckPayeeNameJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCheckPayeeNameRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCheckPayeeNameRequestWithBody constructs an http.Request for the CheckPayeeName method, with any body, and a specified content type
+func NewCheckPayeeNameRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/payees/name-check"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeletePayeeRequest constructs an http.Request for the DeletePayee method
 func NewDeletePayeeRequest(server string, payeeId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -4039,6 +4429,120 @@ func NewRecentTransactionsRequest(server string, params *RecentTransactionsParam
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListScheduledPaymentsRequest constructs an http.Request for the ListScheduledPayments method
+func NewListScheduledPaymentsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/scheduled-payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateScheduledPaymentRequest calls the generic CreateScheduledPayment builder with application/json body
+func NewCreateScheduledPaymentRequest(server string, params *CreateScheduledPaymentParams, body CreateScheduledPaymentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateScheduledPaymentRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateScheduledPaymentRequestWithBody constructs an http.Request for the CreateScheduledPayment method, with any body, and a specified content type
+func NewCreateScheduledPaymentRequestWithBody(server string, params *CreateScheduledPaymentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/scheduled-payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewCancelScheduledPaymentRequest constructs an http.Request for the CancelScheduledPayment method
+func NewCancelScheduledPaymentRequest(server string, scheduledPaymentId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scheduledPaymentId", scheduledPaymentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/scheduled-payments/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -4854,7 +5358,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreatePayeeWithBodyWithResponse Save a payee
 	//
-	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4863,16 +5367,34 @@ type ClientWithResponsesInterface interface {
 
 	// CreatePayeeWithResponse Save a payee
 	//
-	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
 	CreatePayeeWithResponse(ctx context.Context, body CreatePayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePayeeHTTP, error)
 
+	// CheckPayeeNameWithBodyWithResponse Compare a name with the name on an account
+	//
+	// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+	CheckPayeeNameWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckPayeeNameHTTP, error)
+
+	// CheckPayeeNameWithResponse Compare a name with the name on an account
+	//
+	// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+	CheckPayeeNameWithResponse(ctx context.Context, body CheckPayeeNameJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckPayeeNameHTTP, error)
+
 	// DeletePayeeWithResponse Delete a saved payee
 	//
-	// Payments already made keep their own copy of the payee's name and destination.
+	// Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -4881,7 +5403,7 @@ type ClientWithResponsesInterface interface {
 
 	// PayPayeeWithBodyWithResponse Pay a saved payee
 	//
-	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4890,7 +5412,7 @@ type ClientWithResponsesInterface interface {
 
 	// PayPayeeWithResponse Pay a saved payee
 	//
-	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -4903,6 +5425,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/transactions/recent (the `RecentTransactions` operationId).
 	RecentTransactionsWithResponse(ctx context.Context, params *RecentTransactionsParams, reqEditors ...RequestEditorFn) (*RecentTransactionsHTTP, error)
+
+	// ListScheduledPaymentsWithResponse List the caller's scheduled payments
+	//
+	// Active ones first, by next date, then finished and cancelled ones. At most 200.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/scheduled-payments (the `ListScheduledPayments` operationId).
+	ListScheduledPaymentsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListScheduledPaymentsHTTP, error)
+
+	// CreateScheduledPaymentWithBodyWithResponse Schedule a payment to a saved payee
+	//
+	// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+	CreateScheduledPaymentWithBodyWithResponse(ctx context.Context, params *CreateScheduledPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScheduledPaymentHTTP, error)
+
+	// CreateScheduledPaymentWithResponse Schedule a payment to a saved payee
+	//
+	// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+	CreateScheduledPaymentWithResponse(ctx context.Context, params *CreateScheduledPaymentParams, body CreateScheduledPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScheduledPaymentHTTP, error)
+
+	// CancelScheduledPaymentWithResponse Cancel a scheduled payment
+	//
+	// Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/transactions/scheduled-payments/{scheduledPaymentId} (the `CancelScheduledPayment` operationId).
+	CancelScheduledPaymentWithResponse(ctx context.Context, scheduledPaymentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelScheduledPaymentHTTP, error)
 
 	// SearchTransactionsWithResponse Search owned transactions
 	//
@@ -6212,16 +6770,78 @@ func (r CreatePayeeHTTP) ContentType() string {
 	return ""
 }
 
+type CheckPayeeNameHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PayeeNameCheck
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CheckPayeeNameHTTP) GetJSON200() *PayeeNameCheck {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CheckPayeeNameHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CheckPayeeNameHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CheckPayeeNameHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CheckPayeeNameHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CheckPayeeNameHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CheckPayeeNameHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeletePayeeHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r DeletePayeeHTTP) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeletePayeeHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -6364,6 +6984,164 @@ func (r RecentTransactionsHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RecentTransactionsHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListScheduledPaymentsHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]ScheduledPayment
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListScheduledPaymentsHTTP) GetJSON200() *[]ScheduledPayment {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListScheduledPaymentsHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListScheduledPaymentsHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListScheduledPaymentsHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListScheduledPaymentsHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateScheduledPaymentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ScheduledPayment
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateScheduledPaymentHTTP) GetJSON201() *ScheduledPayment {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateScheduledPaymentHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateScheduledPaymentHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateScheduledPaymentHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateScheduledPaymentHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateScheduledPaymentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateScheduledPaymentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateScheduledPaymentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateScheduledPaymentHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelScheduledPaymentHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelScheduledPaymentHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CancelScheduledPaymentHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelScheduledPaymentHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelScheduledPaymentHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelScheduledPaymentHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelScheduledPaymentHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7153,7 +7931,7 @@ func (c *ClientWithResponses) ListPayeesWithResponse(ctx context.Context, reqEdi
 
 // CreatePayeeWithBodyWithResponse Save a payee
 //
-// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -7168,7 +7946,7 @@ func (c *ClientWithResponses) CreatePayeeWithBodyWithResponse(ctx context.Contex
 
 // CreatePayeeWithResponse Save a payee
 //
-// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller's own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -7181,9 +7959,39 @@ func (c *ClientWithResponses) CreatePayeeWithResponse(ctx context.Context, body 
 	return ParseCreatePayeeHTTP(rsp)
 }
 
+// CheckPayeeNameWithBodyWithResponse Compare a name with the name on an account
+//
+// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+func (c *ClientWithResponses) CheckPayeeNameWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CheckPayeeNameHTTP, error) {
+	rsp, err := c.CheckPayeeNameWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckPayeeNameHTTP(rsp)
+}
+
+// CheckPayeeNameWithResponse Compare a name with the name on an account
+//
+// Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can't be read. Errors are those of saving an ACCOUNT payee.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/payees/name-check (the `CheckPayeeName` operationId).
+func (c *ClientWithResponses) CheckPayeeNameWithResponse(ctx context.Context, body CheckPayeeNameJSONRequestBody, reqEditors ...RequestEditorFn) (*CheckPayeeNameHTTP, error) {
+	rsp, err := c.CheckPayeeName(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCheckPayeeNameHTTP(rsp)
+}
+
 // DeletePayeeWithResponse Delete a saved payee
 //
-// Payments already made keep their own copy of the payee's name and destination.
+// Payments already made keep their own copy of the payee's name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -7198,7 +8006,7 @@ func (c *ClientWithResponses) DeletePayeeWithResponse(ctx context.Context, payee
 
 // PayPayeeWithBodyWithResponse Pay a saved payee
 //
-// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -7213,7 +8021,7 @@ func (c *ClientWithResponses) PayPayeeWithBodyWithResponse(ctx context.Context, 
 
 // PayPayeeWithResponse Pay a saved payee
 //
-// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+// Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank's clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer's name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -7237,6 +8045,66 @@ func (c *ClientWithResponses) RecentTransactionsWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseRecentTransactionsHTTP(rsp)
+}
+
+// ListScheduledPaymentsWithResponse List the caller's scheduled payments
+//
+// Active ones first, by next date, then finished and cancelled ones. At most 200.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/scheduled-payments (the `ListScheduledPayments` operationId).
+func (c *ClientWithResponses) ListScheduledPaymentsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListScheduledPaymentsHTTP, error) {
+	rsp, err := c.ListScheduledPayments(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListScheduledPaymentsHTTP(rsp)
+}
+
+// CreateScheduledPaymentWithBodyWithResponse Schedule a payment to a saved payee
+//
+// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+func (c *ClientWithResponses) CreateScheduledPaymentWithBodyWithResponse(ctx context.Context, params *CreateScheduledPaymentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScheduledPaymentHTTP, error) {
+	rsp, err := c.CreateScheduledPaymentWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateScheduledPaymentHTTP(rsp)
+}
+
+// CreateScheduledPaymentWithResponse Schedule a payment to a saved payee
+//
+// Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day's limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in "field"), and the 422 codes of POST /payments.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/scheduled-payments (the `CreateScheduledPayment` operationId).
+func (c *ClientWithResponses) CreateScheduledPaymentWithResponse(ctx context.Context, params *CreateScheduledPaymentParams, body CreateScheduledPaymentJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScheduledPaymentHTTP, error) {
+	rsp, err := c.CreateScheduledPayment(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateScheduledPaymentHTTP(rsp)
+}
+
+// CancelScheduledPaymentWithResponse Cancel a scheduled payment
+//
+// Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/transactions/scheduled-payments/{scheduledPaymentId} (the `CancelScheduledPayment` operationId).
+func (c *ClientWithResponses) CancelScheduledPaymentWithResponse(ctx context.Context, scheduledPaymentId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelScheduledPaymentHTTP, error) {
+	rsp, err := c.CancelScheduledPayment(ctx, scheduledPaymentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelScheduledPaymentHTTP(rsp)
 }
 
 // SearchTransactionsWithResponse Search owned transactions
@@ -8310,6 +9178,46 @@ func ParseCreatePayeeHTTP(rsp *http.Response) (*CreatePayeeHTTP, error) {
 	return response, nil
 }
 
+// ParseCheckPayeeNameHTTP parses an HTTP response from a CheckPayeeNameWithResponse call
+func ParseCheckPayeeNameHTTP(rsp *http.Response) (*CheckPayeeNameHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CheckPayeeNameHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PayeeNameCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeletePayeeHTTP parses an HTTP response from a DeletePayeeWithResponse call
 func ParseDeletePayeeHTTP(rsp *http.Response) (*DeletePayeeHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -8333,6 +9241,13 @@ func ParseDeletePayeeHTTP(rsp *http.Response) (*DeletePayeeHTTP, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 
@@ -8420,6 +9335,122 @@ func ParseRecentTransactionsHTTP(rsp *http.Response) (*RecentTransactionsHTTP, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListScheduledPaymentsHTTP parses an HTTP response from a ListScheduledPaymentsWithResponse call
+func ParseListScheduledPaymentsHTTP(rsp *http.Response) (*ListScheduledPaymentsHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListScheduledPaymentsHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []ScheduledPayment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateScheduledPaymentHTTP parses an HTTP response from a CreateScheduledPaymentWithResponse call
+func ParseCreateScheduledPaymentHTTP(rsp *http.Response) (*CreateScheduledPaymentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateScheduledPaymentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ScheduledPayment
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelScheduledPaymentHTTP parses an HTTP response from a CancelScheduledPaymentWithResponse call
+func ParseCancelScheduledPaymentHTTP(rsp *http.Response) (*CancelScheduledPaymentHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelScheduledPaymentHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

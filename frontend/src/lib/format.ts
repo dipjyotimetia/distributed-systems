@@ -130,6 +130,22 @@ export function formatDate(value: string | Date | undefined | null) {
   });
 }
 
+/** "19 Dec 2026" for a calendar date like "2026-12-19", which has no time or zone. */
+export function formatCalendarDate(value: string) {
+  const [year, month, day] = value.split('-').map(Number);
+  return formatDate(new Date(year, month - 1, day));
+}
+
+/** Today in Sydney as "2026-12-19", the bank's day for payments and limits. */
+export function bankToday(now: Date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Australia/Sydney',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
 /** "19 Dec 2026, 9:30 am" */
 export function formatDateTime(value: string | Date | undefined | null) {
   if (!value) return '';

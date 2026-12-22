@@ -293,8 +293,17 @@ type MovementRequest struct {
 	CreditCurrency *string `protobuf:"bytes,9,opt,name=credit_currency,json=creditCurrency,proto3,oneof" json:"credit_currency,omitempty"`
 	FxRate         *string `protobuf:"bytes,10,opt,name=fx_rate,json=fxRate,proto3,oneof" json:"fx_rate,omitempty"`
 	FxQuoteId      *string `protobuf:"bytes,11,opt,name=fx_quote_id,json=fxQuoteId,proto3,oneof" json:"fx_quote_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Payment to another customer (ApplyMovement only): the owner of
+	// to_account_id when it is not user_id. Needs both accounts, one currency and
+	// no cross-currency fields. Without it both accounts must belong to user_id.
+	// The HMAC covers it when present, on every action.
+	ToUserId *int64 `protobuf:"varint,12,opt,name=to_user_id,json=toUserId,proto3,oneof" json:"to_user_id,omitempty"`
+	// Text shown on the statement of the source and destination account, at most
+	// 140 characters each. Read on RESERVE only and covered by its HMAC.
+	FromNarrative *string `protobuf:"bytes,13,opt,name=from_narrative,json=fromNarrative,proto3,oneof" json:"from_narrative,omitempty"`
+	ToNarrative   *string `protobuf:"bytes,14,opt,name=to_narrative,json=toNarrative,proto3,oneof" json:"to_narrative,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MovementRequest) Reset() {
@@ -400,6 +409,27 @@ func (x *MovementRequest) GetFxRate() string {
 func (x *MovementRequest) GetFxQuoteId() string {
 	if x != nil && x.FxQuoteId != nil {
 		return *x.FxQuoteId
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetToUserId() int64 {
+	if x != nil && x.ToUserId != nil {
+		return *x.ToUserId
+	}
+	return 0
+}
+
+func (x *MovementRequest) GetFromNarrative() string {
+	if x != nil && x.FromNarrative != nil {
+		return *x.FromNarrative
+	}
+	return ""
+}
+
+func (x *MovementRequest) GetToNarrative() string {
+	if x != nil && x.ToNarrative != nil {
+		return *x.ToNarrative
 	}
 	return ""
 }
@@ -544,6 +574,128 @@ func (x *GetAccountResponse) GetAccountNumber() string {
 	return ""
 }
 
+type ResolveAccountRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Six digits, no hyphen.
+	Bsb           string `protobuf:"bytes,1,opt,name=bsb,proto3" json:"bsb,omitempty"`
+	AccountNumber string `protobuf:"bytes,2,opt,name=account_number,json=accountNumber,proto3" json:"account_number,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveAccountRequest) Reset() {
+	*x = ResolveAccountRequest{}
+	mi := &file_ledger_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveAccountRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveAccountRequest) ProtoMessage() {}
+
+func (x *ResolveAccountRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveAccountRequest.ProtoReflect.Descriptor instead.
+func (*ResolveAccountRequest) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResolveAccountRequest) GetBsb() string {
+	if x != nil {
+		return x.Bsb
+	}
+	return ""
+}
+
+func (x *ResolveAccountRequest) GetAccountNumber() string {
+	if x != nil {
+		return x.AccountNumber
+	}
+	return ""
+}
+
+type ResolveAccountResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	AccountId int64                  `protobuf:"varint,1,opt,name=account_id,json=accountId,proto3" json:"account_id,omitempty"`
+	UserId    int64                  `protobuf:"varint,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Currency  string                 `protobuf:"bytes,3,opt,name=currency,proto3" json:"currency,omitempty"`
+	// False for an account that cannot receive money now (frozen or inactive).
+	Active        bool `protobuf:"varint,4,opt,name=active,proto3" json:"active,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveAccountResponse) Reset() {
+	*x = ResolveAccountResponse{}
+	mi := &file_ledger_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveAccountResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveAccountResponse) ProtoMessage() {}
+
+func (x *ResolveAccountResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_ledger_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveAccountResponse.ProtoReflect.Descriptor instead.
+func (*ResolveAccountResponse) Descriptor() ([]byte, []int) {
+	return file_ledger_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ResolveAccountResponse) GetAccountId() int64 {
+	if x != nil {
+		return x.AccountId
+	}
+	return 0
+}
+
+func (x *ResolveAccountResponse) GetUserId() int64 {
+	if x != nil {
+		return x.UserId
+	}
+	return 0
+}
+
+func (x *ResolveAccountResponse) GetCurrency() string {
+	if x != nil {
+		return x.Currency
+	}
+	return ""
+}
+
+func (x *ResolveAccountResponse) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
 var File_ledger_proto protoreflect.FileDescriptor
 
 const file_ledger_proto_rawDesc = "" +
@@ -565,7 +717,7 @@ const file_ledger_proto_rawDesc = "" +
 	"\x12STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSTATUS_RESERVED\x10\x01\x12\x11\n" +
 	"\rSTATUS_POSTED\x10\x02\x12\x13\n" +
-	"\x0fSTATUS_RELEASED\x10\x03\"\x95\x04\n" +
+	"\x0fSTATUS_RELEASED\x10\x03\"\xbf\x05\n" +
 	"\x0fMovementRequest\x12!\n" +
 	"\foperation_id\x18\x01 \x01(\tR\voperationId\x12\x16\n" +
 	"\x06action\x18\x02 \x01(\tR\x06action\x12\x17\n" +
@@ -578,7 +730,11 @@ const file_ledger_proto_rawDesc = "" +
 	"\x0fcredit_currency\x18\t \x01(\tH\x04R\x0ecreditCurrency\x88\x01\x01\x12\x1c\n" +
 	"\afx_rate\x18\n" +
 	" \x01(\tH\x05R\x06fxRate\x88\x01\x01\x12#\n" +
-	"\vfx_quote_id\x18\v \x01(\tH\x06R\tfxQuoteId\x88\x01\x01B\x12\n" +
+	"\vfx_quote_id\x18\v \x01(\tH\x06R\tfxQuoteId\x88\x01\x01\x12!\n" +
+	"\n" +
+	"to_user_id\x18\f \x01(\x03H\aR\btoUserId\x88\x01\x01\x12*\n" +
+	"\x0efrom_narrative\x18\r \x01(\tH\bR\rfromNarrative\x88\x01\x01\x12&\n" +
+	"\fto_narrative\x18\x0e \x01(\tH\tR\vtoNarrative\x88\x01\x01B\x12\n" +
 	"\x10_from_account_idB\x10\n" +
 	"\x0e_to_account_idB\x11\n" +
 	"\x0f_debit_currencyB\x10\n" +
@@ -586,7 +742,10 @@ const file_ledger_proto_rawDesc = "" +
 	"\x10_credit_currencyB\n" +
 	"\n" +
 	"\b_fx_rateB\x0e\n" +
-	"\f_fx_quote_id\"\x10\n" +
+	"\f_fx_quote_idB\r\n" +
+	"\v_to_user_idB\x11\n" +
+	"\x0f_from_narrativeB\x0f\n" +
+	"\r_to_narrative\"\x10\n" +
 	"\x0eMovementResult\"2\n" +
 	"\x11GetAccountRequest\x12\x1d\n" +
 	"\n" +
@@ -595,11 +754,20 @@ const file_ledger_proto_rawDesc = "" +
 	"\n" +
 	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\x03R\x06userId\x12%\n" +
-	"\x0eaccount_number\x18\x03 \x01(\tR\raccountNumber*i\n" +
+	"\x0eaccount_number\x18\x03 \x01(\tR\raccountNumber\"P\n" +
+	"\x15ResolveAccountRequest\x12\x10\n" +
+	"\x03bsb\x18\x01 \x01(\tR\x03bsb\x12%\n" +
+	"\x0eaccount_number\x18\x02 \x01(\tR\raccountNumber\"\x84\x01\n" +
+	"\x16ResolveAccountResponse\x12\x1d\n" +
+	"\n" +
+	"account_id\x18\x01 \x01(\x03R\taccountId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\x03R\x06userId\x12\x1a\n" +
+	"\bcurrency\x18\x03 \x01(\tR\bcurrency\x12\x16\n" +
+	"\x06active\x18\x04 \x01(\bR\x06active*i\n" +
 	"\rMovementScope\x12\x1e\n" +
 	"\x1aMOVEMENT_SCOPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17MOVEMENT_SCOPE_INTERNAL\x10\x01\x12\x1b\n" +
-	"\x17MOVEMENT_SCOPE_OUTBOUND\x10\x022\xd1\x03\n" +
+	"\x17MOVEMENT_SCOPE_OUTBOUND\x10\x022\xa8\x04\n" +
 	"\rAccountLedger\x12F\n" +
 	"\rApplyMovement\x12\x1a.ledger.v1.MovementRequest\x1a\x19.ledger.v1.MovementResult\x12I\n" +
 	"\x10ApplyOutboundAud\x12\x1a.ledger.v1.MovementRequest\x1a\x19.ledger.v1.MovementResult\x12I\n" +
@@ -607,7 +775,8 @@ const file_ledger_proto_rawDesc = "" +
 	"GetAccount\x12\x1c.ledger.v1.GetAccountRequest\x1a\x1d.ledger.v1.GetAccountResponse\x12K\n" +
 	"\aReserve\x12\x1f.ledger.v1.ExactMovementCommand\x1a\x1f.ledger.v1.ExactMovementOutcome\x12H\n" +
 	"\x04Post\x12\x1f.ledger.v1.ExactMovementCommand\x1a\x1f.ledger.v1.ExactMovementOutcome\x12K\n" +
-	"\aRelease\x12\x1f.ledger.v1.ExactMovementCommand\x1a\x1f.ledger.v1.ExactMovementOutcomeBh\n" +
+	"\aRelease\x12\x1f.ledger.v1.ExactMovementCommand\x1a\x1f.ledger.v1.ExactMovementOutcome\x12U\n" +
+	"\x0eResolveAccount\x12 .ledger.v1.ResolveAccountRequest\x1a!.ledger.v1.ResolveAccountResponseBh\n" +
 	"\tledger.v1P\x01ZYgithub.com/dipjyotimetia/distributed-systems/backend/cards-service/gen/ledger/v1;ledgerv1b\x06proto3"
 
 var (
@@ -623,7 +792,7 @@ func file_ledger_proto_rawDescGZIP() []byte {
 }
 
 var file_ledger_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_ledger_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_ledger_proto_goTypes = []any{
 	(MovementScope)(0),               // 0: ledger.v1.MovementScope
 	(ExactMovementOutcome_Status)(0), // 1: ledger.v1.ExactMovementOutcome.Status
@@ -633,6 +802,8 @@ var file_ledger_proto_goTypes = []any{
 	(*MovementResult)(nil),           // 5: ledger.v1.MovementResult
 	(*GetAccountRequest)(nil),        // 6: ledger.v1.GetAccountRequest
 	(*GetAccountResponse)(nil),       // 7: ledger.v1.GetAccountResponse
+	(*ResolveAccountRequest)(nil),    // 8: ledger.v1.ResolveAccountRequest
+	(*ResolveAccountResponse)(nil),   // 9: ledger.v1.ResolveAccountResponse
 }
 var file_ledger_proto_depIdxs = []int32{
 	0, // 0: ledger.v1.ExactMovementCommand.scope:type_name -> ledger.v1.MovementScope
@@ -643,14 +814,16 @@ var file_ledger_proto_depIdxs = []int32{
 	2, // 5: ledger.v1.AccountLedger.Reserve:input_type -> ledger.v1.ExactMovementCommand
 	2, // 6: ledger.v1.AccountLedger.Post:input_type -> ledger.v1.ExactMovementCommand
 	2, // 7: ledger.v1.AccountLedger.Release:input_type -> ledger.v1.ExactMovementCommand
-	5, // 8: ledger.v1.AccountLedger.ApplyMovement:output_type -> ledger.v1.MovementResult
-	5, // 9: ledger.v1.AccountLedger.ApplyOutboundAud:output_type -> ledger.v1.MovementResult
-	7, // 10: ledger.v1.AccountLedger.GetAccount:output_type -> ledger.v1.GetAccountResponse
-	3, // 11: ledger.v1.AccountLedger.Reserve:output_type -> ledger.v1.ExactMovementOutcome
-	3, // 12: ledger.v1.AccountLedger.Post:output_type -> ledger.v1.ExactMovementOutcome
-	3, // 13: ledger.v1.AccountLedger.Release:output_type -> ledger.v1.ExactMovementOutcome
-	8, // [8:14] is the sub-list for method output_type
-	2, // [2:8] is the sub-list for method input_type
+	8, // 8: ledger.v1.AccountLedger.ResolveAccount:input_type -> ledger.v1.ResolveAccountRequest
+	5, // 9: ledger.v1.AccountLedger.ApplyMovement:output_type -> ledger.v1.MovementResult
+	5, // 10: ledger.v1.AccountLedger.ApplyOutboundAud:output_type -> ledger.v1.MovementResult
+	7, // 11: ledger.v1.AccountLedger.GetAccount:output_type -> ledger.v1.GetAccountResponse
+	3, // 12: ledger.v1.AccountLedger.Reserve:output_type -> ledger.v1.ExactMovementOutcome
+	3, // 13: ledger.v1.AccountLedger.Post:output_type -> ledger.v1.ExactMovementOutcome
+	3, // 14: ledger.v1.AccountLedger.Release:output_type -> ledger.v1.ExactMovementOutcome
+	9, // 15: ledger.v1.AccountLedger.ResolveAccount:output_type -> ledger.v1.ResolveAccountResponse
+	9, // [9:16] is the sub-list for method output_type
+	2, // [2:9] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
 	2, // [2:2] is the sub-list for extension extendee
 	0, // [0:2] is the sub-list for field type_name
@@ -669,7 +842,7 @@ func file_ledger_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ledger_proto_rawDesc), len(file_ledger_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

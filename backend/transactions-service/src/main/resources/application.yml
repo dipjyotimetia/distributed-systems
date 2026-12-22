@@ -71,6 +71,9 @@ accounts:
   service:
     url: ${ACCOUNTS_SERVICE_URL:http://accounts-service:8080}
 
+users:
+  service:
+    url: ${USER_SERVICE_URL:http://user-service:8080}
 
 kafka:
   topic:
@@ -142,6 +145,10 @@ transactions:
       - {code: "149015", name: Ironbark Insurance, merchant-category: "6300"}
       - {code: "152667", name: Coastline Health Fund, merchant-category: "6300"}
       - {code: "160934", name: Motorway Tolls Direct, merchant-category: "4784"}
+  scheduled:
+    # Makes payments whose date has arrived in limits.zone.
+    enabled: ${TRANSACTIONS_SCHEDULED_PAYMENTS_ENABLED:true}
+    delay-ms: ${TRANSACTIONS_SCHEDULED_PAYMENTS_DELAY_MS:15000}
   # Outbound (withdrawal and transfer) limits per customer, by tier. Amounts are in `currency`;
   # other currencies are converted at the mid rate. Omit a key for "no limit". Per-customer
   # overrides live in transactions_service.customer_limit_overrides. See docs/limits-and-fx.md.

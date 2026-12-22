@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import PaymentsHub from '../PaymentsHub';
 import { AccountsAPI } from '@/lib/api/accounts';
+import { bankToday } from '@/lib/format';
 
 jest.mock(
   '@/components/auth/ProtectedRoute',
@@ -55,6 +56,13 @@ const accounts = [
 const fetchMock = jest.fn();
 const originalFetch = global.fetch;
 let keys = 0;
+let schedules: unknown[] = [];
+
+// The list of scheduled payments loads next to the payees, so it is answered apart from the calls under test.
+const fetchApart = ((path: string, init?: RequestInit) =>
+  path.endsWith('/scheduled-payments') && init?.method === 'GET'
+    ? Promise.resolve(reply(200, schedules))
+    : fetchMock(path, init)) as unknown as typeof fetch;
 
 function reply(status: number, body?: unknown) {
   return { status, ok: status < 300, json: async () => body };
@@ -82,7 +90,8 @@ beforeEach(() => {
       ReturnType<typeof AccountsAPI.getAccounts>
     >);
   fetchMock.mockReset();
-  global.fetch = fetchMock;
+  global.fetch = fetchApart;
+  schedules = [];
 });
 afterAll(() => {
   global.fetch = originalFetch;
@@ -236,4 +245,102 @@ it('asks before removing a payee', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
   expect(await screen.findByText(/No payees yet/)).toBeInTheDocument();
   expect(fetchMock.mock.calls[1][1].method).toBe('DELETE');
+});
+
+it('schedules a repeating payment, lists it and cancels it', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, [sam]));
+  render(<PaymentsHub />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Sam Taylor/ }));
+  fireEvent.click(await screen.findByLabelText('Later, or repeat it'));
+  // More than today's balance is fine: the money is needed on the day.
+  fireEvent.change(screen.getByLabelText('Amount'), {
+    target: { value: '620' },
+  });
+  fireEvent.change(screen.getByLabelText('How often'), {
+    target: { value: 'FORTNIGHTLY' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Review payment' }));
+  expect(
+    screen.getByText('Choose a date from today to a year from now'),
+  ).toBeInTheDocument();
+  const start = bankToday(new Date(Date.now() + 7 * 86_400_000));
+  fireEvent.change(screen.getByLabelText('First payment'), {
+    target: { value: start },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Review payment' }));
+
+  const schedule = {
+    id: 'a97a4c24-019f-4ed6-884f-bf7cf8486f65',
+    payeeName: 'Sam Taylor',
+    amount: '620.00',
+    frequency: 'FORTNIGHTLY',
+    startDate: start,
+    nextDate: start,
+    status: 'ACTIVE',
+    lastRun: {
+      date: '2026-12-01',
+      outcome: 'FAILED',
+      failureDetail: 'Insufficient funds',
+    },
+  };
+  fetchMock.mockResolvedValueOnce(reply(201, schedule));
+  schedules = [schedule];
+  fireEvent.click(screen.getByRole('button', { name: 'Schedule $620.00' }));
+  expect(await screen.findByText('Payment scheduled')).toBeInTheDocument();
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+    fromAccountId: 11,
+    payeeId: sam.id,
+    amount: '620.00',
+    frequency: 'FORTNIGHTLY',
+    startDate: start,
+  });
+  expect(sentKey(1)).toBe('key-1');
+  expect(
+    await screen.findByText('Not paid on 1 Dec 2026: Insufficient funds'),
+  ).toBeInTheDocument();
+
+  schedules = [];
+  fetchMock.mockResolvedValueOnce(reply(204));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Cancel payment to Sam Taylor' }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }));
+  expect(await screen.findByText(/^Nothing coming up/)).toBeInTheDocument();
+  expect(fetchMock.mock.calls[2][0]).toBe(
+    `/api/v1/transactions/scheduled-payments/${schedule.id}`,
+  );
+});
+
+it('warns when the name does not fit the account and saves the name on it', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, []));
+  render(<PaymentsHub />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add payee' }));
+  for (const [label, value] of [
+    ['Account name', 'S Taylor'],
+    ['BSB', '999-001'],
+    ['Account number', '123456789'],
+  ])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  fetchMock.mockResolvedValueOnce(reply(200, { result: 'NO_MATCH' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  expect(
+    await screen.findByText('The name doesn’t match this account'),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Account name'), {
+    target: { value: 'Sam Tayler' },
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  fetchMock
+    .mockResolvedValueOnce(
+      reply(200, { result: 'CLOSE_MATCH', accountName: 'Sam Taylor' }),
+    )
+    .mockResolvedValueOnce(reply(201, sam));
+  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Use Sam Taylor' }),
+  );
+  await screen.findByLabelText('Amount');
+  expect(JSON.parse(fetchMock.mock.calls[3][1].body).name).toBe('Sam Taylor');
 });

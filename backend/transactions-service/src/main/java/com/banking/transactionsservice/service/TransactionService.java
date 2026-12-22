@@ -368,6 +368,7 @@ public class TransactionService {
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
         TransactionClassifier.apply(draft, request.getMerchantCategoryCode(), request.getCategory(), request.getCounterpartyName());
+        accountCurrencyClient.requirePayable(request.getAccountId(), httpRequest);
         draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getAccountId(), httpRequest));
         limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
@@ -388,21 +389,50 @@ public class TransactionService {
     }
     
     /**
-     * Pays a saved payee from one of the caller's accounts. It is a one-sided debit, so the ledger settles it against
-     * the clearing account like a withdrawal, with the same limits, hold threshold and fraud screening.
+     * Pays a saved payee from one of the caller's accounts, with the limits, hold threshold and fraud screening of a
+     * withdrawal. A payee at another bank is a one-sided debit settled against clearing. A payee at this bank is
+     * credited in the same ledger movement and gets a DEPOSIT of their own.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TransactionResponse payPayee(PayeePayment payment, Long userId, HttpServletRequest httpRequest) {
+        return payPayee(payment, userId, Idempotency.required(httpRequest, requireIdempotencyKey),
+                () -> {
+                    accountCurrencyClient.requirePayable(payment.fromAccountId(), httpRequest);
+                    return accountCurrencyClient.currencyOf(payment.fromAccountId(), httpRequest);
+                });
+    }
+
+    /**
+     * The same payment made for the customer when a schedule falls due. There is no signed-in request then, so the
+     * paying account was checked when the schedule was made; the ledger still refuses an account they do not own.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public TransactionResponse payScheduled(PayeePayment payment, Long userId, String idempotencyKey) {
+        return payPayee(payment, userId, idempotencyKey, () -> "AUD");
+    }
+
+    /** What became of the payment made under this key, or empty when none was recorded. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<TransactionResponse> findByKey(Long userId, String idempotencyKey) {
+        return transactionRepository.findByUserIdAndIdempotencyKey(userId, idempotencyKey).map(this::convertToResponse);
+    }
+
+    private TransactionResponse payPayee(PayeePayment payment, Long userId, String key,
+                                         java.util.function.Supplier<String> currency) {
         Transaction draft = new Transaction(userId, payment.fromAccountId(), null, payment.amount(),
                 Transaction.TransactionType.WITHDRAWAL, payment.reference());
         draft.setPayee(payment.rail(), payment.destination());
-        var existing = recoverLegacyIntent(draft, httpRequest);
+        var existing = recoverLegacyIntent(draft, key);
         if (existing != null) return existing;
         TransactionClassifier.apply(draft, payment.merchantCategoryCode(), null, payment.payeeName());
-        draft.setSourceCurrency(accountCurrencyClient.currencyOf(payment.fromAccountId(), httpRequest));
+        draft.setSourceCurrency(currency.get());
         if (!"AUD".equals(draft.getSourceCurrency())) {
             throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "PAYMENT_CURRENCY_UNSUPPORTED",
                     "Payments to BSB, PayID and BPAY payees are made from Australian dollar accounts");
+        }
+        var receiver = payment.receiver().get();
+        if (receiver != null) {
+            draft.setPayeeAccount(receiver.accountId(), receiver.userId(), receiver.payerName());
         }
         limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
 
@@ -418,12 +448,12 @@ public class TransactionService {
 
         try {
             if (limitService.requiresHold(userId, draft.getAmount(), draft.limitCurrency())) {
-                return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
+                return complete(draft, key, () -> { }, saved -> { }, transferHoldService::hold);
             }
-            return complete(draft, httpRequest,
+            return complete(draft, key,
                     () -> withdrawAmountHistogram.record(draft.getAmount().doubleValue()),
                     saved -> paymentComplianceService.notifyProviders(saved.getId(), "WITHDRAWAL",
-                            draft.getAmount().doubleValue()));
+                            draft.getAmount().doubleValue()), movementCoordinator::execute);
         } catch (InsufficientFundsException refused) {
             throw new CodedProblemException(HttpStatus.BAD_REQUEST, "INSUFFICIENT_FUNDS", refused.getMessage(), refused);
         }
@@ -445,6 +475,7 @@ public class TransactionService {
         var existing = recoverLegacyIntent(draft, httpRequest);
         if (existing != null) return existing;
         TransactionClassifier.apply(draft, request.getMerchantCategoryCode(), request.getCategory(), request.getCounterpartyName());
+        accountCurrencyClient.requirePayable(request.getFromAccountId(), httpRequest);
         draft.setSourceCurrency(accountCurrencyClient.currencyOf(request.getFromAccountId(), httpRequest));
         requireAmountPrecision(request.getAmount(), draft.getSourceCurrency());
         if (request.getQuoteId() != null) {
@@ -472,11 +503,11 @@ public class TransactionService {
     }
 
     private TransactionResponse recoverLegacyIntent(Transaction draft, HttpServletRequest request) {
-        String key = Idempotency.key(request);
+        return recoverLegacyIntent(draft, Idempotency.required(request, requireIdempotencyKey));
+    }
+
+    private TransactionResponse recoverLegacyIntent(Transaction draft, String key) {
         if (key == null) {
-            if (requireIdempotencyKey && request != null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required");
-            }
             return null;
         }
         return transactionRepository.findByUserIdAndIdempotencyKey(draft.getUserId(), key)
@@ -530,7 +561,12 @@ public class TransactionService {
     private TransactionResponse complete(Transaction draft, HttpServletRequest httpRequest, Runnable metrics,
                                          java.util.function.Consumer<Transaction> afterCommit,
                                          java.util.function.UnaryOperator<Transaction> executor) {
-        String key = Idempotency.key(httpRequest);
+        return complete(draft, Idempotency.key(httpRequest), metrics, afterCommit, executor);
+    }
+
+    private TransactionResponse complete(Transaction draft, String key, Runnable metrics,
+                                         java.util.function.Consumer<Transaction> afterCommit,
+                                         java.util.function.UnaryOperator<Transaction> executor) {
         String hash = null;
         if (key != null) {
             hash = Idempotency.fingerprint(draft);

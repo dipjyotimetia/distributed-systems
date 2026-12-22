@@ -41,6 +41,12 @@ spec:
             secretKeyRef:
               name: banking-jwt-secret
               key: secret
+        # Verifies transactions-service's customer name lookups (payee name check).
+        - name: CUSTOMER_LOOKUP_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: banking-customer-lookup-secret
+              key: secret
         # The base runs simulation-client, which logs in as the seeded sim_user_* accounts.
         - name: SEED_SIM_USERS
           value: "true"

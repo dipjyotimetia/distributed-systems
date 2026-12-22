@@ -28,6 +28,7 @@ import java.util.regex.Pattern;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -131,6 +132,16 @@ public class AccountService {
         return convertToResponse(account);
     }
     
+    /** The account addressed by BSB and number, whoever owns it. A closed account is not found. */
+    @Transactional(readOnly = true)
+    public Optional<Account> resolve(String requestedBsb, String accountNumber) {
+        if (!bsb.equals(requestedBsb)) {
+            return Optional.empty();
+        }
+        return accountRepository.findByAccountNumber(accountNumber)
+                .filter(account -> account.getStatus() != Account.Status.CLOSED);
+    }
+
     public BalanceResponse getAccountBalance(Long accountId, Long userId) {
         logger.info("Fetching balance for account {} for user: {}", accountId, userId);
         Account account = accountRepository.findByIdAndUserId(accountId, userId)

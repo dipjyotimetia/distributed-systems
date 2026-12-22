@@ -1230,6 +1230,63 @@ export interface PayeeCreateRequest {
 /**
  *
  * @export
+ * @interface PayeeNameCheck
+ */
+export interface PayeeNameCheck {
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeNameCheck
+     */
+    result: PayeeNameCheckResultEnum;
+    /**
+     * The name on the account, for CLOSE_MATCH only.
+     * @type {string}
+     * @memberof PayeeNameCheck
+     */
+    accountName?: string | null;
+}
+
+
+/**
+ * @export
+ */
+export const PayeeNameCheckResultEnum = {
+    Match: 'MATCH',
+    CloseMatch: 'CLOSE_MATCH',
+    NoMatch: 'NO_MATCH',
+    Unavailable: 'UNAVAILABLE'
+} as const;
+export type PayeeNameCheckResultEnum = typeof PayeeNameCheckResultEnum[keyof typeof PayeeNameCheckResultEnum];
+
+/**
+ *
+ * @export
+ * @interface PayeeNameCheckRequest
+ */
+export interface PayeeNameCheckRequest {
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeNameCheckRequest
+     */
+    name: string;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeNameCheckRequest
+     */
+    bsb: string;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeNameCheckRequest
+     */
+    accountNumber: string;
+}
+/**
+ *
+ * @export
  * @interface PayeePaymentRequest
  */
 export interface PayeePaymentRequest {
@@ -1258,6 +1315,20 @@ export interface PayeePaymentRequest {
      */
     reference?: string;
 }
+
+/**
+ * Monthly and quarterly payments keep the start's day of the month, or the last day of a shorter month.
+ * @export
+ */
+export const PaymentFrequency = {
+    Once: 'ONCE',
+    Weekly: 'WEEKLY',
+    Fortnightly: 'FORTNIGHTLY',
+    Monthly: 'MONTHLY',
+    Quarterly: 'QUARTERLY'
+} as const;
+export type PaymentFrequency = typeof PaymentFrequency[keyof typeof PaymentFrequency];
+
 
 /**
  * How the payee is addressed. ACCOUNT is BSB and account number.
@@ -1356,6 +1427,209 @@ export type ProblemLimitEnum = typeof ProblemLimitEnum[keyof typeof ProblemLimit
  * @export
  */
 export type Rejection = InsufficientFunds | { [key: string]: string; };
+/**
+ *
+ * @export
+ * @interface ScheduledPayment
+ */
+export interface ScheduledPayment {
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    id: string;
+    /**
+     *
+     * @type {number}
+     * @memberof ScheduledPayment
+     */
+    fromAccountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    payeeId: string;
+    /**
+     *
+     * @type {PaymentRail}
+     * @memberof ScheduledPayment
+     */
+    rail: PaymentRail;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    payeeName: string;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    payeeDestination: string;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    amount: string;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    reference?: string | null;
+    /**
+     *
+     * @type {PaymentFrequency}
+     * @memberof ScheduledPayment
+     */
+    frequency: PaymentFrequency;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    startDate: string;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    endDate?: string | null;
+    /**
+     * Null once finished or cancelled.
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    nextDate?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPayment
+     */
+    status: ScheduledPaymentStatusEnum;
+    /**
+     *
+     * @type {ScheduledPaymentRun}
+     * @memberof ScheduledPayment
+     */
+    lastRun?: ScheduledPaymentRun;
+}
+
+
+/**
+ * @export
+ */
+export const ScheduledPaymentStatusEnum = {
+    Active: 'ACTIVE',
+    Finished: 'FINISHED',
+    Cancelled: 'CANCELLED'
+} as const;
+export type ScheduledPaymentStatusEnum = typeof ScheduledPaymentStatusEnum[keyof typeof ScheduledPaymentStatusEnum];
+
+/**
+ *
+ * @export
+ * @interface ScheduledPaymentRequest
+ */
+export interface ScheduledPaymentRequest {
+    /**
+     *
+     * @type {number}
+     * @memberof ScheduledPaymentRequest
+     */
+    fromAccountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPaymentRequest
+     */
+    payeeId: string;
+    /**
+     * Australian dollars, at most two decimals.
+     * @type {string}
+     * @memberof ScheduledPaymentRequest
+     */
+    amount: string;
+    /**
+     * As in PayeePaymentRequest.
+     * @type {string}
+     * @memberof ScheduledPaymentRequest
+     */
+    reference?: string;
+    /**
+     *
+     * @type {PaymentFrequency}
+     * @memberof ScheduledPaymentRequest
+     */
+    frequency: PaymentFrequency;
+    /**
+     * First payment, from today to a year from now.
+     * @type {string}
+     * @memberof ScheduledPaymentRequest
+     */
+    startDate: string;
+    /**
+     * No payment is made after this date. Not allowed for ONCE.
+     * @type {string}
+     * @memberof ScheduledPaymentRequest
+     */
+    endDate?: string;
+}
+
+
+/**
+ * The newest payment attempted. Absent before the first.
+ * @export
+ * @interface ScheduledPaymentRun
+ */
+export interface ScheduledPaymentRun {
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPaymentRun
+     */
+    date: string;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPaymentRun
+     */
+    outcome: ScheduledPaymentRunOutcomeEnum;
+    /**
+     *
+     * @type {number}
+     * @memberof ScheduledPaymentRun
+     */
+    transactionId?: number | null;
+    /**
+     *
+     * @type {string}
+     * @memberof ScheduledPaymentRun
+     */
+    failureCode?: string | null;
+    /**
+     * Why the payment was refused, worded for the customer.
+     * @type {string}
+     * @memberof ScheduledPaymentRun
+     */
+    failureDetail?: string | null;
+}
+
+
+/**
+ * @export
+ */
+export const ScheduledPaymentRunOutcomeEnum = {
+    Paid: 'PAID',
+    UnderReview: 'UNDER_REVIEW',
+    Failed: 'FAILED'
+} as const;
+export type ScheduledPaymentRunOutcomeEnum = typeof ScheduledPaymentRunOutcomeEnum[keyof typeof ScheduledPaymentRunOutcomeEnum];
+
 /**
  *
  * @export

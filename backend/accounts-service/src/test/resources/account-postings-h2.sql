@@ -26,3 +26,12 @@ ALTER TABLE accounts_service.movement_reservations ADD CONSTRAINT movement_reser
     OR (debit_currency IS NOT NULL AND credit_amount IS NOT NULL AND credit_currency IS NOT NULL
         AND fx_rate IS NOT NULL AND fx_quote_id IS NOT NULL
         AND credit_amount > 0 AND fx_rate > 0 AND debit_currency <> credit_currency));
+
+-- V12__Customer_payments_and_narratives.sql
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN to_user_id BIGINT;
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN from_narrative VARCHAR(140);
+ALTER TABLE accounts_service.movement_reservations ADD COLUMN to_narrative VARCHAR(140);
+ALTER TABLE accounts_service.movement_reservations ADD CONSTRAINT movement_reservation_to_user CHECK (
+    to_user_id IS NULL
+    OR (to_user_id <> user_id AND from_account_id IS NOT NULL AND to_account_id IS NOT NULL AND debit_currency IS NULL));
+ALTER TABLE accounts_service.account_postings ADD COLUMN description VARCHAR(200);

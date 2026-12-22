@@ -32,6 +32,15 @@ final class Idempotency {
         return key;
     }
 
+    /** The key, or null when there is none and none is {@code required}. */
+    static String required(HttpServletRequest request, boolean required) {
+        String key = key(request);
+        if (key == null && required && request != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required");
+        }
+        return key;
+    }
+
     static String fingerprint(Transaction transaction) {
         String material = transaction.getType()
                 + "|" + transaction.getFromAccountId()

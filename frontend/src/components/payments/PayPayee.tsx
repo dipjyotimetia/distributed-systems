@@ -2,22 +2,28 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { CircleCheck, Clock } from 'lucide-react';
+import { CalendarClock, CircleCheck, Clock } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Feedback';
 import type { Account } from '@/lib/api/accounts';
 import { BankingError } from '@/lib/api/banking-request';
 import {
+  frequencyLabels,
   PayeesAPI,
   railLabels,
   type Payee,
   type PayeePaymentRequest,
+  type PaymentFrequency,
+  type ScheduledPayment,
+  type ScheduledPaymentRequest,
 } from '@/lib/api/payees';
 import type { Transaction } from '@/lib/api/transactions';
 import {
   accountName,
   availableFunds,
+  bankToday,
+  formatCalendarDate,
   formatDateTime,
   formatMoney,
   maskAccount,
@@ -35,7 +41,7 @@ const attemptKey = (payeeId: string) => `banking.payee-payment.${payeeId}`;
  * The idempotency key for this payment. A payment that got no answer keeps its key, so sending
  * the same payment again (even after a reload) cannot pay twice. Any other payment is new.
  */
-function keyFor(request: PayeePaymentRequest) {
+function keyFor(request: PayeePaymentRequest | ScheduledPaymentRequest) {
   const wanted = JSON.stringify(request);
   try {
     const saved = JSON.parse(
@@ -78,6 +84,7 @@ export default function PayPayee({
   accounts,
   fromAccountId,
   onPaid,
+  onScheduled,
   onDone,
 }: {
   payee: Payee;
@@ -85,6 +92,7 @@ export default function PayPayee({
   accounts: Account[];
   fromAccountId?: number;
   onPaid: () => void;
+  onScheduled: () => void;
   onDone: () => void;
 }) {
   const [accountId, setAccountId] = useState(
@@ -98,24 +106,53 @@ export default function PayPayee({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<{ title: string; message: string }>();
   const [receipt, setReceipt] = useState<Transaction>();
+  const [later, setLater] = useState(false);
+  const [frequency, setFrequency] = useState<PaymentFrequency>('ONCE');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [dateError, setDateError] = useState<{
+    field: string;
+    message: string;
+  }>();
+  const [scheduled, setScheduled] = useState<ScheduledPayment>();
 
   const account = accounts.find(item => item.id === accountId);
   const maxReference = referenceLimit[payee.rail];
   const cleanAmount = amount.replace(/[$,\s]/g, '');
+  const today = bankToday();
+  const lastStart = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
+  const repeats = frequency !== 'ONCE';
+
+  function invalidDate() {
+    if (!later) return undefined;
+    if (!startDate || startDate < today || startDate > lastStart)
+      return {
+        field: 'startDate',
+        message: 'Choose a date from today to a year from now',
+      };
+    if (repeats && endDate && endDate < startDate)
+      return {
+        field: 'endDate',
+        message: 'The last payment can’t be before the first',
+      };
+    return undefined;
+  }
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(undefined);
     if (!account) return;
+    const badDate = invalidDate();
+    setDateError(badDate);
     if (!/^\d{1,9}(\.\d{1,2})?$/.test(cleanAmount) || Number(cleanAmount) <= 0)
       setAmountError('Enter an amount in dollars and cents, like 84.50');
-    else if (Number(cleanAmount) > availableFunds(account))
+    else if (!later && Number(cleanAmount) > availableFunds(account))
       setAmountError(
         `You have ${formatMoney(availableFunds(account))} available in this account`,
       );
     else {
       setAmountError(undefined);
-      setStep('review');
+      if (!badDate) setStep('review');
     }
   }
 
@@ -128,18 +165,33 @@ export default function PayPayee({
       amount: Number(cleanAmount).toFixed(2),
       ...(message ? { reference: message } : {}),
     };
+    const schedule: ScheduledPaymentRequest | undefined = later
+      ? {
+          ...request,
+          frequency,
+          startDate,
+          ...(repeats && endDate ? { endDate } : {}),
+        }
+      : undefined;
     setError(undefined);
     setSending(true);
     try {
       let key: string;
       try {
-        key = keyFor(request);
+        key = keyFor(schedule ?? request);
       } catch {
         setError({
           title: 'Payment not sent',
           message:
             'This browser could not save the payment, so we did not send it.',
         });
+        return;
+      }
+      if (schedule) {
+        const created = await PayeesAPI.schedule(schedule, key);
+        sessionStorage.removeItem(attemptKey(payee.id));
+        setScheduled(created);
+        onScheduled();
         return;
       }
       const paid = await PayeesAPI.pay(request, key);
@@ -149,12 +201,15 @@ export default function PayPayee({
     } catch (failure) {
       if (failure instanceof BankingError && failure.refused) {
         sessionStorage.removeItem(attemptKey(payee.id));
-        setError({ title: 'Payment not made', message: failure.message });
+        setError({
+          title: later ? 'Payment not scheduled' : 'Payment not made',
+          message: failure.message,
+        });
       } else {
         setError({
           title: 'We’re not sure this payment went through',
           message:
-            'Select Pay again to check. It is the same payment, so you won’t pay twice.',
+            'Send it again to check. It is the same payment, so you won’t pay twice.',
         });
       }
     } finally {
@@ -164,6 +219,38 @@ export default function PayPayee({
 
   const heading = `Pay ${payee.name}`;
   const panel = 'rounded-3xl border border-line bg-surface p-5 sm:p-6';
+
+  if (scheduled) {
+    return (
+      <section className={panel} aria-labelledby='scheduled-heading'>
+        <div role='status' className='flex items-start gap-3'>
+          <CalendarClock
+            className='mt-0.5 h-7 w-7 shrink-0 text-emerald-700'
+            aria-hidden='true'
+          />
+          <div>
+            <h2
+              id='scheduled-heading'
+              className='text-lg font-semibold text-ink'
+            >
+              Payment scheduled
+            </h2>
+            <p className='text-sm text-ink/70'>
+              We&apos;ll pay {payee.name}{' '}
+              {formatMoney(Number(scheduled.amount))} on{' '}
+              {formatCalendarDate(scheduled.startDate)}
+              {scheduled.frequency !== 'ONCE' &&
+                `, then ${frequencyLabels[scheduled.frequency].toLowerCase()}`}
+              . Keep enough money in your account on the day.
+            </p>
+          </div>
+        </div>
+        <div className='mt-5'>
+          <Button onClick={onDone}>Done</Button>
+        </div>
+      </section>
+    );
+  }
 
   if (receipt) {
     const held = receipt.status === 'HELD';
@@ -236,13 +323,31 @@ export default function PayPayee({
             {accountName(account)} {maskAccount(account.accountNumber)}
           </Row>
           {reference.trim() && <Row label='Reference'>{reference.trim()}</Row>}
-          <Row label='Available after'>
-            {formatMoney(availableFunds(account) - Number(cleanAmount))}
-          </Row>
+          {later ? (
+            <>
+              <Row label={repeats ? 'First payment' : 'Payment date'}>
+                {formatCalendarDate(startDate)}
+              </Row>
+              {repeats && (
+                <Row label='Repeats'>
+                  {frequencyLabels[frequency]}{' '}
+                  {endDate
+                    ? `until ${formatCalendarDate(endDate)}`
+                    : 'until you cancel'}
+                </Row>
+              )}
+            </>
+          ) : (
+            <Row label='Available after'>
+              {formatMoney(availableFunds(account) - Number(cleanAmount))}
+            </Row>
+          )}
         </dl>
         <Alert tone='info' className='mt-3'>
-          Payments can&apos;t be cancelled once they&apos;re sent. If someone is
-          rushing you to pay, stop and check first.
+          {later
+            ? 'You can cancel any time before the payment is made.'
+            : 'Payments can’t be cancelled once they’re sent.'}{' '}
+          If someone is rushing you to pay, stop and check first.
         </Alert>
         {error && (
           <Alert className='mt-3' title={error.title}>
@@ -251,7 +356,7 @@ export default function PayPayee({
         )}
         <div className='mt-5 flex flex-wrap gap-3'>
           <Button onClick={pay} isLoading={sending}>
-            Pay {formatMoney(Number(cleanAmount))}
+            {later ? 'Schedule' : 'Pay'} {formatMoney(Number(cleanAmount))}
           </Button>
           <Button
             variant='outline'
@@ -336,6 +441,83 @@ export default function PayPayee({
               onChange={event => setReference(event.target.value)}
             />
           )}
+          <fieldset className='space-y-3'>
+            <legend className='text-sm font-medium text-ink'>When</legend>
+            <div className='flex flex-wrap gap-x-6 gap-y-2'>
+              {[false, true].map(option => (
+                <label
+                  key={String(option)}
+                  className='flex items-center gap-2 text-sm text-ink'
+                >
+                  <input
+                    type='radio'
+                    name='when'
+                    checked={later === option}
+                    onChange={() => {
+                      setLater(option);
+                      setDateError(undefined);
+                      setAmountError(undefined);
+                    }}
+                    className='h-4 w-4 accent-[#8a6a2f]'
+                  />
+                  {option ? 'Later, or repeat it' : 'Now'}
+                </label>
+              ))}
+            </div>
+            {later && (
+              <div className='grid gap-4 sm:grid-cols-2'>
+                <div className='space-y-1 sm:col-span-2'>
+                  <label
+                    htmlFor='pay-frequency'
+                    className='block text-sm font-medium text-ink'
+                  >
+                    How often
+                  </label>
+                  <select
+                    id='pay-frequency'
+                    value={frequency}
+                    onChange={event =>
+                      setFrequency(event.target.value as PaymentFrequency)
+                    }
+                    className='block w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-ink focus:border-brass focus:outline-none focus:ring-2 focus:ring-brass'
+                  >
+                    {Object.entries(frequencyLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Input
+                  type='date'
+                  label={repeats ? 'First payment' : 'Payment date'}
+                  min={today}
+                  max={lastStart}
+                  value={startDate}
+                  onChange={event => setStartDate(event.target.value)}
+                  error={
+                    dateError?.field === 'startDate'
+                      ? dateError.message
+                      : undefined
+                  }
+                />
+                {repeats && (
+                  <Input
+                    type='date'
+                    label='Last date (optional)'
+                    min={startDate || today}
+                    value={endDate}
+                    onChange={event => setEndDate(event.target.value)}
+                    error={
+                      dateError?.field === 'endDate'
+                        ? dateError.message
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            )}
+          </fieldset>
           <Button type='submit'>Review payment</Button>
         </>
       )}

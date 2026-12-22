@@ -41,10 +41,16 @@ from transactions_client.models.movement_money import MovementMoney
 from transactions_client.models.movement_outcome import MovementOutcome
 from transactions_client.models.payee import Payee
 from transactions_client.models.payee_create_request import PayeeCreateRequest
+from transactions_client.models.payee_name_check import PayeeNameCheck
+from transactions_client.models.payee_name_check_request import PayeeNameCheckRequest
 from transactions_client.models.payee_payment_request import PayeePaymentRequest
+from transactions_client.models.payment_frequency import PaymentFrequency
 from transactions_client.models.payment_rail import PaymentRail
 from transactions_client.models.problem import Problem
 from transactions_client.models.rejection import Rejection
+from transactions_client.models.scheduled_payment import ScheduledPayment
+from transactions_client.models.scheduled_payment_request import ScheduledPaymentRequest
+from transactions_client.models.scheduled_payment_run import ScheduledPaymentRun
 from transactions_client.models.spending_bucket import SpendingBucket
 from transactions_client.models.transaction_category import TransactionCategory
 from transactions_client.models.transaction_category_update import TransactionCategoryUpdate

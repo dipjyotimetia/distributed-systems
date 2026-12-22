@@ -15,14 +15,16 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Resolves an account's currency through the accounts HTTP API with the caller's own JWT (the ledger
- * gRPC {@code GetAccount} does not return it). Account currency does not change, so successes are
+ * Resolves an account's currency, and whether it is a credit card, through the accounts HTTP API with the caller's own JWT (the ledger
+ * gRPC {@code GetAccount} does not return it). Neither changes, so successes are
  * cached. Lookups are only made on the interactive request path; held transactions persist the result.
  */
 @Component
 public class AccountCurrencyClient {
     private final RestClient accounts;
-    private final Map<Long, String> cache = new ConcurrentHashMap<>();
+    private record Facts(String currency, boolean creditCard) {}
+
+    private final Map<Long, Facts> cache = new ConcurrentHashMap<>();
 
     public AccountCurrencyClient(RestClient.Builder builder, @Value("${accounts.service.url}") String baseUrl) {
         this.accounts = builder.baseUrl(baseUrl).build();
@@ -33,7 +35,19 @@ public class AccountCurrencyClient {
      * @throws CodedProblemException   503 {@code ACCOUNT_CURRENCY_UNAVAILABLE} when it cannot be determined
      */
     public String currencyOf(long accountId, HttpServletRequest request) {
-        String cached = cache.get(accountId);
+        return facts(accountId, request).currency();
+    }
+
+    /** A credit card is for purchases: money cannot be transferred, paid or withdrawn out of it. */
+    public void requirePayable(long accountId, HttpServletRequest request) {
+        if (facts(accountId, request).creditCard()) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "CREDIT_CARD_PURCHASES_ONLY",
+                    "You can't transfer or pay from a credit card. Choose another account");
+        }
+    }
+
+    private Facts facts(long accountId, HttpServletRequest request) {
+        Facts cached = cache.get(accountId);
         if (cached != null) return cached;
         String authorization = request == null ? null : request.getHeader(HttpHeaders.AUTHORIZATION);
         try {
@@ -45,8 +59,9 @@ public class AccountCurrencyClient {
             if (!(currency instanceof String code) || !code.matches("[A-Z]{3}")) {
                 throw unavailable(null);
             }
-            cache.put(accountId, code);
-            return code;
+            var facts = new Facts(code, body.get("creditLimit") != null);
+            cache.put(accountId, facts);
+            return facts;
         } catch (HttpClientErrorException.NotFound | HttpClientErrorException.Forbidden notVisible) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
         } catch (RestClientException failure) {

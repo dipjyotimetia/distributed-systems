@@ -18,13 +18,30 @@ import type {
   Biller,
   Payee,
   PayeeCreateRequest,
+  PayeeNameCheck,
+  PayeeNameCheckRequest,
   PayeePaymentRequest,
   Problem,
+  ScheduledPayment,
+  ScheduledPaymentRequest,
   TransactionResponse,
 } from '../models/index';
 
+export interface CancelScheduledPaymentRequest {
+    scheduledPaymentId: string;
+}
+
+export interface CheckPayeeNameRequest {
+    payeeNameCheckRequest: PayeeNameCheckRequest;
+}
+
 export interface CreatePayeeRequest {
     payeeCreateRequest: PayeeCreateRequest;
+}
+
+export interface CreateScheduledPaymentRequest {
+    idempotencyKey: string;
+    scheduledPaymentRequest: ScheduledPaymentRequest;
 }
 
 export interface DeletePayeeRequest {
@@ -46,7 +63,102 @@ export interface PayPayeeRequest {
 export class PayeesApi extends runtime.BaseAPI {
 
     /**
-     * ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank\'s own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+     * Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made.
+     * Cancel a scheduled payment
+     */
+    async cancelScheduledPaymentRaw(requestParameters: CancelScheduledPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        if (requestParameters['scheduledPaymentId'] == null) {
+            throw new runtime.RequiredError(
+                'scheduledPaymentId',
+                'Required parameter "scheduledPaymentId" was null or undefined when calling cancelScheduledPayment().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/scheduled-payments/{scheduledPaymentId}`;
+        urlPath = urlPath.replace(`{${"scheduledPaymentId"}}`, encodeURIComponent(String(requestParameters['scheduledPaymentId'])));
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'DELETE',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Stops all later payments; ones already made are not affected. 409 when it has finished, or while a payment is being made.
+     * Cancel a scheduled payment
+     */
+    async cancelScheduledPayment(requestParameters: CancelScheduledPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.cancelScheduledPaymentRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can\'t be read. Errors are those of saving an ACCOUNT payee.
+     * Compare a name with the name on an account
+     */
+    async checkPayeeNameRaw(requestParameters: CheckPayeeNameRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<PayeeNameCheck>> {
+        if (requestParameters['payeeNameCheckRequest'] == null) {
+            throw new runtime.RequiredError(
+                'payeeNameCheckRequest',
+                'Required parameter "payeeNameCheckRequest" was null or undefined when calling checkPayeeName().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/payees/name-check`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['payeeNameCheckRequest'],
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Tells a customer whether the name they typed fits the account before they save or pay it. accountName is given only for CLOSE_MATCH. UNAVAILABLE for an account at another bank, or when the name can\'t be read. Errors are those of saving an ACCOUNT payee.
+     * Compare a name with the name on an account
+     */
+    async checkPayeeName(requestParameters: CheckPayeeNameRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<PayeeNameCheck> {
+        const response = await this.checkPayeeNameRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller\'s own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
      * Save a payee
      */
     async createPayeeRaw(requestParameters: CreatePayeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Payee>> {
@@ -86,7 +198,7 @@ export class PayeesApi extends runtime.BaseAPI {
     }
 
     /**
-     * ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank\'s own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+     * ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in \"field\". An account at this bank must exist and be able to receive money: 422 PAYEE_OWN_ACCOUNT for one of the caller\'s own accounts, 422 PAYEE_ACCOUNT_UNAVAILABLE for a frozen one. 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
      * Save a payee
      */
     async createPayee(requestParameters: CreatePayeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Payee> {
@@ -95,7 +207,67 @@ export class PayeesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Payments already made keep their own copy of the payee\'s name and destination.
+     * Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day\'s limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in \"field\"), and the 422 codes of POST /payments.
+     * Schedule a payment to a saved payee
+     */
+    async createScheduledPaymentRaw(requestParameters: CreateScheduledPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ScheduledPayment>> {
+        if (requestParameters['idempotencyKey'] == null) {
+            throw new runtime.RequiredError(
+                'idempotencyKey',
+                'Required parameter "idempotencyKey" was null or undefined when calling createScheduledPayment().'
+            );
+        }
+
+        if (requestParameters['scheduledPaymentRequest'] == null) {
+            throw new runtime.RequiredError(
+                'scheduledPaymentRequest',
+                'Required parameter "scheduledPaymentRequest" was null or undefined when calling createScheduledPayment().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (requestParameters['idempotencyKey'] != null) {
+            headerParameters['Idempotency-Key'] = String(requestParameters['idempotencyKey']);
+        }
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/scheduled-payments`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['scheduledPaymentRequest'],
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Pays on startDate (a date in Sydney) and then at the given frequency until endDate, or until cancelled. Each payment is made like POST /payments on its day, with that day\'s limits, hold threshold and fraud screening. One that is refused is recorded in lastRun and not tried again; later dates still run. A retry with the same Idempotency-Key returns the original schedule. Codes: PAYEE_NOT_FOUND (404), SCHEDULE_INVALID (422, names the field in \"field\"), and the 422 codes of POST /payments.
+     * Schedule a payment to a saved payee
+     */
+    async createScheduledPayment(requestParameters: CreateScheduledPaymentRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<ScheduledPayment> {
+        const response = await this.createScheduledPaymentRaw(requestParameters, initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Payments already made keep their own copy of the payee\'s name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
      * Delete a saved payee
      */
     async deletePayeeRaw(requestParameters: DeletePayeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
@@ -133,7 +305,7 @@ export class PayeesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Payments already made keep their own copy of the payee\'s name and destination.
+     * Payments already made keep their own copy of the payee\'s name and destination. 409 PAYEE_HAS_SCHEDULED_PAYMENTS while a scheduled payment to the payee is active.
      * Delete a saved payee
      */
     async deletePayee(requestParameters: DeletePayeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
@@ -223,7 +395,46 @@ export class PayeesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Debits an AUD account and settles against the bank\'s clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+     * Active ones first, by next date, then finished and cancelled ones. At most 200.
+     * List the caller\'s scheduled payments
+     */
+    async listScheduledPaymentsRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<ScheduledPayment>>> {
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/api/v1/transactions/scheduled-payments`;
+
+        const response = await this.request({
+            path: urlPath,
+            method: 'GET',
+            headers: headerParameters,
+            query: queryParameters,
+        }, initOverrides);
+
+        return new runtime.JSONApiResponse(response);
+    }
+
+    /**
+     * Active ones first, by next date, then finished and cancelled ones. At most 200.
+     * List the caller\'s scheduled payments
+     */
+    async listScheduledPayments(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Array<ScheduledPayment>> {
+        const response = await this.listScheduledPaymentsRaw(initOverrides);
+        return await response.value();
+    }
+
+    /**
+     * Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank\'s clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer\'s name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
      * Pay a saved payee
      */
     async payPayeeRaw(requestParameters: PayPayeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<TransactionResponse>> {
@@ -274,7 +485,7 @@ export class PayeesApi extends runtime.BaseAPI {
     }
 
     /**
-     * Debits an AUD account and settles against the bank\'s clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+     * Debits an AUD account, with the same limits, hold threshold and fraud screening as a withdrawal. A payee at another bank is settled against the bank\'s clearing account. A payee with an account at this bank is credited in the same ledger movement and sees a DEPOSIT with the payer\'s name. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, CREDIT_CARD_PURCHASES_ONLY, PAYEE_ACCOUNT_UNAVAILABLE, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
      * Pay a saved payee
      */
     async payPayee(requestParameters: PayPayeeRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<TransactionResponse> {

@@ -20,7 +20,12 @@ import java.util.stream.Stream;
 
 @Service
 public class MovementReservations {
-    public record Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount) {
+    /** {@code toUserId} is the owner of the destination when that is another customer, otherwise null. */
+    public record Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount, Long toUserId) {
+        public Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount) {
+            this(userId, fromAccountId, toAccountId, amount, null);
+        }
+
         public Movement {
             if (userId <= 0 || Objects.equals(fromAccountId, toAccountId) || amount == null) {
                 throw new IllegalArgumentException("Invalid movement");
@@ -28,6 +33,27 @@ public class MovementReservations {
             amount = amount.setScale(2, RoundingMode.UNNECESSARY);
             if (amount.signum() <= 0 || amount.precision() > 19) {
                 throw new IllegalArgumentException("Invalid movement amount");
+            }
+            if (toUserId != null && (toUserId <= 0 || toUserId == userId || fromAccountId == null || toAccountId == null)) {
+                throw new IllegalArgumentException("Invalid destination owner");
+            }
+        }
+
+        long ownerOf(Long accountId) {
+            return toUserId != null && accountId.equals(toAccountId) ? toUserId : userId;
+        }
+    }
+
+    /** What each account's statement says about the movement. Kept from RESERVE; either side may be null. */
+    public record Narrative(String from, String to) {
+        public static final Narrative NONE = new Narrative(null, null);
+        private static final int MAX = 140;
+
+        public Narrative {
+            for (String text : new String[] {from, to}) {
+                if (text != null && (text.isBlank() || text.length() > MAX || text.chars().anyMatch(Character::isISOControl))) {
+                    throw new IllegalArgumentException("Invalid narrative");
+                }
             }
         }
     }
@@ -58,7 +84,8 @@ public class MovementReservations {
 
     public enum Action { RESERVE, COMMIT, COMPENSATE }
 
-    private record Reservation(Movement movement, String state, String currency, String scope, Fx fx) {}
+    private record Reservation(Movement movement, String state, String currency, String scope, Fx fx,
+                               Narrative narrative) {}
 
     /** Source of the account postings and the journal entry of a cross-currency movement. */
     static final String FX_SOURCE = "FX_MOVEMENT";
@@ -75,7 +102,12 @@ public class MovementReservations {
 
     @Transactional
     public void apply(UUID operation, Action action, Movement movement) {
-        apply(operation, action, movement, null, null, null, null);
+        apply(operation, action, movement, Narrative.NONE);
+    }
+
+    @Transactional
+    public void apply(UUID operation, Action action, Movement movement, Narrative narrative) {
+        apply(operation, action, movement, null, null, null, null, narrative);
     }
 
     /**
@@ -84,7 +116,12 @@ public class MovementReservations {
      */
     @Transactional
     public void apply(UUID operation, Action action, Movement movement, Fx fx) {
-        apply(operation, action, movement, null, null, null, fx);
+        apply(operation, action, movement, fx, Narrative.NONE);
+    }
+
+    @Transactional
+    public void apply(UUID operation, Action action, Movement movement, Fx fx, Narrative narrative) {
+        apply(operation, action, movement, null, null, null, fx, narrative);
     }
 
     @Transactional
@@ -92,7 +129,7 @@ public class MovementReservations {
         if (movement.fromAccountId() == null || movement.toAccountId() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Outbound payments require one source account");
         }
-        apply(operation, action, movement, "AUD", null, null, null);
+        apply(operation, action, movement, "AUD", null, null, null, Narrative.NONE);
     }
 
     @Transactional
@@ -104,17 +141,21 @@ public class MovementReservations {
         if (scale < 0 || scale > 2) throw new IllegalArgumentException("Unsupported currency scale");
         BigDecimal amount = movement.amount().setScale(scale, RoundingMode.UNNECESSARY);
         movement = new Movement(movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount);
-        apply(operation, action, movement, currency, currency, outbound ? "OUTBOUND" : "INTERNAL", null);
+        apply(operation, action, movement, currency, currency, outbound ? "OUTBOUND" : "INTERNAL", null,
+                Narrative.NONE);
     }
 
     private void apply(UUID operation, Action action, Movement movement, String currency, String binding, String scope,
-                       Fx fx) {
+                       Fx fx, Narrative narrative) {
+        if (fx != null && movement.toUserId() != null) {
+            throw new IllegalArgumentException("A payment to another customer is single currency");
+        }
         if (fx != null && (movement.fromAccountId() == null || movement.toAccountId() == null)) {
             throw new IllegalArgumentException("A cross-currency movement needs a source and a destination account");
         }
         var locked = Stream.of(movement.fromAccountId(), movement.toAccountId())
                 .filter(Objects::nonNull).sorted()
-                .map(id -> accounts.findOwnedForUpdate(id, movement.userId()))
+                .map(id -> accounts.findOwnedForUpdate(id, movement.ownerOf(id)))
                 .flatMap(java.util.Optional::stream)
                 .toList();
         int expected = (movement.fromAccountId() == null ? 0 : 1) + (movement.toAccountId() == null ? 0 : 1);
@@ -138,8 +179,9 @@ public class MovementReservations {
                 SELECT * FROM accounts_service.movement_reservations WHERE operation_id = ?
                 """, (rs, row) -> new Reservation(new Movement(rs.getLong("user_id"),
                 rs.getObject("from_account_id", Long.class), rs.getObject("to_account_id", Long.class),
-                rs.getBigDecimal("amount")), rs.getString("state"), rs.getString("requested_currency"),
-                rs.getString("requested_scope"), readFx(rs)), operation);
+                rs.getBigDecimal("amount"), rs.getObject("to_user_id", Long.class)), rs.getString("state"),
+                rs.getString("requested_currency"), rs.getString("requested_scope"), readFx(rs),
+                new Narrative(rs.getString("from_narrative"), rs.getString("to_narrative"))), operation);
         if (!rows.isEmpty()) {
             var reservation = rows.get(0);
             if (!reservation.movement().equals(movement) || !Objects.equals(binding, reservation.currency())
@@ -159,8 +201,10 @@ public class MovementReservations {
             if (action == Action.COMMIT) {
                 boolean outbound = "OUTBOUND".equals(scope) || (currency != null && binding == null);
                 String source = fx != null ? FX_SOURCE : outbound ? "OUTBOUND_PAYMENT" : "MOVEMENT";
-                if (from != null) applyPosting(from, operation, movement.amount().negate(), source);
-                if (to != null) applyPosting(to, operation, fx != null ? fx.creditAmount() : movement.amount(), source);
+                if (from != null) applyPosting(from, operation, movement.amount().negate(), source,
+                        reservation.narrative().from());
+                if (to != null) applyPosting(to, operation, fx != null ? fx.creditAmount() : movement.amount(), source,
+                        reservation.narrative().to());
                 // One balanced journal for the whole movement, in the same transaction as the postings.
                 if (fx != null) {
                     ledger.postFxMovement(operation, source, from.getId(), to.getId(), fx.debitCurrency(),
@@ -198,14 +242,15 @@ public class MovementReservations {
                 INSERT INTO accounts_service.movement_reservations
                     (operation_id, user_id, from_account_id, to_account_id, amount, original_from, original_to, state,
                      requested_currency, requested_scope,
-                     debit_currency, credit_amount, credit_currency, fx_rate, fx_quote_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     debit_currency, credit_amount, credit_currency, fx_rate, fx_quote_id,
+                     to_user_id, from_narrative, to_narrative)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), movement.amount(),
                 from == null ? null : from.getBalance(), to == null ? null : to.getBalance(),
                 action == Action.RESERVE ? "RESERVED" : "COMPENSATED", binding, scope,
                 fx == null ? null : fx.debitCurrency(), fx == null ? null : fx.creditAmount(),
                 fx == null ? null : fx.creditCurrency(), fx == null ? null : fx.rate(),
-                fx == null ? null : fx.quoteId());
+                fx == null ? null : fx.quoteId(), movement.toUserId(), narrative.from(), narrative.to());
     }
 
     private static Fx readFx(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -269,13 +314,13 @@ public class MovementReservations {
                 """, BigDecimal.class, accountId);
     }
 
-    void applyPosting(Account account, UUID operation, BigDecimal delta, String source) {
+    void applyPosting(Account account, UUID operation, BigDecimal delta, String source, String description) {
         BigDecimal next = account.getBalance().add(delta).setScale(2, RoundingMode.UNNECESSARY);
         if (next.signum() < 0 || next.precision() > 19) {
             throw conflict("Posted balance is outside the supported range");
         }
         account.setBalance(next);
-        writePostingRow(account, operation, delta, source);
+        writePostingRow(account, operation, delta, source, description);
     }
 
     /**
@@ -284,7 +329,7 @@ public class MovementReservations {
      */
     void recordPosting(Account account, UUID operation, BigDecimal delta, String source) {
         if (delta.signum() != 0) {
-            writePostingRow(account, operation, delta, source);
+            writePostingRow(account, operation, delta, source, null);
             GlAccount counter = "OPENING".equals(source) ? GlAccount.CLEARING_NOSTRO : GlAccount.SUSPENSE;
             ledger.postSingleLeg(operation, source, account.getId(), account.getCurrency(), delta, counter,
                     ledger.businessDate(), null);
@@ -294,19 +339,20 @@ public class MovementReservations {
     /** Applies a system-originated balance change (interest, fees) with its account posting and journal. */
     public long applySystemPosting(Account account, UUID operation, BigDecimal delta, String source,
                                    GlAccount counter, LocalDate businessDate, String description) {
-        applyPosting(account, operation, delta, source);
+        applyPosting(account, operation, delta, source, description);
         return ledger.postSingleLeg(operation, source, account.getId(), account.getCurrency(), delta, counter,
                 businessDate, description);
     }
 
-    private void writePostingRow(Account account, UUID operation, BigDecimal delta, String source) {
+    private void writePostingRow(Account account, UUID operation, BigDecimal delta, String source,
+                                 String description) {
         if (delta.signum() != 0) {
             jdbc.update("""
                     INSERT INTO accounts_service.account_postings
-                        (account_id, operation_id, currency, amount, balance_after, source, user_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                        (account_id, operation_id, currency, amount, balance_after, source, user_id, description)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """, account.getId(), operation, account.getCurrency(), delta, account.getBalance(),
-                    source, account.getUserId());
+                    source, account.getUserId(), description);
         }
     }
 

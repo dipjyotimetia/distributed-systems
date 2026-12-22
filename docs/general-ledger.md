@@ -48,15 +48,20 @@ Which journal each path writes (all in the transaction that changes the balance)
 | Reversal (`REVERSAL`) | Contra-entry of a `OPENING`, `MOVEMENT`, `FX_MOVEMENT`, `OUTBOUND_PAYMENT`, `MANUAL_ADJUSTMENT` or `MAINT_FEE` entry. An `FX_MOVEMENT` reversal swaps every line, the `FX_POSITION_*` legs included, so it stays balanced in each currency and returns the original amounts (no revaluation at today's rate) |
 | Conversion / repair (`GL_CONVERSION`) | Dr or Cr `OPENING_BALANCE_EQUITY` against the customer |
 
-### Same-owner limitation
+### Payments between two customers
 
-A ledger movement (`ApplyMovement`, `ApplyOutboundAud`, `Reserve`/`Post`/`Release`) carries one `user_id`, and
-`MovementReservations` locks **both** the source and the destination with `findOwnedForUpdate(id, user_id)`. A
-movement between accounts of two different users therefore fails with `NOT_FOUND` ("Account not found"): the ledger
-can only move money between accounts owned by the same user, or debit/credit one account against a clearing GL
-(one-sided movements). Person-to-person transfers are not supported by the ledger as built; a P2P design needs a
-second owner on the movement (and in the HMAC canonical string) or two one-sided legs through a clearing account.
-This is a known limitation, not a bug to work around in callers.
+A movement carries the payer's `user_id`, and `MovementReservations` locks the source with
+`findOwnedForUpdate(id, user_id)`, so nobody can move money out of an account they do not own. The destination must
+belong to the same user unless the movement also names its owner in `to_user_id`; an account that belongs to anyone
+else is `NOT_FOUND`. `to_user_id` is part of the HMAC canonical string (`:to-user:<id>`), so it cannot be added or
+changed on the way. It is refused on a one-sided movement, for the payer's own id, and on `ApplyOutboundAud`.
+
+`ResolveAccount` turns a BSB and account number into the account id, its owner, currency and whether it can receive
+money. It has its own signed string (`account-resolve:v1:<bsb>:<number>`). transactions-service calls it when a payee
+is saved and again for every payment, so a payment always goes to the account's current owner.
+
+A caller may also send the statement text for each side (`from_narrative`, `to_narrative`, signed as
+`:text:<base64>:<base64>`). It is stored with the hold and copied to `account_postings.description` at commit.
 
 ### Who may sign which movement
 

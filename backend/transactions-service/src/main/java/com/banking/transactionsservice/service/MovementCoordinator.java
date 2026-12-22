@@ -25,7 +25,16 @@ import java.util.UUID;
 @Service
 public class MovementCoordinator {
     private static final Logger logger = LoggerFactory.getLogger(MovementCoordinator.class);
-    public record Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount) {}
+    /**
+     * {@code toUserId} is the destination's owner when that is another customer. The narratives are the statement
+     * text of each account; the ledger keeps them from RESERVE, so they are not part of the stored decision.
+     */
+    public record Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount, Long toUserId,
+                           String fromNarrative, String toNarrative) {
+        public Movement(long userId, Long fromAccountId, Long toAccountId, BigDecimal amount) {
+            this(userId, fromAccountId, toAccountId, amount, null, null, null);
+        }
+    }
     /**
      * The credit leg of a cross-currency movement: {@link Movement#amount()} leaves the source account in
      * {@code debitCurrency}; {@code creditAmount} (scale 2) arrives in {@code creditCurrency} at the quoted rate.
@@ -73,19 +82,23 @@ public class MovementCoordinator {
         if (amount.signum() <= 0 || amount.precision() > 19) {
             throw new IllegalArgumentException("Invalid movement amount");
         }
-        Movement movement = new Movement(transaction.getUserId(), transaction.getFromAccountId(), transaction.getToAccountId(), amount);
+        boolean toCustomer = transaction.getPayeeAccountId() != null;
+        Movement movement = new Movement(transaction.getUserId(), transaction.getFromAccountId(),
+                toCustomer ? transaction.getPayeeAccountId() : transaction.getToAccountId(), amount,
+                toCustomer ? transaction.getPayeeUserId() : null,
+                Narratives.from(transaction), Narratives.to(transaction));
         Fx fx = fxLeg(transaction);
         reconcile(movement);
         UUID operation = UUID.randomUUID();
         durable.executeWithoutResult(status -> jdbc.update("""
                 INSERT INTO transactions_service.movement_decisions
                     (operation_id, user_id, from_account_id, to_account_id, amount, state,
-                     fx_quote_id, fx_rate, fx_debit_currency, fx_credit_amount, fx_credit_currency)
-                VALUES (?, ?, ?, ?, ?, 'STARTED', ?, ?, ?, ?, ?)
+                     fx_quote_id, fx_rate, fx_debit_currency, fx_credit_amount, fx_credit_currency, to_user_id)
+                VALUES (?, ?, ?, ?, ?, 'STARTED', ?, ?, ?, ?, ?, ?)
                 """, operation, movement.userId(), movement.fromAccountId(), movement.toAccountId(), amount,
                 fx == null ? null : fx.quoteId(), fx == null ? null : fx.rate(),
                 fx == null ? null : fx.debitCurrency(), fx == null ? null : fx.creditAmount(),
-                fx == null ? null : fx.creditCurrency()));
+                fx == null ? null : fx.creditCurrency(), movement.toUserId()));
         Transaction saved;
         CodedProblemException[] refusal = new CodedProblemException[1];
         Transaction[] replay = new Transaction[1];
@@ -213,6 +226,11 @@ public class MovementCoordinator {
                     posted.setProcessedAt(LocalDateTime.now());
                     posted.setMovementPosting(false);
                     outbox.enqueue(ledger.saveAndFlush(posted));
+                    if (posted.getPayeeUserId() != null) {
+                        // The other customer's side, in the same commit: they see the money exactly when the
+                        // payer's record completes, and are notified by their own event.
+                        outbox.enqueue(ledger.saveAndFlush(Transaction.receivedFrom(posted, posted.getProcessedAt())));
+                    }
                 }
                 jdbc.update("""
                         UPDATE transactions_service.movement_decisions SET finalized = TRUE, state = ?
@@ -259,7 +277,7 @@ public class MovementCoordinator {
                 SELECT * FROM transactions_service.movement_decisions WHERE operation_id = ? FOR UPDATE
                 """, (rs, row) -> new Decision(operation, new Movement(rs.getLong("user_id"),
                 rs.getObject("from_account_id", Long.class), rs.getObject("to_account_id", Long.class),
-                rs.getBigDecimal("amount")), fx(rs), rs.getString("state"), rs.getBoolean("finalized"),
+                rs.getBigDecimal("amount"), rs.getObject("to_user_id", Long.class), null, null), fx(rs), rs.getString("state"), rs.getBoolean("finalized"),
                 rs.getObject("ledger_id", Long.class)), operation);
     }
 
