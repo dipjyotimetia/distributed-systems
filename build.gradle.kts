@@ -1,10 +1,11 @@
 buildscript {
     repositories {
-        mavenCentral()
+        // Mirror first, as in settings.gradle.kts: after a 429 Gradle never tries the next repository.
         maven {
             name = "google-maven-central"
             url = uri("https://maven-central.storage-download.googleapis.com/maven2")
         }
+        mavenCentral()
     }
     dependencies {
         classpath("org.flywaydb:flyway-database-postgresql:12.11.0")
