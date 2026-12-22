@@ -28,7 +28,7 @@ dependencies {
     implementation("io.temporal:temporal-opentracing:1.42.0")
     implementation("io.opentelemetry:opentelemetry-opentracing-shim:1.69.0")
     testImplementation("io.temporal:temporal-testing:1.42.0")
-    implementation("com.google.protobuf:protobuf-java:4.37.0")
+    implementation("com.google.protobuf:protobuf-java:4.37.1")
     implementation("io.grpc:grpc-netty:1.86.0")
     implementation("io.grpc:grpc-protobuf:1.86.0")
     implementation("io.grpc:grpc-stub:1.86.0")
@@ -92,7 +92,7 @@ sourceSets.main {
 }
 
 protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:4.37.0" }
+    protoc { artifact = "com.google.protobuf:protoc:4.37.1" }
     plugins {
         id("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:1.86.0" }
     }
