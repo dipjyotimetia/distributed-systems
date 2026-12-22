@@ -107,6 +107,14 @@ public class Transaction {
         this.movementPosting = movementPosting;
     }
 
+    /** Outgoing payments to a saved payee only. The row keeps its own copy, so deleting the payee changes nothing. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_rail", length = 16)
+    private PaymentRail paymentRail;
+
+    @Column(name = "payee_destination", length = 280)
+    private String payeeDestination;
+
     public Transaction() {}
     
     public Transaction(Long userId, Long fromAccountId, Long toAccountId, Double amount,
@@ -329,6 +337,27 @@ public class Transaction {
         INSURANCE,
         FEES,
         OTHER
+    }
+
+    /** How an outgoing payment is addressed: BSB and account number, PayID, or BPAY biller code. */
+    public enum PaymentRail {
+        ACCOUNT,
+        PAYID,
+        BPAY
+    }
+
+    public PaymentRail getPaymentRail() {
+        return paymentRail;
+    }
+
+    public String getPayeeDestination() {
+        return payeeDestination;
+    }
+
+    /** Set before the idempotency lookup, because the fingerprint covers where the money goes. */
+    public void setPayee(PaymentRail rail, String destination) {
+        this.paymentRail = rail;
+        this.payeeDestination = destination;
     }
 
     public enum CategorySource {

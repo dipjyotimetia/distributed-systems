@@ -28,6 +28,8 @@ public class TransactionResponse {
     private String merchantCategoryCode;
     private String counterpartyName;
     private Transaction.CategorySource categorySource;
+    private Transaction.PaymentRail paymentRail;
+    private String payeeDestination;
     
     public TransactionResponse() {}
     
@@ -47,6 +49,22 @@ public class TransactionResponse {
         this.processedAt = processedAt;
     }
     
+    public Transaction.PaymentRail getPaymentRail() {
+        return paymentRail;
+    }
+
+    public void setPaymentRail(Transaction.PaymentRail paymentRail) {
+        this.paymentRail = paymentRail;
+    }
+
+    public String getPayeeDestination() {
+        return payeeDestination;
+    }
+
+    public void setPayeeDestination(String payeeDestination) {
+        this.payeeDestination = payeeDestination;
+    }
+
     public Long getId() {
         return id;
     }

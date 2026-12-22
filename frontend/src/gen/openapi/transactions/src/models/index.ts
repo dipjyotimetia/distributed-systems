@@ -46,6 +46,25 @@ export interface AgentPaymentRequest {
 /**
  *
  * @export
+ * @interface Biller
+ */
+export interface Biller {
+    /**
+     *
+     * @type {string}
+     * @memberof Biller
+     */
+    code: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Biller
+     */
+    name: string;
+}
+/**
+ *
+ * @export
  * @interface CategorySpending
  */
 export interface CategorySpending {
@@ -1091,6 +1110,169 @@ export type MovementOutcomeStatusEnum = typeof MovementOutcomeStatusEnum[keyof t
 /**
  *
  * @export
+ * @interface Payee
+ */
+export interface Payee {
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    id: string;
+    /**
+     *
+     * @type {PaymentRail}
+     * @memberof Payee
+     */
+    rail: PaymentRail;
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    name: string;
+    /**
+     * Display text of where the money goes.
+     * @type {string}
+     * @memberof Payee
+     */
+    destination: string;
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    bsb?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    accountNumber?: string | null;
+    /**
+     * Lower-case email, +614 mobile or 11-digit ABN.
+     * @type {string}
+     * @memberof Payee
+     */
+    payId?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    billerCode?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    crn?: string | null;
+    /**
+     *
+     * @type {string}
+     * @memberof Payee
+     */
+    createdAt: string;
+}
+
+
+/**
+ *
+ * @export
+ * @interface PayeeCreateRequest
+ */
+export interface PayeeCreateRequest {
+    /**
+     *
+     * @type {PaymentRail}
+     * @memberof PayeeCreateRequest
+     */
+    rail: PaymentRail;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeCreateRequest
+     */
+    name?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeCreateRequest
+     */
+    bsb?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeCreateRequest
+     */
+    accountNumber?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeCreateRequest
+     */
+    payId?: string;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeeCreateRequest
+     */
+    billerCode?: string;
+    /**
+     * BPAY customer reference number, ending in a Mod 10 check digit.
+     * @type {string}
+     * @memberof PayeeCreateRequest
+     */
+    crn?: string;
+}
+
+
+/**
+ *
+ * @export
+ * @interface PayeePaymentRequest
+ */
+export interface PayeePaymentRequest {
+    /**
+     *
+     * @type {number}
+     * @memberof PayeePaymentRequest
+     */
+    fromAccountId: number;
+    /**
+     *
+     * @type {string}
+     * @memberof PayeePaymentRequest
+     */
+    payeeId: string;
+    /**
+     * Australian dollars, at most two decimals.
+     * @type {string}
+     * @memberof PayeePaymentRequest
+     */
+    amount: string;
+    /**
+     * Message to the payee. At most 18 characters for ACCOUNT and 280 for PAYID; not allowed for BPAY.
+     * @type {string}
+     * @memberof PayeePaymentRequest
+     */
+    reference?: string;
+}
+
+/**
+ * How the payee is addressed. ACCOUNT is BSB and account number.
+ * @export
+ */
+export const PaymentRail = {
+    Account: 'ACCOUNT',
+    Payid: 'PAYID',
+    Bpay: 'BPAY'
+} as const;
+export type PaymentRail = typeof PaymentRail[keyof typeof PaymentRail];
+
+/**
+ *
+ * @export
  * @interface Problem
  */
 export interface Problem {
@@ -1381,6 +1563,12 @@ export interface TransactionResponse {
      */
     status?: string;
     /**
+     * When the transaction was requested, as a UTC date and time with no zone suffix.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    createdAt?: string;
+    /**
      *
      * @type {string}
      * @memberof TransactionResponse
@@ -1452,6 +1640,18 @@ export interface TransactionResponse {
      * @memberof TransactionResponse
      */
     categorySource?: TransactionResponseCategorySourceEnum;
+    /**
+     * ACCOUNT, PAYID or BPAY for a payment to a saved payee, otherwise null.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    paymentRail?: string | null;
+    /**
+     * Where a payment to a saved payee went, as it was when the payment was made.
+     * @type {string}
+     * @memberof TransactionResponse
+     */
+    payeeDestination?: string | null;
 }
 
 

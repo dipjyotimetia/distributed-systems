@@ -15,6 +15,7 @@
 
 # import models into model package
 from transactions_client.models.agent_payment_request import AgentPaymentRequest
+from transactions_client.models.biller import Biller
 from transactions_client.models.category_spending import CategorySpending
 from transactions_client.models.create_transaction_request import CreateTransactionRequest
 from transactions_client.models.deposit_request import DepositRequest
@@ -38,6 +39,10 @@ from transactions_client.models.movement_error import MovementError
 from transactions_client.models.movement_intent import MovementIntent
 from transactions_client.models.movement_money import MovementMoney
 from transactions_client.models.movement_outcome import MovementOutcome
+from transactions_client.models.payee import Payee
+from transactions_client.models.payee_create_request import PayeeCreateRequest
+from transactions_client.models.payee_payment_request import PayeePaymentRequest
+from transactions_client.models.payment_rail import PaymentRail
 from transactions_client.models.problem import Problem
 from transactions_client.models.rejection import Rejection
 from transactions_client.models.spending_bucket import SpendingBucket

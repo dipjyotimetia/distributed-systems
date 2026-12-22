@@ -764,8 +764,14 @@ components:
         userId:
           type: integer
           format: int64
+        bsb:
+          type: string
+          pattern: '^[0-9]{6}$'
+          description: Bank State Branch, six digits without a hyphen. The same for every account at this bank.
+          example: '999001'
         accountNumber:
           type: string
+          description: Nine digits. Accounts opened before BSBs were introduced keep their 12-digit number.
         balance:
           type: number
           description: Posted ledger balance.

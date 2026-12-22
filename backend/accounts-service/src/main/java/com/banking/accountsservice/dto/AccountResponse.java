@@ -9,6 +9,8 @@ public class AccountResponse {
     
     private Long id;
     private Long userId;
+    /** Six digits, no hyphen. */
+    private String bsb;
     private String accountNumber;
     private BigDecimal balance;
     /** Posted funds reserved by in-flight movements. Zero when nothing is reserved. */
@@ -61,6 +63,14 @@ public class AccountResponse {
         this.id = id;
     }
     
+    public String getBsb() {
+        return bsb;
+    }
+
+    public void setBsb(String bsb) {
+        this.bsb = bsb;
+    }
+
     public String getAccountNumber() {
         return accountNumber;
     }

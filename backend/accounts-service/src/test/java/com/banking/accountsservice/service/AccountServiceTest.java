@@ -57,6 +57,17 @@ class AccountServiceTest {
     }
 
     @Test
+    void newAccountHasTheBankBsbAndANineDigitNumber() {
+        org.springframework.test.util.ReflectionTestUtils.setField(accountService, "bsb", "999001");
+        when(accountRepository.save(any(Account.class))).thenAnswer(call -> call.getArgument(0));
+
+        AccountResponse opened = accountService.createAccount(new AccountCreateRequest("SAVINGS"), testUserId);
+
+        assertEquals("999001", opened.getBsb());
+        assertTrue(opened.getAccountNumber().matches("[1-9][0-9]{8}"), opened.getAccountNumber());
+    }
+
+    @Test
     void testGetUserAccounts() {
         // Arrange
         List<Account> accounts = Arrays.asList(testAccount);

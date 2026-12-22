@@ -282,6 +282,27 @@ func (e MovementOutcomeStatus) Valid() bool {
 	}
 }
 
+// Defines values for PaymentRail.
+const (
+	ACCOUNT PaymentRail = "ACCOUNT"
+	BPAY    PaymentRail = "BPAY"
+	PAYID   PaymentRail = "PAYID"
+)
+
+// Valid indicates whether the value is a known member of the PaymentRail enum.
+func (e PaymentRail) Valid() bool {
+	switch e {
+	case ACCOUNT:
+		return true
+	case BPAY:
+		return true
+	case PAYID:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemLimit.
 const (
 	DAILY          ProblemLimit = "DAILY"
@@ -638,6 +659,12 @@ type AgentPaymentRequest struct {
 	ToAccountId       int64   `json:"toAccountId"`
 }
 
+// Biller defines model for Biller.
+type Biller struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 // CategorySpending defines model for CategorySpending.
 type CategorySpending struct {
 	// End Exclusive.
@@ -913,6 +940,59 @@ type MovementOutcome struct {
 // MovementOutcomeStatus POSTED requires durable account posting. REJECTED requires confirmation that no posting occurred and any hold was released.
 type MovementOutcomeStatus string
 
+// Payee defines model for Payee.
+type Payee struct {
+	AccountNumber *string   `json:"accountNumber"`
+	BillerCode    *string   `json:"billerCode"`
+	Bsb           *string   `json:"bsb"`
+	CreatedAt     time.Time `json:"createdAt"`
+	Crn           *string   `json:"crn"`
+
+	// Destination Display text of where the money goes.
+	//
+	// Example: 999-123 123456789
+	Destination string             `json:"destination"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
+
+	// PayId Lower-case email, +614 mobile or 11-digit ABN.
+	PayId *string `json:"payId"`
+
+	// Rail How the payee is addressed. ACCOUNT is BSB and account number.
+	Rail PaymentRail `json:"rail"`
+}
+
+// PayeeCreateRequest defines model for PayeeCreateRequest.
+type PayeeCreateRequest struct {
+	AccountNumber *string `json:"accountNumber,omitempty"`
+	BillerCode    *string `json:"billerCode,omitempty"`
+	Bsb           *string `json:"bsb,omitempty"`
+
+	// Crn BPAY customer reference number, ending in a Mod 10 check digit.
+	Crn   *string `json:"crn,omitempty"`
+	Name  *string `json:"name,omitempty"`
+	PayId *string `json:"payId,omitempty"`
+
+	// Rail How the payee is addressed. ACCOUNT is BSB and account number.
+	Rail PaymentRail `json:"rail"`
+}
+
+// PayeePaymentRequest defines model for PayeePaymentRequest.
+type PayeePaymentRequest struct {
+	// Amount Australian dollars, at most two decimals.
+	//
+	// Example: 84.50
+	Amount        string             `json:"amount"`
+	FromAccountId int64              `json:"fromAccountId"`
+	PayeeId       openapi_types.UUID `json:"payeeId"`
+
+	// Reference Message to the payee. At most 18 characters for ACCOUNT and 280 for PAYID; not allowed for BPAY.
+	Reference *string `json:"reference,omitempty"`
+}
+
+// PaymentRail How the payee is addressed. ACCOUNT is BSB and account number.
+type PaymentRail string
+
 // Problem defines model for Problem.
 type Problem struct {
 	// Code Stable machine-readable error code.
@@ -991,6 +1071,11 @@ type TransactionResponse struct {
 	CategorySource   *TransactionResponseCategorySource `json:"categorySource,omitempty"`
 	CounterpartyName *string                            `json:"counterpartyName"`
 
+	// CreatedAt When the transaction was requested, as a UTC date and time with no zone suffix.
+	//
+	// Example: 2026-12-22T00:49:54.656305
+	CreatedAt *string `json:"createdAt,omitempty"`
+
 	// Currency ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.
 	//
 	// Example: AUD
@@ -1016,7 +1101,13 @@ type TransactionResponse struct {
 
 	// MerchantCategoryCode ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.
 	MerchantCategoryCode *string `json:"merchantCategoryCode"`
-	ProcessedAt          *string `json:"processedAt,omitempty"`
+
+	// PayeeDestination Where a payment to a saved payee went, as it was when the payment was made.
+	PayeeDestination *string `json:"payeeDestination"`
+
+	// PaymentRail ACCOUNT, PAYID or BPAY for a payment to a saved payee, otherwise null.
+	PaymentRail *string `json:"paymentRail"`
+	ProcessedAt *string `json:"processedAt,omitempty"`
 
 	// Status PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved.
 	//
@@ -1185,6 +1276,11 @@ type CreateAgentPaymentParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
+// PayPayeeParams defines parameters for PayPayee.
+type PayPayeeParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // RecentTransactionsParams defines parameters for RecentTransactions.
 type RecentTransactionsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
@@ -1250,6 +1346,12 @@ type CreateMandateConfirmationJSONRequestBody = MandateConfirmationRequest
 
 // CreateAgentPaymentJSONRequestBody defines body for CreateAgentPayment for application/json ContentType.
 type CreateAgentPaymentJSONRequestBody = AgentPaymentRequest
+
+// CreatePayeeJSONRequestBody defines body for CreatePayee for application/json ContentType.
+type CreatePayeeJSONRequestBody = PayeeCreateRequest
+
+// PayPayeeJSONRequestBody defines body for PayPayee for application/json ContentType.
+type PayPayeeJSONRequestBody = PayeePaymentRequest
 
 // TransferJSONRequestBody defines body for Transfer for application/json ContentType.
 type TransferJSONRequestBody = TransferRequest
@@ -1738,6 +1840,11 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
 	GetHeldReviewContext(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetBiller Look up a BPAY biller by code
+	//
+	// Corresponds with GET /api/v1/transactions/billers/{billerCode} (the `GetBiller` operationId).
+	GetBiller(ctx context.Context, billerCode string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateTransactionWithBody Dispatch a generic transaction by type
 	//
 	// Takes any type of body and a specified content type.
@@ -1859,6 +1966,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
 	RevokeMandate(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListPayees List the caller's saved payees, by name
+	//
+	// Corresponds with GET /api/v1/transactions/payees (the `ListPayees` operationId).
+	ListPayees(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePayeeWithBody Save a payee
+	//
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+	CreatePayeeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreatePayee Save a payee
+	//
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+	CreatePayee(ctx context.Context, body CreatePayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeletePayee Delete a saved payee
+	//
+	// Payments already made keep their own copy of the payee's name and destination.
+	//
+	// Corresponds with DELETE /api/v1/transactions/payees/{payeeId} (the `DeletePayee` operationId).
+	DeletePayee(ctx context.Context, payeeId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PayPayeeWithBody Pay a saved payee
+	//
+	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+	PayPayeeWithBody(ctx context.Context, params *PayPayeeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PayPayee Pay a saved payee
+	//
+	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+	PayPayee(ctx context.Context, params *PayPayeeParams, body PayPayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RecentTransactions Read the newest owned transactions
 	//
@@ -2118,6 +2273,21 @@ func (c *Client) ReleaseHeldTransfer(ctx context.Context, id TransactionId, reqE
 // Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
 func (c *Client) GetHeldReviewContext(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHeldReviewContextRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBiller Look up a BPAY biller by code
+//
+// Corresponds with GET /api/v1/transactions/billers/{billerCode} (the `GetBiller` operationId).
+func (c *Client) GetBiller(ctx context.Context, billerCode string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBillerRequest(c.Server, billerCode)
 	if err != nil {
 		return nil, err
 	}
@@ -2400,6 +2570,114 @@ func (c *Client) CreateAgentPayment(ctx context.Context, mandateId MandateId, pa
 // Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
 func (c *Client) RevokeMandate(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeMandateRequest(c.Server, mandateId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListPayees List the caller's saved payees, by name
+//
+// Corresponds with GET /api/v1/transactions/payees (the `ListPayees` operationId).
+func (c *Client) ListPayees(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPayeesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePayeeWithBody Save a payee
+//
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+func (c *Client) CreatePayeeWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePayeeRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreatePayee Save a payee
+//
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+func (c *Client) CreatePayee(ctx context.Context, body CreatePayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreatePayeeRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeletePayee Delete a saved payee
+//
+// Payments already made keep their own copy of the payee's name and destination.
+//
+// Corresponds with DELETE /api/v1/transactions/payees/{payeeId} (the `DeletePayee` operationId).
+func (c *Client) DeletePayee(ctx context.Context, payeeId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeletePayeeRequest(c.Server, payeeId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PayPayeeWithBody Pay a saved payee
+//
+// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+func (c *Client) PayPayeeWithBody(ctx context.Context, params *PayPayeeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPayPayeeRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PayPayee Pay a saved payee
+//
+// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+func (c *Client) PayPayee(ctx context.Context, params *PayPayeeParams, body PayPayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPayPayeeRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3130,6 +3408,40 @@ func NewGetHeldReviewContextRequest(server string, id TransactionId) (*http.Requ
 	return req, nil
 }
 
+// NewGetBillerRequest constructs an http.Request for the GetBiller method
+func NewGetBillerRequest(server string, billerCode string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "billerCode", billerCode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/billers/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateTransactionRequest calls the generic CreateTransaction builder with application/json body
 func NewCreateTransactionRequest(server string, body CreateTransactionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -3521,6 +3833,160 @@ func NewRevokeMandateRequest(server string, mandateId MandateId) (*http.Request,
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListPayeesRequest constructs an http.Request for the ListPayees method
+func NewListPayeesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/payees"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreatePayeeRequest calls the generic CreatePayee builder with application/json body
+func NewCreatePayeeRequest(server string, body CreatePayeeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreatePayeeRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreatePayeeRequestWithBody constructs an http.Request for the CreatePayee method, with any body, and a specified content type
+func NewCreatePayeeRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/payees"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeletePayeeRequest constructs an http.Request for the DeletePayee method
+func NewDeletePayeeRequest(server string, payeeId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "payeeId", payeeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/payees/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPayPayeeRequest calls the generic PayPayee builder with application/json body
+func NewPayPayeeRequest(server string, params *PayPayeeParams, body PayPayeeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPayPayeeRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewPayPayeeRequestWithBody constructs an http.Request for the PayPayee method, with any body, and a specified content type
+func NewPayPayeeRequestWithBody(server string, params *PayPayeeParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/transactions/payments"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
 	}
 
 	return req, nil
@@ -4242,6 +4708,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/transactions/admin/{id}/review-context (the `GetHeldReviewContext` operationId).
 	GetHeldReviewContextWithResponse(ctx context.Context, id TransactionId, reqEditors ...RequestEditorFn) (*GetHeldReviewContextHTTP, error)
 
+	// GetBillerWithResponse Look up a BPAY biller by code
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/billers/{billerCode} (the `GetBiller` operationId).
+	GetBillerWithResponse(ctx context.Context, billerCode string, reqEditors ...RequestEditorFn) (*GetBillerHTTP, error)
+
 	// CreateTransactionWithBodyWithResponse Dispatch a generic transaction by type
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -4371,6 +4844,58 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/transactions/mandates/{mandateId}/revoke (the `RevokeMandate` operationId).
 	RevokeMandateWithResponse(ctx context.Context, mandateId MandateId, reqEditors ...RequestEditorFn) (*RevokeMandateHTTP, error)
+
+	// ListPayeesWithResponse List the caller's saved payees, by name
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/transactions/payees (the `ListPayees` operationId).
+	ListPayeesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPayeesHTTP, error)
+
+	// CreatePayeeWithBodyWithResponse Save a payee
+	//
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+	CreatePayeeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePayeeHTTP, error)
+
+	// CreatePayeeWithResponse Save a payee
+	//
+	// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+	CreatePayeeWithResponse(ctx context.Context, body CreatePayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePayeeHTTP, error)
+
+	// DeletePayeeWithResponse Delete a saved payee
+	//
+	// Payments already made keep their own copy of the payee's name and destination.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/transactions/payees/{payeeId} (the `DeletePayee` operationId).
+	DeletePayeeWithResponse(ctx context.Context, payeeId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePayeeHTTP, error)
+
+	// PayPayeeWithBodyWithResponse Pay a saved payee
+	//
+	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+	PayPayeeWithBodyWithResponse(ctx context.Context, params *PayPayeeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PayPayeeHTTP, error)
+
+	// PayPayeeWithResponse Pay a saved payee
+	//
+	// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+	PayPayeeWithResponse(ctx context.Context, params *PayPayeeParams, body PayPayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*PayPayeeHTTP, error)
 
 	// RecentTransactionsWithResponse Read the newest owned transactions
 	//
@@ -4972,6 +5497,61 @@ func (r GetHeldReviewContextHTTP) ContentType() string {
 	return ""
 }
 
+type GetBillerHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Biller
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBillerHTTP) GetJSON200() *Biller {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetBillerHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetBillerHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBillerHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBillerHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBillerHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBillerHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateTransactionHTTP struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5523,6 +6103,226 @@ func (r RevokeMandateHTTP) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeMandateHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPayeesHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Payee
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListPayeesHTTP) GetJSON200() *[]Payee {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ListPayeesHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPayeesHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPayeesHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPayeesHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreatePayeeHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Payee
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreatePayeeHTTP) GetJSON201() *Payee {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreatePayeeHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreatePayeeHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreatePayeeHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CreatePayeeHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreatePayeeHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreatePayeeHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreatePayeeHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeletePayeeHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeletePayeeHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeletePayeeHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeletePayeeHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeletePayeeHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeletePayeeHTTP) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PayPayeeHTTP struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TransactionRecord
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PayPayeeHTTP) GetJSON201() *TransactionRecord {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PayPayeeHTTP) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PayPayeeHTTP) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PayPayeeHTTP) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PayPayeeHTTP) GetApplicationproblemJSON422() *Problem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PayPayeeHTTP) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PayPayeeHTTP) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PayPayeeHTTP) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PayPayeeHTTP) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PayPayeeHTTP) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6099,6 +6899,19 @@ func (c *ClientWithResponses) GetHeldReviewContextWithResponse(ctx context.Conte
 	return ParseGetHeldReviewContextHTTP(rsp)
 }
 
+// GetBillerWithResponse Look up a BPAY biller by code
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/billers/{billerCode} (the `GetBiller` operationId).
+func (c *ClientWithResponses) GetBillerWithResponse(ctx context.Context, billerCode string, reqEditors ...RequestEditorFn) (*GetBillerHTTP, error) {
+	rsp, err := c.GetBiller(ctx, billerCode, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBillerHTTP(rsp)
+}
+
 // CreateTransactionWithBodyWithResponse Dispatch a generic transaction by type
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -6323,6 +7136,94 @@ func (c *ClientWithResponses) RevokeMandateWithResponse(ctx context.Context, man
 		return nil, err
 	}
 	return ParseRevokeMandateHTTP(rsp)
+}
+
+// ListPayeesWithResponse List the caller's saved payees, by name
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/transactions/payees (the `ListPayees` operationId).
+func (c *ClientWithResponses) ListPayeesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPayeesHTTP, error) {
+	rsp, err := c.ListPayees(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPayeesHTTP(rsp)
+}
+
+// CreatePayeeWithBodyWithResponse Save a payee
+//
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+func (c *ClientWithResponses) CreatePayeeWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreatePayeeHTTP, error) {
+	rsp, err := c.CreatePayeeWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePayeeHTTP(rsp)
+}
+
+// CreatePayeeWithResponse Save a payee
+//
+// ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/payees (the `CreatePayee` operationId).
+func (c *ClientWithResponses) CreatePayeeWithResponse(ctx context.Context, body CreatePayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*CreatePayeeHTTP, error) {
+	rsp, err := c.CreatePayee(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreatePayeeHTTP(rsp)
+}
+
+// DeletePayeeWithResponse Delete a saved payee
+//
+// Payments already made keep their own copy of the payee's name and destination.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/transactions/payees/{payeeId} (the `DeletePayee` operationId).
+func (c *ClientWithResponses) DeletePayeeWithResponse(ctx context.Context, payeeId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeletePayeeHTTP, error) {
+	rsp, err := c.DeletePayee(ctx, payeeId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeletePayeeHTTP(rsp)
+}
+
+// PayPayeeWithBodyWithResponse Pay a saved payee
+//
+// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+func (c *ClientWithResponses) PayPayeeWithBodyWithResponse(ctx context.Context, params *PayPayeeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PayPayeeHTTP, error) {
+	rsp, err := c.PayPayeeWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePayPayeeHTTP(rsp)
+}
+
+// PayPayeeWithResponse Pay a saved payee
+//
+// Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set; status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404), PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422), INSUFFICIENT_FUNDS (400).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/transactions/payments (the `PayPayee` operationId).
+func (c *ClientWithResponses) PayPayeeWithResponse(ctx context.Context, params *PayPayeeParams, body PayPayeeJSONRequestBody, reqEditors ...RequestEditorFn) (*PayPayeeHTTP, error) {
+	rsp, err := c.PayPayee(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePayPayeeHTTP(rsp)
 }
 
 // RecentTransactionsWithResponse Read the newest owned transactions
@@ -6888,6 +7789,46 @@ func ParseGetHeldReviewContextHTTP(rsp *http.Response) (*GetHeldReviewContextHTT
 	return response, nil
 }
 
+// ParseGetBillerHTTP parses an HTTP response from a GetBillerWithResponse call
+func ParseGetBillerHTTP(rsp *http.Response) (*GetBillerHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBillerHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Biller
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateTransactionHTTP parses an HTTP response from a CreateTransactionWithResponse call
 func ParseCreateTransactionHTTP(rsp *http.Response) (*CreateTransactionHTTP, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -7290,6 +8231,169 @@ func ParseRevokeMandateHTTP(rsp *http.Response) (*RevokeMandateHTTP, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPayeesHTTP parses an HTTP response from a ListPayeesWithResponse call
+func ParseListPayeesHTTP(rsp *http.Response) (*ListPayeesHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPayeesHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Payee
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreatePayeeHTTP parses an HTTP response from a CreatePayeeWithResponse call
+func ParseCreatePayeeHTTP(rsp *http.Response) (*CreatePayeeHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreatePayeeHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Payee
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeletePayeeHTTP parses an HTTP response from a DeletePayeeWithResponse call
+func ParseDeletePayeeHTTP(rsp *http.Response) (*DeletePayeeHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeletePayeeHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePayPayeeHTTP parses an HTTP response from a PayPayeeWithResponse call
+func ParsePayPayeeHTTP(rsp *http.Response) (*PayPayeeHTTP, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PayPayeeHTTP{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TransactionRecord
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

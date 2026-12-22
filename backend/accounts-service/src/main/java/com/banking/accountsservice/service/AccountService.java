@@ -12,6 +12,7 @@ import jakarta.persistence.criteria.Predicate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -44,6 +45,10 @@ public class AccountService {
 
     @Autowired
     private MovementReservations movementReservations;
+
+    /** The one branch every account is held at. */
+    @Value("${accounts.bsb}")
+    private String bsb;
     
     private final SecureRandom random = new SecureRandom();
     
@@ -180,14 +185,13 @@ public class AccountService {
         return currency;
     }
 
+    /** Nine digits, the longest account number the Australian direct entry format carries next to a BSB. */
     private String generateAccountNumber() {
         String accountNumber;
         do {
-            // Generate 12-digit account number
-            long number = 100000000000L + (long) (random.nextDouble() * 900000000000L);
-            accountNumber = String.valueOf(number);
+            accountNumber = String.valueOf(100_000_000 + random.nextInt(900_000_000));
         } while (accountRepository.existsByAccountNumber(accountNumber));
-        
+
         return accountNumber;
     }
     
@@ -270,6 +274,7 @@ public class AccountService {
         response.setCurrency(account.getCurrency());
         response.setStatus(account.getStatus());
         response.setNickname(account.getNickname());
+        response.setBsb(bsb);
         BigDecimal held = held(account.getId());
         response.setHeldAmount(held);
         response.setAvailableBalance(account.getBalance().subtract(held));

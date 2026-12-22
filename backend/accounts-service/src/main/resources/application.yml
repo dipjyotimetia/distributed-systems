@@ -52,6 +52,11 @@ spring:
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 
+accounts:
+  # Bank State Branch shown with every account number (six digits). The default is a placeholder for this
+  # demonstration bank, not a BSB issued by AusPayNet. transactions-service must use the same value.
+  bsb: ${BANK_BSB:999001}
+
 ledger:
   grpc:
     enabled: ${LEDGER_GRPC_ENABLED:true}

@@ -387,6 +387,48 @@ public class TransactionService {
                 saved -> paymentComplianceService.notifyProviders(saved.getId(), "WITHDRAWAL", request.getAmount()));
     }
     
+    /**
+     * Pays a saved payee from one of the caller's accounts. It is a one-sided debit, so the ledger settles it against
+     * the clearing account like a withdrawal, with the same limits, hold threshold and fraud screening.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public TransactionResponse payPayee(PayeePayment payment, Long userId, HttpServletRequest httpRequest) {
+        Transaction draft = new Transaction(userId, payment.fromAccountId(), null, payment.amount(),
+                Transaction.TransactionType.WITHDRAWAL, payment.reference());
+        draft.setPayee(payment.rail(), payment.destination());
+        var existing = recoverLegacyIntent(draft, httpRequest);
+        if (existing != null) return existing;
+        TransactionClassifier.apply(draft, payment.merchantCategoryCode(), null, payment.payeeName());
+        draft.setSourceCurrency(accountCurrencyClient.currencyOf(payment.fromAccountId(), httpRequest));
+        if (!"AUD".equals(draft.getSourceCurrency())) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "PAYMENT_CURRENCY_UNSUPPORTED",
+                    "Payments to BSB, PayID and BPAY payees are made from Australian dollar accounts");
+        }
+        limitService.checkPerTransaction(userId, draft.getAmount(), draft.limitCurrency());
+
+        // Screened as a transfer to someone else, not as cash taken out at a branch or ATM.
+        var fraudResult = fraudServiceClient.checkTransaction(
+                String.valueOf(payment.fromAccountId()), String.valueOf(userId),
+                draft.getAmount().doubleValue(), "TRANSFER", screeningCategory(draft));
+        if (!fraudResult.getApproved()) {
+            throw new CodedProblemException(HttpStatus.UNPROCESSABLE_ENTITY, "FRAUD_REJECTED",
+                    "The payment was declined by our security checks");
+        }
+        paymentComplianceService.verifyPayeeCompliance(payment.fromAccountId(), payment.payeeName(), payment.destination());
+
+        try {
+            if (limitService.requiresHold(userId, draft.getAmount(), draft.limitCurrency())) {
+                return complete(draft, httpRequest, () -> { }, saved -> { }, transferHoldService::hold);
+            }
+            return complete(draft, httpRequest,
+                    () -> withdrawAmountHistogram.record(draft.getAmount().doubleValue()),
+                    saved -> paymentComplianceService.notifyProviders(saved.getId(), "WITHDRAWAL",
+                            draft.getAmount().doubleValue()));
+        } catch (InsufficientFundsException refused) {
+            throw new CodedProblemException(HttpStatus.BAD_REQUEST, "INSUFFICIENT_FUNDS", refused.getMessage(), refused);
+        }
+    }
+
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TransactionResponse transfer(TransferRequest request, Long userId, HttpServletRequest httpRequest) {
         logger.info("Processing transfer for user: {}, from: {}, to: {}, amount: {}",
@@ -612,6 +654,8 @@ public class TransactionService {
                 ? Transaction.CategorySource.SYSTEM : transaction.getCategorySource());
         response.setMerchantCategoryCode(transaction.getMerchantCategoryCode());
         response.setCounterpartyName(transaction.getCounterpartyName());
+        response.setPaymentRail(transaction.getPaymentRail());
+        response.setPayeeDestination(transaction.getPayeeDestination());
         return response;
     }
 

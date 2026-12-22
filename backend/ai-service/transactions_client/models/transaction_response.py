@@ -35,6 +35,7 @@ class TransactionResponse(BaseModel):
     currency: Optional[StrictStr] = Field(default=None, description="ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.")
     type: Optional[StrictStr] = None
     status: Optional[StrictStr] = Field(default=None, description="PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved. ")
+    created_at: Optional[StrictStr] = Field(default=None, description="When the transaction was requested, as a UTC date and time with no zone suffix.", alias="createdAt")
     processed_at: Optional[StrictStr] = Field(default=None, alias="processedAt")
     timestamp: Optional[datetime] = None
     fx_quote_id: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. The quote the transfer consumed.", alias="fxQuoteId")
@@ -47,7 +48,9 @@ class TransactionResponse(BaseModel):
     merchant_category_code: Optional[StrictStr] = Field(default=None, description="ISO 18245 code the caller sent. Absent when the server used its fraud default and did not store that default.", alias="merchantCategoryCode")
     counterparty_name: Optional[StrictStr] = Field(default=None, alias="counterpartyName")
     category_source: Optional[StrictStr] = Field(default=None, description="CUSTOMER after a recategorisation or when the create request named a category.", alias="categorySource")
-    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "currency", "type", "status", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount", "description", "category", "merchantCategoryCode", "counterpartyName", "categorySource"]
+    payment_rail: Optional[StrictStr] = Field(default=None, description="ACCOUNT, PAYID or BPAY for a payment to a saved payee, otherwise null.", alias="paymentRail")
+    payee_destination: Optional[StrictStr] = Field(default=None, description="Where a payment to a saved payee went, as it was when the payment was made.", alias="payeeDestination")
+    __properties: ClassVar[List[str]] = ["id", "userId", "fromAccountId", "toAccountId", "amount", "currency", "type", "status", "createdAt", "processedAt", "timestamp", "fxQuoteId", "fxRate", "fxSourceCurrency", "fxTargetCurrency", "fxConvertedAmount", "description", "category", "merchantCategoryCode", "counterpartyName", "categorySource", "paymentRail", "payeeDestination"]
 
     @field_validator('category')
     def category_validate_enum(cls, value):
@@ -163,6 +166,16 @@ class TransactionResponse(BaseModel):
         if self.counterparty_name is None and "counterparty_name" in self.model_fields_set:
             _dict['counterpartyName'] = None
 
+        # set to None if payment_rail (nullable) is None
+        # and model_fields_set contains the field
+        if self.payment_rail is None and "payment_rail" in self.model_fields_set:
+            _dict['paymentRail'] = None
+
+        # set to None if payee_destination (nullable) is None
+        # and model_fields_set contains the field
+        if self.payee_destination is None and "payee_destination" in self.model_fields_set:
+            _dict['payeeDestination'] = None
+
         return _dict
 
     @classmethod
@@ -183,6 +196,7 @@ class TransactionResponse(BaseModel):
             "currency": obj.get("currency"),
             "type": obj.get("type"),
             "status": obj.get("status"),
+            "createdAt": obj.get("createdAt"),
             "processedAt": obj.get("processedAt"),
             "timestamp": obj.get("timestamp"),
             "fxQuoteId": obj.get("fxQuoteId"),
@@ -194,7 +208,9 @@ class TransactionResponse(BaseModel):
             "category": obj.get("category"),
             "merchantCategoryCode": obj.get("merchantCategoryCode"),
             "counterpartyName": obj.get("counterpartyName"),
-            "categorySource": obj.get("categorySource")
+            "categorySource": obj.get("categorySource"),
+            "paymentRail": obj.get("paymentRail"),
+            "payeeDestination": obj.get("payeeDestination")
         })
         return _obj
 

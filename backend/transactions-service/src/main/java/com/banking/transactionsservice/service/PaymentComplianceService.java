@@ -90,12 +90,27 @@ public class PaymentComplianceService {
             verifyLocally(fromAccountId, toAccountId);
             return;
         }
-        String searchTerm = "Transfer " + fromAccountId + " to " + toAccountId;
+        screen("Transfer " + fromAccountId + " to " + toAccountId);
+    }
+
+    /**
+     * Screens a payment leaving the bank. The provider is searched by the payee's name; the local rule refuses a
+     * blocked source account or destination, written as in {@code PAYMENT_COMPLY_BLOCKED_ACCOUNTS}.
+     */
+    public void verifyPayeeCompliance(Long fromAccountId, String payeeName, String destination) {
+        if (!configured(complyBaseUrl)) {
+            refuseBlocked(String.valueOf(fromAccountId), destination);
+            return;
+        }
+        screen(payeeName);
+    }
+
+    private void screen(String searchTerm) {
         HttpRequest request = complyRequest(searchTerm);
 
         try {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-            logger.info("Transfer compliance response for {}: status={}", searchTerm, response.statusCode());
+            logger.info("Compliance response: status={}", response.statusCode());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new RuntimeException("Compliance screening unavailable");
             }
@@ -119,9 +134,13 @@ public class PaymentComplianceService {
 
     /** Local rule: refuse transfers touching a blocked (sanctioned) account, approve the rest. */
     private void verifyLocally(Long fromAccountId, Long toAccountId) {
+        refuseBlocked(String.valueOf(fromAccountId), String.valueOf(toAccountId));
+    }
+
+    private void refuseBlocked(String source, String destination) {
         Set<String> blocked = Arrays.stream(blockedAccounts == null ? new String[0] : blockedAccounts.split(","))
                 .map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toSet());
-        if (blocked.contains(String.valueOf(fromAccountId)) || blocked.contains(String.valueOf(toAccountId))) {
+        if (blocked.contains(source) || blocked.contains(destination)) {
             throw new RuntimeException("Compliance screening requires review");
         }
     }

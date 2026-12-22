@@ -252,7 +252,13 @@ export interface AccountResponse {
      */
     userId?: number;
     /**
-     *
+     * Bank State Branch, six digits without a hyphen. The same for every account at this bank.
+     * @type {string}
+     * @memberof AccountResponse
+     */
+    bsb?: string;
+    /**
+     * Nine digits. Accounts opened before BSBs were introduced keep their 12-digit number.
      * @type {string}
      * @memberof AccountResponse
      */

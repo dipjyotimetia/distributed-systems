@@ -496,6 +496,143 @@ paths:
       tags:
       - transactions
       operationId: transfer
+  /api/v1/transactions/payees:
+    get:
+      summary: List the caller's saved payees, by name
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Payees
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payee'
+      tags:
+      - payees
+      operationId: listPayees
+    post:
+      summary: Save a payee
+      description: >
+        ACCOUNT needs name, bsb and accountNumber. PAYID needs name and payId. BPAY needs billerCode and crn, and
+        takes its name from the biller. Spaces and hyphens in numbers are ignored. 422 PAYEE_INVALID names the field
+        in "field". 422 PAYEE_SAME_BANK_UNSUPPORTED for this bank's own BSB, 404 BILLER_NOT_FOUND for an unknown
+        biller, 409 PAYEE_EXISTS when the caller already saved the same destination.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayeeCreateRequest'
+      responses:
+        '201':
+          description: Payee saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payee'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: createPayee
+  /api/v1/transactions/payees/{payeeId}:
+    delete:
+      summary: Delete a saved payee
+      description: Payments already made keep their own copy of the payee's name and destination.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: payeeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Payee deleted
+        '404':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: deletePayee
+  /api/v1/transactions/billers/{billerCode}:
+    get:
+      summary: Look up a BPAY biller by code
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: billerCode
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Biller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Biller'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: getBiller
+  /api/v1/transactions/payments:
+    post:
+      summary: Pay a saved payee
+      description: >
+        Debits an AUD account and settles against the bank's clearing account, with the same limits, hold threshold
+        and fraud screening as a withdrawal. The result is a WITHDRAWAL with paymentRail and payeeDestination set;
+        status is COMPLETED, or HELD when the amount reaches the hold threshold. A retry with the same
+        Idempotency-Key and the same payment returns the original record. Codes: PAYEE_NOT_FOUND (404),
+        PAYMENT_INVALID, PAYMENT_CURRENCY_UNSUPPORTED, FRAUD_REJECTED and LIMIT_EXCEEDED (422),
+        INSUFFICIENT_FUNDS (400).
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._:-]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayeePaymentRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/TransactionRecord'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      tags:
+      - payees
+      operationId: payPayee
   /api/v1/transactions/mandates:
     post:
       summary: Grant the banking agent a mandate
@@ -1396,6 +1533,10 @@ components:
             PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is
             waiting for an operator; no money has moved.
           example: HELD
+        createdAt:
+          type: string
+          description: When the transaction was requested, as a UTC date and time with no zone suffix.
+          example: "2026-12-22T00:49:54.656305"
         processedAt:
           type: string
         timestamp:
@@ -1455,6 +1596,97 @@ components:
           type: string
           enum: [SYSTEM, CUSTOMER]
           description: CUSTOMER after a recategorisation or when the create request named a category.
+        paymentRail:
+          type: string
+          nullable: true
+          description: ACCOUNT, PAYID or BPAY for a payment to a saved payee, otherwise null.
+        payeeDestination:
+          type: string
+          nullable: true
+          description: Where a payment to a saved payee went, as it was when the payment was made.
+    PaymentRail:
+      type: string
+      enum: [ACCOUNT, PAYID, BPAY]
+      description: How the payee is addressed. ACCOUNT is BSB and account number.
+    Payee:
+      type: object
+      required: [id, rail, name, destination, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        rail:
+          $ref: '#/components/schemas/PaymentRail'
+        name:
+          type: string
+          maxLength: 80
+        destination:
+          type: string
+          description: Display text of where the money goes.
+          example: 999-123 123456789
+        bsb:
+          type: string
+          nullable: true
+        accountNumber:
+          type: string
+          nullable: true
+        payId:
+          type: string
+          nullable: true
+          description: Lower-case email, +614 mobile or 11-digit ABN.
+        billerCode:
+          type: string
+          nullable: true
+        crn:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    PayeeCreateRequest:
+      type: object
+      required: [rail]
+      properties:
+        rail:
+          $ref: '#/components/schemas/PaymentRail'
+        name:
+          type: string
+        bsb:
+          type: string
+        accountNumber:
+          type: string
+        payId:
+          type: string
+        billerCode:
+          type: string
+        crn:
+          type: string
+          description: BPAY customer reference number, ending in a Mod 10 check digit.
+    Biller:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+    PayeePaymentRequest:
+      type: object
+      required: [fromAccountId, payeeId, amount]
+      properties:
+        fromAccountId:
+          type: integer
+          format: int64
+        payeeId:
+          type: string
+          format: uuid
+        amount:
+          type: string
+          description: Australian dollars, at most two decimals.
+          example: '84.50'
+        reference:
+          type: string
+          description: Message to the payee. At most 18 characters for ACCOUNT and 280 for PAYID; not allowed for BPAY.
     DepositRequest:
       type: object
       required:

@@ -398,6 +398,7 @@ type AccountProductInterestPosting string
 
 // AccountResponse defines model for AccountResponse.
 type AccountResponse struct {
+	// AccountNumber Nine digits. Accounts opened before BSBs were introduced keep their 12-digit number.
 	AccountNumber *string `json:"accountNumber,omitempty"`
 	AccountType   *string `json:"accountType,omitempty"`
 
@@ -405,9 +406,14 @@ type AccountResponse struct {
 	AvailableBalance *float32 `json:"availableBalance,omitempty"`
 
 	// Balance Posted ledger balance.
-	Balance   *float32 `json:"balance,omitempty"`
-	CreatedAt *string  `json:"createdAt,omitempty"`
-	Currency  *string  `json:"currency,omitempty"`
+	Balance *float32 `json:"balance,omitempty"`
+
+	// Bsb Bank State Branch, six digits without a hyphen. The same for every account at this bank.
+	//
+	// Example: 999001
+	Bsb       *string `json:"bsb,omitempty"`
+	CreatedAt *string `json:"createdAt,omitempty"`
+	Currency  *string `json:"currency,omitempty"`
 
 	// HeldAmount Sum of RESERVED movement reservations that debit this account.
 	HeldAmount *float32 `json:"heldAmount,omitempty"`

@@ -129,6 +129,19 @@ transactions:
     # When true, POST /transactions, /deposit, /withdraw and /transfer refuse requests without an
     # Idempotency-Key (400). Off until the contract and its callers send the header.
     require-idempotency-key: ${TRANSACTIONS_REQUIRE_IDEMPOTENCY_KEY:false}
+  payees:
+    # This bank's own BSB; must match accounts.bsb in accounts-service.
+    bank-bsb: ${BANK_BSB:999001}
+    # BPAY billers a customer can pay. The names and codes are invented: nothing connects to the BPAY scheme.
+    # Every biller here ends its customer reference number with a Mod 10 check digit.
+    billers:
+      - {code: "104521", name: Southern Light Energy, merchant-category: "4900"}
+      - {code: "118903", name: Harbour Water, merchant-category: "4900"}
+      - {code: "127746", name: Wattle Telecom, merchant-category: "4814"}
+      - {code: "133280", name: Banksia Council Rates, merchant-category: "9311"}
+      - {code: "149015", name: Ironbark Insurance, merchant-category: "6300"}
+      - {code: "152667", name: Coastline Health Fund, merchant-category: "6300"}
+      - {code: "160934", name: Motorway Tolls Direct, merchant-category: "4784"}
   # Outbound (withdrawal and transfer) limits per customer, by tier. Amounts are in `currency`;
   # other currencies are converted at the mid rate. Omit a key for "no limit". Per-customer
   # overrides live in transactions_service.customer_limit_overrides. See docs/limits-and-fx.md.

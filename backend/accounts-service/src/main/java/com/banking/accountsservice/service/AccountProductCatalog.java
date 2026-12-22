@@ -24,13 +24,13 @@ public class AccountProductCatalog {
     public List<AccountProductView> list() {
         return List.of(
                 product("CHECKING", "Everyday account",
-                        "Transaction account for day-to-day deposits and withdrawals."),
+                        "For everyday spending, bills and getting paid."),
                 product("SAVINGS", "Savings account",
-                        "Deposit account. When a rate is configured, interest accrues daily and is credited at month end."),
+                        "For money you are setting aside."),
                 product("CREDIT", "Credit account",
-                        "Credit-labelled deposit account. Balances stay non-negative; this product is not a revolving receivable."),
+                        "For card spending from your own money. There is no borrowing or credit limit."),
                 product("INVESTMENT", "Investment account",
-                        "Deposit account for longer-term balances. When a rate is configured, interest accrues daily and is credited at month end.")
+                        "For money you plan to leave for longer.")
         );
     }
 

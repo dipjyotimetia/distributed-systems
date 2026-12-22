@@ -14,6 +14,7 @@
 - **Same-owner limitation:** a movement carries one `user_id` and both accounts are locked with `findOwnedForUpdate(id, userId)`, so the ledger cannot move money between two different users' accounts (it answers `NOT_FOUND`). See `docs/general-ledger.md`. Don't change this without a design.
 - A customer's `initialBalance` is capped at `accounts.max-customer-opening-balance` (default 10000.00), since it posts Dr `CLEARING_NOSTRO` like a cash deposit; above the cap needs `ROLE_ADMIN`, otherwise 400.
 - `GET /api/v1/accounts/products` reads `ledger.eod.interest-rates` and `ledger.eod.monthly-fees`. Do not keep a second rate table. A nickname is a label only; it does not change balance, status, or product.
+- Responses carry `bsb` from `accounts.bsb` (`BANK_BSB`, default the placeholder 999001, not a BSB issued by AusPayNet; keep it the same in transactions-service). New accounts get a random 9-digit number; accounts opened before that keep their 12 digits.
 - A new account with no currency is `AUD`. Any other code must be ISO 4217, otherwise 400. Existing rows keep their currency.
 - Account and balance responses include `heldAmount` (sum of `RESERVED` reservations that debit the account) and `availableBalance` (posted balance minus that hold). `balance` stays the posted ledger balance.
 - No config fallbacks: `JWT_SECRET` (≥32 bytes, checked at startup), `DB_USERNAME`, `DB_PASSWORD` must be set. CORS allows only explicit `CORS_ALLOWED_ORIGINS` (empty by default; `*` refused).
