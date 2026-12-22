@@ -16,7 +16,7 @@ dependencyManagement {
     imports {
         mavenBom("io.opentelemetry:opentelemetry-bom:1.69.1")
         mavenBom("io.grpc:grpc-bom:1.86.0")
-        mavenBom("software.amazon.awssdk:bom:2.60.3")
+        mavenBom("software.amazon.awssdk:bom:2.61.4")
     }
     dependencies {
         dependency("com.google.guava:guava:33.8.0-android")
