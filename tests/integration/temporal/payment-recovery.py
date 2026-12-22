@@ -70,6 +70,8 @@ class Journey:
                 assert response.status == expected, (path, response.status, expected)
                 return json.load(response)
         except urllib.error.HTTPError as error:
+            if error.code == expected:
+                return json.load(error)
             raise AssertionError(f"{path} returned HTTP {error.code}, expected {expected}") from None
 
     def sql(self, statement):
@@ -310,8 +312,9 @@ class Journey:
         path = f"/api/v1/operations/payments/{payment}/resolutions"
         decision = {"expectedRevision": review["revision"], "evidenceId": evidence[kind], "action": action,
                     "reason": "Checked against the clearing evidence."}
-        self.request(self.frontend, path, 409, {**decision, "expectedRevision": review["revision"] - 1},
-                     {**self.auth, "Idempotency-Key": str(uuid.uuid4())})
+        stale = self.request(self.frontend, path, 409, {**decision, "expectedRevision": review["revision"] - 1},
+                             {**self.auth, "Idempotency-Key": str(uuid.uuid4())})
+        assert stale["code"] == "STALE_REVISION", stale
         headers = {**self.auth, "Idempotency-Key": str(uuid.uuid4())}
         first = self.request(self.frontend, path, 202, decision, headers)
         assert self.request(self.frontend, path, 202, decision, headers)["id"] == first["id"]
