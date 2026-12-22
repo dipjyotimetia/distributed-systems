@@ -177,7 +177,7 @@ Kafka / Temporal.
 | Python ai-service | OTLP tracer provider, httpx / urllib3 / gRPC client instrumentation, Temporal `TracingInterceptor` on client and worker |
 | .NET user-service | ASP.NET Core, HttpClient and Npgsql tracing; OTLP traces and logs |
 | Temporal | Go: SDK contrib interceptor on the client (the worker inherits it). Python: `temporalio.contrib.opentelemetry`. Java workers: OpenTracing shim over OTel. |
-| Simulation client | Node OTLP HTTP; one session span per simulated user, and a CLIENT span per axios request with header injection |
+| Simulation client | OTLP HTTP; one span per journey, and a CLIENT span per request with header injection. Its own `/metrics` on `:3001` counts journeys by outcome and requests by operation and status |
 
 Verify connected traces with `tests/integration/verify-banking-trace.py` against Jaeger.
 

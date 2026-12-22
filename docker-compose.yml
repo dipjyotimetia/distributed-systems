@@ -90,6 +90,46 @@ services:
       retries: 12
       start_period: 10s
 
+  # Opt-in traffic and checks against this stack: docker compose --profile simulation up -d
+  # Operator journeys need the setup in simulation-client/README.md; without it they are skipped.
+  simulation-client:
+    build: ./simulation-client
+    profiles: [simulation]
+    restart: on-failure
+    networks: [banking-network]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
+    environment:
+      TARGET_BASE_URL: http://frontend:3000
+      API_GATEWAY_URL: http://api-gateway:8080
+      OPENBANKING_URL: http://openbanking-service:8097
+      AI_SERVICE_URL: http://ai-service:8080
+      NOTIFICATION_SERVICE_URL: http://notification-service:8080
+      KAFKA_BROKERS: redpanda:9092
+      SCHEMA_REGISTRY_URL: http://redpanda:8081
+      SIM_USER_PASSWORD: SimUser123!
+      SIM_OPERATOR_USERNAME: ${SIM_OPERATOR_USERNAME:-}
+      SIM_OPERATOR_PASSWORD: ${SIM_OPERATOR_PASSWORD:-SimUser123!}
+      SIM_SECOND_OPERATOR_USERNAME: ${SIM_SECOND_OPERATOR_USERNAME:-}
+      SIM_SECOND_OPERATOR_PASSWORD: ${SIM_SECOND_OPERATOR_PASSWORD:-SimUser123!}
+      OPS_WEBHOOK_TOKEN: dev-only-ops-webhook-token-not-for-production
+      DISPUTES_INTERNAL_TOKEN: local-disputes-internal
+      JOURNEYS_DISABLED: ${JOURNEYS_DISABLED:-}
+      JOURNEY_WEIGHTS: ${JOURNEY_WEIGHTS:-}
+      OTEL_SERVICE_NAME: simulation-client
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_RESOURCE_ATTRIBUTES: service.namespace=banking-app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
   # Backend Services
   disputes-schema:
     image: postgres:19.0-alpine

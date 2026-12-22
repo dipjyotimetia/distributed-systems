@@ -65,53 +65,20 @@ spec:
             drop:
             - ALL
         
-        # Health checks
         livenessProbe:
-          exec:
-            command:
-            - /bin/sh
-            - -c
-            - "ps aux | grep '[n]ode' | grep -v grep"
-          initialDelaySeconds: 30
+          httpGet:
+            path: /healthz
+            port: health
           periodSeconds: 30
           timeoutSeconds: 5
-          failureThreshold: 3
-          successThreshold: 1
-        
+
         readinessProbe:
-          exec:
-            command:
-            - /bin/sh
-            - -c
-            - "ps aux | grep '[n]ode' | grep -v grep"
-          initialDelaySeconds: 10
+          httpGet:
+            path: /healthz
+            port: health
           periodSeconds: 10
           timeoutSeconds: 3
-          failureThreshold: 3
-          successThreshold: 1
-        
-        # Graceful shutdown
-        lifecycle:
-          preStop:
-            exec:
-              command:
-              - /bin/sh
-              - -c
-              - "sleep 10"
-        
-        # Temporary directories for writable filesystem
-        volumeMounts:
-        - name: tmp
-          mountPath: /tmp
-        - name: home
-          mountPath: /home/simulation
-      
-      volumes:
-      - name: tmp
-        emptyDir: {}
-      - name: home
-        emptyDir: {}
-      
+
       # DNS configuration
       dnsPolicy: ClusterFirst
       

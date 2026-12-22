@@ -39,7 +39,7 @@ Polyglot banking stack for local development, Kubernetes, observability, and tra
 | `knowledge-service` | Python: document vault + RAG/MCP |
 | `payments-service` | Java, **optional** Compose/K8s payments overlays |
 | `frontend` | Next.js 16 |
-| `simulation-client` | Node load gen (mainly Kubernetes) |
+| `simulation-client` | Go traffic simulator, stack check, and HTTP and Kafka replay |
 
 **Data / messaging:** one Postgres (`banking_app`, schema per service); MongoDB for notifications; Redpanda + Schema Registry (Avro by default under `contracts/avro/`).
 

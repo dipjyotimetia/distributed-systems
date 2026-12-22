@@ -55,6 +55,14 @@ patches:
           name: DISPUTES_SERVICE_URL
           value: http://banking-disputes
   - path: ai-api-env.yaml
+  # The workers that the base's disabled journeys need run here.
+  - target:
+      kind: ConfigMap
+      name: banking-sim-config
+    patch: |
+      - op: replace
+        path: /data/JOURNEYS_DISABLED
+        value: ""
   - target:
       kind: Deployment
       name: banking-(disputes-worker|statement-worker|kyc-worker|ai-worker|ai)

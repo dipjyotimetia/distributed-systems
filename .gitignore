@@ -139,3 +139,7 @@ _site/
 
 # codebase-mapper findings (.claude/agents/codebase-mapper.md)
 .claude/maps/
+
+# Simulator recordings hold requests from a running stack
+*.recording.jsonl
+simulation-client/.env

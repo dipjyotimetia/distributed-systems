@@ -48,6 +48,8 @@ async def start_banking_agent(inp: AgentInput, wait: bool = True) -> dict[str, A
         id=workflow_id,
         task_queue=TASK_QUEUE,
         execution_timeout=_agent_execution_timeout() if wait else None,
+        # The workflow is started by name, so the SDK cannot infer this and would return a dict.
+        result_type=AgentResult,
     )
     if not wait:
         return {"workflowId": workflow_id, "runId": handle.result_run_id}
@@ -72,6 +74,7 @@ async def start_dispute_research(inp: DisputeResearchInput, wait: bool = True) -
         inp,
         id=workflow_id,
         task_queue=TASK_QUEUE,
+        result_type=DisputeResearchResult,
     )
     if not wait:
         return {"workflowId": workflow_id, "runId": handle.result_run_id}

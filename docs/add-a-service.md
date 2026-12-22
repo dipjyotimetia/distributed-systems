@@ -40,4 +40,4 @@ Add a row to `docs/banking-journey-coverage.md` and a test that calls the fronte
 
 ## 6. Demo traffic
 
-If the journey should show up on the Banking App dashboard, teach `simulation-client` to call it at a low rate and keep the call optional through `simulation-client/src/config/index.js`. Disputes and statement jobs are on by default. Outbound payments stay behind `PAYMENTS_ENABLED` because the payments stack is an overlay.
+`simulation-client` has to cover every contract. Add each new operation to `simulation-client/internal/client/operations.go` and call it from a journey, or list it in `internal/journey/coverage.go` with the journeys that make the bank call it. A new Kafka topic goes in `internal/events`. `go test ./...` there fails until this is done. Give the journey a small traffic weight, or weight 0 and `OptIn` when it needs an overlay, as outbound payments do.
