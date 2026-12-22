@@ -24,7 +24,7 @@ ENV NEXT_PUBLIC_JAEGER_URL=$NEXT_PUBLIC_JAEGER_URL
 RUN npm run build
 
 # Runtime image - use Alpine for Colima compatibility
-FROM node:26.15.0-alpine
+FROM node:26.15.1-alpine
 
 WORKDIR /app
 
