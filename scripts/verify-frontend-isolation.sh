@@ -56,7 +56,7 @@ echo "PASS: banking-app-sa cannot read namespace secrets"
 node - "$repo_root/frontend/package-lock.json" <<'NODE'
 const lock = require(process.argv[2]);
 const expected = {
-  next: '16.5.1',
+  next: '16.5.3',
   react: '19.3.1',
   'react-dom': '19.3.1',
 };

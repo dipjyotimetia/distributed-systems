@@ -1,13 +1,15 @@
 services:
   clearing-mq:
-    image: apache/activemq-artemis:2.44.0-alpine
+    image: apache/artemis:2.57.0-alpine
     environment:
       ARTEMIS_USER: app
       ARTEMIS_PASSWORD: ${BANKING_MQ_APP_PASSWORD:?Set the clearing broker password}
       ANONYMOUS_LOGIN: "false"
       EXTRA_ARGS: --no-web
     volumes:
-      - clearing_artemis_data:/var/lib/artemis-instance
+      # An instance stores the path of the Artemis install that created it, and the
+      # apache/artemis image moved that path, so it cannot start on the old volume.
+      - clearing_artemis_data_2_57:/var/lib/artemis-instance
       - ./config/artemis/broker.xml:/var/lib/artemis-instance/etc-override/broker.xml:ro
     networks: [banking-network]
     healthcheck:
@@ -76,5 +78,5 @@ services:
     networks: [banking-network]
 
 volumes:
-  clearing_artemis_data:
+  clearing_artemis_data_2_57:
   clearing_postgres_data_19:

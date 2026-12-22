@@ -19,21 +19,24 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from uuid import UUID
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class PayeePaymentRequest(BaseModel):
     """
     PayeePaymentRequest
     """ # noqa: E501
     from_account_id: StrictInt = Field(alias="fromAccountId")
-    payee_id: StrictStr = Field(alias="payeeId")
-    amount: StrictStr = Field(description="Australian dollars, at most two decimals.")
+    payee_id: UUID = Field(alias="payeeId")
+    amount: StrictStr = Field(description="Australian dollars, at most two decimals.", json_schema_extra={"examples": ["84.50"]})
     reference: Optional[StrictStr] = Field(default=None, description="Message to the payee. At most 18 characters for ACCOUNT and 280 for PAYID; not allowed for BPAY.")
     __properties: ClassVar[List[str]] = ["fromAccountId", "payeeId", "amount", "reference"]
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -45,8 +48,7 @@ class PayeePaymentRequest(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:

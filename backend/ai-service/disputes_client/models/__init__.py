@@ -12,7 +12,6 @@
     Do not edit the class manually.
 """  # noqa: E501
 
-
 # import models into model package
 from disputes_client.models.audit_event import AuditEvent
 from disputes_client.models.audit_event_page import AuditEventPage
@@ -25,3 +24,4 @@ from disputes_client.models.evidence_text import EvidenceText
 from disputes_client.models.file_dispute_request import FileDisputeRequest
 from disputes_client.models.pending_resolution import PendingResolution
 from disputes_client.models.resolution_request import ResolutionRequest
+

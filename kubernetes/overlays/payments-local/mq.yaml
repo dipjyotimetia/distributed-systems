@@ -31,7 +31,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: artemis
-          image: apache/activemq-artemis:2.44.0-alpine
+          image: apache/artemis:2.57.0-alpine
           ports:
             - name: mq
               containerPort: 61616
@@ -50,6 +50,9 @@ spec:
           volumeMounts:
             - name: artemis-data
               mountPath: /var/lib/artemis-instance
+              # An instance stores the path of the Artemis install that created it, and the
+              # apache/artemis image moved that path. A new directory gets a new instance.
+              subPath: instance-2.57
             - name: broker-config
               mountPath: /var/lib/artemis-instance/etc-override/broker.xml
               subPath: broker.xml

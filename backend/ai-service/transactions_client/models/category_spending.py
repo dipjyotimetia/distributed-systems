@@ -23,6 +23,7 @@ from typing import Any, ClassVar, Dict, List
 from transactions_client.models.spending_bucket import SpendingBucket
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class CategorySpending(BaseModel):
     """
@@ -36,7 +37,8 @@ class CategorySpending(BaseModel):
     __properties: ClassVar[List[str]] = ["start", "end", "spending", "income", "internalTransfers"]
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -48,8 +50,7 @@ class CategorySpending(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
@@ -78,22 +79,19 @@ class CategorySpending(BaseModel):
         _items = []
         if self.spending:
             for _item_spending in self.spending:
-                if _item_spending:
-                    _items.append(_item_spending.to_dict())
+                _items.append(_item_spending.to_dict() if _item_spending is not None else None)
             _dict['spending'] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in income (list)
         _items = []
         if self.income:
             for _item_income in self.income:
-                if _item_income:
-                    _items.append(_item_income.to_dict())
+                _items.append(_item_income.to_dict() if _item_income is not None else None)
             _dict['income'] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in internal_transfers (list)
         _items = []
         if self.internal_transfers:
             for _item_internal_transfers in self.internal_transfers:
-                if _item_internal_transfers:
-                    _items.append(_item_internal_transfers.to_dict())
+                _items.append(_item_internal_transfers.to_dict() if _item_internal_transfers is not None else None)
             _dict['internalTransfers'] = _items
         return _dict
 

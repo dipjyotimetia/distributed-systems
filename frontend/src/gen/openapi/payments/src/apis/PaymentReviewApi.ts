@@ -12,22 +12,33 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  PaymentResolution,
-  PaymentResolutionRequest,
-  PaymentReview,
-  PaymentReviewError,
+    PaymentResolution,
+    PaymentResolutionRequest,
+    PaymentReview,
+    PaymentReviewError,
 } from '../models/index';
 
 export interface ListPaymentReviewsRequest {
+    /**
+     *
+     */
     offset?: number;
 }
 
 export interface ResolvePaymentReviewRequest {
+    /**
+     *
+     */
     id: string;
+    /**
+     *
+     */
     idempotencyKey: string;
+    /**
+     *
+     */
     paymentResolutionRequest: PaymentResolutionRequest;
 }
 
@@ -37,9 +48,9 @@ export interface ResolvePaymentReviewRequest {
 export class PaymentReviewApi extends runtime.BaseAPI {
 
     /**
-     * List unresolved clearing exceptions
+     * Creates request options for listPaymentReviews without sending the request
      */
-    async listPaymentReviewsRaw(requestParameters: ListPaymentReviewsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<PaymentReview>>> {
+    async listPaymentReviewsRequestOpts(requestParameters: ListPaymentReviewsRequest): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         if (requestParameters['offset'] != null) {
@@ -59,12 +70,20 @@ export class PaymentReviewApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/operations/payments/review`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List unresolved clearing exceptions
+     */
+    async listPaymentReviewsRaw(requestParameters: ListPaymentReviewsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<PaymentReview>>> {
+        const requestOptions = await this.listPaymentReviewsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -78,9 +97,9 @@ export class PaymentReviewApi extends runtime.BaseAPI {
     }
 
     /**
-     * Record an operator decision against verified evidence
+     * Creates request options for resolvePaymentReview without sending the request
      */
-    async resolvePaymentReviewRaw(requestParameters: ResolvePaymentReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<PaymentResolution>> {
+    async resolvePaymentReviewRequestOpts(requestParameters: ResolvePaymentReviewRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -122,15 +141,23 @@ export class PaymentReviewApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/operations/payments/{id}/resolutions`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['paymentResolutionRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Record an operator decision against verified evidence
+     */
+    async resolvePaymentReviewRaw(requestParameters: ResolvePaymentReviewRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<PaymentResolution>> {
+        const requestOptions = await this.resolvePaymentReviewRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

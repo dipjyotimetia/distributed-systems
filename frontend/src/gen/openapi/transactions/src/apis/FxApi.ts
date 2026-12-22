@@ -12,15 +12,17 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  FxQuote,
-  FxQuoteRequest,
-  Problem,
+    FxQuote,
+    FxQuoteRequest,
+    Problem,
 } from '../models/index';
 
 export interface CreateFxQuoteRequest {
+    /**
+     *
+     */
     fxQuoteRequest: FxQuoteRequest;
 }
 
@@ -30,10 +32,9 @@ export interface CreateFxQuoteRequest {
 export class FxApi extends runtime.BaseAPI {
 
     /**
-     * Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency\'s minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
-     * Lock an FX rate for a cross-currency transfer
+     * Creates request options for createFxQuote without sending the request
      */
-    async createFxQuoteRaw(requestParameters: CreateFxQuoteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FxQuote>> {
+    async createFxQuoteRequestOpts(requestParameters: CreateFxQuoteRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['fxQuoteRequest'] == null) {
             throw new runtime.RequiredError(
                 'fxQuoteRequest',
@@ -58,13 +59,22 @@ export class FxApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/transactions/fx/quotes`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['fxQuoteRequest'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Returns a single-use rate lock that expires after a short time (30 seconds by default). The customer rate is the mid-market rate less the spread. Pass quoteId to the transfer endpoint to use it: the ledger debits the source account the transfer amount and credits the destination account the converted amount in its own currency, rounded down to the currency\'s minor unit (never up, so converting back and forth cannot gain). A transfer between accounts in different currencies without a quote is rejected with CROSS_CURRENCY_UNSUPPORTED. When sourceAmount is given the amount is checked before a quote is issued: more decimals than the source currency allows is rejected with 422 FX_AMOUNT_PRECISION (it is never rounded), an amount that converts to zero with 422 FX_AMOUNT_TOO_SMALL, and a currency the ledger cannot settle (more than two decimals, such as KWD) with 422 FX_CURRENCY_UNSUPPORTED.
+     * Lock an FX rate for a cross-currency transfer
+     */
+    async createFxQuoteRaw(requestParameters: CreateFxQuoteRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<FxQuote>> {
+        const requestOptions = await this.createFxQuoteRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

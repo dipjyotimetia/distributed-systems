@@ -12,30 +12,53 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  StatementJob,
-  StatementJobPage,
+    StatementJob,
+    StatementJobPage,
 } from '../models/index';
 
 export interface CreateStatementJobRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     idempotencyKey: string;
 }
 
 export interface DownloadStatementJobRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     jobId: string;
 }
 
 export interface GetStatementJobRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     jobId: string;
 }
 
 export interface ListStatementJobsRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     page?: number;
 }
 
@@ -45,9 +68,9 @@ export interface ListStatementJobsRequest {
 export class StatementJobsApi extends runtime.BaseAPI {
 
     /**
-     * Start a statement export job
+     * Creates request options for createStatementJob without sending the request
      */
-    async createStatementJobRaw(requestParameters: CreateStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+    async createStatementJobRequestOpts(requestParameters: CreateStatementJobRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -80,14 +103,22 @@ export class StatementJobsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/statement-jobs`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Start a statement export job
+     */
+    async createStatementJobRaw(requestParameters: CreateStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+        const requestOptions = await this.createStatementJobRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -101,9 +132,9 @@ export class StatementJobsApi extends runtime.BaseAPI {
     }
 
     /**
-     * Download a finished statement
+     * Creates request options for downloadStatementJob without sending the request
      */
-    async downloadStatementJobRaw(requestParameters: DownloadStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Blob>> {
+    async downloadStatementJobRequestOpts(requestParameters: DownloadStatementJobRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -132,15 +163,23 @@ export class StatementJobsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/statement-jobs/{jobId}/download`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{jobId}', encodeURIComponent(String(requestParameters['jobId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Download a finished statement
+     */
+    async downloadStatementJobRaw(requestParameters: DownloadStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<runtime.HttpFile>> {
+        const requestOptions = await this.downloadStatementJobRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.BlobApiResponse(response);
     }
@@ -148,15 +187,15 @@ export class StatementJobsApi extends runtime.BaseAPI {
     /**
      * Download a finished statement
      */
-    async downloadStatementJob(requestParameters: DownloadStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Blob> {
+    async downloadStatementJob(requestParameters: DownloadStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.HttpFile> {
         const response = await this.downloadStatementJobRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
     /**
-     * Read a statement job
+     * Creates request options for getStatementJob without sending the request
      */
-    async getStatementJobRaw(requestParameters: GetStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+    async getStatementJobRequestOpts(requestParameters: GetStatementJobRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -185,15 +224,23 @@ export class StatementJobsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/statement-jobs/{jobId}`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{jobId}', encodeURIComponent(String(requestParameters['jobId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Read a statement job
+     */
+    async getStatementJobRaw(requestParameters: GetStatementJobRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+        const requestOptions = await this.getStatementJobRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -207,9 +254,9 @@ export class StatementJobsApi extends runtime.BaseAPI {
     }
 
     /**
-     * List statement jobs
+     * Creates request options for listStatementJobs without sending the request
      */
-    async listStatementJobsRaw(requestParameters: ListStatementJobsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJobPage>> {
+    async listStatementJobsRequestOpts(requestParameters: ListStatementJobsRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -235,14 +282,22 @@ export class StatementJobsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/statement-jobs`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * List statement jobs
+     */
+    async listStatementJobsRaw(requestParameters: ListStatementJobsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJobPage>> {
+        const requestOptions = await this.listStatementJobsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

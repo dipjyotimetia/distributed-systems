@@ -39,7 +39,7 @@ updates:
       # Stay on Boot-managed Flyway 12.x until Boot moves.
       - dependency-name: "org.flywaydb*"
         update-types: ["version-update:semver-major"]
-      # Keep Artemis client matched to Compose/K8s broker image 2.44.x.
+      # Keep Artemis client matched to the Compose/K8s broker image (apache/artemis).
       - dependency-name: "org.apache.activemq*"
         update-types: ["version-update:semver-major"]
     groups:
@@ -207,8 +207,6 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
       - dependency-name: "typescript-eslint"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@opentelemetry/*"
         update-types: ["version-update:semver-major"]
     groups:
       next-react:

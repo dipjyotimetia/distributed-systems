@@ -12,17 +12,28 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  AuditEventPage,
-  AuditVerifyReport,
-  ErrorMessage,
+    AuditEventPage,
+    AuditVerifyReport,
+    ErrorMessage,
 } from '../models/index';
 
 export interface ListAuditEventsRequest {
+    /**
+     *
+     */
     subjectType: string;
+    /**
+     *
+     */
     subjectId: string;
+    /**
+     * Integer from 1 to 500, default 100 (an empty `limit=` means the default).
+     * Declared as a string so that the handler, not generated parameter binding,
+     * rejects bad values (400) after authentication.
+     *
+     */
     limit?: string;
 }
 
@@ -32,10 +43,9 @@ export interface ListAuditEventsRequest {
 export class AuditApi extends runtime.BaseAPI {
 
     /**
-     * Newest first. The dispute subject is subjectType `dispute` with the dispute id as subjectId.
-     * List audit events for a subject
+     * Creates request options for listAuditEvents without sending the request
      */
-    async listAuditEventsRaw(requestParameters: ListAuditEventsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AuditEventPage>> {
+    async listAuditEventsRequestOpts(requestParameters: ListAuditEventsRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['subjectType'] == null) {
             throw new runtime.RequiredError(
                 'subjectType',
@@ -77,12 +87,21 @@ export class AuditApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/operations/disputes/audit/events`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Newest first. The dispute subject is subjectType `dispute` with the dispute id as subjectId.
+     * List audit events for a subject
+     */
+    async listAuditEventsRaw(requestParameters: ListAuditEventsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AuditEventPage>> {
+        const requestOptions = await this.listAuditEventsRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -97,10 +116,9 @@ export class AuditApi extends runtime.BaseAPI {
     }
 
     /**
-     * Answers 200 when the chain is intact and 409 with the first broken link when it is not, so a plain probe can alert on the status code. Full verifications are rate limited: within 10 seconds of the previous one the previous report is returned, and `verifiedAt` says when the chain was actually checked.
-     * Recompute the audit hash chain
+     * Creates request options for verifyAuditLog without sending the request
      */
-    async verifyAuditLogRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AuditVerifyReport>> {
+    async verifyAuditLogRequestOpts(): Promise<runtime.RequestOpts> {
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
@@ -116,12 +134,21 @@ export class AuditApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/operations/disputes/audit/verify`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Answers 200 when the chain is intact and 409 with the first broken link when it is not, so a plain probe can alert on the status code. Full verifications are rate limited: within 10 seconds of the previous one the previous report is returned, and `verifiedAt` says when the chain was actually checked.
+     * Recompute the audit hash chain
+     */
+    async verifyAuditLogRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<AuditVerifyReport>> {
+        const requestOptions = await this.verifyAuditLogRequestOpts();
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

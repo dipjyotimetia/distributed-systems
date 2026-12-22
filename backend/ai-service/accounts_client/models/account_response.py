@@ -23,6 +23,7 @@ from typing_extensions import Annotated
 from accounts_client.models.account_status import AccountStatus
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class AccountResponse(BaseModel):
     """
@@ -30,7 +31,7 @@ class AccountResponse(BaseModel):
     """ # noqa: E501
     id: Optional[StrictInt] = None
     user_id: Optional[StrictInt] = Field(default=None, alias="userId")
-    bsb: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, description="Bank State Branch, six digits without a hyphen. The same for every account at this bank.")
+    bsb: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, description="Bank State Branch, six digits without a hyphen. The same for every account at this bank.", json_schema_extra={"examples": ["999001"]})
     account_number: Optional[StrictStr] = Field(default=None, description="Nine digits. Accounts opened before BSBs were introduced keep their 12-digit number.", alias="accountNumber")
     balance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Posted ledger balance. Negative on a credit card while money is owed.")
     credit_limit: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="How far below zero the balance may go. Null unless the account is a credit card.", alias="creditLimit")
@@ -44,18 +45,19 @@ class AccountResponse(BaseModel):
     updated_at: Optional[StrictStr] = Field(default=None, alias="updatedAt")
     __properties: ClassVar[List[str]] = ["id", "userId", "bsb", "accountNumber", "balance", "creditLimit", "heldAmount", "availableBalance", "accountType", "currency", "status", "nickname", "createdAt", "updatedAt"]
 
-    @field_validator('bsb')
+    @field_validator('bsb', mode="before")
     def bsb_validate_regular_expression(cls, value):
         """Validates the regular expression"""
         if value is None:
             return value
 
-        if not re.match(r"^[0-9]{6}$", value):
+        if isinstance(value, str) and not re.match(r"^[0-9]{6}$", value):
             raise ValueError(r"must validate the regular expression /^[0-9]{6}$/")
         return value
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -67,8 +69,7 @@ class AccountResponse(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:

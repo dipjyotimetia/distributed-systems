@@ -20,9 +20,11 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing_extensions import Annotated
+from uuid import UUID
 from transactions_client.models.transaction_category import TransactionCategory
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class TransferRequest(BaseModel):
     """
@@ -32,24 +34,25 @@ class TransferRequest(BaseModel):
     to_account_id: StrictInt = Field(alias="toAccountId")
     amount: Union[StrictFloat, StrictInt]
     description: Optional[StrictStr] = None
-    quote_id: Optional[StrictStr] = Field(default=None, description="FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency. ", alias="quoteId")
+    quote_id: Optional[UUID] = Field(default=None, description="FX rate lock for a transfer between accounts in different currencies. Required for those; a cross-currency transfer without it is refused with CROSS_CURRENCY_UNSUPPORTED. The quote must be the caller's own, unexpired and unused (FX_QUOTE_NOT_FOUND, FX_QUOTE_EXPIRED, FX_QUOTE_ALREADY_USED) and match the accounts' currencies (FX_QUOTE_CURRENCY_MISMATCH). It is consumed atomically with the movement, or when the transfer is held for review, and single use. The destination is credited the quoted converted amount in its own currency. ", alias="quoteId")
     merchant_category_code: Optional[Annotated[str, Field(strict=True)]] = Field(default=None, description="ISO 18245 merchant category. When set, fraud is screened with this code and it is stored.", alias="merchantCategoryCode")
     category: Optional[TransactionCategory] = None
     counterparty_name: Optional[Annotated[str, Field(strict=True, max_length=80)]] = Field(default=None, alias="counterpartyName")
     __properties: ClassVar[List[str]] = ["fromAccountId", "toAccountId", "amount", "description", "quoteId", "merchantCategoryCode", "category", "counterpartyName"]
 
-    @field_validator('merchant_category_code')
+    @field_validator('merchant_category_code', mode="before")
     def merchant_category_code_validate_regular_expression(cls, value):
         """Validates the regular expression"""
         if value is None:
             return value
 
-        if not re.match(r"^[0-9]{4}$", value):
+        if isinstance(value, str) and not re.match(r"^[0-9]{4}$", value):
             raise ValueError(r"must validate the regular expression /^[0-9]{4}$/")
         return value
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -61,8 +64,7 @@ class TransferRequest(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:

@@ -22,17 +22,54 @@ from fastapi import (  # noqa: F401
     status,
 )
 
-from ai_contract.models.extra_models import TokenModel  # noqa: F401
-from pydantic import StrictStr
 from typing import Any, List
 from ai_contract.models.agent_payment_status import AgentPaymentStatus
-
 
 router = APIRouter()
 
 ns_pkg = ai_contract.impl
 for _, name, _ in pkgutil.iter_modules(ns_pkg.__path__, ns_pkg.__name__ + "."):
     importlib.import_module(name)
+
+
+@router.get(
+    "/api/v1/agent/payments",
+    responses={
+        200: {"model": List[AgentPaymentStatus], "description": "Agent payments"},
+        401: {"description": "Missing or invalid bearer token"},
+        503: {"description": "Agent payments disabled (AGENT_PAYMENTS_ENABLED&#x3D;false) or workflow service unavailable"},
+    },
+    tags=["agent-payments"],
+    summary="The caller&#39;s agent payments, running ones first",
+    response_model_by_alias=True,
+)
+async def list_agent_payments(
+    authorization: str = Header(..., description=""),
+) -> List[AgentPaymentStatus]:
+    if not BaseAgentPaymentsApi.subclasses:
+        raise HTTPException(status_code=500, detail="Not implemented")
+    return await BaseAgentPaymentsApi.subclasses[0]().list_agent_payments(authorization)
+
+
+@router.get(
+    "/api/v1/agent/payments/{workflowId}",
+    responses={
+        200: {"model": AgentPaymentStatus, "description": "Agent payment status"},
+        401: {"description": "Missing or invalid bearer token"},
+        404: {"description": "Not found, or not agent-pay-u{callerId}-*"},
+        503: {"description": "Agent payments disabled or workflow service unavailable"},
+    },
+    tags=["agent-payments"],
+    summary="Status of one agent payment",
+    response_model_by_alias=True,
+)
+async def get_agent_payment(
+    authorization: str = Header(..., description=""),
+    workflowId: str = Path(..., description=""),
+) -> AgentPaymentStatus:
+    if not BaseAgentPaymentsApi.subclasses:
+        raise HTTPException(status_code=500, detail="Not implemented")
+    return await BaseAgentPaymentsApi.subclasses[0]().get_agent_payment(authorization, workflowId)
 
 
 @router.post(
@@ -49,53 +86,13 @@ for _, name, _ in pkgutil.iter_modules(ns_pkg.__path__, ns_pkg.__name__ + "."):
     response_model_by_alias=True,
 )
 async def confirm_agent_payment(
-    authorization: StrictStr = Header(None, description=""),
-    workflowId: StrictStr = Path(..., description=""),
+    authorization: str = Header(..., description=""),
+    workflowId: str = Path(..., description=""),
 ) -> AgentPaymentStatus:
     """Calls transactions-service POST /mandates/{id}/confirmations with the caller&#39;s JWT, then signals confirmPaymentV1 with the token and that JWT. """
     if not BaseAgentPaymentsApi.subclasses:
         raise HTTPException(status_code=500, detail="Not implemented")
     return await BaseAgentPaymentsApi.subclasses[0]().confirm_agent_payment(authorization, workflowId)
-
-
-@router.get(
-    "/api/v1/agent/payments/{workflowId}",
-    responses={
-        200: {"model": AgentPaymentStatus, "description": "Agent payment status"},
-        401: {"description": "Missing or invalid bearer token"},
-        404: {"description": "Not found, or not agent-pay-u{callerId}-*"},
-        503: {"description": "Agent payments disabled or workflow service unavailable"},
-    },
-    tags=["agent-payments"],
-    summary="Status of one agent payment",
-    response_model_by_alias=True,
-)
-async def get_agent_payment(
-    authorization: StrictStr = Header(None, description=""),
-    workflowId: StrictStr = Path(..., description=""),
-) -> AgentPaymentStatus:
-    if not BaseAgentPaymentsApi.subclasses:
-        raise HTTPException(status_code=500, detail="Not implemented")
-    return await BaseAgentPaymentsApi.subclasses[0]().get_agent_payment(authorization, workflowId)
-
-
-@router.get(
-    "/api/v1/agent/payments",
-    responses={
-        200: {"model": List[AgentPaymentStatus], "description": "Agent payments"},
-        401: {"description": "Missing or invalid bearer token"},
-        503: {"description": "Agent payments disabled (AGENT_PAYMENTS_ENABLED&#x3D;false) or workflow service unavailable"},
-    },
-    tags=["agent-payments"],
-    summary="The caller&#39;s agent payments, running ones first",
-    response_model_by_alias=True,
-)
-async def list_agent_payments(
-    authorization: StrictStr = Header(None, description=""),
-) -> List[AgentPaymentStatus]:
-    if not BaseAgentPaymentsApi.subclasses:
-        raise HTTPException(status_code=500, detail="Not implemented")
-    return await BaseAgentPaymentsApi.subclasses[0]().list_agent_payments(authorization)
 
 
 @router.post(
@@ -112,8 +109,8 @@ async def list_agent_payments(
     response_model_by_alias=True,
 )
 async def reject_agent_payment(
-    authorization: StrictStr = Header(None, description=""),
-    workflowId: StrictStr = Path(..., description=""),
+    authorization: str = Header(..., description=""),
+    workflowId: str = Path(..., description=""),
 ) -> AgentPaymentStatus:
     if not BaseAgentPaymentsApi.subclasses:
         raise HTTPException(status_code=500, detail="Not implemented")

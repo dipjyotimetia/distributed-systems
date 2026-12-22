@@ -38,7 +38,7 @@ identifies the customer. Both are required for kyc and cards.
 
 `docker compose up -d` now starts a one-shot **`certs-init`** service first. It is built from
 [`scripts/certs/Dockerfile`](../scripts/certs/Dockerfile) (Alpine with openssl baked in, so no network at
-run time; the base tag `alpine:3.24.4` matches the other images and is not digest-pinned) and runs
+run time; the base tag `alpine:3.25.1` matches the other images and is not digest-pinned) and runs
 [`scripts/certs/dev-ca.sh`](../scripts/certs/dev-ca.sh).
 
 - **Per-identity directories.** The public volume `mtls_certs` holds one directory per service containing

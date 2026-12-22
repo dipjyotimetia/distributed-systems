@@ -20,14 +20,16 @@ import json
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from uuid import UUID
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class FxQuote(BaseModel):
     """
     FxQuote
     """ # noqa: E501
-    quote_id: StrictStr = Field(alias="quoteId")
+    quote_id: UUID = Field(alias="quoteId")
     source_currency: StrictStr = Field(alias="sourceCurrency")
     target_currency: StrictStr = Field(alias="targetCurrency")
     rate: StrictStr = Field(description="Customer rate (mid less spread). Target amount = source amount * rate, rounded DOWN to the target currency's ISO 4217 minor unit.")
@@ -39,7 +41,8 @@ class FxQuote(BaseModel):
     __properties: ClassVar[List[str]] = ["quoteId", "sourceCurrency", "targetCurrency", "rate", "midRate", "spreadBps", "createdAt", "expiresAt", "targetAmount"]
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -51,8 +54,7 @@ class FxQuote(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:

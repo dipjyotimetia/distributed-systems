@@ -11,7 +11,7 @@
 #
 # Needs OpenSSL >= 3.5 (ML-DSA and ML-KEM are built in). With an older OpenSSL it prints a
 # message and exits 0. The certs-init image (alpine) ships a new enough OpenSSL, so e.g.
-#   docker run --rm -v "$PWD/scripts/certs:/s" alpine:3.24.4 sh -c 'apk add -q openssl && sh /s/mldsa-spike.sh /tmp/spike'
+#   docker run --rm -v "$PWD/scripts/certs:/s" alpine:3.25.1 sh -c 'apk add -q openssl && sh /s/mldsa-spike.sh /tmp/spike'
 set -eu
 
 ver=$(openssl version | awk '{print $2}')

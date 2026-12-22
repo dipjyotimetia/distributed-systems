@@ -34,7 +34,7 @@ spec:
       containers:
         - name: sftp
           # atmoz/sftp only publishes floating tags; pinned by digest (linux/amd64).
-          image: atmoz/sftp:alpine@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6002e88aecff62bab06372
+          image: atmoz/sftp:alpine@sha256:6c580464a052b44db2cb3a05c1f81955c39079e10ae69d956c1e54282671d221
           command:
             - /bin/sh
             - -ec

@@ -20,8 +20,10 @@ import json
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from uuid import UUID
 from typing import Optional, Set
 from typing_extensions import Self
+from pydantic_core import to_jsonable_python
 
 class TransactionResponse(BaseModel):
     """
@@ -32,13 +34,13 @@ class TransactionResponse(BaseModel):
     from_account_id: Optional[StrictInt] = Field(default=None, alias="fromAccountId")
     to_account_id: Optional[StrictInt] = Field(default=None, alias="toAccountId")
     amount: Optional[Union[StrictFloat, StrictInt]] = None
-    currency: Optional[StrictStr] = Field(default=None, description="ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.")
+    currency: Optional[StrictStr] = Field(default=None, description="ISO 4217 currency of amount. Null when the transaction was stored before the currency was recorded.", json_schema_extra={"examples": ["AUD"]})
     type: Optional[StrictStr] = None
-    status: Optional[StrictStr] = Field(default=None, description="PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved. ")
-    created_at: Optional[StrictStr] = Field(default=None, description="When the transaction was requested, as a UTC date and time with no zone suffix.", alias="createdAt")
+    status: Optional[StrictStr] = Field(default=None, description="PENDING, COMPLETED, FAILED, CANCELLED or HELD. HELD means a large transfer or withdrawal is waiting for an operator; no money has moved. ", json_schema_extra={"examples": ["HELD"]})
+    created_at: Optional[StrictStr] = Field(default=None, description="When the transaction was requested, as a UTC date and time with no zone suffix.", alias="createdAt", json_schema_extra={"examples": ["2026-12-22T00:49:54.656305"]})
     processed_at: Optional[StrictStr] = Field(default=None, alias="processedAt")
     timestamp: Optional[datetime] = None
-    fx_quote_id: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. The quote the transfer consumed.", alias="fxQuoteId")
+    fx_quote_id: Optional[UUID] = Field(default=None, description="Cross-currency transfers only. The quote the transfer consumed.", alias="fxQuoteId")
     fx_rate: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. The applied customer rate (target per one unit of source).", alias="fxRate")
     fx_source_currency: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Currency of amount, the debit leg.", alias="fxSourceCurrency")
     fx_target_currency: Optional[StrictStr] = Field(default=None, description="Cross-currency transfers only. Currency of the destination account.", alias="fxTargetCurrency")
@@ -73,7 +75,8 @@ class TransactionResponse(BaseModel):
         return value
 
     model_config = ConfigDict(
-        populate_by_name=True,
+        validate_by_name=True,
+        validate_by_alias=True,
         validate_assignment=True,
         protected_namespaces=(),
     )
@@ -85,8 +88,7 @@ class TransactionResponse(BaseModel):
 
     def to_json(self) -> str:
         """Returns the JSON representation of the model using alias"""
-        # TODO: pydantic v2: use .model_dump_json(by_alias=True, exclude_unset=True) instead
-        return json.dumps(self.to_dict())
+        return json.dumps(to_jsonable_python(self.to_dict()))
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:

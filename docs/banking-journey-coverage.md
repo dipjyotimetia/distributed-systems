@@ -98,7 +98,7 @@ clearing simulator with its own PostgreSQL database. Configure
 docker compose -f docker-compose.yml -f docker-compose.mq.yml up -d clearing-simulator
 ```
 
-The default broker image is `apache/activemq-artemis:2.44.0-alpine` for amd64 and ARM64. MQ and both databases stay on the Compose
+The default broker image is `apache/artemis:2.57.0-alpine` for amd64 and ARM64. MQ and both databases stay on the Compose
 network.
 
 | Queue | Purpose |

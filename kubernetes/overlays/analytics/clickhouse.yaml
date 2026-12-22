@@ -59,7 +59,7 @@ spec:
               memory: 32Mi
       containers:
         - name: clickhouse
-          image: clickhouse/clickhouse-server:25.8
+          image: clickhouse/clickhouse-server:26.12
           ports:
             - containerPort: 8123
               name: http
@@ -107,7 +107,7 @@ spec:
         # (generated name suffix), which restarts the pod. IF NOT EXISTS means
         # changes to an existing table still need an explicit ALTER migration file.
         - name: apply-ddl
-          image: clickhouse/clickhouse-server:25.8
+          image: clickhouse/clickhouse-server:26.12
           command:
             - sh
             - -ec

@@ -7,7 +7,7 @@
 
 ## Test (CI needs >80% coverage)
 ```
-docker run -d -p 127.0.0.1:7233:7233 temporalio/temporal:1.10.1 server start-dev --ip 0.0.0.0 --headless
+docker run -d -p 127.0.0.1:7233:7233 temporalio/temporal:1.11.0 server start-dev --ip 0.0.0.0 --headless
 DISPUTES_TEST_TEMPORAL_ADDRESS=127.0.0.1:7233 \
 DISPUTES_TEST_DATABASE_URL=postgres://postgres:password@127.0.0.1:5432/postgres?sslmode=disable \
 go test -race -p 1 ./...

@@ -1,5 +1,5 @@
 # Build context is backend/ so the local fraud and KYC modules can be replaced in.
-FROM golang:1.27.4-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 COPY fraud-service /src/fraud-service
 COPY kyc-service /src/kyc-service

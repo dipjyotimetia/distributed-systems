@@ -12,20 +12,28 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  MovementError,
-  MovementIntent,
-  MovementOutcome,
+    MovementError,
+    MovementIntent,
+    MovementOutcome,
 } from '../models/index';
 
 export interface GetMovementRequest {
+    /**
+     *
+     */
     id: string;
 }
 
 export interface SubmitMovementRequest {
+    /**
+     *
+     */
     idempotencyKey: string;
+    /**
+     *
+     */
     movementIntent: MovementIntent;
 }
 
@@ -35,9 +43,9 @@ export interface SubmitMovementRequest {
 export class MovementsApi extends runtime.BaseAPI {
 
     /**
-     * Look up a movement owned by the authenticated customer
+     * Creates request options for getMovement without sending the request
      */
-    async getMovementRaw(requestParameters: GetMovementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MovementOutcome>> {
+    async getMovementRequestOpts(requestParameters: GetMovementRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['id'] == null) {
             throw new runtime.RequiredError(
                 'id',
@@ -59,14 +67,22 @@ export class MovementsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/movements/{id}`;
-        urlPath = urlPath.replace(`{${"id"}}`, encodeURIComponent(String(requestParameters['id'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Look up a movement owned by the authenticated customer
+     */
+    async getMovementRaw(requestParameters: GetMovementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MovementOutcome>> {
+        const requestOptions = await this.getMovementRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -80,10 +96,9 @@ export class MovementsApi extends runtime.BaseAPI {
     }
 
     /**
-     * The key is scoped to the authenticated customer across all movement types. A retry with the same normalized intent returns the same ID and current status without repeating screening, even during a screening outage. Reuse with a different intent returns 409. The key is retained for the lifetime of the movement.
-     * Durably accept a movement
+     * Creates request options for submitMovement without sending the request
      */
-    async submitMovementRaw(requestParameters: SubmitMovementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MovementOutcome>> {
+    async submitMovementRequestOpts(requestParameters: SubmitMovementRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['idempotencyKey'] == null) {
             throw new runtime.RequiredError(
                 'idempotencyKey',
@@ -119,13 +134,22 @@ export class MovementsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/movements`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['movementIntent'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * The key is scoped to the authenticated customer across all movement types. A retry with the same normalized intent returns the same ID and current status without repeating screening, even during a screening outage. Reuse with a different intent returns 409. The key is retained for the lifetime of the movement.
+     * Durably accept a movement
+     */
+    async submitMovementRaw(requestParameters: SubmitMovementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<MovementOutcome>> {
+        const requestOptions = await this.submitMovementRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

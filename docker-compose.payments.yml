@@ -118,7 +118,7 @@ services:
   # Optional SFTP file exchange: `docker compose --profile sftp ...` (see docs/iso20022-and-file-exchange.md).
   # One account stands in for both the bank and this service. Directories are created inside its chroot.
   sftp:
-    image: atmoz/sftp:alpine@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6002e88aecff62bab06372
+    image: atmoz/sftp:alpine@sha256:6c580464a052b44db2cb3a05c1f81955c39079e10ae69d956c1e54282671d221
     profiles: [sftp]
     environment:
       SFTP_USERNAME: ${BANKING_SFTP_USERNAME:-bank}

@@ -12,14 +12,16 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  Pain001Error,
-  Pain001Payment,
+    Pain001Error,
+    Pain001Payment,
 } from '../models/index';
 
 export interface InitiatePaymentsFromPain001Request {
+    /**
+     *
+     */
     body: Blob;
 }
 
@@ -29,10 +31,9 @@ export interface InitiatePaymentsFromPain001Request {
 export class Iso20022Api extends runtime.BaseAPI {
 
     /**
-     * Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are. The caller is authenticated before the body is read, and a body over 1 MiB is refused. See docs/iso20022-and-file-exchange.md for the supported profile.
-     * Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+     * Creates request options for initiatePaymentsFromPain001 without sending the request
      */
-    async initiatePaymentsFromPain001Raw(requestParameters: InitiatePaymentsFromPain001Request, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Pain001Payment>>> {
+    async initiatePaymentsFromPain001RequestOpts(requestParameters: InitiatePaymentsFromPain001Request): Promise<runtime.RequestOpts> {
         if (requestParameters['body'] == null) {
             throw new runtime.RequiredError(
                 'body',
@@ -57,13 +58,22 @@ export class Iso20022Api extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/payments/iso20022/pain001`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['body'] as any,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Alternative to the JSON intake. Each credit transfer becomes one payment with the idempotency key iso:MsgId:EndToEndId, so re-sending the same message is safe. All transfers are accepted or none are. The caller is authenticated before the body is read, and a body over 1 MiB is refused. See docs/iso20022-and-file-exchange.md for the supported profile.
+     * Accept outbound payments from a pain.001.001.09 customer credit transfer initiation
+     */
+    async initiatePaymentsFromPain001Raw(requestParameters: InitiatePaymentsFromPain001Request, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Array<Pain001Payment>>> {
+        const requestOptions = await this.initiatePaymentsFromPain001RequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

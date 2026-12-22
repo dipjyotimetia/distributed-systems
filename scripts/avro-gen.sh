@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-AVROGEN_VERSION="${AVROGEN_VERSION:-v2.28.0}"
+AVROGEN_VERSION="${AVROGEN_VERSION:-v2.31.0}"
 OUT_DIR=backend/notification-service/internal/events
 mkdir -p "$OUT_DIR"
 

@@ -2,7 +2,6 @@
 
 from typing import ClassVar, Dict, List, Tuple  # noqa: F401
 
-from pydantic import StrictStr
 from typing import Any, Dict, List, Optional
 from ai_contract.models.agent_chat_request import AgentChatRequest
 from ai_contract.models.chat_request import ChatRequest
@@ -18,20 +17,6 @@ class BaseAiApi:
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         BaseAiApi.subclasses = BaseAiApi.subclasses + (cls,)
-    async def agent_chat(
-        self,
-        agent_chat_request: AgentChatRequest,
-        authorization: Optional[StrictStr],
-    ) -> Dict[str, object]:
-        ...
-
-
-    async def ai_health(
-        self,
-    ) -> Health:
-        ...
-
-
     async def chat(
         self,
         chat_request: ChatRequest,
@@ -39,15 +24,29 @@ class BaseAiApi:
         ...
 
 
-    async def dispute_research(
+    async def list_providers(
         self,
-        dispute_research_request: DisputeResearchRequest,
-        x_internal_token: Optional[StrictStr],
+    ) -> List[Provider]:
+        ...
+
+
+    async def agent_chat(
+        self,
+        agent_chat_request: AgentChatRequest,
+        authorization: Optional[str],
     ) -> Dict[str, object]:
         ...
 
 
-    async def list_providers(
+    async def dispute_research(
         self,
-    ) -> List[Provider]:
+        dispute_research_request: DisputeResearchRequest,
+        x_internal_token: Optional[str],
+    ) -> Dict[str, object]:
+        ...
+
+
+    async def ai_health(
+        self,
+    ) -> Health:
         ...

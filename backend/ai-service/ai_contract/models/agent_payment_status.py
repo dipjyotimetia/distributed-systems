@@ -23,6 +23,7 @@ import json
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
+from uuid import UUID
 try:
     from typing import Self
 except ImportError:
@@ -34,7 +35,7 @@ class AgentPaymentStatus(BaseModel):
     """ # noqa: E501
     workflow_id: StrictStr = Field(alias="workflowId")
     status: StrictStr
-    mandate_id: Optional[StrictStr] = Field(default=None, alias="mandateId")
+    mandate_id: Optional[UUID] = Field(default=None, alias="mandateId")
     to_account_id: Optional[StrictInt] = Field(default=None, alias="toAccountId")
     amount: Optional[StrictStr] = None
     currency: Optional[StrictStr] = None

@@ -12,19 +12,24 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  CreditCard,
-  CreditCardApplication,
-  CreditCardDecision,
+    CreditCard,
+    CreditCardApplication,
+    CreditCardDecision,
 } from '../models/index';
 
 export interface ApplyForCreditCardRequest {
+    /**
+     *
+     */
     creditCardApplication: CreditCardApplication;
 }
 
 export interface GetCreditCardRequest {
+    /**
+     *
+     */
     accountId: number;
 }
 
@@ -34,10 +39,9 @@ export interface GetCreditCardRequest {
 export class CreditCardsApi extends runtime.BaseAPI {
 
     /**
-     * Decided at once. The card is approved when the customer\'s monthly surplus would repay the whole requested limit within three years at the card\'s rate. Income and expenses are not stored. A customer has one open credit card at most.
-     * Apply for a credit card
+     * Creates request options for applyForCreditCard without sending the request
      */
-    async applyForCreditCardRaw(requestParameters: ApplyForCreditCardRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreditCardDecision>> {
+    async applyForCreditCardRequestOpts(requestParameters: ApplyForCreditCardRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['creditCardApplication'] == null) {
             throw new runtime.RequiredError(
                 'creditCardApplication',
@@ -62,13 +66,22 @@ export class CreditCardsApi extends runtime.BaseAPI {
 
         let urlPath = `/api/v1/accounts/credit-cards`;
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['creditCardApplication'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * Decided at once. The card is approved when the customer\'s monthly surplus would repay the whole requested limit within three years at the card\'s rate. Income and expenses are not stored. A customer has one open credit card at most.
+     * Apply for a credit card
+     */
+    async applyForCreditCardRaw(requestParameters: ApplyForCreditCardRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreditCardDecision>> {
+        const requestOptions = await this.applyForCreditCardRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -83,9 +96,9 @@ export class CreditCardsApi extends runtime.BaseAPI {
     }
 
     /**
-     * What is owed on a credit card, and the last statement
+     * Creates request options for getCreditCard without sending the request
      */
-    async getCreditCardRaw(requestParameters: GetCreditCardRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreditCard>> {
+    async getCreditCardRequestOpts(requestParameters: GetCreditCardRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -107,14 +120,22 @@ export class CreditCardsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v1/accounts/{accountId}/credit-card`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * What is owed on a credit card, and the last statement
+     */
+    async getCreditCardRaw(requestParameters: GetCreditCardRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<CreditCard>> {
+        const requestOptions = await this.getCreditCardRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

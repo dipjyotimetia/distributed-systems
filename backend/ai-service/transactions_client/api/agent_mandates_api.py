@@ -1,5 +1,3 @@
-# coding: utf-8
-
 """
     Transactions Service
 
@@ -11,14 +9,16 @@
     Do not edit the class manually.
 """  # noqa: E501
 
+
 import warnings
 from pydantic import validate_call, Field, StrictFloat, StrictStr, StrictInt
 from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
-from pydantic import Field, StrictStr, field_validator
+from pydantic import Field, field_validator
 from typing import List
 from typing_extensions import Annotated
+from uuid import UUID
 from transactions_client.models.agent_payment_request import AgentPaymentRequest
 from transactions_client.models.mandate import Mandate
 from transactions_client.models.mandate_confirmation import MandateConfirmation
@@ -48,7 +48,7 @@ class AgentMandatesApi:
     @validate_call
     def create_agent_payment(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
         agent_payment_request: AgentPaymentRequest,
         _request_timeout: Union[
@@ -69,7 +69,7 @@ class AgentMandatesApi:
         Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running. 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param idempotency_key: (required)
         :type idempotency_key: str
         :param agent_payment_request: (required)
@@ -130,7 +130,7 @@ class AgentMandatesApi:
     @validate_call
     def create_agent_payment_with_http_info(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
         agent_payment_request: AgentPaymentRequest,
         _request_timeout: Union[
@@ -151,7 +151,7 @@ class AgentMandatesApi:
         Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running. 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param idempotency_key: (required)
         :type idempotency_key: str
         :param agent_payment_request: (required)
@@ -212,7 +212,7 @@ class AgentMandatesApi:
     @validate_call
     def create_agent_payment_without_preload_content(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         idempotency_key: Annotated[str, Field(min_length=1, strict=True, max_length=128)],
         agent_payment_request: AgentPaymentRequest,
         _request_timeout: Union[
@@ -233,7 +233,7 @@ class AgentMandatesApi:
         Checks the mandate in order (404 MANDATE_NOT_FOUND, 409 MANDATE_TAMPERED, 409 MANDATE_EXPIRED, 409 MANDATE_INACTIVE, 422 MANDATE_PAYEE_NOT_ALLOWED, 422 MANDATE_CURRENCY_MISMATCH, 422 MANDATE_AMOUNT_EXCEEDED, 422 MANDATE_TOTAL_EXCEEDED, 409 MANDATE_USES_EXHAUSTED, 428 MANDATE_STEP_UP_REQUIRED, 422 MANDATE_CONFIRMATION_INVALID), then runs the ordinary transfer path (account ownership, fraud, limits, holds, outbox), so its errors apply too. The usage is reserved under a row lock before the transfer and released if the transfer is refused, so concurrent payments cannot exceed the caps. A transfer that comes back HELD still counts. The response is the transaction record, 201 on first execution. A retry with the same Idempotency-Key returns the original record with 200 and counts nothing twice. Reusing the key for a different payment is 409 IDEMPOTENCY_KEY_REUSED. 503 PAYMENT_IN_PROGRESS means another attempt with this key is still running. 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param idempotency_key: (required)
         :type idempotency_key: str
         :param agent_payment_request: (required)
@@ -305,7 +305,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -318,7 +318,7 @@ class AgentMandatesApi:
         # process the query parameters
         # process the header parameters
         if idempotency_key is not None:
-            _header_params['Idempotency-Key'] = idempotency_key
+            self.api_client._set_header(_header_params, 'Idempotency-Key', idempotency_key)
         # process the form parameters
         # process the body parameter
         if agent_payment_request is not None:
@@ -326,7 +326,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json', 
@@ -336,7 +336,7 @@ class AgentMandatesApi:
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params['Content-Type'] = _content_type
+            self.api_client._set_header(_header_params, 'Content-Type', _content_type)
         else:
             _default_content_type = (
                 self.api_client.select_header_content_type(
@@ -346,7 +346,7 @@ class AgentMandatesApi:
                 )
             )
             if _default_content_type is not None:
-                _header_params['Content-Type'] = _default_content_type
+                self.api_client._set_header(_header_params, 'Content-Type', _default_content_type)
 
         # authentication setting
         _auth_settings: List[str] = [
@@ -593,7 +593,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -610,7 +610,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json', 
@@ -620,7 +620,7 @@ class AgentMandatesApi:
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params['Content-Type'] = _content_type
+            self.api_client._set_header(_header_params, 'Content-Type', _content_type)
         else:
             _default_content_type = (
                 self.api_client.select_header_content_type(
@@ -630,7 +630,7 @@ class AgentMandatesApi:
                 )
             )
             if _default_content_type is not None:
-                _header_params['Content-Type'] = _default_content_type
+                self.api_client._set_header(_header_params, 'Content-Type', _default_content_type)
 
         # authentication setting
         _auth_settings: List[str] = [
@@ -658,7 +658,7 @@ class AgentMandatesApi:
     @validate_call
     def create_mandate_confirmation(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         mandate_confirmation_request: MandateConfirmationRequest,
         _request_timeout: Union[
             None,
@@ -678,7 +678,7 @@ class AgentMandatesApi:
         Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate. 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param mandate_confirmation_request: (required)
         :type mandate_confirmation_request: MandateConfirmationRequest
         :param _request_timeout: timeout setting for this request. If one
@@ -732,7 +732,7 @@ class AgentMandatesApi:
     @validate_call
     def create_mandate_confirmation_with_http_info(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         mandate_confirmation_request: MandateConfirmationRequest,
         _request_timeout: Union[
             None,
@@ -752,7 +752,7 @@ class AgentMandatesApi:
         Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate. 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param mandate_confirmation_request: (required)
         :type mandate_confirmation_request: MandateConfirmationRequest
         :param _request_timeout: timeout setting for this request. If one
@@ -806,7 +806,7 @@ class AgentMandatesApi:
     @validate_call
     def create_mandate_confirmation_without_preload_content(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         mandate_confirmation_request: MandateConfirmationRequest,
         _request_timeout: Union[
             None,
@@ -826,7 +826,7 @@ class AgentMandatesApi:
         Issues a token (valid 5 minutes) bound to this mandate, payee, amount and agentRunId. It is needed for a payment above the mandate's stepUpThreshold. 409 MANDATE_TAMPERED, MANDATE_EXPIRED or MANDATE_INACTIVE when the mandate cannot be used, 422 MANDATE_PAYEE_NOT_ALLOWED for a payee outside the mandate. 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param mandate_confirmation_request: (required)
         :type mandate_confirmation_request: MandateConfirmationRequest
         :param _request_timeout: timeout setting for this request. If one
@@ -890,7 +890,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -909,7 +909,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json', 
@@ -919,7 +919,7 @@ class AgentMandatesApi:
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params['Content-Type'] = _content_type
+            self.api_client._set_header(_header_params, 'Content-Type', _content_type)
         else:
             _default_content_type = (
                 self.api_client.select_header_content_type(
@@ -929,7 +929,7 @@ class AgentMandatesApi:
                 )
             )
             if _default_content_type is not None:
-                _header_params['Content-Type'] = _default_content_type
+                self.api_client._set_header(_header_params, 'Content-Type', _default_content_type)
 
         # authentication setting
         _auth_settings: List[str] = [
@@ -957,7 +957,7 @@ class AgentMandatesApi:
     @validate_call
     def get_mandate(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -975,7 +975,7 @@ class AgentMandatesApi:
 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1024,7 +1024,7 @@ class AgentMandatesApi:
     @validate_call
     def get_mandate_with_http_info(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1042,7 +1042,7 @@ class AgentMandatesApi:
 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1091,7 +1091,7 @@ class AgentMandatesApi:
     @validate_call
     def get_mandate_without_preload_content(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1109,7 +1109,7 @@ class AgentMandatesApi:
 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1167,7 +1167,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -1184,7 +1184,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json', 
@@ -1219,7 +1219,7 @@ class AgentMandatesApi:
     @validate_call
     def list_mandate_payments(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1237,7 +1237,7 @@ class AgentMandatesApi:
 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1286,7 +1286,7 @@ class AgentMandatesApi:
     @validate_call
     def list_mandate_payments_with_http_info(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1304,7 +1304,7 @@ class AgentMandatesApi:
 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1353,7 +1353,7 @@ class AgentMandatesApi:
     @validate_call
     def list_mandate_payments_without_preload_content(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1371,7 +1371,7 @@ class AgentMandatesApi:
 
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1429,7 +1429,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -1446,7 +1446,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json', 
@@ -1675,7 +1675,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -1690,7 +1690,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json'
@@ -1724,7 +1724,7 @@ class AgentMandatesApi:
     @validate_call
     def revoke_mandate(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1743,7 +1743,7 @@ class AgentMandatesApi:
         Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1792,7 +1792,7 @@ class AgentMandatesApi:
     @validate_call
     def revoke_mandate_with_http_info(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1811,7 +1811,7 @@ class AgentMandatesApi:
         Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1860,7 +1860,7 @@ class AgentMandatesApi:
     @validate_call
     def revoke_mandate_without_preload_content(
         self,
-        mandate_id: StrictStr,
+        mandate_id: UUID,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -1879,7 +1879,7 @@ class AgentMandatesApi:
         Idempotent. Revoking an already revoked mandate returns it unchanged. Payments already reserved still complete.
 
         :param mandate_id: (required)
-        :type mandate_id: str
+        :type mandate_id: UUID
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -1937,7 +1937,7 @@ class AgentMandatesApi:
 
         _path_params: Dict[str, str] = {}
         _query_params: List[Tuple[str, str]] = []
-        _header_params: Dict[str, Optional[str]] = _headers or {}
+        _header_params: Dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: List[Tuple[str, str]] = []
         _files: Dict[
             str, Union[str, bytes, List[str], List[bytes], List[Tuple[str, bytes]]]
@@ -1954,7 +1954,7 @@ class AgentMandatesApi:
 
 
         # set the HTTP header `Accept`
-        if 'Accept' not in _header_params:
+        if not any(key.lower() == 'accept' for key in _header_params):
             _header_params['Accept'] = self.api_client.select_header_accept(
                 [
                     'application/json', 

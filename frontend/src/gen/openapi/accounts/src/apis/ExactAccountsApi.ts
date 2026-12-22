@@ -12,36 +12,62 @@
  * Do not edit the class manually.
  */
 
-
 import * as runtime from '../runtime';
 import type {
-  ExactBalances,
-  PeriodStatement,
-  StatementJob,
-  StatementPeriod,
+    ExactBalances,
+    PeriodStatement,
+    StatementJob,
+    StatementPeriod,
 } from '../models/index';
 
 export interface CreatePeriodStatementRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     statementPeriod: StatementPeriod;
 }
 
 export interface DownloadPeriodStatementRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     jobId: string;
 }
 
 export interface DownloadPeriodStatementPdfRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     jobId: string;
 }
 
 export interface GetExactBalancesRequest {
+    /**
+     *
+     */
     accountId: number;
 }
 
 export interface GetPeriodStatementRequest {
+    /**
+     *
+     */
     accountId: number;
+    /**
+     *
+     */
     jobId: string;
 }
 
@@ -51,8 +77,9 @@ export interface GetPeriodStatementRequest {
 export class ExactAccountsApi extends runtime.BaseAPI {
 
     /**
+     * Creates request options for createPeriodStatement without sending the request
      */
-    async createPeriodStatementRaw(requestParameters: CreatePeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+    async createPeriodStatementRequestOpts(requestParameters: CreatePeriodStatementRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -83,15 +110,22 @@ export class ExactAccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v2/accounts/{accountId}/statement-jobs`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
             body: requestParameters['statementPeriod'],
-        }, initOverrides);
+        };
+    }
+
+    /**
+     */
+    async createPeriodStatementRaw(requestParameters: CreatePeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+        const requestOptions = await this.createPeriodStatementRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -104,8 +138,9 @@ export class ExactAccountsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for downloadPeriodStatement without sending the request
      */
-    async downloadPeriodStatementRaw(requestParameters: DownloadPeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<PeriodStatement>> {
+    async downloadPeriodStatementRequestOpts(requestParameters: DownloadPeriodStatementRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -134,15 +169,22 @@ export class ExactAccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v2/accounts/{accountId}/statement-jobs/{jobId}/download`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{jobId}', encodeURIComponent(String(requestParameters['jobId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     */
+    async downloadPeriodStatementRaw(requestParameters: DownloadPeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<PeriodStatement>> {
+        const requestOptions = await this.downloadPeriodStatementRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -155,9 +197,9 @@ export class ExactAccountsApi extends runtime.BaseAPI {
     }
 
     /**
-     * The same period statement as a PDF, with the customer\'s name and address
+     * Creates request options for downloadPeriodStatementPdf without sending the request
      */
-    async downloadPeriodStatementPdfRaw(requestParameters: DownloadPeriodStatementPdfRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Blob>> {
+    async downloadPeriodStatementPdfRequestOpts(requestParameters: DownloadPeriodStatementPdfRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -186,15 +228,23 @@ export class ExactAccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v2/accounts/{accountId}/statement-jobs/{jobId}/document`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{jobId}', encodeURIComponent(String(requestParameters['jobId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     * The same period statement as a PDF, with the customer\'s name and address
+     */
+    async downloadPeriodStatementPdfRaw(requestParameters: DownloadPeriodStatementPdfRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<runtime.HttpFile>> {
+        const requestOptions = await this.downloadPeriodStatementPdfRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.BlobApiResponse(response);
     }
@@ -202,14 +252,15 @@ export class ExactAccountsApi extends runtime.BaseAPI {
     /**
      * The same period statement as a PDF, with the customer\'s name and address
      */
-    async downloadPeriodStatementPdf(requestParameters: DownloadPeriodStatementPdfRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Blob> {
+    async downloadPeriodStatementPdf(requestParameters: DownloadPeriodStatementPdfRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.HttpFile> {
         const response = await this.downloadPeriodStatementPdfRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
     /**
+     * Creates request options for getExactBalances without sending the request
      */
-    async getExactBalancesRaw(requestParameters: GetExactBalancesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ExactBalances>> {
+    async getExactBalancesRequestOpts(requestParameters: GetExactBalancesRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -231,14 +282,21 @@ export class ExactAccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v2/accounts/{accountId}/balances`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     */
+    async getExactBalancesRaw(requestParameters: GetExactBalancesRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<ExactBalances>> {
+        const requestOptions = await this.getExactBalancesRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }
@@ -251,8 +309,9 @@ export class ExactAccountsApi extends runtime.BaseAPI {
     }
 
     /**
+     * Creates request options for getPeriodStatement without sending the request
      */
-    async getPeriodStatementRaw(requestParameters: GetPeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+    async getPeriodStatementRequestOpts(requestParameters: GetPeriodStatementRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['accountId'] == null) {
             throw new runtime.RequiredError(
                 'accountId',
@@ -281,15 +340,22 @@ export class ExactAccountsApi extends runtime.BaseAPI {
         }
 
         let urlPath = `/api/v2/accounts/{accountId}/statement-jobs/{jobId}`;
-        urlPath = urlPath.replace(`{${"accountId"}}`, encodeURIComponent(String(requestParameters['accountId'])));
-        urlPath = urlPath.replace(`{${"jobId"}}`, encodeURIComponent(String(requestParameters['jobId'])));
+        urlPath = urlPath.replace('{accountId}', encodeURIComponent(String(requestParameters['accountId'])));
+        urlPath = urlPath.replace('{jobId}', encodeURIComponent(String(requestParameters['jobId'])));
 
-        const response = await this.request({
+        return {
             path: urlPath,
             method: 'GET',
             headers: headerParameters,
             query: queryParameters,
-        }, initOverrides);
+        };
+    }
+
+    /**
+     */
+    async getPeriodStatementRaw(requestParameters: GetPeriodStatementRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<StatementJob>> {
+        const requestOptions = await this.getPeriodStatementRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response);
     }

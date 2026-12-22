@@ -10,7 +10,7 @@ version = findProperty("serviceVersion") as String
 
 dependencyManagement {
     imports {
-        mavenBom("org.springframework.cloud:spring-cloud-dependencies:2026.0.0")
+        mavenBom("org.springframework.cloud:spring-cloud-dependencies:2026.0.1")
         mavenBom("io.opentelemetry:opentelemetry-bom:1.69.1")
     }
 }
