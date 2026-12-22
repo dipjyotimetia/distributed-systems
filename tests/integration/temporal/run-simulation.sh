@@ -44,6 +44,15 @@ retry() {
 retry "${compose[@]}" build --with-dependencies "${services[@]}" simulation-client
 retry "${compose[@]}" up -d --no-build --wait --wait-timeout 300 "${services[@]}"
 
+# The gateway answers before the services behind it do, so ask each one through it.
+gateway="http://$("${compose[@]}" port api-gateway 8080)"
+for service in user accounts transactions; do
+  curl -fsS --retry 60 --retry-delay 2 --retry-all-errors --max-time 5 "$gateway/api/v1/$service-service/health" >/dev/null 2>&1 || {
+    echo "$service-service did not become ready" >&2
+    exit 1
+  }
+done
+
 staff="$("${compose[@]}" exec -T postgres psql -XqAt -v ON_ERROR_STOP=1 -U postgres -d banking_app -c "
   WITH staff AS (
     UPDATE user_service.users SET roles = 'ADMIN' WHERE username IN ('harper.clark.001', 'ava.thompson.002') RETURNING id

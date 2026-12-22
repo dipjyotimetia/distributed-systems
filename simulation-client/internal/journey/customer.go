@@ -231,7 +231,9 @@ func statements(t *T) {
 	t.Do(c.Session, "accounts.listStatementJobs", Call{Path: account})
 	t.Check(len(t.Do(c.Session, "accounts.downloadStatementJob", Call{Path: job}).Raw) > 0, "the statement file is empty")
 
-	period := t.Do(c.Session, "accounts.createPeriodStatement", Call{Path: account, Headers: M{"Idempotency-Key": client.UUID()}, Body: M{"start": client.Instant(-5 * time.Minute), "end": client.Instant(-time.Second)}})
+	// A period can't start before the bank began keeping postings, which on a new stack is moments ago.
+	known := t.Do(c.Session, "accounts.getExactBalances", Call{Path: account})
+	period := t.Do(c.Session, "accounts.createPeriodStatement", Call{Path: account, Headers: M{"Idempotency-Key": client.UUID()}, Body: M{"start": known.Ref("postingCoverageStart"), "end": known.Ref("asOf")}})
 	job = M{"accountId": c.Everyday, "jobId": period.Ref("id")}
 	t.Poll(c.Session, "accounts.getPeriodStatement", Call{Path: job}, "status", "READY")
 	t.Check(len(t.Do(c.Session, "accounts.downloadPeriodStatement", Call{Path: job}).Raw) > 0, "the statement file is empty")
