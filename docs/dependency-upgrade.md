@@ -6,7 +6,7 @@ The upgrade starts from `dipjyotimetia/distributed-systems` `main` at `82bd0f6`.
 
 Redpanda is the Kafka-compatible broker for Compose, Kubernetes, and the integration stack. The Kubernetes DNS name remains `banking-kafka:9092`, with Schema Registry on `banking-kafka:8081`. Event topics default to Confluent Avro (`KAFKA_VALUE_FORMAT=avro`); schemas live under `contracts/avro/`. Avro `1.12.2` requires trusting generated SpecificRecord packages (`org.apache.avro.SERIALIZABLE_PACKAGES` / `ClassSecurityValidator`); both Java producers call this for `com.banking.events` at encoder startup. Producers publish through transactional outboxes (claim, broker ack, then `published_at`; transactions-service also quarantines poison rows). The notification service uses franz-go (plus `twmb/avro` and `franz-go/pkg/sr` for Avro) and commits only after processing a record. MongoDB deduplicates replays using the existing transaction/status unique index. The SASL overlay still accepts PLAIN clients and provisions their bootstrap account through secret references.
 
-Automated version PRs are driven by [`.github/dependabot.yml`](../.github/dependabot.yml): weekly (Monday, Australia/Sydney), grouped by ecosystem, with ignores for the held majors below. Prefer reviewing Dependabot groups over one-off manual bumps unless a security alert needs an immediate patch.
+Automated version PRs are driven by [`renovate.json`](../renovate.json), which extends the shared [repo-index preset](https://github.com/dipjyotimetia/repo-index/blob/main/default.json): weekly (Monday, Australia/Melbourne), grouped by ecosystem, with holds for the majors below. Prefer reviewing Renovate groups over one-off manual bumps unless a security alert needs an immediate patch.
 
 ## Versions held below latest
 
@@ -27,7 +27,7 @@ Cleared in the 2026-12-22 pass:
 - **ClickHouse** moved to 26.12 in Compose and Kubernetes. A volume created by 25.8 or 26.9 with the repository's init SQL opened in 26.12 with all 14 tables and views.
 - **Contract tools** moved to buf 1.76.0, protoc 37.1, grpcio-tools 1.86.1, avrogen 2.31.0, oasdiff 1.46.0 and OpenAPI Generator CLI 7.28.0, and the generated code was regenerated.
 
-Dependabot does not see the versions pinned in `scripts/`, `.github/workflows/workflow-proto.yml`, `kubernetes/` or `scripts/ci/check-docker-image-tags.py`. Check those by hand.
+Renovate does not update the versions pinned in `scripts/`, workflow toolchains and runner images, `.github/workflows/workflow-proto.yml`, the `tests/` container stacks, `kubernetes/` or `scripts/ci/check-docker-image-tags.py`. Check those by hand.
 
 `simulation-client` was Node.js only at the time of this audit; it is a Go module now. Production npm audits were clear. The Python, NuGet, and final Maven audits reported no known findings. Go scans reported no reachable findings in the services or Temporal harness. Full frontend and simulation audits still report moderate findings in development dependencies, mainly Jest's glob/minimatch chain. Update the test toolchain when it resolves patched releases within supported dependency ranges.
 

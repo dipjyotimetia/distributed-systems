@@ -11,7 +11,7 @@ Related ops docs (do not duplicate them):
 | [docs/disaster-recovery.md](disaster-recovery.md) | Backups, restore drill, RPO/RTO |
 | [docs/security-architecture.md](security-architecture.md) | mTLS, secrets, NetworkPolicy |
 | [docs/authentication.md](authentication.md) | JWT rotation |
-| [docs/dependency-upgrade.md](dependency-upgrade.md) | Held majors, Dependabot baseline |
+| [docs/dependency-upgrade.md](dependency-upgrade.md) | Held majors, Renovate baseline |
 | [docs/money-movement-recovery.md](money-movement-recovery.md) | Ledger / outbox recovery |
 | [kubernetes/README.md](../kubernetes/README.md) | Cluster overlays and secrets |
 | [AGENTS.md](../AGENTS.md) | PR base, version bumps, agent scope |
@@ -338,7 +338,7 @@ Restore drill: `make dr-restore-drill` ([disaster-recovery.md](disaster-recovery
 
 ## 8. Dependency and security upkeep
 
-1. Review Dependabot PRs weekly (`.github/dependabot.yml`, Monday Australia/Sydney). Held majors and rationale: [dependency-upgrade.md](dependency-upgrade.md).
+1. Review Renovate PRs weekly (`renovate.json`, Monday Australia/Melbourne). Held majors and rationale: [dependency-upgrade.md](dependency-upgrade.md).
 2. After JDK / Go / Node / OpenSSL base-image bumps: `make check-pqc` and negotiation tests listed in [post-quantum-cryptography.md](post-quantum-cryptography.md).
 3. Keep `JWT_SECRET` ≠ `MOVEMENT_SECRET`; rotate JWT per [authentication.md](authentication.md).
 4. Replace Kubernetes committed Secrets before any shared cluster; prefer External Secrets overlay when operating against Vault.
@@ -367,7 +367,7 @@ Restore drill: `make dr-restore-drill` ([disaster-recovery.md](disaster-recovery
 
 ### Maintainer: weekly / periodic
 
-- [ ] Dependabot groups ([dependency-upgrade.md](dependency-upgrade.md))
+- [ ] Renovate groups ([dependency-upgrade.md](dependency-upgrade.md))
 - [ ] Skim scheduled Performance / Reliability / Temporal / payments workflow results
 - [ ] Optional: `make check-reliability`, `make perf-smoke` against a local stack
 - [ ] DR: apply `kubernetes/backup` only with real S3 credentials; run `make dr-restore-drill` with a dump when rehearsing restore

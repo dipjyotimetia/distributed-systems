@@ -1,0 +1,404 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>dipjyotimetia/repo-index"
+  ],
+  "enabledManagers": [
+    "github-actions",
+    "gradle",
+    "nuget",
+    "pep621",
+    "gomod",
+    "npm",
+    "docker-compose",
+    "dockerfile"
+  ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "tests/integration/temporal/stack/**",
+    "tests/performance/**",
+    "scripts/certs/**",
+    "kubernetes/testing/Dockerfile",
+    "simulation-client/package.json"
+  ],
+  "semanticCommits": "enabled",
+  "prConcurrentLimit": 10,
+  "packageRules": [
+    {
+      "description": "Keep this repository's chore(deps) commit style",
+      "matchPackageNames": [
+        "*"
+      ],
+      "semanticCommitType": "chore",
+      "semanticCommitScope": "deps"
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "addLabels": [
+        "github-actions"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "addLabels": [
+        "java"
+      ]
+    },
+    {
+      "matchManagers": [
+        "nuget"
+      ],
+      "addLabels": [
+        "dotnet"
+      ]
+    },
+    {
+      "matchManagers": [
+        "pep621"
+      ],
+      "addLabels": [
+        "python"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "addLabels": [
+        "go"
+      ]
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "addLabels": [
+        "npm"
+      ]
+    },
+    {
+      "matchManagers": [
+        "docker-compose",
+        "dockerfile"
+      ],
+      "addLabels": [
+        "docker"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "frontend/package.json"
+      ],
+      "addLabels": [
+        "frontend"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "org.springframework**",
+        "io.spring**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "spring boot"
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "io.opentelemetry**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "opentelemetry java"
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "io.grpc**",
+        "com.google.protobuf**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "grpc and protobuf java"
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "io.temporal**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "temporal java"
+    },
+    {
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "software.amazon.awssdk**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "aws sdk"
+    },
+    {
+      "matchManagers": [
+        "nuget"
+      ],
+      "matchPackageNames": [
+        "OpenTelemetry**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "opentelemetry dotnet"
+    },
+    {
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchPackageNames": [
+        "opentelemetry-**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "opentelemetry python"
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "go.opentelemetry.io/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "opentelemetry go"
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "go.temporal.io/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "temporal go"
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "google.golang.org/grpc",
+        "google.golang.org/protobuf",
+        "google.golang.org/genproto**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "grpc go"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "next",
+        "react",
+        "react-dom",
+        "eslint-config-next",
+        "@types/react",
+        "@types/react-dom"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "next and react"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "@opentelemetry/**"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "opentelemetry js"
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "jest**",
+        "@testing-library/**",
+        "@playwright/**",
+        "@types/jest"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "frontend testing"
+    },
+    {
+      "matchFileNames": [
+        "kubernetes/testing/package.json"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "digest"
+      ],
+      "groupName": "kubernetes testing"
+    },
+    {
+      "description": "Spring Boot manages Flyway; Artemis client must match the broker image",
+      "matchManagers": [
+        "gradle"
+      ],
+      "matchPackageNames": [
+        "org.flywaydb**",
+        "org.apache.activemq**"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Stay on .NET 10 until user-service moves to its next LTS runtime",
+      "matchManagers": [
+        "nuget"
+      ],
+      "matchPackageNames": [
+        "Microsoft.AspNetCore.**",
+        "Npgsql.EntityFrameworkCore.PostgreSQL",
+        "Microsoft.Bcl.Cryptography"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The Next.js preset does not support these majors yet",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "eslint",
+        "eslint-config-next",
+        "typescript",
+        "typescript-eslint"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Keep images on the Java 25 and .NET 10 LTS targets",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchPackageNames": [
+        "amazoncorretto",
+        "mcr.microsoft.com/dotnet/sdk",
+        "mcr.microsoft.com/dotnet/aspnet"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Overrides are reviewed security pins; change them by hand",
+      "matchDepTypes": [
+        "overrides"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Test project; bumped by hand with user-service",
+      "matchFileNames": [
+        "backend/user-service-tests/**"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Update actions only; tool versions, runners and service images in workflows are changed by hand with the code that uses them",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "!action"
+      ],
+      "enabled": false
+    }
+  ]
+}

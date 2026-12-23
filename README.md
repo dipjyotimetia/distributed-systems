@@ -160,4 +160,4 @@ Policy: [AGENTS.md](AGENTS.md#version-bump-policy).
 | [docs/general-ledger.md](docs/general-ledger.md) | Double-entry ledger, reconciliation, end-of-day batch |
 | [AGENTS.md](AGENTS.md) | Guidance for automated agents |
 | [docs/dependency-upgrade.md](docs/dependency-upgrade.md) | Dependency baseline and held versions |
-| [`.github/dependabot.yml`](.github/dependabot.yml) | Weekly grouped dependency updates |
+| [`renovate.json`](renovate.json) | Weekly grouped dependency updates |
