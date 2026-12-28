@@ -25,6 +25,38 @@
   "prConcurrentLimit": 10,
   "packageRules": [
     {
+      "description": "Look Java libraries up on Google's mirror only; Renovate otherwise queries every Gradle repository and Maven Central answers 429",
+      "matchDatasources": [
+        "maven"
+      ],
+      "registryUrls": [
+        "https://maven-central.storage-download.googleapis.com/maven2"
+      ]
+    },
+    {
+      "description": "The mirror lacks some Gradle plugin markers, so also ask the plugin portal",
+      "matchDatasources": [
+        "maven"
+      ],
+      "matchDepTypes": [
+        "plugin"
+      ],
+      "registryUrls": [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://plugins.gradle.org/m2"
+      ]
+    },
+    {
+      "description": "Renovate merges both feeds, so the v2 host still answers when a v3 request fails",
+      "matchDatasources": [
+        "nuget"
+      ],
+      "registryUrls": [
+        "https://api.nuget.org/v3/index.json",
+        "https://www.nuget.org/api/v2/"
+      ]
+    },
+    {
       "description": "Keep this repository's chore(deps) commit style",
       "matchPackageNames": [
         "*"

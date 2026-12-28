@@ -8,6 +8,8 @@ Redpanda is the Kafka-compatible broker for Compose, Kubernetes, and the integra
 
 Automated version PRs are driven by [`renovate.json`](../renovate.json), which extends the shared [repo-index preset](https://github.com/dipjyotimetia/repo-index/blob/main/default.json): weekly (Monday, Australia/Melbourne), grouped by ecosystem, with holds for the majors below. Prefer reviewing Renovate groups over one-off manual bumps unless a security alert needs an immediate patch.
 
+Renovate does not stop at the first Gradle repository that answers, as Gradle does: it queries every one. `renovate.json` therefore sets the lookup registries itself. Java libraries use Google's Maven Central mirror only, because Maven Central rate-limits Renovate's shared IPs (HTTP 429). Gradle plugins also use the plugin portal, which has the markers the mirror lacks. NuGet lookups merge the v3 and v2 feeds, so one failed v3 request no longer leaves a package without a result.
+
 ## Versions held below latest
 
 Checked on 2026-12-22.
