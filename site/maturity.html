@@ -17,6 +17,7 @@
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
     <nav class="site-nav" aria-label="Field guide">
+      <a href="tour.html">The bank</a>
       <a href="start-here.html">Start here</a>
       <details class="chapter-menu">
         <summary>Chapters</summary>
@@ -89,7 +90,7 @@
         <h2>Books that <em>balance</em></h2>
         <p>Behind the movement API sits a double-entry general ledger in accounts-service. Every journal entry is checked twice: in application code by <code>JournalDraft</code>, and in Postgres by a deferred trigger that requires debits and credits to balance per currency, plus triggers that make postings append-only.</p>
         <ul>
-          <li>Eight general-ledger codes, including FX position accounts.</li>
+          <li>Ten general-ledger codes, including card receivables and FX position accounts.</li>
           <li>Reconciliation every <span class="num">15 min</span> with a full pass about once a day, exporting drift and trial-balance gauges.</li>
           <li>An end-of-day batch with a business-day cutoff and a renewable run lease, so two schedulers cannot close the same day.</li>
           <li>Interest on ACT/365F, accrued to eight decimal places with banker’s rounding, posted monthly, the remainder carried forward.</li>
@@ -121,7 +122,7 @@
         <article>
           <span class="tag">Transport</span>
           <h3>Mutual TLS with client allowlists</h3>
-          <p>In Compose, gRPC to fraud, KYC and cards uses mTLS from a development CA, and each server lists which client identities may call it. A TLS failure to fraud fails closed even when fraud is set to fail open. Kubernetes adds NetworkPolicies, a Linkerd mesh and an app-level mTLS overlay.</p>
+          <p>In Compose, gRPC to the ledger, fraud, KYC and cards uses mTLS from a development CA, and each server lists which client identities may call it. A TLS failure to fraud fails closed even when fraud is set to fail open. Kubernetes adds NetworkPolicies, a Linkerd mesh and an app-level mTLS overlay.</p>
         </article>
         <article>
           <span class="tag">Identity</span>
@@ -149,7 +150,7 @@
           <p>High-risk KYC cases cannot be approved by automation, and disputes above a configurable amount need a second operator. Self-approval is refused, and an unknown amount or currency fails closed.</p>
         </article>
       </div>
-      <p class="muted">Open gaps: the ledger hop on <span class="num">:9092</span> is HMAC without TLS, NetworkPolicies cover three services, and the Vault and External Secrets setup has been rendered and checked in CI but not applied to a live cluster. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/security-architecture.md">security-architecture.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/authentication.md">authentication.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/audit-and-approvals.md">audit-and-approvals.md</a>.</p>
+      <p class="muted">Open gaps: NetworkPolicies cover five services with no default deny on egress, development certificates need a restart to rotate, and the Vault and External Secrets setup has been rendered and checked in CI but not applied to a live cluster. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/security-architecture.md">security-architecture.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/authentication.md">authentication.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/audit-and-approvals.md">audit-and-approvals.md</a>.</p>
     </div>
   </section>
 
@@ -189,7 +190,7 @@
       <p>On Kubernetes, Chaos Mesh experiments kill pods, delay the Postgres network and partition Kafka. The k6 suite asserts latency thresholds, a sub-1% error rate, that every idempotent replay returns the original id, and that teardown finds zero ledger violations.</p>
       <h3>Disaster recovery</h3>
       <p>Nightly dumps of Postgres and MongoDB give a <span class="num">24 h</span> recovery point today against a <span class="num">1 h</span> recovery-time target. Kafka is deliberately not backed up: the outbox is the source of truth and can be replayed. A restore drill checks dump checksums, that every balance equals its newest posting, that two-leg operations sum to zero, and that references across schemas still resolve.</p>
-      <p class="muted">Chaos runs are dispatched by hand, not on every PR. Point-in-time recovery (WAL archiving, a 15-minute RPO) is a target, not yet built. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/chaos-testing.md">chaos-testing.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/load-testing.md">load-testing.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/disaster-recovery.md">disaster-recovery.md</a>.</p>
+      <p class="muted">The Toxiproxy suite runs nightly, not on every PR; the Chaos Mesh experiments are run by hand. Point-in-time recovery (WAL archiving, a 15-minute RPO) is a target, not yet built. Source: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/chaos-testing.md">chaos-testing.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/load-testing.md">load-testing.md</a>, <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/disaster-recovery.md">disaster-recovery.md</a>.</p>
     </div>
   </section>
 
@@ -202,8 +203,9 @@
           <li><strong>Contract drift.</strong> Generated gRPC, OpenAPI and Avro code is checked in; CI regenerates it and fails on any difference.</li>
           <li><strong>Replay gates.</strong> Recorded vendor traffic is replayed through WireMock for six services, offline and without API keys.</li>
           <li><strong>Temporal journeys.</strong> Each scenario gets a fresh Compose project, runs real workflows, kills workers mid-flight, then replays the recorded histories to prove determinism.</li>
+          <li><strong>Simulated journeys.</strong> The simulator plays customers, partners and staff against a full stack, and a contract test fails when an operation has no journey.</li>
           <li><strong>Reliability checks.</strong> SLO rules and dashboards are linted with <code>promtool</code> and checked against their generator.</li>
-          <li><strong>Coverage map.</strong> About 48 frontend routes are mapped to the test layer that covers them.</li>
+          <li><strong>Coverage map.</strong> Frontend routes are mapped to the test layer that covers them.</li>
         </ul>
       </div>
       <div>
@@ -230,11 +232,11 @@
           <tbody>
             <tr><td>Objectives</td><td>Generated SLO rules, burn-rate alerts, dashboard</td><td>No Temporal completion alert</td></tr>
             <tr><td>Ledger</td><td>Double-entry, database-enforced, reconciled every 15 min</td><td>No FX revaluation; no accrued-interest-payable account</td></tr>
-            <tr><td>Transport security</td><td>mTLS with allowlists for fraud, KYC, cards</td><td>Ledger hop is HMAC without TLS</td></tr>
+            <tr><td>Transport security</td><td>mTLS with allowlists for the ledger, fraud, KYC, cards</td><td>Development CA; rotation needs a restart</td></tr>
             <tr><td>Identity</td><td>Rotating refresh tokens, reuse detection</td><td>Shared HS256 key; rotation not zero-downtime downstream</td></tr>
             <tr><td>Audit</td><td>HMAC hash chain, four-eyes approvals</td><td>No key rotation or external anchoring</td></tr>
             <tr><td>Recovery</td><td>Nightly dumps, verified restore drill</td><td>No point-in-time recovery</td></tr>
-            <tr><td>Resilience testing</td><td>Six Toxiproxy scenarios, Chaos Mesh, k6</td><td>Chaos runs are manual, not per PR</td></tr>
+            <tr><td>Resilience testing</td><td>Six Toxiproxy scenarios, Chaos Mesh, k6</td><td>Chaos runs nightly, not per PR; Chaos Mesh is manual</td></tr>
             <tr><td>Delivery</td><td>Canary analysis, External Secrets overlay</td><td>Secrets setup not yet exercised on a live cluster</td></tr>
           </tbody>
         </table>

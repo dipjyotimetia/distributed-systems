@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The bank · Distributed banking</title>
+  <meta name="description" content="A tour of Apex Banking, the demo bank: payments, credit cards, data sharing, AI agents with limits, and the staff screens behind them.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Tour the demo bank">
+  <meta property="og:description" content="Payments, credit cards, data sharing, AI agents with limits, and the staff screens behind them.">
+  <meta property="og:url" content="https://dipjyotimetia.github.io/distributed-systems/tour.html">
+  <meta property="og:image" content="https://dipjyotimetia.github.io/distributed-systems/assets/shots/social.jpg">
+  <meta property="og:image:alt" content="The Apex Banking home screen: available balance, accounts and recent activity">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/site.css">
+  <script type="module" src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="./">Distributed banking</a>
+    <nav class="site-nav" aria-label="Field guide">
+      <a href="tour.html" aria-current="page">The bank</a>
+      <a href="start-here.html">Start here</a>
+      <details class="chapter-menu">
+        <summary>Chapters</summary>
+        <ol>
+            <li><a href="request-path.html"><span class="chapter-no">01</span> The request path</a></li>
+            <li><a href="money-movement.html"><span class="chapter-no">02</span> Moving money safely</a></li>
+            <li><a href="events.html"><span class="chapter-no">03</span> Events and Kafka</a></li>
+            <li><a href="workflows.html"><span class="chapter-no">04</span> Durable workflows</a></li>
+            <li><a href="platform.html"><span class="chapter-no">05</span> Data and deployment</a></li>
+            <li><a href="maturity.html"><span class="chapter-no">06</span> Depth and maturity</a></li>
+            <li><a href="tradeoffs.html"><span class="chapter-no">07</span> Trade-offs and exercises</a></li>
+        </ol>
+      </details>
+      <a href="start-here.html#diagrams">Diagrams</a>
+      <a href="reference/index.html" aria-label="Markdown library">Docs</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <header class="page-head">
+    <div class="container">
+      <span class="sheet-no">The bank</span>
+      <h1>A bank you can <em>sign in to</em></h1>
+      <p class="lead">Apex Banking is the application this guide takes apart. It behaves like an Australian retail bank, and every screen below is backed by the services in the chapters.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="#try-it">Run it yourself</a>
+        <a class="btn" href="index.html#chapters">See how it works</a>
+      </div>
+      <p class="lab-intro">The people, businesses and balances are invented, and no real money moves.</p>
+    </div>
+  </header>
+
+  <section class="section" id="everyday">
+    <div class="container">
+      <h2>Everyday <em>banking</em></h2>
+    </div>
+    <div class="container feature">
+      <div>
+        <h3>Pay people and bills</h3>
+        <p>Save a payee once, then pay by BSB and account number, PayID or BPAY. Pay now, on a date, or on repeat.</p>
+        <ul>
+          <li>For another Apex customer, the bank checks the name you typed against the account before you send.</li>
+          <li>A scheduled date is paid at most once, even if the worker restarts halfway through.</li>
+          <li>Limits, fraud screening and compliance run before any money moves.</li>
+        </ul>
+        <p class="muted">How it stays safe: <a href="money-movement.html">Moving money safely</a>.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/payments.webp" width="1400" height="1087" loading="lazy" alt="Pay someone screen with five saved payees across BSB, PayID and BPAY, and a monthly rent payment of $1,950 scheduled for 2 January 2027.">
+        <figcaption>Saved payees and a monthly rent payment.</figcaption>
+      </figure>
+    </div>
+    <div class="container feature feature--flip">
+      <div>
+        <h3>Borrow on a credit card</h3>
+        <p>Apply and get a decision, spend up to the limit with a virtual card, then repay the minimum, the statement balance or any amount.</p>
+        <ul>
+          <li>Interest applies only when a statement is not paid in full, and is charged by the end-of-day batch.</li>
+          <li>Card balances sit in the same double-entry ledger as deposits.</li>
+          <li>A customer can freeze a card at once. New purchases stop; ones already posting still settle.</li>
+        </ul>
+        <p class="muted">The books behind it: <a href="maturity.html">Depth and maturity</a>.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/credit-card.webp" width="1400" height="1184" loading="lazy" alt="Credit card screen showing $3,075.97 available of a $4,000 limit, repayment options and recent purchases.">
+        <figcaption>Repayment choices for the last statement.</figcaption>
+      </figure>
+    </div>
+    <div class="container feature">
+      <div>
+        <h3>See where it goes</h3>
+        <p>Payments are sorted into categories month by month. Statements download as PDFs with every transaction and a running balance, prepared by a background workflow.</p>
+        <p>Customers can also hold foreign currency accounts and lock an exchange rate for 30 seconds before they convert.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/spending.webp" width="1400" height="1005" loading="lazy" alt="Spending screen for December 2026: $2,697.89 out, $5,811.70 in, with bars for each category.">
+        <figcaption>Spending by category.</figcaption>
+      </figure>
+    </div>
+    <div class="container feature feature--flip">
+      <div>
+        <h3>Share data, and stop</h3>
+        <p>A customer can let another business read chosen accounts, see each time it looked, and stop sharing. The API follows the shape of Australia’s Consumer Data Right.</p>
+        <p class="muted">Details: <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/open-banking.md">open banking design</a>.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/data-sharing.webp" width="1400" height="1005" loading="lazy" alt="Data sharing screen: Pocketwise Budgeting can see one account until May 2027; Brightlend Home Loans was stopped by the customer.">
+        <figcaption>One active consent and one the customer ended.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="agents">
+    <div class="container">
+      <h2>AI agents <em>with limits</em></h2>
+      <p>The model can propose, summarise and cite. It never holds authority: ordinary code decides, and a person stays in the loop. The three screens here show example data.</p>
+    </div>
+    <div class="container feature">
+      <div>
+        <h3>Payments under a mandate</h3>
+        <p>A customer grants a mandate: which accounts may be paid, how much each time, how much in total, how many times and until when. They can revoke it whenever they like.</p>
+        <ul>
+          <li>transactions-service checks the mandate in the same database transaction as the payment, so two payments at once cannot overspend it.</li>
+          <li>Above a threshold the customer sets, nothing moves until they approve.</li>
+          <li>Refusals are kept too, with the reason.</li>
+        </ul>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/agent-approval.webp" width="1400" height="832" loading="lazy" alt="Agent payment approvals: one payment of 312.50 AUD waiting for approval, one executed, and one refused for being above the per-payment limit.">
+        <figcaption>One waiting, one paid, one refused by the mandate.</figcaption>
+      </figure>
+    </div>
+    <div class="container feature feature--flip">
+      <div>
+        <h3>A first look at held transfers</h3>
+        <p>Large transfers stop for a person. An agent gathers the customer’s history, fixed rules set the risk level, and the model only writes the explanation. Release and Reject stay with the operator.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/held-review.webp" width="1400" height="881" loading="lazy" alt="A held transfer of 14,500 with an advisory AI review: medium risk, amount above history and a new payee, with Release and Reject buttons.">
+        <figcaption>The review is advice. The buttons belong to a person.</figcaption>
+      </figure>
+    </div>
+    <div class="container feature">
+      <div>
+        <h3>Incident briefs</h3>
+        <p>When an alert fires, a workflow reads metrics, traces and logs and writes a brief with its evidence and a suggested runbook. It has read-only access and runs no commands.</p>
+        <p class="muted">All three are specified in the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/docs/specs/ai-agents/design.md">agent design</a>.</p>
+      </div>
+      <figure class="shot">
+        <img src="assets/shots/incident.webp" width="1400" height="1145" loading="lazy" alt="Incident brief for a stalled outbox: summary, likely cause, evidence from Prometheus and Loki, and a suggested runbook.">
+        <figcaption>A brief for a stalled outbox.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="staff">
+    <div class="container split">
+      <div>
+        <h2>Behind <em>the counter</em></h2>
+        <p>A bank is mostly people making decisions that take days. These screens sit under Operations and need a staff role.</p>
+      </div>
+      <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
+        <table class="register">
+          <thead><tr><th scope="col">Desk</th><th scope="col">What staff do</th><th scope="col">What makes it interesting</th></tr></thead>
+          <tbody>
+            <tr><td>Identity checks</td><td>Approve or reject an application</td><td>High-risk cases need a second person; the wait is a <a href="workflows.html">durable workflow</a></td></tr>
+            <tr><td>Disputes</td><td>Ask for evidence, resolve a case</td><td>Deadlines survive restarts, and an agent drafts the research</td></tr>
+            <tr><td>Held transfers</td><td>Release or reject</td><td>Funds stay reserved while the transfer waits</td></tr>
+            <tr><td>Incidents</td><td>Read the brief</td><td>Built from <a href="platform.html">metrics, traces and logs</a></td></tr>
+            <tr><td>Outbound payments</td><td>Reconcile and resolve payments in review</td><td>Needs the payments overlay, with ISO 20022 messages</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="try-it">
+    <div class="container">
+      <h2>Try it in <em>five steps</em></h2>
+      <p>You need Git and Docker with Compose v2. The first start builds every service, so it takes a while.</p>
+<pre class="code code--wrap" tabindex="0" aria-label="Start the bank and add sample customers"><code>git clone https://github.com/dipjyotimetia/distributed-systems
+cd distributed-systems
+docker compose up -d
+
+# once every service is healthy, add three customers with six months of history
+docker compose ps
+sh scripts/demo/sample-customers.sh</code></pre>
+      <p>The sample password is public, so only add these customers to a stack on your own machine.</p>
+      <ol class="demo">
+        <li><h3>Sign in</h3><p>Open <a href="http://localhost:3000/">localhost:3000</a> and sign in as <code>mia.nguyen</code> with the password <code>Kookaburra7</code>.</p></li>
+        <li><h3>Pay Jack</h3><p>In Payments, choose Jack O’Connor and send $20. Sign in as <code>jack.oconnor</code>, with the same password, to see it arrive.</p></li>
+        <li><h3>Follow the payment</h3><p>Open <a href="http://localhost:16686/">Jaeger</a>, pick transactions-service, and find the trace through fraud, the ledger and Kafka.</p></li>
+        <li><h3>Break something</h3><p>Run <code>sh scripts/demo/failure-scenarios.sh kafka-pause</code> and pay again. The payment completes while the outbox age climbs in <a href="http://localhost:3001/">Grafana</a>. Run it with <code>kafka-resume</code> to recover.</p></li>
+        <li><h3>Bring in a crowd</h3><p>Run <code>docker compose --profile simulation up -d simulation-client</code> for continuous traffic. It can also <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/simulation-client/README.md#record-and-replay">record that traffic and replay it</a>.</p></li>
+      </ol>
+      <p>Finished? <code>docker compose down</code> stops everything. If something does not start, see <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/TROUBLESHOOTING.md">troubleshooting</a>.</p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container split">
+      <div><h2>What is <em>pretend</em></h2></div>
+      <div>
+        <ul>
+          <li>No real payment network is connected. A payment to another bank settles against a clearing account, and the BPAY billers are invented.</li>
+          <li>The AI answers from fixtures by default, with no calls to a model provider.</li>
+          <li>Card purchases show on the card, but not yet in Activity or Spending.</li>
+          <li>Staff screens need operator accounts, which the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/simulation-client/README.md#staff-journeys">simulator guide</a> explains how to set up.</li>
+        </ul>
+        <p class="muted">The everyday banking screenshots come from a local stack with the sample customers. The agent screenshots are the same app with example data in place of the services.</p>
+      </div>
+    </div>
+  </section>
+
+  <nav class="container pager" aria-label="Continue reading">
+    <a href="index.html"><span class="dir">Home</span><span class="t">Field guide</span></a>
+    <a class="next" href="start-here.html"><span class="dir">Next</span><span class="t">Follow one transfer</span></a>
+  </nav>
+</main>
+
+<footer class="footer">
+  <div class="container footer__grid">
+    <div><p class="wordmark">Distributed banking</p><p class="muted">A synthetic teaching codebase, not a real bank.</p></div>
+    <ul><li><a href="https://github.com/dipjyotimetia/distributed-systems">Repository</a></li><li><a href="tradeoffs.html">Trade-offs</a></li></ul>
+  </div>
+</footer>
+</body>
+</html>

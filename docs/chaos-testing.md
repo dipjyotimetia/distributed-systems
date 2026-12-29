@@ -9,7 +9,7 @@ outbox drains, and the gateway fails in a defined way.
 | Run | `make chaos-compose` | `kubectl apply -f kubernetes/chaos/<experiment>.yaml` |
 | Faults | latency and outage on Postgres, Redpanda, fraud-service and the gateway's route to transactions-service | pod kill, network delay to Postgres, Kafka partition |
 | Assertions | automated, exit status | steady-state script plus SLO alerts ([kubernetes/chaos/README.md](../kubernetes/chaos/README.md)) |
-| Where | local, manual CI dispatch | a cluster with Chaos Mesh 2.6+ |
+| Where | local, nightly in CI, manual CI dispatch | a cluster with Chaos Mesh 2.6+ |
 
 ## Compose: `make chaos-compose`
 
@@ -99,8 +99,8 @@ test bug.
   a short-lived access token.
 - The Redpanda proxy exercises the producer path only. Consumers (notification-service)
   connect directly.
-- The overlay has not been run in this repository's CI: the `Reliability` workflow runs
-  it on manual dispatch (`suite: chaos`) because it builds and runs the whole stack.
+- The `Reliability` workflow runs it nightly and on manual dispatch (`suite: chaos`), not on
+  pull requests, because it builds and runs the whole stack.
 
 ## Kubernetes
 
