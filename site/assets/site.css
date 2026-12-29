@@ -241,3 +241,17 @@ pre.code--wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 38rem) {
   .hero, .page-head, .section { padding-block: var(--space-xl) var(--space-2xl); }
 }
+
+/* ---------- product tour ---------- */
+.shot { margin: 0; }
+.shot img { width: 100%; border: 1px solid var(--color-rule-2); border-radius: 10px; }
+.shot figcaption { margin-top: var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); font-style: italic; }
+.feature { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-lg) var(--gap-columns); align-items: center; margin-top: var(--space-2xl); }
+.feature > div > h3 { margin-top: 0; }
+.feature p.muted { margin-top: var(--space-md); }
+.section .demo { max-width: var(--measure); }
+.section .demo h3 { margin: 0 0 var(--space-2xs); }
+.section .demo li + li { margin-top: var(--space-lg); }
+@media (min-width: 60.01rem) { .feature--flip > div { order: 1; } .feature--flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+@media (max-width: 60rem) { .feature { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 38rem) { .site-nav { column-gap: 0; } .site-nav > a, .chapter-menu > summary { padding-inline: 6px; } .site-nav > a:first-child { padding-inline-start: 0; } }

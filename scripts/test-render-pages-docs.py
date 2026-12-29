@@ -57,6 +57,7 @@ flowchart LR
                 (output / "assets" / name).touch()
             (output / "index.html").write_text('<a href="reference/index.html">Docs</a>', encoding="utf-8")
             (output / "start-here.html").touch()
+            (output / "tour.html").touch()
             run([sys.executable, str(SCRIPTS / "render-pages-docs.py"), str(output), "--repo-root", str(root)],
                 check=True, capture_output=True, text=True)
             run([sys.executable, str(SCRIPTS / "check-pages.py"), str(output)], check=True, capture_output=True, text=True)

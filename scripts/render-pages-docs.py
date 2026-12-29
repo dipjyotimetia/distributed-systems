@@ -244,6 +244,7 @@ def shell(page: str, title: str, content: str, *, scripts: list[str]) -> str:
   <div class="container nav__inner">
     <a class="wordmark" href="{relative(page, "index.html")}">Distributed banking</a>
     <nav class="site-nav" aria-label="Field guide">
+      <a href="{relative(page, "tour.html")}">The bank</a>
       <a href="{relative(page, "start-here.html")}">Start here</a>
       <a href="{relative(page, "reference/index.html")}">Markdown library</a>
     </nav>

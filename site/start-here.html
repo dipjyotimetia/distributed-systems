@@ -17,6 +17,7 @@
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
     <nav class="site-nav" aria-label="Field guide">
+      <a href="tour.html">The bank</a>
       <a href="start-here.html" aria-current="page">Start here</a>
       <details class="chapter-menu">
         <summary>Chapters</summary>
@@ -104,7 +105,7 @@ cd distributed-systems
 docker compose up -d
 docker compose ps
 curl -fsS http://localhost:3000/api/v1/healthz</code></pre>
-        <p>When it is ready, open <a href="http://localhost:3000/">the bank UI</a>, register a synthetic user and create accounts. Follow the transfer in <a href="http://localhost:16686/">Jaeger</a> and check the outbox in <a href="http://localhost:3001/">Grafana</a>. These links only work when your stack is running.</p>
+        <p>When it is ready, open <a href="http://localhost:3000/">the bank UI</a>, register a synthetic user, or add the <a href="tour.html#try-it">sample customers</a> and sign in as one. Follow the transfer in <a href="http://localhost:16686/">Jaeger</a> and check the outbox in <a href="http://localhost:3001/">Grafana</a>. These links only work when your stack is running.</p>
         <p>Follow the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/scripts/demo/walkthrough.sh">scripted walkthrough</a> or the <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/scripts/demo/failure-scenarios.sh">failure drills</a>. Run fault exercises only in a disposable local stack you control. Restore any paused service as instructed by the drill, then use <code>docker compose down</code> when done. See <a href="https://github.com/dipjyotimetia/distributed-systems/blob/main/TROUBLESHOOTING.md">troubleshooting</a> if the stack does not start.</p>
       </div>
     </div>

@@ -4,7 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Distributed banking: a field guide</title>
-  <meta name="description" content="A field guide to a polyglot banking system built to study distributed systems: partial failure, idempotency, sagas, outboxes, at-least-once events, durable workflows and tracing.">
+  <meta name="description" content="A working Australian-style demo bank you can run on a laptop, and a field guide to the distributed system behind it: idempotency, sagas, outboxes, durable workflows, AI agents with limits, and tracing.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Distributed banking: a working demo bank">
+  <meta property="og:description" content="An Australian-style retail bank you can run on a laptop, and a field guide to the distributed system behind it.">
+  <meta property="og:url" content="https://dipjyotimetia.github.io/distributed-systems/">
+  <meta property="og:image" content="https://dipjyotimetia.github.io/distributed-systems/assets/shots/social.jpg">
+  <meta property="og:image:alt" content="The Apex Banking home screen: available balance, accounts and recent activity">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -17,6 +24,7 @@
   <div class="container nav__inner">
     <a class="wordmark" href="./" aria-current="page">Distributed banking</a>
     <nav class="site-nav" aria-label="Field guide">
+      <a href="tour.html">The bank</a>
       <a href="start-here.html">Start here</a>
       <details class="chapter-menu">
         <summary>Chapters</summary>
@@ -41,19 +49,42 @@
     <div class="container hero__grid">
       <div class="hero__text">
         <div>
-          <span class="kicker">A field guide to distributed systems</span>
+          <span class="kicker">A demo bank, and a field guide to how it works</span>
           <h1>Money must not be lost, <em>even when everything else is.</em></h1>
         </div>
         <div class="hero__aside">
-          <p class="lead">A synthetic banking stack for studying partial failure. Follow one transfer from an accepted request to the ledger and outbox, then see what stays true when a reply, broker or worker goes missing.</p>
-          <p class="lab-intro">Read the architecture here, or run the playground locally with Docker Compose. This site is not a live bank.</p>
+          <p class="lead">Apex is a working retail bank you can run on a laptop: accounts, PayID and BPAY, credit cards, disputes and AI agents that pay within limits. Behind it, independent services keep the books straight when a reply, a broker or a worker goes missing.</p>
+          <p class="lab-intro">Everything here is synthetic. Run it with Docker Compose; this site is a guide, not a live bank.</p>
         </div>
       </div>
       <div class="actions">
-        <a class="btn btn--primary" href="start-here.html">Follow a transfer</a>
-        <a class="btn" href="#chapters">Browse chapters</a>
+        <a class="btn btn--primary" href="tour.html">Tour the bank</a>
+        <a class="btn" href="start-here.html">Follow a transfer</a>
+        <a class="btn" href="tour.html#try-it">Run it</a>
         <a class="btn" href="https://github.com/dipjyotimetia/distributed-systems">Source on GitHub</a>
       </div>
+      <figure class="shot shot--hero">
+        <a href="tour.html"><img src="assets/shots/home.webp" width="1800" height="1266" alt="The Apex Banking home screen for sample customer Mia Nguyen: $30,861.42 available to spend, an everyday account, a savings account and a credit card, and recent activity grouped by day."></a>
+        <figcaption>Apex Banking, the demo bank, signed in as sample customer Mia Nguyen. <a href="tour.html">Take the tour</a>.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>What the bank <em>can do</em></h2>
+      <div class="dossier">
+        <article><span class="tag">Customers</span><h3>Everyday money</h3><p>Pay by BSB, PayID or BPAY, now or on a schedule. Check a payee’s name first. Apply for a credit card, download PDF statements and see spending by category.</p><p class="src"><a href="tour.html#everyday">Everyday banking</a></p></article>
+        <article><span class="tag">AI</span><h3>Agents on a short lead</h3><p>An assistant can pay on a customer’s behalf, but only inside a mandate with payees, caps and an expiry. The database enforces the limits, not the model.</p><p class="src"><a href="tour.html#agents">Agents and mandates</a></p></article>
+        <article><span class="tag">Staff</span><h3>People decide</h3><p>Large transfers are held with a risk review attached. Identity checks and disputes wait days for a decision, and the risky ones need two people.</p><p class="src"><a href="tour.html#staff">Behind the counter</a></p></article>
+        <article><span class="tag">Engineers</span><h3>Break it on purpose</h3><p>Pause the broker or stop fraud screening and watch the books stay balanced. A simulator plays customers, partners and staff, then records and replays the traffic.</p><p class="src"><a href="tour.html#try-it">Try it</a></p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container">
+      <h2>What runs <em>underneath</em></h2>
       <figure class="fig" id="topology" aria-labelledby="topo-cap">
 <pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
 flowchart LR
@@ -204,19 +235,19 @@ flowchart LR
           <tbody>
             <tr><td>api-gateway</td><td>Java, Spring Cloud Gateway</td><td>Edge routing, JWT checks, rate limits, circuit breakers</td></tr>
             <tr><td>user-service</td><td>.NET</td><td>Registration, login, profiles</td></tr>
-            <tr><td>accounts-service</td><td>Java</td><td>Accounts, balances, ledger gRPC <span class="num">:9092</span></td></tr>
-            <tr><td>transactions-service</td><td>Java</td><td>Movements, outbox, query gRPC <span class="num">:9095</span></td></tr>
+            <tr><td>accounts-service</td><td>Java</td><td>Accounts, credit cards, general ledger, statements, ledger gRPC <span class="num">:9092</span></td></tr>
+            <tr><td>transactions-service</td><td>Java</td><td>Transfers, payees, PayID and BPAY, scheduled payments, FX, agent mandates, outbox, query gRPC <span class="num">:9095</span></td></tr>
             <tr><td>fraud-service</td><td>Go, gRPC</td><td>Risk scoring</td></tr>
             <tr><td>kyc-service</td><td>Go, gRPC <span class="num">:8091</span></td><td>Identity review with a Temporal worker</td></tr>
-            <tr><td>cards-service</td><td>Go, gRPC <span class="num">:8092</span></td><td>Virtual cards</td></tr>
+            <tr><td>cards-service</td><td>Go, gRPC <span class="num">:8092</span></td><td>Virtual cards, freeze, authorization against an account or credit limit</td></tr>
             <tr><td>disputes-service</td><td>Go</td><td>Dispute intake and escalation workflows</td></tr>
             <tr><td>openbanking-service</td><td>Go, HTTP <span class="num">:8097</span></td><td>Consent-based, read-only sharing with third parties</td></tr>
             <tr><td>notification-service</td><td>Go</td><td>Kafka to Slack, SendGrid, Twilio</td></tr>
-            <tr><td>ai-service, ai-worker</td><td>Python</td><td>Chat and a Temporal banking agent</td></tr>
+            <tr><td>ai-service, ai-worker</td><td>Python</td><td>Chat, banking agent, agent payments, held-transfer review, incident triage</td></tr>
             <tr><td>knowledge-service</td><td>Python</td><td>Document vault and retrieval</td></tr>
             <tr><td>payments-service</td><td>Java, overlay only</td><td>Outbound payments over Artemis</td></tr>
             <tr><td>frontend</td><td>Next.js 16</td><td>UI and server-side proxy</td></tr>
-            <tr><td>simulation-client</td><td>Go</td><td>Customer simulation, record and replay</td></tr>
+            <tr><td>simulation-client</td><td>Go</td><td>Simulated customers, partners and staff; HTTP and Kafka record and replay</td></tr>
           </tbody>
         </table>
       </div>
@@ -226,7 +257,7 @@ flowchart LR
   <section class="section">
     <div class="container split">
       <div><h2>Try it yourself</h2></div>
-      <div><p>Trace a transfer, walk through a failure, or start the synthetic stack on your laptop.</p><div class="actions"><a class="btn btn--primary" href="start-here.html">Open the reader’s lab</a></div></div>
+      <div><p>Start the stack, sign in as a sample customer with six months of history, and make a payment.</p><div class="actions"><a class="btn btn--primary" href="tour.html#try-it">Run the demo</a><a class="btn" href="start-here.html">Open the reader’s lab</a></div></div>
     </div>
   </section>
 </main>

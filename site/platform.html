@@ -17,6 +17,7 @@
   <div class="container nav__inner">
     <a class="wordmark" href="./">Distributed banking</a>
     <nav class="site-nav" aria-label="Field guide">
+      <a href="tour.html">The bank</a>
       <a href="start-here.html">Start here</a>
       <details class="chapter-menu">
         <summary>Chapters</summary>
@@ -82,8 +83,8 @@
     <div class="container split">
       <div>
         <h2>Observability</h2>
-        <p>Every service exports OpenTelemetry over OTLP to a collector, which drops health-check noise and fans out: traces to Jaeger, metrics to Prometheus, dashboards in Grafana, logs to Loki on Kubernetes.</p>
-        <p>A W3C <code>traceparent</code> is carried from the browser through the gateway to the services, stored on the outbox row, sent as a Kafka header and picked up by notification-service. The Go Temporal workers use a tracing interceptor so activities join the trace. Two hops still lose context; they are listed in the trade-offs.</p>
+        <p>Every service exports OpenTelemetry over OTLP to a collector, which drops health-check noise and fans out: traces to Jaeger, metrics to Prometheus, logs to Loki, dashboards in Grafana.</p>
+        <p>A W3C <code>traceparent</code> is carried from the browser through the gateway to the services, stored on the outbox row, sent as a Kafka header and picked up by notification-service. The Go Temporal workers use a tracing interceptor so activities join the trace, and so does the Python worker. The hops that still lose context are listed in the trade-offs.</p>
       </div>
       <figure class="fig" aria-labelledby="otel-cap">
 <pre class="mermaid" tabindex="0" aria-label="Scrollable architecture diagram">
@@ -91,8 +92,11 @@ flowchart LR
   svc[services, frontend] -- OTLP --> col[OTel Collector]
   col -- traces --> j[Jaeger]
   col -- metrics --> p[Prometheus]
+  col -- logs --> l[Loki]
+  l --> g
   p --> g[Grafana]
-  p --> a[alert rules]
+  p --> a[Alertmanager]
+  a --> ai[AI incident brief]
 </pre>
         <figcaption id="otel-cap"><code>config/otel-collector.yaml</code> for Compose, <code>kubernetes/observability/</code> for clusters.</figcaption>
       </figure>
@@ -102,7 +106,7 @@ flowchart LR
   <section class="section">
     <div class="container">
       <h2>Alerts that mean money</h2>
-      <p>The alert rules watch business invariants, not CPU. Each one says a customer is waiting.</p>
+      <p>The alert rules watch business invariants, not CPU. Each one says a customer is waiting. Alertmanager passes a firing alert to a workflow that <a href="tour.html#agents">writes an incident brief</a>.</p>
       <div class="register-wrap" tabindex="0" role="region" aria-label="Scrollable reference table">
         <table class="register register--band">
           <thead><tr><th scope="col">Alert</th><th scope="col">Fires when</th></tr></thead>
@@ -111,6 +115,7 @@ flowchart LR
             <tr><td>FinancialOutboxStalled</td><td>The oldest unpublished outbox row is older than <span class="num">120 s</span></td></tr>
             <tr><td>FinancialHoldOrReviewStale</td><td>An account hold or payment review is older than <span class="num">15 min</span></td></tr>
             <tr><td>MovementScreeningUnavailable</td><td>Any fraud or compliance outage in the last <span class="num">10 min</span></td></tr>
+            <tr><td>NotificationDeliveryExhausted</td><td>A financial notification ran out of delivery attempts in the last <span class="num">15 min</span></td></tr>
           </tbody>
         </table>
       </div>
@@ -131,10 +136,14 @@ flowchart LR
             <tr><td class="num">local</td><td>Base on a laptop cluster such as Colima or minikube</td></tr>
             <tr><td class="num">full</td><td>Disputes, statement, KYC and AI workers plus Temporal</td></tr>
             <tr><td class="num">payments-local, payments-shared</td><td>Outbound payments with Artemis clearing</td></tr>
-            <tr><td class="num">mtls</td><td>Mutual TLS for KYC, cards and fraud</td></tr>
+            <tr><td class="num">mtls</td><td>Mutual TLS for the ledger, KYC, cards and fraud</td></tr>
             <tr><td class="num">kafka-sasl</td><td>Authenticated Kafka</td></tr>
             <tr><td class="num">provider-isolation</td><td>First-party fixtures instead of third-party providers, no egress</td></tr>
             <tr><td class="num">replay</td><td>A separate namespace for replay test runs</td></tr>
+            <tr><td class="num">canary</td><td>Stepped releases judged by Prometheus, with Argo Rollouts</td></tr>
+            <tr><td class="num">analytics</td><td>ClickHouse fed from the Kafka topics</td></tr>
+            <tr><td class="num">external-secrets</td><td>Secrets from Vault instead of the development ones</td></tr>
+            <tr><td class="num">payments-sftp</td><td>ISO 20022 file exchange over SFTP</td></tr>
           </tbody>
         </table>
       </div>
@@ -149,6 +158,7 @@ flowchart LR
           <li>Unit and integration tests per service: Gradle, <code>go test</code>, pytest, Jest.</li>
           <li>Playwright end-to-end tests drive the frontend.</li>
           <li>Temporal journey tests run isolated Compose scenarios, including broker and worker interruptions.</li>
+          <li>The simulator runs each customer, partner and staff journey against a full stack in CI, and a test fails when a contract gains an operation no journey covers.</li>
           <li>Offline WireMock replay gates check services against recorded vendor traffic without API keys.</li>
           <li>CI fails when generated gRPC, OpenAPI or Avro code drifts from the contracts.</li>
         </ul>

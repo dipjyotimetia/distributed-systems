@@ -300,7 +300,7 @@ values, and fraud-service and transactions-service only handle amounts, merchant
   base image is tag-pinned, not digest-pinned.
 - Per-identity directories keep services from reading each other's keys, but Docker's `subpath` volume mount
   needs a recent Docker Engine and Compose (v2.27+ / Engine 26+).
-- NetworkPolicy covers ingress to fraud, kyc and cards only; there is no default-deny egress and no policy for the
+- NetworkPolicy covers ingress to fraud, kyc, cards, accounts and notification only; there is no default-deny egress and no policy for the
   other services.
 - Vault is a placeholder `SecretStore`; the ExternalSecret component was rendered with kustomize but not applied
   against a live ESO and Vault.
