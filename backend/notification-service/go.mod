@@ -7,8 +7,8 @@ require (
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/twmb/avro v1.11.0
-	github.com/twmb/franz-go v1.22.4
-	github.com/twmb/franz-go/pkg/sr v1.9.0
+	github.com/twmb/franz-go v1.22.5
+	github.com/twmb/franz-go/pkg/sr v1.10.0
 	go.mongodb.org/mongo-driver/v2 v2.11.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel v1.48.0
