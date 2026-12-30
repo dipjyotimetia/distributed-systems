@@ -4,10 +4,10 @@ go 1.27.5
 
 require (
 	github.com/twmb/avro v1.11.0
-	github.com/twmb/franz-go v1.22.4
+	github.com/twmb/franz-go v1.22.5
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
 	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261221233615-69d417b2f03a
-	github.com/twmb/franz-go/pkg/sr v1.9.0
+	github.com/twmb/franz-go/pkg/sr v1.10.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.48.0
