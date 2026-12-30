@@ -11,10 +11,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/disputes-service/go.mod
           cache: true
@@ -74,7 +74,7 @@ jobs:
             --go-grpc_out="$generated" --go-grpc_opt=module="$module" \
             contracts/proto/fraud/fraud.proto
           diff -ru backend/fraud-service/gen "$generated/gen"
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.1'
           cache: npm
@@ -89,7 +89,7 @@ jobs:
         run: npm ci
       # scripts/check-contract-drift.sh (ai-service clients) and the financial clients both use it.
       - name: Cache openapi-generator CLI
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/openapi-generator
           key: openapi-generator-cli-7.28.0
